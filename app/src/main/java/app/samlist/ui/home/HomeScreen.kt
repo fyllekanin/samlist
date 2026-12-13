@@ -119,6 +119,8 @@ import app.samlist.data.model.NoteType
 import app.samlist.data.model.ShareDirection
 import app.samlist.data.model.SyncStatus
 import app.samlist.data.repository.NoteRepository
+import app.samlist.data.update.AppUpdateChecker
+import app.samlist.data.update.AppUpdateInfo
 import app.samlist.ui.common.AppLanguage
 import app.samlist.ui.common.cardContainerColor
 import app.samlist.ui.common.formatRelativeTimestamp
@@ -154,6 +156,12 @@ fun HomeScreen(
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showStoresSheet by remember { mutableStateOf(false) }
     var isManualRefreshing by remember { mutableStateOf(false) }
+    val updateChecker = remember { AppUpdateChecker() }
+    var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        availableUpdate = updateChecker.checkForUpdate(context)
+    }
 
     androidx.compose.runtime.LaunchedEffect(uiState.driveAccount.isSyncing) {
         if (!uiState.driveAccount.isSyncing) {
@@ -325,6 +333,50 @@ fun HomeScreen(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        availableUpdate?.let { update ->
+                            item(key = "app_update_banner") {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.update_available_banner, update.latestVersion),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                context.startActivity(
+                                                    Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))
+                                                )
+                                            }
+                                        ) {
+                                            Text(stringResource(R.string.update_download_action))
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                updateChecker.dismissVersion(context, update.latestVersion)
+                                                availableUpdate = null
+                                            },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         items(uiState.entries, key = { it.stableKey }) { entry ->
                             when (entry) {
                                 is HomeEntry.CollectionEntry -> {

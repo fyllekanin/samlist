@@ -4,7 +4,7 @@ import { DriveUser, HomeTab, Note, NoteCollection, NoteType } from '../models/sa
 import { makeId, parseMarkdown, serializeMarkdown } from '../utils/markdown.util';
 import { DriveApiService, DriveAuthExpiredError } from './drive-api.service';
 import { I18nService } from './i18n.service';
-import { LiveSyncService } from './live-sync.service';
+import { IncomingLiveOp, LiveOp, LiveSyncService } from './live-sync.service';
 
 const STORAGE_NOTES = 'samlist_web_notes_v1';
 const STORAGE_COLLECTIONS = 'samlist_web_collections_v1';
@@ -20,6 +20,14 @@ interface PersistedDriveSession {
   expiresAt: number;
   user: DriveUser | null;
   clientId: string;
+}
+
+export interface LiveRowConflict {
+  by: string;
+  itemIndex: number | null;
+  myText: string;
+  remoteText: string;
+  isPlainText: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -45,6 +53,7 @@ export class SamlistStoreService {
   readonly remoteUpdateVersion = signal(0);
   readonly liveUpdatedNoteId = signal<string | null>(null);
   readonly liveUpdatedBy = signal<string | null>(null);
+  readonly liveRowConflict = signal<LiveRowConflict | null>(null);
 
   readonly activeCollectionId = signal<string | null>(null);
   readonly editingNoteId = signal<string | null>(null);
@@ -56,6 +65,8 @@ export class SamlistStoreService {
 
   private lastLocalSaveAt = 0;
   private activeClientId = '';
+  private localFocusIndex: number | null = null;
+  private localFocusPlainText = false;
   private liveBadgeTimer: ReturnType<typeof setTimeout> | null = null;
   private editingIdleTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -142,11 +153,19 @@ export class SamlistStoreService {
       }
     });
 
+    this.liveSync.onIncomingOp((incoming) => {
+      const openNoteId = this.editingNoteId();
+      if (openNoteId) {
+        this.applyIncomingLiveOp(openNoteId, incoming);
+      }
+    });
+
     // Connect ephemeral live presence WebSocket while editing a shared synced note
     effect((onCleanup) => {
       const token = this.accessToken();
       const note = this.editingNote();
       const user = this.driveUser();
+      this.liveRowConflict.set(null);
       const isShared = Boolean(note && (note.shareDirection !== 'personal' || note.sharedWith.length > 0));
       if (!token || !note?.driveFileId || !isShared) {
         this.liveSync.disconnect();
@@ -272,6 +291,237 @@ export class SamlistStoreService {
     }
   }
 
+  sendLiveOp(op: LiveOp): void {
+    const note = this.editingNote();
+    if (!note) return;
+    const isShared = note.shareDirection !== 'personal' || note.sharedWith.length > 0;
+    if (this.accessToken() && isShared && this.liveSync.connected()) {
+      void this.liveSync.sendOp(op);
+    }
+  }
+
+  setLiveFocus(focusIndex: number | null, focusLine: number | null): void {
+    this.localFocusIndex = focusIndex;
+    this.localFocusPlainText = focusLine !== null;
+    const note = this.editingNote();
+    if (!note) return;
+    const isShared = note.shareDirection !== 'personal' || note.sharedWith.length > 0;
+    if (this.accessToken() && isShared) {
+      this.liveSync.setPresence(focusIndex !== null || focusLine !== null, focusIndex, focusLine);
+    }
+  }
+
+  resolveLiveConflict(choice: 'mine' | 'theirs' | 'both'): void {
+    const conflict = this.liveRowConflict();
+    const note = this.editingNote();
+    this.liveRowConflict.set(null);
+    if (!conflict || !note) return;
+
+    if (choice === 'mine') {
+      if (conflict.isPlainText) {
+        this.sendLiveOp({ op: 'text', text: note.parsed.plainText });
+      } else if (conflict.itemIndex !== null && note.parsed.items[conflict.itemIndex]) {
+        this.sendLiveOp({ op: 'edit', index: conflict.itemIndex, text: note.parsed.items[conflict.itemIndex].text });
+      }
+      void this.saveNote(note);
+      return;
+    }
+
+    let nextPlain = note.parsed.plainText;
+    let nextItems = [...note.parsed.items];
+
+    if (choice === 'theirs') {
+      if (conflict.isPlainText) {
+        nextPlain = conflict.remoteText;
+      } else if (conflict.itemIndex !== null && nextItems[conflict.itemIndex]) {
+        nextItems[conflict.itemIndex] = { ...nextItems[conflict.itemIndex], text: conflict.remoteText };
+      }
+    } else if (choice === 'both') {
+      if (conflict.isPlainText) {
+        nextPlain = `${note.parsed.plainText.trimEnd()}\n\n${conflict.remoteText.trimStart()}`.trim();
+        this.sendLiveOp({ op: 'text', text: nextPlain });
+      } else {
+        const cleanRemote = conflict.remoteText.trim();
+        if (cleanRemote) {
+          nextItems = [...nextItems, { id: makeId(), text: cleanRemote, isChecked: false }];
+          this.sendLiveOp({ op: 'add', text: cleanRemote, checked: false });
+        }
+        if (conflict.itemIndex !== null && nextItems[conflict.itemIndex]) {
+          this.sendLiveOp({ op: 'edit', index: conflict.itemIndex, text: nextItems[conflict.itemIndex].text });
+        }
+      }
+    }
+
+    const raw = serializeMarkdown(note.type, {
+      plainText: nextPlain,
+      items: nextItems,
+      color: note.color,
+      category: note.category,
+    });
+    const updated: Note = {
+      ...note,
+      rawMarkdown: raw,
+      parsed: { ...note.parsed, plainText: nextPlain, items: nextItems },
+      updatedAt: Date.now(),
+    };
+    this.notes.update((prev) => prev.map((n) => (n.id === note.id ? updated : n)));
+    this.remoteUpdateVersion.update((v) => v + 1);
+    void this.saveNote(updated);
+  }
+
+  private applyIncomingLiveOp(openNoteId: string, incoming: IncomingLiveOp): void {
+    const current = this.notes().find((n) => n.id === openNoteId);
+    if (!current) return;
+
+    const op = incoming.op;
+    const editedRecently = Date.now() - this.lastLocalSaveAt < 3500;
+    let nextTitle = current.title;
+    let nextPlain = current.parsed.plainText;
+    let nextItems = [...current.parsed.items];
+    let changed = false;
+
+    const resolveIdx = (preferred?: number, expectedText?: string): number => {
+      if (preferred !== undefined && preferred >= 0 && preferred < nextItems.length) {
+        if (!expectedText || nextItems[preferred].text === expectedText) return preferred;
+      }
+      if (expectedText) {
+        const found = nextItems.findIndex((i) => i.text === expectedText);
+        if (found >= 0) return found;
+      }
+      return preferred ?? -1;
+    };
+
+    switch (op.op) {
+      case 'title':
+        if (typeof op.title === 'string' && op.title !== nextTitle) {
+          nextTitle = op.title;
+          changed = true;
+        }
+        break;
+      case 'text':
+        if (typeof op.text === 'string' && op.text !== nextPlain) {
+          if (this.localFocusPlainText && editedRecently) {
+            this.liveRowConflict.set({
+              by: incoming.by,
+              itemIndex: null,
+              myText: nextPlain,
+              remoteText: op.text,
+              isPlainText: true,
+            });
+            return;
+          }
+          nextPlain = op.text;
+          changed = true;
+        }
+        break;
+      case 'toggle': {
+        const idx = resolveIdx(op.index, op.text);
+        if (idx >= 0 && idx < nextItems.length && typeof op.checked === 'boolean') {
+          if (nextItems[idx].isChecked !== op.checked) {
+            nextItems[idx] = { ...nextItems[idx], isChecked: op.checked };
+            changed = true;
+          }
+        }
+        break;
+      }
+      case 'edit': {
+        const idx = op.index ?? -1;
+        if (idx >= 0 && idx < nextItems.length && typeof op.text === 'string' && nextItems[idx].text !== op.text) {
+          if (this.localFocusIndex === idx && editedRecently) {
+            this.liveRowConflict.set({
+              by: incoming.by,
+              itemIndex: idx,
+              myText: nextItems[idx].text,
+              remoteText: op.text,
+              isPlainText: false,
+            });
+            return;
+          }
+          nextItems[idx] = { ...nextItems[idx], text: op.text };
+          changed = true;
+        }
+        break;
+      }
+      case 'add': {
+        const cleaned = op.text?.trim();
+        if (cleaned) {
+          nextItems = [...nextItems, { id: makeId(), text: cleaned, isChecked: Boolean(op.checked) }];
+          changed = true;
+        }
+        break;
+      }
+      case 'delete': {
+        const idx = resolveIdx(op.index, op.text);
+        if (idx >= 0 && idx < nextItems.length) {
+          nextItems = nextItems.filter((_, i) => i !== idx);
+          changed = true;
+        }
+        break;
+      }
+      case 'reorder': {
+        const from = op.from ?? -1;
+        const to = op.to ?? -1;
+        if (from >= 0 && from < nextItems.length && to >= 0 && to < nextItems.length && from !== to) {
+          const [moved] = nextItems.splice(from, 1);
+          nextItems.splice(to, 0, moved);
+          changed = true;
+        }
+        break;
+      }
+      case 'clear_checked': {
+        const remaining = nextItems.filter((i) => !i.isChecked);
+        if (remaining.length !== nextItems.length) {
+          nextItems = remaining;
+          changed = true;
+        }
+        break;
+      }
+      case 'uncheck_all': {
+        if (nextItems.some((i) => i.isChecked)) {
+          nextItems = nextItems.map((i) => ({ ...i, isChecked: false }));
+          changed = true;
+        }
+        break;
+      }
+    }
+
+    if (!changed) return;
+
+    const raw = serializeMarkdown(current.type, {
+      plainText: nextPlain,
+      items: nextItems,
+      color: current.color,
+      category: current.category,
+    });
+    const updatedNote: Note = {
+      ...current,
+      title: nextTitle,
+      rawMarkdown: raw,
+      parsed: {
+        ...current.parsed,
+        plainText: nextPlain,
+        items: nextItems,
+      },
+      updatedAt: Date.now(),
+    };
+
+    this.notes.update((prev) => prev.map((n) => (n.id === openNoteId ? updatedNote : n)));
+    this.remoteUpdateVersion.update((v) => v + 1);
+    this.flashLiveBadge(openNoteId, incoming.by);
+  }
+
+  private flashLiveBadge(openNoteId: string, updatedBy: string | null): void {
+    this.liveUpdatedNoteId.set(openNoteId);
+    this.liveUpdatedBy.set(updatedBy);
+    if (this.liveBadgeTimer) clearTimeout(this.liveBadgeTimer);
+    this.liveBadgeTimer = setTimeout(() => {
+      if (this.liveUpdatedNoteId() === openNoteId) {
+        this.liveUpdatedNoteId.set(null);
+        this.liveUpdatedBy.set(null);
+      }
+    }, 4500);
+  }
+
   private async pullOpenNoteSilently(openNoteId: string, updatedBy: string | null): Promise<void> {
     const token = this.accessToken();
     if (!token || this.syncing()) return;
@@ -293,15 +543,7 @@ export class SamlistStoreService {
       if (changed) {
         this.notes.update((prev) => prev.map((n) => (n.id === openNoteId ? latest : n)));
         this.remoteUpdateVersion.update((v) => v + 1);
-        this.liveUpdatedNoteId.set(openNoteId);
-        this.liveUpdatedBy.set(updatedBy);
-        if (this.liveBadgeTimer) clearTimeout(this.liveBadgeTimer);
-        this.liveBadgeTimer = setTimeout(() => {
-          if (this.liveUpdatedNoteId() === openNoteId) {
-            this.liveUpdatedNoteId.set(null);
-            this.liveUpdatedBy.set(null);
-          }
-        }, 4500);
+        this.flashLiveBadge(openNoteId, updatedBy);
       }
     } catch {
       // Silent background sync should never disturb editing on transient hiccups

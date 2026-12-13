@@ -538,7 +538,31 @@ select {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 0;
+  padding: 4px 6px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.list-row-peer-focused {
+  background: color-mix(in srgb, var(--tertiary-container) 50%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 60%, transparent);
+}
+
+.peer-row-badge {
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+@media (prefers-color-scheme: dark) {
+  .peer-row-badge {
+    color: #00382e;
+  }
 }
 
 .list-row input[type='checkbox'] {

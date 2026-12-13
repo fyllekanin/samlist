@@ -1,9 +1,12 @@
 package app.samlist.ui.editor
 
 import android.Manifest
+import android.app.Activity
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.content.Intent
 import android.os.Build
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -61,6 +64,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Sync
@@ -102,14 +106,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -162,8 +169,16 @@ fun EditorScreen(
         label = "editor_bg_color"
     )
 
-    DisposableEffect(Unit) {
+    val context = LocalContext.current
+
+    // Keep screen awake automatically while shopping with a Grocery checklist
+    DisposableEffect(uiState.isGroceryMode) {
+        val window = (context as? Activity)?.window
+        if (uiState.isGroceryMode) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
         onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             viewModel.flushSave()
         }
     }
@@ -368,10 +383,13 @@ fun EditorScreen(
                 val editingPeer = uiState.activePeers.firstOrNull { it.isEditing }
                 val displayPeer = editingPeer ?: uiState.activePeers.firstOrNull()
                 if (displayPeer != null) {
-                    val peerLabel = if (displayPeer.isEditing) {
-                        stringResource(R.string.editor_peer_editing, displayPeer.name)
-                    } else {
-                        stringResource(R.string.editor_peer_viewing, displayPeer.name)
+                    val peerLabel = when {
+                        displayPeer.focusLine != null && uiState.type == NoteType.TEXT ->
+                            stringResource(R.string.editor_peer_editing_line, displayPeer.name, displayPeer.focusLine)
+                        displayPeer.isEditing ->
+                            stringResource(R.string.editor_peer_editing, displayPeer.name)
+                        else ->
+                            stringResource(R.string.editor_peer_viewing, displayPeer.name)
                     }
                     Surface(
                         color = if (displayPeer.isEditing) {
@@ -404,6 +422,78 @@ fun EditorScreen(
                                 text = peerLabel,
                                 style = MaterialTheme.typography.labelMedium
                             )
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = uiState.liveRowConflict != null,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                uiState.liveRowConflict?.let { conflict ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SyncProblem,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(
+                                        if (conflict.isPlainText) R.string.live_conflict_text_title
+                                        else R.string.live_conflict_row_title,
+                                        conflict.byName
+                                    ),
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                            }
+                            Text(
+                                text = "“${conflict.remoteText.take(120)}”",
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = viewModel::resolveLiveConflictKeepBoth,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text(stringResource(R.string.live_conflict_keep_both))
+                                }
+                                OutlinedButton(
+                                    onClick = viewModel::resolveLiveConflictKeepMine,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text(stringResource(R.string.live_conflict_keep_mine))
+                                }
+                                OutlinedButton(
+                                    onClick = viewModel::resolveLiveConflictUseRemote,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text(stringResource(R.string.live_conflict_use_theirs, conflict.byName))
+                                }
+                            }
                         }
                     }
                 }
@@ -515,13 +605,21 @@ fun EditorScreen(
                     PlainTextEditor(
                         text = uiState.plainText,
                         onTextChanged = viewModel::updatePlainText,
+                        onCursorLineChanged = viewModel::onPlainTextCursorLineChanged,
                         modifier = Modifier.weight(1f)
                     )
                 }
 
                 uiState.type == NoteType.BULLET_LIST -> {
+                    val peerByIndex = remember(uiState.activePeers) {
+                        uiState.activePeers
+                            .mapNotNull { p -> p.focusIndex?.let { it to p.name } }
+                            .toMap()
+                    }
                     BulletListEditor(
                         items = uiState.items,
+                        peerByIndex = peerByIndex,
+                        onFocusIndexChanged = viewModel::onItemFocusChanged,
                         onAddItem = { text ->
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.addListItem(text)
@@ -541,8 +639,15 @@ fun EditorScreen(
                 }
 
                 uiState.type == NoteType.CHECKLIST -> {
+                    val peerByIndex = remember(uiState.activePeers) {
+                        uiState.activePeers
+                            .mapNotNull { p -> p.focusIndex?.let { it to p.name } }
+                            .toMap()
+                    }
                     ChecklistEditor(
                         items = uiState.items,
+                        peerByIndex = peerByIndex,
+                        onFocusIndexChanged = viewModel::onItemFocusChanged,
                         isGroceryMode = uiState.isGroceryMode,
                         groupByAisle = uiState.groupByAisle,
                         groceryHistory = uiState.groceryHistory,
@@ -570,6 +675,10 @@ fun EditorScreen(
                             viewModel.moveItemDown(id)
                         },
                         onRemoveItem = viewModel::removeListItem,
+                        onUncheckAll = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.uncheckAllItems()
+                        },
                         onClearChecked = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             viewModel.clearCheckedItems()
@@ -710,6 +819,7 @@ fun EditorScreen(
 
     if (showShareSheet) {
         ShareNoteBottomSheet(
+            noteTitle = uiState.title,
             shareDirection = uiState.shareDirection,
             ownerName = uiState.ownerName,
             sharedWith = uiState.sharedWith,
@@ -1246,11 +1356,27 @@ private fun ManualEditWarningBanner(
 private fun PlainTextEditor(
     text: String,
     onTextChanged: (String) -> Unit,
+    onCursorLineChanged: (Int?) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var fieldValue by remember { mutableStateOf(TextFieldValue(text = text, selection = TextRange(text.length))) }
+    if (fieldValue.text != text) {
+        val clamped = fieldValue.selection.end.coerceIn(0, text.length)
+        fieldValue = fieldValue.copy(text = text, selection = TextRange(clamped))
+    }
+
     BasicTextField(
-        value = text,
-        onValueChange = onTextChanged,
+        value = fieldValue,
+        onValueChange = { next ->
+            val prevText = fieldValue.text
+            fieldValue = next
+            val cursorPos = next.selection.start.coerceIn(0, next.text.length)
+            val lineNum = next.text.substring(0, cursorPos).count { it == '\n' } + 1
+            onCursorLineChanged(lineNum)
+            if (next.text != prevText) {
+                onTextChanged(next.text)
+            }
+        },
         textStyle = MaterialTheme.typography.bodyLarge.copy(
             color = MaterialTheme.colorScheme.onSurface
         ),
@@ -1267,6 +1393,15 @@ private fun PlainTextEditor(
         },
         modifier = modifier
             .fillMaxSize()
+            .onFocusChanged { focus ->
+                if (!focus.isFocused) {
+                    onCursorLineChanged(null)
+                } else {
+                    val cursorPos = fieldValue.selection.start.coerceIn(0, fieldValue.text.length)
+                    val lineNum = fieldValue.text.substring(0, cursorPos).count { it == '\n' } + 1
+                    onCursorLineChanged(lineNum)
+                }
+            }
             .padding(vertical = 8.dp)
     )
 }
@@ -1302,6 +1437,8 @@ private fun RawMarkdownEditor(
 @Composable
 private fun BulletListEditor(
     items: List<ListItem>,
+    peerByIndex: Map<Int, String>,
+    onFocusIndexChanged: (Int?) -> Unit,
     onAddItem: (String) -> Unit,
     onUpdateItem: (String, String) -> Unit,
     onMoveUp: (String) -> Unit,
@@ -1317,9 +1454,23 @@ private fun BulletListEditor(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
-            Row(
-                modifier = Modifier
+            val focusedPeer = peerByIndex[index]
+            val rowModifier = if (focusedPeer != null) {
+                Modifier
                     .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f))
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    .padding(end = 4.dp)
+            } else {
+                Modifier.fillMaxWidth()
+            }
+            Row(
+                modifier = rowModifier
                     .animateItem(
                         placementSpec = spring(
                             dampingRatio = Spring.DampingRatioNoBouncy,
@@ -1343,8 +1494,15 @@ private fun BulletListEditor(
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .weight(1f)
+                        .onFocusChanged { focus ->
+                            if (focus.isFocused) onFocusIndexChanged(index)
+                            else onFocusIndexChanged(null)
+                        }
                         .padding(vertical = 10.dp)
                 )
+                if (focusedPeer != null) {
+                    PeerRowBadge(name = focusedPeer)
+                }
                 if (items.size > 1) {
                     ReorderButtons(
                         canMoveUp = index > 0,
@@ -1384,6 +1542,8 @@ private fun BulletListEditor(
 @Composable
 private fun ChecklistEditor(
     items: List<ListItem>,
+    peerByIndex: Map<Int, String>,
+    onFocusIndexChanged: (Int?) -> Unit,
     isGroceryMode: Boolean,
     groupByAisle: Boolean,
     groceryHistory: List<GroceryHistoryItem>,
@@ -1396,6 +1556,7 @@ private fun ChecklistEditor(
     onMoveUp: (String) -> Unit,
     onMoveDown: (String) -> Unit,
     onRemoveItem: (String) -> Unit,
+    onUncheckAll: () -> Unit,
     onClearChecked: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1580,8 +1741,11 @@ private fun ChecklistEditor(
                 itemsIndexed(aisleItems, key = { _, item -> item.id }) { _, item ->
                     val norm = GroceryItemFormatter.normalizeName(item.text)
                     val hist = historyByNorm[norm]
+                    val fullIndex = items.indexOfFirst { it.id == item.id }
                     ChecklistRow(
                         item = item,
+                        focusedPeerName = peerByIndex[fullIndex],
+                        onFocusChanged = { focused -> onFocusIndexChanged(if (focused && fullIndex >= 0) fullIndex else null) },
                         isGroceryMode = true,
                         isFavorite = hist?.isFavorite == true,
                         showReorder = false,
@@ -1606,8 +1770,11 @@ private fun ChecklistEditor(
             itemsIndexed(unchecked, key = { _, item -> item.id }) { index, item ->
                 val norm = GroceryItemFormatter.normalizeName(item.text)
                 val hist = historyByNorm[norm]
+                val fullIndex = items.indexOfFirst { it.id == item.id }
                 ChecklistRow(
                     item = item,
+                    focusedPeerName = peerByIndex[fullIndex],
+                    onFocusChanged = { focused -> onFocusIndexChanged(if (focused && fullIndex >= 0) fullIndex else null) },
                     isGroceryMode = isGroceryMode,
                     isFavorite = hist?.isFavorite == true,
                     showReorder = unchecked.size > 1,
@@ -1700,8 +1867,13 @@ private fun ChecklistEditor(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    TextButton(onClick = onClearChecked) {
-                        Text(stringResource(R.string.action_clear_checked))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = onUncheckAll) {
+                            Text(stringResource(R.string.action_uncheck_all))
+                        }
+                        TextButton(onClick = onClearChecked) {
+                            Text(stringResource(R.string.action_clear_checked))
+                        }
                     }
                 }
             }
@@ -1713,8 +1885,11 @@ private fun ChecklistEditor(
                         enter = fadeIn() + expandVertically(),
                         exit = fadeOut() + shrinkVertically()
                     ) {
+                        val fullIndex = items.indexOfFirst { it.id == item.id }
                         ChecklistRow(
                             item = item,
+                            focusedPeerName = peerByIndex[fullIndex],
+                            onFocusChanged = { focused -> onFocusIndexChanged(if (focused && fullIndex >= 0) fullIndex else null) },
                             isGroceryMode = isGroceryMode,
                             isFavorite = false,
                             showReorder = false,
@@ -1741,8 +1916,28 @@ private fun ChecklistEditor(
 }
 
 @Composable
+private fun PeerRowBadge(name: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        shape = RoundedCornerShape(999.dp),
+        modifier = Modifier.padding(horizontal = 4.dp)
+    ) {
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+        )
+    }
+}
+
+@Composable
 private fun ChecklistRow(
     item: ListItem,
+    focusedPeerName: String? = null,
+    onFocusChanged: (Boolean) -> Unit = {},
     isGroceryMode: Boolean,
     isFavorite: Boolean,
     showReorder: Boolean,
@@ -1761,8 +1956,23 @@ private fun ChecklistRow(
     }
     val hasStructuredBadges = parsed != null && (!parsed.quantity.isNullOrBlank() || !parsed.note.isNullOrBlank())
 
+    val decoratedModifier = if (focusedPeerName != null) {
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f))
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(10.dp)
+            )
+            .padding(end = 4.dp)
+    } else {
+        modifier.fillMaxWidth()
+    }
+
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = decoratedModifier,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Checkbox(
@@ -1846,6 +2056,7 @@ private fun ChecklistRow(
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 modifier = Modifier
                     .weight(1f)
+                    .onFocusChanged { focus -> onFocusChanged(focus.isFocused) }
                     .padding(vertical = 8.dp)
             )
             if (isFavorite && !item.isChecked) {
@@ -1856,6 +2067,10 @@ private fun ChecklistRow(
                     modifier = Modifier.size(14.dp)
                 )
             }
+        }
+
+        if (focusedPeerName != null) {
+            PeerRowBadge(name = focusedPeerName)
         }
 
         if (isGroceryMode && !item.isChecked) {
@@ -1993,6 +2208,7 @@ private fun AddListItemRow(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ShareNoteBottomSheet(
+    noteTitle: String,
     shareDirection: ShareDirection,
     ownerName: String?,
     sharedWith: List<String>,
@@ -2002,6 +2218,7 @@ private fun ShareNoteBottomSheet(
     onRemoveEmail: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     var emailInput by remember { mutableStateOf("") }
 
     val feedbackMessage = when (feedback) {
@@ -2116,6 +2333,26 @@ private fun ShareNoteBottomSheet(
                             )
                         }
                     }
+                }
+                OutlinedButton(
+                    onClick = {
+                        val displayTitle = noteTitle.trim().ifBlank { context.getString(R.string.app_name) }
+                        val inviteText = context.getString(R.string.share_invite_message, displayTitle)
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, inviteText)
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, null))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.share_send_invite_btn))
                 }
             }
         }

@@ -11,7 +11,8 @@ import {
   NoteColor,
 } from '../../models/samlist.models';
 import { I18nService } from '../../services/i18n.service';
-import { LivePeer } from '../../services/live-sync.service';
+import { LiveOp, LivePeer } from '../../services/live-sync.service';
+import { LiveRowConflict } from '../../services/samlist-store.service';
 import {
   classifyGroceryAisle,
   formatGroceryItem,
@@ -33,7 +34,14 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
           </span>
           @if (primaryPeer(); as peer) {
             <span [class]="peer.editing ? 'pill pill-tertiary' : 'pill pill-secondary'">
-              ● {{ peer.editing ? i18n.t().peerEditing(peer.name) : i18n.t().peerViewing(peer.name) }}
+              ●
+              @if (peer.focusLine !== null && note().type === 'text') {
+                {{ i18n.t().peerEditingLine(peer.name, peer.focusLine) }}
+              } @else if (peer.editing) {
+                {{ i18n.t().peerEditing(peer.name) }}
+              } @else {
+                {{ i18n.t().peerViewing(peer.name) }}
+              }
             </span>
           }
           @if (showLiveUpdatedBadge()) {
@@ -64,6 +72,26 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
         </div>
 
         <div class="modal-body">
+          @if (liveConflict(); as conflict) {
+            <div class="info-banner info-banner-error" style="flex-direction: column; align-items: stretch; margin-bottom: 4px;">
+              <strong>
+                ⚠ {{ conflict.isPlainText ? i18n.t().liveConflictTextTitle(conflict.by) : i18n.t().liveConflictRowTitle(conflict.by) }}
+              </strong>
+              <div style="font-size: 0.88rem; opacity: 0.92;">“{{ conflict.remoteText.slice(0, 120) }}”</div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px;">
+                <button type="button" class="btn btn-primary" style="padding: 5px 10px; font-size: 0.84rem;" (click)="resolveConflict.emit('both')">
+                  {{ i18n.t().liveConflictKeepBoth }}
+                </button>
+                <button type="button" class="btn" style="padding: 5px 10px; font-size: 0.84rem;" (click)="resolveConflict.emit('mine')">
+                  {{ i18n.t().liveConflictKeepMine }}
+                </button>
+                <button type="button" class="btn" style="padding: 5px 10px; font-size: 0.84rem;" (click)="resolveConflict.emit('theirs')">
+                  {{ i18n.t().liveConflictUseTheirs(conflict.by) }}
+                </button>
+              </div>
+            </div>
+          }
+
           <input
             class="title-input"
             [ngModel]="title()"
@@ -118,6 +146,10 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
               class="text-editor"
               [ngModel]="plainText()"
               (ngModelChange)="onPlainTextChange($event)"
+              (keyup)="onTextCursorEvent($event)"
+              (click)="onTextCursorEvent($event)"
+              (focus)="onTextCursorEvent($event)"
+              (blur)="focusChange.emit({ focusIndex: null, focusLine: null })"
               [placeholder]="i18n.t().textPlaceholder"
             ></textarea>
           } @else {
@@ -128,12 +160,12 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
                     {{ i18n.t().aisles[group.aisle] }} ({{ group.list.length }})
                   </div>
                   @for (item of group.list; track item.id) {
-                    <div class="list-row">
+                    <div class="list-row" [class.list-row-peer-focused]="peerForItemId(item.id) !== null">
                       <input type="checkbox" [checked]="item.isChecked" (change)="toggleItem(item.id)" />
                       @if (editingItemId() !== item.id && hasBadges(item.text)) {
                         <div
                           style="flex: 1; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; cursor: text;"
-                          (click)="editingItemId.set(item.id)"
+                          (click)="startEditingItem(item.id)"
                         >
                           <span>{{ parseItem(item.text).name }}</span>
                           @if (parseItem(item.text).quantity; as qty) {
@@ -148,8 +180,12 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
                           class="list-row-input"
                           [ngModel]="item.text"
                           (ngModelChange)="updateItemText(item.id, $event)"
-                          (blur)="editingItemId.set(null)"
+                          (focus)="emitRowFocus(item.id)"
+                          (blur)="onItemBlur()"
                         />
+                      }
+                      @if (peerForItemId(item.id); as peerName) {
+                        <span class="peer-row-badge">{{ peerName }}</span>
                       }
                       <button type="button" class="btn btn-ghost" (click)="removeItem(item.id)">✕</button>
                     </div>
@@ -157,7 +193,7 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
                 }
               } @else {
                 @for (item of uncheckedItems(); track item.id) {
-                  <div class="list-row">
+                  <div class="list-row" [class.list-row-peer-focused]="peerForItemId(item.id) !== null">
                     @if (note().type === 'checklist') {
                       <input type="checkbox" [checked]="item.isChecked" (change)="toggleItem(item.id)" />
                     } @else {
@@ -167,7 +203,12 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
                       class="list-row-input"
                       [ngModel]="item.text"
                       (ngModelChange)="updateItemText(item.id, $event)"
+                      (focus)="emitRowFocus(item.id)"
+                      (blur)="focusChange.emit({ focusIndex: null, focusLine: null })"
                     />
+                    @if (peerForItemId(item.id); as peerName) {
+                      <span class="peer-row-badge">{{ peerName }}</span>
+                    }
                     <button type="button" class="btn btn-ghost" (click)="removeItem(item.id)">✕</button>
                   </div>
                 }
@@ -193,14 +234,24 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
                 <div style="margin-top: 16px;">
                   <div style="display: flex; align-items: center; justify-content: space-between;">
                     <span class="muted">{{ i18n.t().checkedHeader }} ({{ checkedItems().length }})</span>
-                    <button
-                      type="button"
-                      class="btn"
-                      style="padding: 4px 10px; font-size: 0.8rem;"
-                      (click)="clearChecked()"
-                    >
-                      {{ i18n.t().clearChecked }}
-                    </button>
+                    <div style="display: flex; gap: 6px;">
+                      <button
+                        type="button"
+                        class="btn"
+                        style="padding: 4px 10px; font-size: 0.8rem;"
+                        (click)="uncheckAll()"
+                      >
+                        {{ i18n.t().uncheckAll }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn"
+                        style="padding: 4px 10px; font-size: 0.8rem;"
+                        (click)="clearChecked()"
+                      >
+                        {{ i18n.t().clearChecked }}
+                      </button>
+                    </div>
                   </div>
                   @for (item of checkedItems(); track item.id) {
                     <div class="list-row">
@@ -225,6 +276,7 @@ export class NoteEditorModalComponent {
   readonly showLiveUpdatedBadge = input(false);
   readonly updatedBy = input<string | null>(null);
   readonly activePeers = input<LivePeer[]>([]);
+  readonly liveConflict = input<LiveRowConflict | null>(null);
 
   readonly primaryPeer = computed<LivePeer | null>(() => {
     const list = this.activePeers();
@@ -232,9 +284,16 @@ export class NoteEditorModalComponent {
   });
 
   readonly save = output<Note>();
+  readonly liveOp = output<LiveOp>();
+  readonly focusChange = output<{ focusIndex: number | null; focusLine: number | null }>();
+  readonly resolveConflict = output<'mine' | 'theirs' | 'both'>();
   readonly openShare = output<void>();
   readonly deleteNote = output<void>();
   readonly close = output<void>();
+
+  private titleOpTimer: ReturnType<typeof setTimeout> | null = null;
+  private textOpTimer: ReturnType<typeof setTimeout> | null = null;
+  private editOpTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly allColors = NOTE_COLORS;
   readonly allCategories = NOTE_CATEGORIES;
@@ -296,9 +355,41 @@ export class NoteEditorModalComponent {
     return Boolean(parsed.quantity || parsed.note);
   }
 
+  peerForItemId(itemId: string): string | null {
+    const idx = this.items().findIndex((i) => i.id === itemId);
+    if (idx < 0) return null;
+    const match = this.activePeers().find((p) => p.focusIndex === idx);
+    return match ? match.name : null;
+  }
+
+  emitRowFocus(itemId: string): void {
+    const idx = this.items().findIndex((i) => i.id === itemId);
+    this.focusChange.emit({ focusIndex: idx >= 0 ? idx : null, focusLine: null });
+  }
+
+  startEditingItem(itemId: string): void {
+    this.editingItemId.set(itemId);
+    this.emitRowFocus(itemId);
+  }
+
+  onItemBlur(): void {
+    this.editingItemId.set(null);
+    this.focusChange.emit({ focusIndex: null, focusLine: null });
+  }
+
+  onTextCursorEvent(event: Event): void {
+    const el = event.target as HTMLTextAreaElement | null;
+    if (!el) return;
+    const pos = el.selectionStart ?? 0;
+    const lineNum = el.value.slice(0, pos).split('\n').length;
+    this.focusChange.emit({ focusIndex: null, focusLine: lineNum });
+  }
+
   onTitleChange(next: string): void {
     this.title.set(next);
     this.emitCommit({ title: next });
+    if (this.titleOpTimer) clearTimeout(this.titleOpTimer);
+    this.titleOpTimer = setTimeout(() => this.liveOp.emit({ op: 'title', title: next }), 200);
   }
 
   onColorChange(next: NoteColor): void {
@@ -315,6 +406,8 @@ export class NoteEditorModalComponent {
   onPlainTextChange(next: string): void {
     this.plainText.set(next);
     this.emitCommit({ plainText: next });
+    if (this.textOpTimer) clearTimeout(this.textOpTimer);
+    this.textOpTimer = setTimeout(() => this.liveOp.emit({ op: 'text', text: next }), 300);
   }
 
   onRawChange(next: string): void {
@@ -355,30 +448,54 @@ export class NoteEditorModalComponent {
     const next = [...this.items(), { id: makeId(), text: finalText, isChecked: false }];
     this.items.set(next);
     this.draftItem.set('');
+    this.liveOp.emit({ op: 'add', text: finalText, checked: false });
     this.emitCommit({ items: next });
   }
 
   toggleItem(id: string): void {
+    const idx = this.items().findIndex((i) => i.id === id);
+    const target = idx >= 0 ? this.items()[idx] : null;
     const next = this.items().map((i) => (i.id === id ? { ...i, isChecked: !i.isChecked } : i));
     this.items.set(next);
+    if (target) {
+      this.liveOp.emit({ op: 'toggle', index: idx, text: target.text, checked: !target.isChecked });
+    }
     this.emitCommit({ items: next });
   }
 
   updateItemText(id: string, text: string): void {
+    const idx = this.items().findIndex((i) => i.id === id);
     const next = this.items().map((i) => (i.id === id ? { ...i, text } : i));
     this.items.set(next);
     this.emitCommit({ items: next });
+    if (idx >= 0) {
+      if (this.editOpTimer) clearTimeout(this.editOpTimer);
+      this.editOpTimer = setTimeout(() => this.liveOp.emit({ op: 'edit', index: idx, text }), 160);
+    }
   }
 
   removeItem(id: string): void {
+    const idx = this.items().findIndex((i) => i.id === id);
+    const target = idx >= 0 ? this.items()[idx] : null;
     const next = this.items().filter((i) => i.id !== id);
     this.items.set(next);
+    if (target) {
+      this.liveOp.emit({ op: 'delete', index: idx, text: target.text });
+    }
     this.emitCommit({ items: next });
   }
 
   clearChecked(): void {
     const next = this.items().filter((i) => !i.isChecked);
     this.items.set(next);
+    this.liveOp.emit({ op: 'clear_checked' });
+    this.emitCommit({ items: next });
+  }
+
+  uncheckAll(): void {
+    const next = this.items().map((i) => ({ ...i, isChecked: false }));
+    this.items.set(next);
+    this.liveOp.emit({ op: 'uncheck_all' });
     this.emitCommit({ items: next });
   }
 

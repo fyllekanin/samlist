@@ -4,9 +4,27 @@ export interface LivePeer {
   id: string;
   name: string;
   editing: boolean;
+  focusIndex: number | null;
+  focusLine: number | null;
 }
 
 export interface RemoteUpdateEvent {
+  by: string;
+  ts: number;
+}
+
+export interface LiveOp {
+  op: 'toggle' | 'edit' | 'add' | 'delete' | 'reorder' | 'clear_checked' | 'uncheck_all' | 'title' | 'text';
+  index?: number;
+  from?: number;
+  to?: number;
+  text?: string;
+  checked?: boolean;
+  title?: string;
+}
+
+export interface IncomingLiveOp {
+  op: LiveOp;
   by: string;
   ts: number;
 }
@@ -25,15 +43,24 @@ export class LiveSyncService {
 
   private ws: WebSocket | null = null;
   private activeDriveFileId: string | null = null;
+  private activeCryptoKey: CryptoKey | null = null;
   private activeName = 'Partner';
+  private currentEditing = false;
+  private currentFocusIndex: number | null = null;
+  private currentFocusLine: number | null = null;
   private closedManually = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private reconnectDelayMs = 3000;
   private onUpdatedCallback: ((evt: RemoteUpdateEvent) => void) | null = null;
+  private onOpCallback: ((evt: IncomingLiveOp) => void) | null = null;
 
   onRemoteUpdated(cb: (evt: RemoteUpdateEvent) => void): void {
     this.onUpdatedCallback = cb;
+  }
+
+  onIncomingOp(cb: (evt: IncomingLiveOp) => void): void {
+    this.onOpCallback = cb;
   }
 
   async connect(driveFileId: string, displayName: string): Promise<void> {
@@ -44,12 +71,41 @@ export class LiveSyncService {
     this.closedManually = false;
     this.activeDriveFileId = driveFileId;
     this.activeName = cleanName;
+    this.activeCryptoKey = await this.deriveAesKey(driveFileId);
     this.reconnectDelayMs = 3000;
     await this.openSocket(driveFileId, cleanName);
   }
 
+  setPresence(editing: boolean, focusIndex: number | null, focusLine: number | null): void {
+    this.currentEditing = editing;
+    this.currentFocusIndex = focusIndex;
+    this.currentFocusLine = focusLine;
+    this.sendJson({
+      type: 'presence',
+      name: this.activeName,
+      editing,
+      focusIndex,
+      focusLine,
+    });
+  }
+
   setEditing(editing: boolean): void {
-    this.sendJson({ type: 'presence', name: this.activeName, editing });
+    this.setPresence(editing, this.currentFocusIndex, this.currentFocusLine);
+  }
+
+  async sendOp(op: LiveOp): Promise<void> {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.activeCryptoKey) return;
+    try {
+      const { iv, ct } = await this.encryptPayload(this.activeCryptoKey, JSON.stringify(op));
+      this.sendJson({
+        type: 'op',
+        by: this.activeName,
+        iv,
+        ct,
+      });
+    } catch {
+      // Ignore transient crypto/socket errors; Drive save stays authoritative
+    }
   }
 
   notifyUpdated(by: string = this.activeName): void {
@@ -63,7 +119,7 @@ export class LiveSyncService {
 
   private async openSocket(driveFileId: string, displayName: string): Promise<void> {
     if (typeof WebSocket === 'undefined') return;
-    const roomHash = (await this.sha256Hex(driveFileId)).slice(0, 32);
+    const roomHash = (await this.sha256Hex(`samlist:room:${driveFileId}`)).slice(0, 32);
     if (this.closedManually || this.activeDriveFileId !== driveFileId) return;
 
     const url = `${DEFAULT_SYNC_WS_URL}/room/${roomHash}?name=${encodeURIComponent(displayName)}&clientId=${encodeURIComponent(this.clientId)}`;
@@ -74,30 +130,16 @@ export class LiveSyncService {
       if (this.ws !== socket) return;
       this.connected.set(true);
       this.reconnectDelayMs = 3000;
+      if (this.currentEditing || this.currentFocusIndex !== null || this.currentFocusLine !== null) {
+        this.setPresence(this.currentEditing, this.currentFocusIndex, this.currentFocusLine);
+      }
       if (this.pingTimer) clearInterval(this.pingTimer);
       this.pingTimer = setInterval(() => this.sendJson({ type: 'ping' }), 25_000);
     };
 
     socket.onmessage = (event) => {
       if (typeof event.data !== 'string') return;
-      try {
-        const msg = JSON.parse(event.data) as {
-          type?: string;
-          peers?: LivePeer[];
-          by?: string;
-          ts?: number;
-        };
-        if (msg.type === 'peers' && Array.isArray(msg.peers)) {
-          this.peers.set(msg.peers);
-        } else if (msg.type === 'updated') {
-          this.onUpdatedCallback?.({
-            by: msg.by?.trim() || 'Partner',
-            ts: msg.ts ?? Date.now(),
-          });
-        }
-      } catch {
-        // Ignore malformed relay frames
-      }
+      void this.handleMessage(event.data);
     };
 
     const handleClose = () => {
@@ -125,6 +167,45 @@ export class LiveSyncService {
         // ignore
       }
     };
+  }
+
+  private async handleMessage(raw: string): Promise<void> {
+    try {
+      const msg = JSON.parse(raw) as {
+        type?: string;
+        peers?: LivePeer[];
+        by?: string;
+        iv?: string;
+        ct?: string;
+        ts?: number;
+      };
+      if (msg.type === 'peers' && Array.isArray(msg.peers)) {
+        this.peers.set(
+          msg.peers.map((p) => ({
+            id: p.id,
+            name: p.name,
+            editing: Boolean(p.editing),
+            focusIndex: typeof p.focusIndex === 'number' ? p.focusIndex : null,
+            focusLine: typeof p.focusLine === 'number' ? p.focusLine : null,
+          }))
+        );
+      } else if (msg.type === 'op' && msg.iv && msg.ct && this.activeCryptoKey) {
+        const plain = await this.decryptPayload(this.activeCryptoKey, msg.iv, msg.ct);
+        const op = JSON.parse(plain) as LiveOp;
+        this.onOpCallback?.({
+          op,
+          by: msg.by?.trim() || 'Partner',
+          ts: msg.ts ?? Date.now(),
+        });
+      } else if (msg.type === 'updated') {
+        this.onUpdatedCallback?.({
+          by: msg.by?.trim() || 'Partner',
+          ts: msg.ts ?? Date.now(),
+        });
+      }
+    } catch {
+      // Ignore malformed or undecryptable frames
+    }
   }
 
   private scheduleReconnect(driveFileId: string, displayName: string): void {
@@ -159,6 +240,10 @@ export class LiveSyncService {
     this.peers.set([]);
     if (clearState) {
       this.activeDriveFileId = null;
+      this.activeCryptoKey = null;
+      this.currentEditing = false;
+      this.currentFocusIndex = null;
+      this.currentFocusLine = null;
     }
   }
 
@@ -172,11 +257,57 @@ export class LiveSyncService {
     }
   }
 
+  private async sha256Bytes(input: string): Promise<ArrayBuffer> {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+  }
+
   private async sha256Hex(input: string): Promise<string> {
-    const encoded = new TextEncoder().encode(input);
-    const buf = await crypto.subtle.digest('SHA-256', encoded);
+    const buf = await this.sha256Bytes(input);
     return Array.from(new Uint8Array(buf))
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
+  }
+
+  private async deriveAesKey(driveFileId: string): Promise<CryptoKey> {
+    const rawKey = await this.sha256Bytes(`samlist:key:${driveFileId}`);
+    return crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  }
+
+  private async encryptPayload(key: CryptoKey, plaintext: string): Promise<{ iv: string; ct: string }> {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const encoded = new TextEncoder().encode(plaintext);
+    const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, tagLength: 128 }, key, encoded);
+    return {
+      iv: this.bytesToBase64(iv),
+      ct: this.bytesToBase64(new Uint8Array(cipherBuf)),
+    };
+  }
+
+  private async decryptPayload(key: CryptoKey, ivBase64: string, ctBase64: string): Promise<string> {
+    const iv = this.base64ToBytes(ivBase64);
+    const ct = this.base64ToBytes(ctBase64);
+    const plainBuf = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: iv.buffer as ArrayBuffer, tagLength: 128 },
+      key,
+      ct.buffer as ArrayBuffer
+    );
+    return new TextDecoder().decode(plainBuf);
+  }
+
+  private bytesToBase64(bytes: Uint8Array): string {
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary);
+  }
+
+  private base64ToBytes(base64: string): Uint8Array {
+    const binary = atob(base64);
+    const out = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      out[i] = binary.charCodeAt(i);
+    }
+    return out;
   }
 }

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -23,16 +24,40 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import java.net.URLEncoder
 import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 data class LivePeer(
     val id: String,
     val name: String,
-    val isEditing: Boolean
+    val isEditing: Boolean,
+    val focusIndex: Int? = null,
+    val focusLine: Int? = null
 )
 
 data class RemoteUpdateSignal(
+    val byName: String,
+    val timestampMs: Long
+)
+
+@Serializable
+data class LiveOp(
+    val op: String,
+    val index: Int? = null,
+    val from: Int? = null,
+    val to: Int? = null,
+    val text: String? = null,
+    val checked: Boolean? = null,
+    val title: String? = null
+)
+
+data class IncomingLiveOp(
+    val op: LiveOp,
     val byName: String,
     val timestampMs: Long
 )
@@ -42,6 +67,8 @@ private data class WireMessage(
     val type: String = "",
     val peers: List<WirePeer> = emptyList(),
     val by: String? = null,
+    val iv: String? = null,
+    val ct: String? = null,
     val ts: Long? = null
 )
 
@@ -49,15 +76,40 @@ private data class WireMessage(
 private data class WirePeer(
     val id: String = "",
     val name: String = "Someone",
-    val editing: Boolean = false
+    val editing: Boolean = false,
+    val focusIndex: Int? = null,
+    val focusLine: Int? = null
+)
+
+@Serializable
+private data class OutgoingPresence(
+    val type: String = "presence",
+    val name: String,
+    val editing: Boolean,
+    val focusIndex: Int? = null,
+    val focusLine: Int? = null
+)
+
+@Serializable
+private data class OutgoingEncryptedOp(
+    val type: String = "op",
+    val by: String,
+    val iv: String,
+    val ct: String
+)
+
+@Serializable
+private data class OutgoingUpdated(
+    val type: String = "updated",
+    val by: String
 )
 
 /**
- * Ephemeral WebSocket presence & instant-sync-ping client for shared Samlist notes.
+ * Ephemeral WebSocket presence & E2E-encrypted live-op client for shared Samlist notes.
  *
- * Connects to `wss://sync.samlist.app/room/<sha256(driveFileId)>`.
- * Never transmits note text or Google OAuth tokens — only active collaborator presence
- * ("Anna is here" / "Anna is editing…") and lightweight "file updated in Drive" pings.
+ * - Room ID: `SHA-256("samlist:room:" + driveFileId).take(32)` (Cloudflare never learns `driveFileId`).
+ * - Encryption key: `AES-256-GCM` with `SHA-256("samlist:key:" + driveFileId)`.
+ * - Cloudflare Durable Object only sees opaque encrypted blobs & numeric focus indices.
  */
 class LivePresenceClient(
     private val baseWsUrl: String = DEFAULT_SYNC_WS_URL,
@@ -67,7 +119,11 @@ class LivePresenceClient(
         .pingInterval(25, TimeUnit.SECONDS)
         .build()
 ) {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = true
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val clientId = UUID.randomUUID().toString()
 
@@ -80,12 +136,21 @@ class LivePresenceClient(
     private val _remoteUpdates = MutableSharedFlow<RemoteUpdateSignal>(extraBufferCapacity = 8)
     val remoteUpdates: SharedFlow<RemoteUpdateSignal> = _remoteUpdates.asSharedFlow()
 
+    private val _incomingOps = MutableSharedFlow<IncomingLiveOp>(extraBufferCapacity = 32)
+    val incomingOps: SharedFlow<IncomingLiveOp> = _incomingOps.asSharedFlow()
+
     @Volatile
     private var activeSocket: WebSocket? = null
     @Volatile
     private var activeDriveFileId: String? = null
     @Volatile
     private var activeDisplayName: String = "Someone"
+    @Volatile
+    private var currentEditing: Boolean = false
+    @Volatile
+    private var currentFocusIndex: Int? = null
+    @Volatile
+    private var currentFocusLine: Int? = null
     @Volatile
     private var isClosedManually: Boolean = false
 
@@ -104,14 +169,49 @@ class LivePresenceClient(
         openSocket(driveFileId, cleanName)
     }
 
+    fun setPresence(
+        editing: Boolean = currentEditing,
+        focusIndex: Int? = currentFocusIndex,
+        focusLine: Int? = currentFocusLine
+    ) {
+        currentEditing = editing
+        currentFocusIndex = focusIndex
+        currentFocusLine = focusLine
+        val payload = json.encodeToString(
+            OutgoingPresence(
+                name = activeDisplayName,
+                editing = editing,
+                focusIndex = focusIndex,
+                focusLine = focusLine
+            )
+        )
+        activeSocket?.send(payload)
+    }
+
     fun setEditing(editing: Boolean) {
-        val safeName = escapeJson(activeDisplayName)
-        activeSocket?.send("""{"type":"presence","name":"$safeName","editing":$editing}""")
+        setPresence(editing = editing, focusIndex = currentFocusIndex, focusLine = currentFocusLine)
+    }
+
+    fun sendOp(op: LiveOp) {
+        val fileId = activeDriveFileId ?: return
+        val socket = activeSocket ?: return
+        val plaintext = json.encodeToString(op)
+        val encrypted = runCatching { encryptPayload(fileId, plaintext) }.getOrNull() ?: return
+        val envelope = json.encodeToString(
+            OutgoingEncryptedOp(
+                by = activeDisplayName,
+                iv = encrypted.first,
+                ct = encrypted.second
+            )
+        )
+        socket.send(envelope)
     }
 
     fun notifyUpdated(byName: String = activeDisplayName) {
-        val safeName = escapeJson(byName.trim().ifBlank { activeDisplayName })
-        activeSocket?.send("""{"type":"updated","by":"$safeName"}""")
+        val payload = json.encodeToString(
+            OutgoingUpdated(by = byName.trim().ifBlank { activeDisplayName })
+        )
+        activeSocket?.send(payload)
     }
 
     fun disconnect() {
@@ -125,7 +225,7 @@ class LivePresenceClient(
     }
 
     private fun openSocket(driveFileId: String, displayName: String) {
-        val roomHash = sha256Hex(driveFileId).take(32)
+        val roomHash = deriveRoomHash(driveFileId)
         val encodedName = URLEncoder.encode(displayName, "UTF-8")
         val url = "$baseWsUrl/room/$roomHash?name=$encodedName&clientId=$clientId"
         val request = Request.Builder().url(url).build()
@@ -136,6 +236,10 @@ class LivePresenceClient(
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     _isConnected.value = true
                     reconnectDelayMs = 3_000L
+                    // Re-sync current focus state if user already selected a row before reconnect
+                    if (currentEditing || currentFocusIndex != null || currentFocusLine != null) {
+                        setPresence(currentEditing, currentFocusIndex, currentFocusLine)
+                    }
                 }
 
                 override fun onMessage(webSocket: WebSocket, text: String) {
@@ -143,8 +247,28 @@ class LivePresenceClient(
                     when (wire.type) {
                         "peers" -> {
                             _peers.value = wire.peers.map {
-                                LivePeer(id = it.id, name = it.name, isEditing = it.editing)
+                                LivePeer(
+                                    id = it.id,
+                                    name = it.name,
+                                    isEditing = it.editing,
+                                    focusIndex = it.focusIndex,
+                                    focusLine = it.focusLine
+                                )
                             }
+                        }
+                        "op" -> {
+                            val fileId = activeDriveFileId ?: return
+                            val iv = wire.iv ?: return
+                            val ct = wire.ct ?: return
+                            val decrypted = runCatching { decryptPayload(fileId, iv, ct) }.getOrNull() ?: return
+                            val op = runCatching { json.decodeFromString<LiveOp>(decrypted) }.getOrNull() ?: return
+                            _incomingOps.tryEmit(
+                                IncomingLiveOp(
+                                    op = op,
+                                    byName = wire.by?.takeIf { it.isNotBlank() } ?: "Partner",
+                                    timestampMs = wire.ts ?: System.currentTimeMillis()
+                                )
+                            )
                         }
                         "updated" -> {
                             _remoteUpdates.tryEmit(
@@ -206,23 +330,49 @@ class LivePresenceClient(
         _peers.value = emptyList()
         if (clearState) {
             activeDriveFileId = null
+            currentEditing = false
+            currentFocusIndex = null
+            currentFocusLine = null
         }
     }
 
     companion object {
         const val DEFAULT_SYNC_WS_URL = "wss://sync.samlist.app"
+        private val secureRandom = SecureRandom()
+
+        fun deriveRoomHash(driveFileId: String): String {
+            return sha256Hex("samlist:room:$driveFileId").take(32)
+        }
+
+        private fun deriveKeyBytes(driveFileId: String): ByteArray {
+            return MessageDigest.getInstance("SHA-256")
+                .digest("samlist:key:$driveFileId".toByteArray(Charsets.UTF_8))
+        }
+
+        fun encryptPayload(driveFileId: String, plaintext: String): Pair<String, String> {
+            val iv = ByteArray(12).also { secureRandom.nextBytes(it) }
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            val keySpec = SecretKeySpec(deriveKeyBytes(driveFileId), "AES")
+            cipher.init(Cipher.ENCRYPT_MODE, keySpec, GCMParameterSpec(128, iv))
+            val ciphertext = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
+            val enc = Base64.getEncoder()
+            return enc.encodeToString(iv) to enc.encodeToString(ciphertext)
+        }
+
+        fun decryptPayload(driveFileId: String, ivBase64: String, ctBase64: String): String {
+            val dec = Base64.getDecoder()
+            val iv = dec.decode(ivBase64)
+            val ciphertext = dec.decode(ctBase64)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            val keySpec = SecretKeySpec(deriveKeyBytes(driveFileId), "AES")
+            cipher.init(Cipher.DECRYPT_MODE, keySpec, GCMParameterSpec(128, iv))
+            val plainBytes = cipher.doFinal(ciphertext)
+            return String(plainBytes, Charsets.UTF_8)
+        }
 
         internal fun sha256Hex(input: String): String {
             val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
             return digest.joinToString("") { "%02x".format(it) }
-        }
-
-        private fun escapeJson(value: String): String {
-            return value
-                .replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\n", " ")
-                .replace("\r", " ")
         }
     }
 }

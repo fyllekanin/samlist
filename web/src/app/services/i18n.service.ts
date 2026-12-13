@@ -24,6 +24,7 @@ export interface Translations {
   addGroceryPlaceholder: string;
   add: string;
   checkedHeader: string;
+  uncheckAll: string;
   clearChecked: string;
   groupByAisle: string;
   rawMd: string;
@@ -63,6 +64,12 @@ export interface Translations {
   liveUpdatedBy: (name: string) => string;
   peerViewing: (name: string) => string;
   peerEditing: (name: string) => string;
+  peerEditingLine: (name: string, line: number) => string;
+  liveConflictRowTitle: (name: string) => string;
+  liveConflictTextTitle: (name: string) => string;
+  liveConflictKeepMine: string;
+  liveConflictUseTheirs: (name: string) => string;
+  liveConflictKeepBoth: string;
   footerPrivacy: string;
   footerTerms: string;
   footerDownloadAndroid: string;
@@ -111,6 +118,7 @@ const DICTIONARY: Record<Lang, Translations> = {
     addGroceryPlaceholder: 'Add item (e.g. 2 liter milk, beef 800g)…',
     add: 'Add',
     checkedHeader: 'Checked',
+    uncheckAll: 'Uncheck all',
     clearChecked: 'Clear checked',
     groupByAisle: 'Group by aisle',
     rawMd: 'Raw .md',
@@ -156,6 +164,12 @@ const DICTIONARY: Record<Lang, Translations> = {
     liveUpdatedBy: (name) => `Updated by ${name}`,
     peerViewing: (name) => `${name} is viewing`,
     peerEditing: (name) => `${name} is editing…`,
+    peerEditingLine: (name, line) => `${name} is editing line ${line}`,
+    liveConflictRowTitle: (name) => `${name} also edited this row`,
+    liveConflictTextTitle: (name) => `${name} also edited this note`,
+    liveConflictKeepMine: 'Keep mine',
+    liveConflictUseTheirs: (name) => `Use ${name}'s`,
+    liveConflictKeepBoth: 'Keep both',
     footerPrivacy: 'Privacy Policy',
     footerTerms: 'Terms of Service',
     footerDownloadAndroid: 'Android (.apk)',
@@ -198,7 +212,7 @@ const DICTIONARY: Record<Lang, Translations> = {
     privacySections: [
       {
         heading: '1. Serverless by Design (No Developer Database)',
-        body: 'Samlist ("we", "the app") is a client-side application for Web (samlist.app) and Android (app.samlist). We do not operate a user database, analytics tracker, or ad network, and we never store, sell, or inspect your list contents. An optional ephemeral WebSocket relay (sync.samlist.app) relays only active presence ("viewing/editing") and sync-trigger pings using a one-way hash of the file ID — zero list contents or Google tokens ever pass through it.',
+        body: 'Samlist ("we", "the app") is a client-side application for Web (samlist.app) and Android (app.samlist). We do not operate a user database, analytics tracker, or ad network, and we never store, sell, or inspect your list contents. An optional ephemeral WebSocket relay (sync.samlist.app) relays only active presence ("viewing/editing") and client-side AES-256-GCM end-to-end encrypted live edits in memory — zero plaintext list contents or Google tokens are ever readable or stored on Cloudflare.',
       },
       {
         heading: '2. Google Drive Data Usage & Limited Use Compliance',
@@ -299,6 +313,7 @@ const DICTIONARY: Record<Lang, Translations> = {
     addGroceryPlaceholder: 'Lägg till vara (t.ex. 2 liter mjölk, nötfärs 800g)…',
     add: 'Lägg till',
     checkedHeader: 'Avbockade',
+    uncheckAll: 'Avmarkera alla',
     clearChecked: 'Rensa avbockade',
     groupByAisle: 'Gruppera avdelning',
     rawMd: 'Rå .md',
@@ -344,6 +359,12 @@ const DICTIONARY: Record<Lang, Translations> = {
     liveUpdatedBy: (name) => `Uppdaterad av ${name}`,
     peerViewing: (name) => `${name} tittar här`,
     peerEditing: (name) => `${name} redigerar…`,
+    peerEditingLine: (name, line) => `${name} redigerar rad ${line}`,
+    liveConflictRowTitle: (name) => `${name} ändrade också denna rad`,
+    liveConflictTextTitle: (name) => `${name} ändrade också anteckningen`,
+    liveConflictKeepMine: 'Behåll min',
+    liveConflictUseTheirs: (name) => `Använd ${name}s`,
+    liveConflictKeepBoth: 'Behåll båda',
     footerPrivacy: 'Integritetspolicy',
     footerTerms: 'Användarvillkor',
     footerDownloadAndroid: 'Android (.apk)',
@@ -386,7 +407,7 @@ const DICTIONARY: Record<Lang, Translations> = {
     privacySections: [
       {
         heading: '1. Serverlös arkitektur (ingen användardatabas)',
-        body: 'Samlist är en klientapplikation för webb (samlist.app) och Android (app.samlist). Vi driver ingen databas, spårning eller annonsering och lagrar, säljer eller läser aldrig innehållet i dina listor. En valfri tillfällig WebSocket-relätjänst (sync.samlist.app) skickar enbart närvarosignaler ("tittar/redigerar") och synk-pingar med en envägshash av fil-ID — inget listinnehåll och inga Google-token passerar någonsin via den.',
+        body: 'Samlist är en klientapplikation för webb (samlist.app) och Android (app.samlist). Vi driver ingen databas, spårning eller annonsering och lagrar, säljer eller läser aldrig innehållet i dina listor. En valfri tillfällig WebSocket-relätjänst (sync.samlist.app) skickar enbart närvarosignaler ("tittar/redigerar") och klientkrypterade (AES-256-GCM) live-ändringar i arbetsminnet — ingen klartext eller Google-token kan någonsin läsas eller lagras hos Cloudflare.',
       },
       {
         heading: '2. Användning av Google Drive-data (Limited Use)',

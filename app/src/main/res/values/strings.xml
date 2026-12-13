@@ -180,7 +180,7 @@
     <string name="stores_sheet_title">Store Arrival Alerts</string>
     <string name="stores_sheet_subtitle">Save your usual stores so Samlist reminds you when you walk in with items left on a matching list.</string>
     <string name="stores_find_nearby">Find nearby stores</string>
-    <string name="stores_searching">Searching OpenStreetMap…</string>
+    <string name="stores_searching">Finding nearby stores…</string>
     <string name="stores_save_here">Save here</string>
     <string name="stores_nearby_results">Nearby places found</string>
     <string name="stores_add_all">Add all</string>
@@ -285,11 +285,24 @@
     <string name="bg_location_disclosure_decline">Not now</string>
 
     <!-- Live sync & real-time presence -->
-    <string name="editor_live_updated_from_drive">Updated from Drive</string>
+    <string name="editor_live_updated_from_drive">Updated just now</string>
     <string name="editor_live_updated_by">Updated by %1$s</string>
-    <string name="editor_live_sync_active">Live sync</string>
+    <string name="editor_live_sync_active">Live</string>
     <string name="editor_peer_viewing">%1$s is viewing this list</string>
     <string name="editor_peer_editing">%1$s is editing…</string>
+    <string name="editor_peer_editing_line">%1$s is editing line %2$d</string>
+    <string name="live_conflict_row_title">%1$s also edited this row</string>
+    <string name="live_conflict_text_title">%1$s also edited this note</string>
+    <string name="live_conflict_keep_mine">Keep mine</string>
+    <string name="live_conflict_use_theirs">Use %1$s\'s</string>
+    <string name="live_conflict_keep_both">Keep both</string>
+
+    <!-- Partner-friendly conveniences -->
+    <string name="action_uncheck_all">Uncheck all</string>
+    <string name="share_send_invite_btn">Send invite link (SMS / WhatsApp)</string>
+    <string name="share_invite_message">I shared \"%1$s\" with you in Samlist! Tap here to add it: https://samlist.app/?import=1</string>
+    <string name="update_available_banner">New version available (%1$s)</string>
+    <string name="update_download_action">Update</string>
 
     <!-- drive.file Shared Import -->
     <string name="import_shared_title">Import shared list from Drive</string>

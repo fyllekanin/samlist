@@ -17,6 +17,8 @@ import app.samlist.data.model.SavedPlace
 import app.samlist.data.model.ShareDirection
 import app.samlist.data.model.SyncStatus
 import app.samlist.data.repository.NoteRepository
+import app.samlist.data.sync.IncomingLiveOp
+import app.samlist.data.sync.LiveOp
 import app.samlist.data.sync.LivePeer
 import app.samlist.data.sync.LivePresenceClient
 import kotlinx.coroutines.Job
@@ -34,6 +36,14 @@ sealed interface ShareFeedback {
     data class Removed(val email: String) : ShareFeedback
     data class RemoveFailed(val reason: String) : ShareFeedback
 }
+
+data class LiveRowConflict(
+    val byName: String,
+    val itemIndex: Int?,
+    val myText: String,
+    val remoteText: String,
+    val isPlainText: Boolean = false
+)
 
 data class EditorUiState(
     val noteId: String = "",
@@ -65,6 +75,7 @@ data class EditorUiState(
     val isDriveConnected: Boolean = false,
     val liveSyncActive: Boolean = false,
     val activePeers: List<LivePeer> = emptyList(),
+    val liveRowConflict: LiveRowConflict? = null,
     val remoteUpdateBannerVisible: Boolean = false,
     val remoteUpdatedBy: String? = null,
     val shareFeedback: ShareFeedback? = null
@@ -97,9 +108,14 @@ class EditorViewModel(
     private var fastPushJob: Job? = null
     private var editingIdleJob: Job? = null
     private var liveBannerJob: Job? = null
+    private var throttledEditOpJob: Job? = null
+    private var throttledTitleOpJob: Job? = null
+    private var throttledTextOpJob: Job? = null
     private var lastLocalEditAtMs: Long = 0L
     private var hasPendingChanges: Boolean = false
     private var activeDriveFileId: String? = null
+    private var focusedItemIndex: Int? = null
+    private var focusedPlainText: Boolean = false
     private val livePresenceClient = LivePresenceClient()
 
     init {
@@ -133,7 +149,307 @@ class EditorViewModel(
                 pullSingleNoteAndRefresh(updatedBy = signal.byName)
             }
         }
+        viewModelScope.launch {
+            livePresenceClient.incomingOps.collect { incoming ->
+                applyIncomingLiveOp(incoming)
+            }
+        }
         startFallbackPolling()
+    }
+
+    fun onItemFocusChanged(itemIndex: Int?) {
+        focusedItemIndex = itemIndex
+        if (itemIndex != null) focusedPlainText = false
+        val state = _uiState.value
+        val isShared = state.shareDirection != ShareDirection.PERSONAL || state.sharedWith.isNotEmpty()
+        if (!repository.isDriveConnected || !isShared) return
+        livePresenceClient.setPresence(
+            editing = itemIndex != null,
+            focusIndex = itemIndex,
+            focusLine = null
+        )
+    }
+
+    fun onPlainTextCursorLineChanged(lineNumber: Int?) {
+        focusedPlainText = lineNumber != null
+        if (lineNumber != null) focusedItemIndex = null
+        val state = _uiState.value
+        val isShared = state.shareDirection != ShareDirection.PERSONAL || state.sharedWith.isNotEmpty()
+        if (!repository.isDriveConnected || !isShared) return
+        livePresenceClient.setPresence(
+            editing = lineNumber != null,
+            focusIndex = null,
+            focusLine = lineNumber
+        )
+    }
+
+    fun resolveLiveConflictKeepMine() {
+        val conflict = _uiState.value.liveRowConflict ?: return
+        _uiState.update { it.copy(liveRowConflict = null) }
+        if (conflict.isPlainText) {
+            emitLiveOpIfShared(LiveOp(op = "text", text = _uiState.value.plainText))
+        } else if (conflict.itemIndex != null && conflict.itemIndex in _uiState.value.items.indices) {
+            emitLiveOpIfShared(
+                LiveOp(op = "edit", index = conflict.itemIndex, text = _uiState.value.items[conflict.itemIndex].text)
+            )
+        }
+        saveImmediately()
+    }
+
+    fun resolveLiveConflictUseRemote() {
+        val conflict = _uiState.value.liveRowConflict ?: return
+        _uiState.update { state ->
+            if (conflict.isPlainText) {
+                val raw = MarkdownNoteParser.serialize(
+                    type = NoteType.TEXT,
+                    plainText = conflict.remoteText,
+                    color = state.color,
+                    category = state.category
+                )
+                state.copy(plainText = conflict.remoteText, rawMarkdown = raw, liveRowConflict = null)
+            } else {
+                val idx = conflict.itemIndex
+                if (idx == null || idx !in state.items.indices) {
+                    state.copy(liveRowConflict = null)
+                } else {
+                    val updatedItems = state.items.mapIndexed { i, item ->
+                        if (i == idx) item.copy(text = conflict.remoteText) else item
+                    }
+                    val raw = MarkdownNoteParser.serialize(
+                        type = state.type,
+                        items = updatedItems,
+                        color = state.color,
+                        category = state.category
+                    )
+                    state.copy(items = updatedItems, rawMarkdown = raw, liveRowConflict = null)
+                }
+            }
+        }
+        saveImmediately()
+    }
+
+    fun resolveLiveConflictKeepBoth() {
+        val conflict = _uiState.value.liveRowConflict ?: return
+        if (conflict.isPlainText) {
+            val merged = buildString {
+                append(_uiState.value.plainText.trimEnd())
+                if (isNotEmpty()) append("\n\n")
+                append(conflict.remoteText.trimStart())
+            }
+            _uiState.update { state ->
+                val raw = MarkdownNoteParser.serialize(
+                    type = NoteType.TEXT,
+                    plainText = merged,
+                    color = state.color,
+                    category = state.category
+                )
+                state.copy(plainText = merged, rawMarkdown = raw, liveRowConflict = null)
+            }
+            emitLiveOpIfShared(LiveOp(op = "text", text = merged))
+            saveImmediately()
+        } else {
+            val remoteClean = conflict.remoteText.trim()
+            _uiState.update { state ->
+                val updatedItems = if (remoteClean.isNotEmpty()) {
+                    state.items + ListItem(text = remoteClean, isChecked = false)
+                } else {
+                    state.items
+                }
+                val raw = MarkdownNoteParser.serialize(
+                    type = state.type,
+                    items = updatedItems,
+                    color = state.color,
+                    category = state.category
+                )
+                state.copy(items = updatedItems, rawMarkdown = raw, liveRowConflict = null)
+            }
+            if (remoteClean.isNotEmpty()) {
+                emitLiveOpIfShared(LiveOp(op = "add", text = remoteClean, checked = false))
+            }
+            if (conflict.itemIndex != null && conflict.itemIndex in _uiState.value.items.indices) {
+                emitLiveOpIfShared(
+                    LiveOp(op = "edit", index = conflict.itemIndex, text = _uiState.value.items[conflict.itemIndex].text)
+                )
+            }
+            saveImmediately()
+        }
+    }
+
+    private fun applyIncomingLiveOp(incoming: IncomingLiveOp) {
+        val op = incoming.op
+        var changed = false
+        val editedRecently = System.currentTimeMillis() - lastLocalEditAtMs < SAME_ROW_CONFLICT_WINDOW_MS
+        _uiState.update { state ->
+            when (op.op) {
+                "title" -> {
+                    val nextTitle = op.title ?: return@update state
+                    if (nextTitle == state.title) return@update state
+                    changed = true
+                    state.copy(title = nextTitle)
+                }
+                "text" -> {
+                    val nextText = op.text ?: return@update state
+                    if (nextText == state.plainText) return@update state
+                    if (focusedPlainText && editedRecently) {
+                        return@update state.copy(
+                            liveRowConflict = LiveRowConflict(
+                                byName = incoming.byName,
+                                itemIndex = null,
+                                myText = state.plainText,
+                                remoteText = nextText,
+                                isPlainText = true
+                            )
+                        )
+                    }
+                    changed = true
+                    val raw = MarkdownNoteParser.serialize(
+                        type = NoteType.TEXT,
+                        plainText = nextText,
+                        color = state.color,
+                        category = state.category
+                    )
+                    state.copy(plainText = nextText, rawMarkdown = raw)
+                }
+                "toggle" -> {
+                    val checked = op.checked ?: return@update state
+                    val targetIdx = resolveTargetIndex(state.items, op.index, op.text)
+                    if (targetIdx !in state.items.indices) return@update state
+                    if (state.items[targetIdx].isChecked == checked) return@update state
+                    changed = true
+                    val updatedItems = state.items.mapIndexed { idx, item ->
+                        if (idx == targetIdx) item.copy(isChecked = checked) else item
+                    }
+                    val raw = MarkdownNoteParser.serialize(
+                        type = state.type,
+                        items = updatedItems,
+                        color = state.color,
+                        category = state.category
+                    )
+                    state.copy(items = updatedItems, rawMarkdown = raw)
+                }
+                "edit" -> {
+                    val newText = op.text ?: return@update state
+                    val targetIdx = op.index ?: return@update state
+                    if (targetIdx !in state.items.indices) return@update state
+                    if (state.items[targetIdx].text == newText) return@update state
+                    if (focusedItemIndex == targetIdx && editedRecently) {
+                        return@update state.copy(
+                            liveRowConflict = LiveRowConflict(
+                                byName = incoming.byName,
+                                itemIndex = targetIdx,
+                                myText = state.items[targetIdx].text,
+                                remoteText = newText,
+                                isPlainText = false
+                            )
+                        )
+                    }
+                    changed = true
+                    val updatedItems = state.items.mapIndexed { idx, item ->
+                        if (idx == targetIdx) item.copy(text = newText) else item
+                    }
+                    val raw = MarkdownNoteParser.serialize(
+                        type = state.type,
+                        items = updatedItems,
+                        color = state.color,
+                        category = state.category
+                    )
+                    state.copy(items = updatedItems, rawMarkdown = raw)
+                }
+                "add" -> {
+                    val newText = op.text?.trim()?.takeIf { it.isNotEmpty() } ?: return@update state
+                    val checked = op.checked ?: false
+                    changed = true
+                    val updatedItems = state.items + ListItem(text = newText, isChecked = checked)
+                    val raw = MarkdownNoteParser.serialize(
+                        type = state.type,
+                        items = updatedItems,
+                        color = state.color,
+                        category = state.category
+                    )
+                    state.copy(items = updatedItems, rawMarkdown = raw)
+                }
+                "delete" -> {
+                    val targetIdx = resolveTargetIndex(state.items, op.index, op.text)
+                    if (targetIdx !in state.items.indices) return@update state
+                    changed = true
+                    val updatedItems = state.items.filterIndexed { idx, _ -> idx != targetIdx }
+                    val raw = MarkdownNoteParser.serialize(
+                        type = state.type,
+                        items = updatedItems,
+                        color = state.color,
+                        category = state.category
+                    )
+                    state.copy(items = updatedItems, rawMarkdown = raw)
+                }
+                "reorder" -> {
+                    val fromIdx = op.from ?: return@update state
+                    val toIdx = op.to ?: return@update state
+                    if (fromIdx !in state.items.indices || toIdx !in state.items.indices || fromIdx == toIdx) {
+                        return@update state
+                    }
+                    changed = true
+                    val list = state.items.toMutableList()
+                    val moved = list.removeAt(fromIdx)
+                    list.add(toIdx, moved)
+                    val raw = MarkdownNoteParser.serialize(
+                        type = state.type,
+                        items = list,
+                        color = state.color,
+                        category = state.category
+                    )
+                    state.copy(items = list, rawMarkdown = raw)
+                }
+                "clear_checked" -> {
+                    val remaining = state.items.filterNot { it.isChecked }
+                    if (remaining.size == state.items.size) return@update state
+                    changed = true
+                    val raw = MarkdownNoteParser.serialize(
+                        type = state.type,
+                        items = remaining,
+                        color = state.color,
+                        category = state.category
+                    )
+                    state.copy(items = remaining, rawMarkdown = raw)
+                }
+                "uncheck_all" -> {
+                    if (state.items.none { it.isChecked }) return@update state
+                    changed = true
+                    val unchecked = state.items.map { it.copy(isChecked = false) }
+                    val raw = MarkdownNoteParser.serialize(
+                        type = state.type,
+                        items = unchecked,
+                        color = state.color,
+                        category = state.category
+                    )
+                    state.copy(items = unchecked, rawMarkdown = raw)
+                }
+                else -> state
+            }
+        }
+        if (changed) {
+            showRemoteUpdatedBanner(incoming.byName)
+        }
+    }
+
+    private fun resolveTargetIndex(items: List<ListItem>, preferredIndex: Int?, expectedText: String?): Int {
+        if (preferredIndex != null && preferredIndex in items.indices) {
+            if (expectedText == null || items[preferredIndex].text == expectedText) {
+                return preferredIndex
+            }
+        }
+        if (expectedText != null) {
+            val byText = items.indexOfFirst { it.text == expectedText }
+            if (byText >= 0) return byText
+        }
+        return preferredIndex ?: -1
+    }
+
+    private fun emitLiveOpIfShared(op: LiveOp) {
+        val state = _uiState.value
+        val isShared = state.shareDirection != ShareDirection.PERSONAL || state.sharedWith.isNotEmpty()
+        if (repository.isDriveConnected && isShared && livePresenceClient.isConnected.value) {
+            livePresenceClient.sendOp(op)
+        }
     }
 
     private fun myDisplayName(): String {
@@ -219,7 +535,7 @@ class EditorViewModel(
 
         fastPushJob?.cancel()
         fastPushJob = viewModelScope.launch {
-            delay(650L)
+            delay(1_400L)
             val pushResult = repository.pushSingleNote(noteId)
             if (pushResult.isSuccess) {
                 if (activeDriveFileId == null) {
@@ -268,6 +584,11 @@ class EditorViewModel(
     fun updateTitle(title: String) {
         _uiState.update { it.copy(title = title) }
         scheduleSave()
+        throttledTitleOpJob?.cancel()
+        throttledTitleOpJob = viewModelScope.launch {
+            delay(200L)
+            emitLiveOpIfShared(LiveOp(op = "title", title = title))
+        }
     }
 
     fun updateColor(color: NoteColor) {
@@ -354,6 +675,11 @@ class EditorViewModel(
             state.copy(plainText = text, rawMarkdown = raw)
         }
         scheduleSave()
+        throttledTextOpJob?.cancel()
+        throttledTextOpJob = viewModelScope.launch {
+            delay(300L)
+            emitLiveOpIfShared(LiveOp(op = "text", text = text))
+        }
     }
 
     fun toggleGroupByAisle() {
@@ -381,6 +707,7 @@ class EditorViewModel(
             )
             state.copy(items = updatedItems, rawMarkdown = raw)
         }
+        emitLiveOpIfShared(LiveOp(op = "add", text = formattedText, checked = false))
         saveImmediately()
         if (currentState.isGroceryMode) {
             viewModelScope.launch { repository.recordGroceryItemAdded(formattedText) }
@@ -433,7 +760,9 @@ class EditorViewModel(
         recurrenceDays: Int?
     ) {
         val formatted = GroceryItemFormatter.format(name, quantity, note)
+        var updatedIdx = -1
         _uiState.update { state ->
+            updatedIdx = state.items.indexOfFirst { it.id == itemId }
             val updatedItems = state.items.map { item ->
                 if (item.id == itemId) item.copy(text = formatted) else item
             }
@@ -444,6 +773,9 @@ class EditorViewModel(
                 category = state.category
             )
             state.copy(items = updatedItems, rawMarkdown = raw)
+        }
+        if (updatedIdx >= 0) {
+            emitLiveOpIfShared(LiveOp(op = "edit", index = updatedIdx, text = formatted))
         }
         saveImmediately()
         viewModelScope.launch {
@@ -459,7 +791,9 @@ class EditorViewModel(
     }
 
     fun updateListItemText(itemId: String, newText: String) {
+        var editedIndex = -1
         _uiState.update { state ->
+            editedIndex = state.items.indexOfFirst { it.id == itemId }
             val updatedItems = state.items.map { item ->
                 if (item.id == itemId) item.copy(text = newText) else item
             }
@@ -472,15 +806,29 @@ class EditorViewModel(
             state.copy(items = updatedItems, rawMarkdown = raw)
         }
         scheduleSave()
+        if (editedIndex >= 0) {
+            val idx = editedIndex
+            throttledEditOpJob?.cancel()
+            throttledEditOpJob = viewModelScope.launch {
+                delay(160L)
+                emitLiveOpIfShared(LiveOp(op = "edit", index = idx, text = newText))
+            }
+        }
     }
 
     fun toggleChecklistItem(itemId: String) {
         var checkedItemText: String? = null
+        var toggledIndex = -1
+        var toggledText: String? = null
+        var toggledChecked = false
         val isGrocery = _uiState.value.isGroceryMode
         _uiState.update { state ->
-            val updatedItems = state.items.map { item ->
+            val updatedItems = state.items.mapIndexed { idx, item ->
                 if (item.id == itemId) {
                     val nowChecked = !item.isChecked
+                    toggledIndex = idx
+                    toggledText = item.text
+                    toggledChecked = nowChecked
                     if (nowChecked) checkedItemText = item.text
                     item.copy(isChecked = nowChecked)
                 } else {
@@ -494,6 +842,11 @@ class EditorViewModel(
                 category = state.category
             )
             state.copy(items = updatedItems, rawMarkdown = raw)
+        }
+        if (toggledIndex >= 0) {
+            emitLiveOpIfShared(
+                LiveOp(op = "toggle", index = toggledIndex, text = toggledText, checked = toggledChecked)
+            )
         }
         saveImmediately()
         val bought = checkedItemText
@@ -528,6 +881,7 @@ class EditorViewModel(
 
             list[index] = list[swapIndex]
             list[swapIndex] = targetItem
+            emitLiveOpIfShared(LiveOp(op = "reorder", from = index, to = swapIndex))
             val raw = MarkdownNoteParser.serialize(
                 type = state.type,
                 items = list,
@@ -540,7 +894,11 @@ class EditorViewModel(
     }
 
     fun removeListItem(itemId: String) {
+        var removedIndex = -1
+        var removedText: String? = null
         _uiState.update { state ->
+            removedIndex = state.items.indexOfFirst { it.id == itemId }
+            removedText = state.items.getOrNull(removedIndex)?.text
             val updatedItems = state.items.filterNot { it.id == itemId }
             val raw = MarkdownNoteParser.serialize(
                 type = state.type,
@@ -549,6 +907,9 @@ class EditorViewModel(
                 category = state.category
             )
             state.copy(items = updatedItems, rawMarkdown = raw)
+        }
+        if (removedIndex >= 0) {
+            emitLiveOpIfShared(LiveOp(op = "delete", index = removedIndex, text = removedText))
         }
         saveImmediately()
     }
@@ -564,6 +925,22 @@ class EditorViewModel(
             )
             state.copy(items = remaining, rawMarkdown = raw)
         }
+        emitLiveOpIfShared(LiveOp(op = "clear_checked"))
+        saveImmediately()
+    }
+
+    fun uncheckAllItems() {
+        _uiState.update { state ->
+            val unchecked = state.items.map { it.copy(isChecked = false) }
+            val raw = MarkdownNoteParser.serialize(
+                type = state.type,
+                items = unchecked,
+                color = state.color,
+                category = state.category
+            )
+            state.copy(items = unchecked, rawMarkdown = raw)
+        }
+        emitLiveOpIfShared(LiveOp(op = "uncheck_all"))
         saveImmediately()
     }
 
@@ -854,6 +1231,7 @@ class EditorViewModel(
     companion object {
         private const val FALLBACK_POLL_INTERVAL_MS = 12_000L
         private const val LIVE_SYNC_EDIT_COOLDOWN_MS = 1_800L
+        private const val SAME_ROW_CONFLICT_WINDOW_MS = 3_500L
     }
 
     class Factory(
