@@ -308,4 +308,7 @@
     <string name="import_shared_title">Hämta delad lista från Drive</string>
     <string name="import_shared_body">Välj en delad lista en gång på samlist.app och dra nedåt här för att synka — sen hålls den uppdaterad automatiskt.</string>
     <string name="import_shared_button">Hämta från Drive</string>
+    <string name="onboarding_drive_title">Synka &amp; dela med Google Drive</string>
+    <string name="onboarding_drive_body">Anslut ditt Google-konto så säkerhetskopieras och delas dina listor direkt med din partner.</string>
+    <string name="onboarding_drive_connect">Anslut Google Drive</string>
 </resources>

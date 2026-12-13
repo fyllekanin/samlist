@@ -2,6 +2,8 @@ package app.samlist.data.sync
 
 import app.samlist.data.markdown.MarkdownNoteParser
 import app.samlist.data.model.ListItem
+import app.samlist.data.model.NoteCategory
+import app.samlist.data.model.NoteColor
 import app.samlist.data.model.NoteType
 
 /**
@@ -17,6 +19,8 @@ object NoteConflictMerger {
     ): String {
         val localParsed = MarkdownNoteParser.parse(localMarkdown, fallbackType = type)
         val remoteParsed = MarkdownNoteParser.parse(remoteMarkdown, fallbackType = type)
+        val mergedColor = if (localParsed.color != NoteColor.DEFAULT) localParsed.color else remoteParsed.color
+        val mergedCategory = if (localParsed.category != NoteCategory.NONE) localParsed.category else remoteParsed.category
 
         return when (type) {
             NoteType.CHECKLIST -> {
@@ -39,7 +43,9 @@ object NoteConflictMerger {
                 }
                 MarkdownNoteParser.serialize(
                     type = NoteType.CHECKLIST,
-                    items = mergedByKey.values.toList()
+                    items = mergedByKey.values.toList(),
+                    color = mergedColor,
+                    category = mergedCategory
                 )
             }
 
@@ -51,7 +57,9 @@ object NoteConflictMerger {
                 }
                 MarkdownNoteParser.serialize(
                     type = NoteType.BULLET_LIST,
-                    items = mergedByKey.values.toList()
+                    items = mergedByKey.values.toList(),
+                    color = mergedColor,
+                    category = mergedCategory
                 )
             }
 
@@ -66,7 +74,9 @@ object NoteConflictMerger {
                 }
                 MarkdownNoteParser.serialize(
                     type = NoteType.TEXT,
-                    plainText = combined
+                    plainText = combined,
+                    color = mergedColor,
+                    category = mergedCategory
                 )
             }
         }

@@ -796,3 +796,26 @@ select {
     padding-bottom: 72px;
   }
 }
+
+.undo-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  background: var(--text);
+  color: var(--bg);
+  padding: 10px 16px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  font-size: 0.92rem;
+}
+
+@media (max-width: 680px) {
+  .undo-toast {
+    bottom: 84px;
+  }
+}

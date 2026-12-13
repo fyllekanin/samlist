@@ -1,6 +1,6 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { ENV } from '../config/env.generated';
-import { DriveUser, HomeTab, Note, NoteCollection, NoteType } from '../models/samlist.models';
+import { DriveUser, HomeTab, Note, NoteCollection, NoteColor, NoteType } from '../models/samlist.models';
 import { makeId, parseMarkdown, serializeMarkdown } from '../utils/markdown.util';
 import { DriveApiService, DriveAuthExpiredError } from './drive-api.service';
 import { I18nService } from './i18n.service';
@@ -54,6 +54,7 @@ export class SamlistStoreService {
   readonly liveUpdatedNoteId = signal<string | null>(null);
   readonly liveUpdatedBy = signal<string | null>(null);
   readonly liveRowConflict = signal<LiveRowConflict | null>(null);
+  readonly deletedNoteUndo = signal<Note | null>(null);
 
   readonly activeCollectionId = signal<string | null>(null);
   readonly editingNoteId = signal<string | null>(null);
@@ -69,6 +70,9 @@ export class SamlistStoreService {
   private localFocusPlainText = false;
   private liveBadgeTimer: ReturnType<typeof setTimeout> | null = null;
   private editingIdleTimer: ReturnType<typeof setTimeout> | null = null;
+  private undoToastTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingDriveSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingDriveSaveNote: Note | null = null;
 
   readonly activeCollection = computed(() => {
     const id = this.activeCollectionId();
@@ -300,7 +304,10 @@ export class SamlistStoreService {
     }
   }
 
-  setLiveFocus(focusIndex: number | null, focusLine: number | null): void {
+  setLiveFocus(focusIndex: number | null, focusLine: number | null, blurredIndex?: number | null): void {
+    if (blurredIndex !== undefined && blurredIndex !== null && focusIndex === null && this.localFocusIndex !== blurredIndex) {
+      return;
+    }
     this.localFocusIndex = focusIndex;
     this.localFocusPlainText = focusLine !== null;
     const note = this.editingNote();
@@ -674,7 +681,7 @@ export class SamlistStoreService {
     }
   }
 
-  async saveNote(updated: Note): Promise<void> {
+  saveNote(updated: Note, immediate = false): void {
     this.lastLocalSaveAt = Date.now();
     this.notes.update((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
     const isShared = updated.shareDirection !== 'personal' || updated.sharedWith.length > 0;
@@ -684,29 +691,113 @@ export class SamlistStoreService {
       this.editingIdleTimer = setTimeout(() => this.liveSync.setEditing(false), 3000);
     }
 
+    if (!this.accessToken()) return;
+
+    this.pendingDriveSaveNote = updated;
+    if (this.pendingDriveSaveTimer) {
+      clearTimeout(this.pendingDriveSaveTimer);
+      this.pendingDriveSaveTimer = null;
+    }
+
+    if (immediate) {
+      void this.flushPendingNoteSave();
+    } else {
+      this.pendingDriveSaveTimer = setTimeout(() => {
+        this.pendingDriveSaveTimer = null;
+        void this.flushPendingNoteSave();
+      }, 900);
+    }
+  }
+
+  async flushPendingNoteSave(): Promise<void> {
+    if (this.pendingDriveSaveTimer) {
+      clearTimeout(this.pendingDriveSaveTimer);
+      this.pendingDriveSaveTimer = null;
+    }
+    const toSave = this.pendingDriveSaveNote;
+    this.pendingDriveSaveNote = null;
+    if (!toSave) return;
+
+    const token = this.accessToken();
+    if (!token) return;
+
+    try {
+      // Pull freshest driveFileId in case note was just created
+      const latestLocal = this.notes().find((n) => n.id === toSave.id) ?? toSave;
+      const mergedToSave: Note = { ...toSave, driveFileId: toSave.driveFileId ?? latestLocal.driveFileId };
+      const parentCol = this.collections().find((c) => c.id === mergedToSave.collectionId);
+      const driveId = await this.drive.saveNote(token, mergedToSave, parentCol?.driveFolderId);
+      if (!mergedToSave.driveFileId) {
+        this.notes.update((prev) => prev.map((n) => (n.id === mergedToSave.id ? { ...n, driveFileId: driveId } : n)));
+      }
+      const isShared = mergedToSave.shareDirection !== 'personal' || mergedToSave.sharedWith.length > 0;
+      if (isShared) {
+        const myName =
+          this.driveUser()?.displayName?.trim() ||
+          this.driveUser()?.emailAddress?.split('@')[0]?.trim() ||
+          'Partner';
+        this.liveSync.notifyUpdated(myName);
+      }
+    } catch (err) {
+      this.handleDriveError(err, 'Save failed.');
+    }
+  }
+
+  closeEditor(): void {
+    void this.flushPendingNoteSave();
+    this.editingNoteId.set(null);
+  }
+
+  async moveNoteToCollection(note: Note, targetCollectionId: string | null): Promise<void> {
+    if (note.collectionId === targetCollectionId) return;
+    const prevCol = this.collections().find((c) => c.id === note.collectionId) ?? null;
+    const nextCol = this.collections().find((c) => c.id === targetCollectionId) ?? null;
+    const updated: Note = {
+      ...note,
+      collectionId: targetCollectionId,
+      updatedAt: Date.now(),
+    };
+    this.notes.update((prev) => prev.map((n) => (n.id === note.id ? updated : n)));
+    const token = this.accessToken();
+    if (token && note.driveFileId) {
+      try {
+        await this.drive.moveNoteParent(token, note.driveFileId, nextCol?.driveFolderId ?? null, prevCol?.driveFolderId ?? null);
+      } catch (err) {
+        this.handleDriveError(err, 'Move failed.');
+      }
+    }
+  }
+
+  async renameCollection(col: NoteCollection, newTitle: string): Promise<void> {
+    const clean = newTitle.trim();
+    if (!clean || clean === col.title) return;
+    const updated: NoteCollection = { ...col, title: clean, updatedAt: Date.now() };
+    this.collections.update((prev) => prev.map((c) => (c.id === col.id ? updated : c)));
     const token = this.accessToken();
     if (token) {
       try {
-        const parentCol = this.collections().find((c) => c.id === updated.collectionId);
-        const driveId = await this.drive.saveNote(token, updated, parentCol?.driveFolderId);
-        if (!updated.driveFileId) {
-          this.notes.update((prev) => prev.map((n) => (n.id === updated.id ? { ...n, driveFileId: driveId } : n)));
-        }
-        if (isShared) {
-          const myName =
-            this.driveUser()?.displayName?.trim() ||
-            this.driveUser()?.emailAddress?.split('@')[0]?.trim() ||
-            'Partner';
-          this.liveSync.notifyUpdated(myName);
-        }
+        await this.drive.saveCollection(token, updated);
       } catch (err) {
-        this.handleDriveError(err, 'Save failed.');
+        this.handleDriveError(err, 'Rename failed.');
+      }
+    }
+  }
+
+  async updateCollectionColor(col: NoteCollection, color: NoteColor): Promise<void> {
+    const updated: NoteCollection = { ...col, color, updatedAt: Date.now() };
+    this.collections.update((prev) => prev.map((c) => (c.id === col.id ? updated : c)));
+    const token = this.accessToken();
+    if (token) {
+      try {
+        await this.drive.saveCollection(token, updated);
+      } catch (err) {
+        this.handleDriveError(err, 'Color update failed.');
       }
     }
   }
 
   toggleNotePin(note: Note): void {
-    void this.saveNote({ ...note, isPinned: !note.isPinned });
+    this.saveNote({ ...note, isPinned: !note.isPinned }, true);
   }
 
   toggleCollectionPin(col: NoteCollection): void {
@@ -714,15 +805,40 @@ export class SamlistStoreService {
   }
 
   async deleteNote(note: Note): Promise<void> {
+    if (this.pendingDriveSaveNote?.id === note.id) {
+      this.pendingDriveSaveNote = null;
+      if (this.pendingDriveSaveTimer) clearTimeout(this.pendingDriveSaveTimer);
+    }
     this.editingNoteId.set(null);
     this.notes.update((prev) => prev.filter((n) => n.id !== note.id));
+    this.deletedNoteUndo.set(note);
+    if (this.undoToastTimer) clearTimeout(this.undoToastTimer);
+    this.undoToastTimer = setTimeout(() => {
+      if (this.deletedNoteUndo()?.id === note.id) {
+        this.deletedNoteUndo.set(null);
+      }
+    }, 6000);
+
     const token = this.accessToken();
     if (token && note.driveFileId) {
       await this.drive.trashItem(token, note.driveFileId).catch(() => {});
     }
   }
 
+  async undoDeleteNote(): Promise<void> {
+    const note = this.deletedNoteUndo();
+    if (!note) return;
+    this.deletedNoteUndo.set(null);
+    if (this.undoToastTimer) clearTimeout(this.undoToastTimer);
+    this.notes.update((prev) => [note, ...prev]);
+    const token = this.accessToken();
+    if (token && note.driveFileId) {
+      await this.drive.untrashItem(token, note.driveFileId).catch(() => {});
+    }
+  }
+
   async deleteCollection(col: NoteCollection): Promise<void> {
+    if (!window.confirm(this.i18n.t().confirmDeleteCollection(col.title))) return;
     this.activeCollectionId.set(null);
     this.collections.update((prev) => prev.filter((c) => c.id !== col.id));
     this.notes.update((prev) => prev.map((n) => (n.collectionId === col.id ? { ...n, collectionId: null } : n)));
@@ -730,6 +846,30 @@ export class SamlistStoreService {
     if (token && col.driveFolderId) {
       await this.drive.trashItem(token, col.driveFolderId).catch(() => {});
     }
+  }
+
+  exportNoteMarkdown(note: Note): void {
+    const filename = `${(note.title || 'samlist-note').replace(/[/\\:*?"<>|]/g, '-')}.md`;
+    this.triggerDownload(filename, note.rawMarkdown);
+  }
+
+  exportAllMarkdown(): void {
+    const sections = this.notes().map((n) => `# ${n.title || 'Untitled'}\n\n${n.rawMarkdown.trim()}\n`);
+    const combined = sections.join('\n---\n\n');
+    const date = new Date().toISOString().slice(0, 10);
+    this.triggerDownload(`samlist-backup-${date}.md`, combined);
+  }
+
+  private triggerDownload(filename: string, content: string): void {
+    const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   }
 
   async shareNoteWithEmail(note: Note, email: string): Promise<void> {

@@ -157,15 +157,21 @@ class EditorViewModel(
         startFallbackPolling()
     }
 
-    fun onItemFocusChanged(itemIndex: Int?) {
-        focusedItemIndex = itemIndex
-        if (itemIndex != null) focusedPlainText = false
+    fun onItemFocusChanged(itemIndex: Int, focused: Boolean) {
+        if (focused) {
+            focusedItemIndex = itemIndex
+            focusedPlainText = false
+        } else {
+            // Avoid clearing focus if another row already claimed focus before this blur fired
+            if (focusedItemIndex != itemIndex) return
+            focusedItemIndex = null
+        }
         val state = _uiState.value
         val isShared = state.shareDirection != ShareDirection.PERSONAL || state.sharedWith.isNotEmpty()
         if (!repository.isDriveConnected || !isShared) return
         livePresenceClient.setPresence(
-            editing = itemIndex != null,
-            focusIndex = itemIndex,
+            editing = focusedItemIndex != null,
+            focusIndex = focusedItemIndex,
             focusLine = null
         )
     }
@@ -726,11 +732,15 @@ class EditorViewModel(
         }
         if (existingUnchecked) return
 
+        var uncheckedIndex = -1
+        var oldCheckedText: String? = null
         _uiState.update { state ->
             // If it was in the checked section, uncheck and refresh it instead of duplicating
             val existingCheckedIndex = state.items.indexOfFirst { item ->
                 item.isChecked && GroceryItemFormatter.normalizeName(item.text) == normalizedTarget
             }
+            uncheckedIndex = existingCheckedIndex
+            oldCheckedText = state.items.getOrNull(existingCheckedIndex)?.text
             val updatedItems = if (existingCheckedIndex >= 0) {
                 state.items.mapIndexed { idx, item ->
                     if (idx == existingCheckedIndex) item.copy(text = formatted, isChecked = false) else item
@@ -745,6 +755,16 @@ class EditorViewModel(
                 category = state.category
             )
             state.copy(items = updatedItems, rawMarkdown = raw)
+        }
+        if (uncheckedIndex >= 0) {
+            emitLiveOpIfShared(
+                LiveOp(op = "toggle", index = uncheckedIndex, text = oldCheckedText, checked = false)
+            )
+            if (oldCheckedText != formatted) {
+                emitLiveOpIfShared(LiveOp(op = "edit", index = uncheckedIndex, text = formatted))
+            }
+        } else {
+            emitLiveOpIfShared(LiveOp(op = "add", text = formatted, checked = false))
         }
         saveImmediately()
         viewModelScope.launch { repository.recordGroceryItemAdded(formatted) }

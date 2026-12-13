@@ -277,20 +277,13 @@ export class DriveApiService {
     token: string,
     currentUserEmail?: string
   ): Promise<{ collections: NoteCollection[]; notes: Note[] }> {
-    const colQuery = encodeURIComponent(
-      `mimeType = '${FOLDER_MIME}' and properties has { key='samlist_collection' and value='true' } and trashed = false`
-    );
-    const fileQuery = encodeURIComponent(
-      `properties has { key='samlist_app' and value='true' } and trashed = false`
-    );
+    const colQuery = `mimeType = '${FOLDER_MIME}' and properties has { key='samlist_collection' and value='true' } and trashed = false`;
+    const fileQuery = `properties has { key='samlist_app' and value='true' } and trashed = false`;
 
-    const [colRes, fileRes] = await Promise.all([
-      this.driveFetch(token, `${DRIVE_BASE}/files?q=${colQuery}&spaces=drive&pageSize=100&fields=files(${FILE_FIELDS})`),
-      this.driveFetch(token, `${DRIVE_BASE}/files?q=${fileQuery}&spaces=drive&pageSize=100&fields=files(${FILE_FIELDS})`),
+    const [colDtos, fileDtos] = await Promise.all([
+      this.listAllPages(token, colQuery),
+      this.listAllPages(token, fileQuery),
     ]);
-
-    const colDtos = ((await colRes.json()) as { files?: DriveFileDto[] }).files ?? [];
-    const fileDtos = ((await fileRes.json()) as { files?: DriveFileDto[] }).files ?? [];
 
     const collections: NoteCollection[] = colDtos.map((dto) => {
       const share = this.extractShareInfo(dto, currentUserEmail);
@@ -477,6 +470,55 @@ export class DriveApiService {
       headers: { 'Content-Type': 'application/json; charset=UTF-8' },
       body: JSON.stringify({ trashed: true }),
     });
+  }
+
+  async untrashItem(token: string, fileOrFolderId: string): Promise<void> {
+    await this.driveFetch(token, `${DRIVE_BASE}/files/${fileOrFolderId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+      body: JSON.stringify({ trashed: false }),
+    });
+  }
+
+  async moveNoteParent(
+    token: string,
+    driveFileId: string,
+    targetFolderId: string | null,
+    previousFolderId: string | null
+  ): Promise<void> {
+    const rootFolderId = await this.getOrCreateSamlistRootFolder(token);
+    const addParent = targetFolderId || rootFolderId;
+    const removeParent = previousFolderId || rootFolderId;
+    if (addParent === removeParent) return;
+    const params = new URLSearchParams({
+      addParents: addParent,
+      removeParents: removeParent,
+      fields: 'id,parents',
+    });
+    await this.driveFetch(token, `${DRIVE_BASE}/files/${driveFileId}?${params.toString()}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+      body: JSON.stringify({}),
+    });
+  }
+
+  private async listAllPages(token: string, query: string): Promise<DriveFileDto[]> {
+    const all: DriveFileDto[] = [];
+    let pageToken: string | undefined;
+    do {
+      const params = new URLSearchParams({
+        q: query,
+        spaces: 'drive',
+        pageSize: '100',
+        fields: `nextPageToken,files(${FILE_FIELDS})`,
+      });
+      if (pageToken) params.set('pageToken', pageToken);
+      const res = await this.driveFetch(token, `${DRIVE_BASE}/files?${params.toString()}`);
+      const data = (await res.json()) as { files?: DriveFileDto[]; nextPageToken?: string };
+      if (data.files) all.push(...data.files);
+      pageToken = data.nextPageToken;
+    } while (pageToken);
+    return all;
   }
 
   private async driveFetch(token: string, url: string, init?: RequestInit): Promise<Response> {

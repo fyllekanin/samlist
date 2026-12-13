@@ -156,6 +156,7 @@ fun HomeScreen(
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showStoresSheet by remember { mutableStateOf(false) }
     var isManualRefreshing by remember { mutableStateOf(false) }
+    var dismissedDriveOnboarding by remember { mutableStateOf(false) }
     val updateChecker = remember { AppUpdateChecker() }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
 
@@ -372,6 +373,55 @@ fun HomeScreen(
                                                 contentDescription = null,
                                                 modifier = Modifier.size(16.dp)
                                             )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (!uiState.driveAccount.isConnected && !dismissedDriveOnboarding && uiState.searchQuery.isBlank()) {
+                            item(key = "drive_onboarding_card") {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.onboarding_drive_title),
+                                                style = MaterialTheme.typography.titleSmall
+                                            )
+                                            IconButton(
+                                                onClick = { dismissedDriveOnboarding = true },
+                                                modifier = Modifier.size(26.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = stringResource(R.string.onboarding_drive_body),
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        Button(onClick = onConnectGoogleDrive) {
+                                            Icon(
+                                                imageVector = Icons.Default.CloudSync,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(stringResource(R.string.onboarding_drive_connect))
                                         }
                                     }
                                 }

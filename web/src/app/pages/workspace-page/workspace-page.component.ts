@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CollectionCardComponent } from '../../components/collection-card/collection-card.component';
 import { NoteCardComponent } from '../../components/note-card/note-card.component';
+import { NOTE_COLORS, NoteCollection } from '../../models/samlist.models';
 import { I18nService } from '../../services/i18n.service';
 import { SamlistStoreService } from '../../services/samlist-store.service';
 
@@ -177,17 +178,30 @@ import { SamlistStoreService } from '../../services/samlist-store.service';
 
         @if (store.activeCollection(); as col) {
           <div>
-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap;">
               <button type="button" class="btn" (click)="store.activeCollectionId.set(null)">
                 ← {{ i18n.t().back }}
               </button>
               <h2 style="margin: 0; flex: 1;">{{ col.title }}</h2>
+              <button type="button" class="btn" (click)="onRenameCollection(col)">
+                ✎ {{ i18n.t().renameCollection }}
+              </button>
               <button type="button" class="btn btn-primary" (click)="store.sharingCollectionId.set(col.id)">
                 👥 {{ i18n.t().share }}
               </button>
               <button type="button" class="btn btn-danger" (click)="store.deleteCollection(col)">
                 🗑
               </button>
+            </div>
+            <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 16px;">
+              @for (c of allColors; track c) {
+                <button
+                  type="button"
+                  [class]="'swatch card-color-' + c + (col.color === c ? ' selected' : '')"
+                  [title]="i18n.t().colors[c]"
+                  (click)="store.updateCollectionColor(col, c)"
+                ></button>
+              }
             </div>
 
             @if (store.collectionNotes().length === 0) {
@@ -286,4 +300,12 @@ import { SamlistStoreService } from '../../services/samlist-store.service';
 export class WorkspacePageComponent {
   readonly store = inject(SamlistStoreService);
   readonly i18n = inject(I18nService);
+  readonly allColors = NOTE_COLORS;
+
+  onRenameCollection(col: NoteCollection): void {
+    const next = window.prompt(this.i18n.t().renameCollection, col.title);
+    if (next?.trim()) {
+      void this.store.renameCollection(col, next);
+    }
+  }
 }

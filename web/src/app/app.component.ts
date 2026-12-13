@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { NoteEditorModalComponent } from './components/note-editor-modal/note-editor-modal.component';
@@ -30,6 +30,7 @@ import { SamlistStoreService } from './services/samlist-store.service';
             <div class="search-wrap">
               <span style="opacity: 0.6;">🔍</span>
               <input
+                #searchInput
                 [ngModel]="store.search()"
                 (ngModelChange)="store.search.set($event)"
                 [placeholder]="i18n.t().searchPlaceholder"
@@ -89,6 +90,11 @@ import { SamlistStoreService } from './services/samlist-store.service';
         <div class="site-footer-inner">
           <span>{{ i18n.t().footerServerless }}</span>
           <div class="footer-links">
+            @if (store.showWorkspace() && store.notes().length > 0) {
+              <a href="javascript:void(0)" (click)="store.exportAllMarkdown()">
+                {{ i18n.t().exportAllMd }}
+              </a>
+            }
             <a href="https://github.com/fyllekanin/samlist/releases/latest" target="_blank" rel="noopener noreferrer">
               {{ i18n.t().footerDownloadAndroid }}
             </a>
@@ -125,21 +131,33 @@ import { SamlistStoreService } from './services/samlist-store.service';
         </div>
       }
 
+      @if (store.deletedNoteUndo(); as deleted) {
+        <div class="undo-toast">
+          <span>{{ i18n.t().noteDeleted }}</span>
+          <button type="button" class="btn btn-primary" style="padding: 4px 12px; font-size: 0.84rem;" (click)="store.undoDeleteNote()">
+            {{ i18n.t().undo }}
+          </button>
+        </div>
+      }
+
       @if (store.editingNote(); as note) {
         <sl-note-editor-modal
           [note]="note"
+          [collections]="store.collections()"
           [remoteUpdateVersion]="store.remoteUpdateVersion()"
           [showLiveUpdatedBadge]="store.liveUpdatedNoteId() === note.id"
           [updatedBy]="store.liveUpdatedBy()"
           [activePeers]="store.liveSync.peers()"
           [liveConflict]="store.liveRowConflict()"
-          (save)="store.saveNote($event)"
+          (save)="store.saveNote($event.note, $event.immediate)"
           (liveOp)="store.sendLiveOp($event)"
-          (focusChange)="store.setLiveFocus($event.focusIndex, $event.focusLine)"
+          (focusChange)="store.setLiveFocus($event.focusIndex, $event.focusLine, $event.blurredIndex)"
           (resolveConflict)="store.resolveLiveConflict($event)"
+          (moveCollection)="store.moveNoteToCollection(note, $event)"
+          (exportNote)="store.exportNoteMarkdown(note)"
           (openShare)="store.sharingNoteId.set(note.id)"
           (deleteNote)="store.deleteNote(note)"
-          (close)="store.editingNoteId.set(null)"
+          (close)="store.closeEditor()"
         />
       }
 
@@ -171,6 +189,34 @@ export class AppComponent {
   readonly i18n = inject(I18nService);
   private readonly router = inject(Router);
   readonly showCreateMenu = signal(false);
+  readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
+
+  @HostListener('window:keydown', ['$event'])
+  onKeyDown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      if (this.store.sharingNoteId()) {
+        this.store.sharingNoteId.set(null);
+      } else if (this.store.sharingCollectionId()) {
+        this.store.sharingCollectionId.set(null);
+      } else if (this.showCreateMenu()) {
+        this.showCreateMenu.set(false);
+      } else if (this.store.editingNoteId()) {
+        this.store.closeEditor();
+      }
+      return;
+    }
+
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      this.searchInput()?.nativeElement.focus();
+      return;
+    }
+
+    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && this.store.editingNoteId()) {
+      event.preventDefault();
+      this.store.closeEditor();
+    }
+  }
 
   isHomeRoute(): boolean {
     return this.router.url === '/' || this.router.url === '';

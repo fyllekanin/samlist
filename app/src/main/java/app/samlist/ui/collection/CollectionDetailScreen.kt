@@ -1,5 +1,6 @@
 package app.samlist.ui.collection
 
+import android.content.Intent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -52,6 +54,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -372,6 +375,7 @@ fun CollectionDetailScreen(
 
     if (showShareSheet && collection != null) {
         ShareCollectionBottomSheet(
+            collectionTitle = collection.title,
             shareDirection = collection.shareDirection,
             ownerName = collection.ownerName,
             sharedWith = collection.sharedWith,
@@ -485,6 +489,7 @@ fun CollectionDetailScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ShareCollectionBottomSheet(
+    collectionTitle: String,
     shareDirection: ShareDirection,
     ownerName: String?,
     sharedWith: List<String>,
@@ -494,6 +499,7 @@ private fun ShareCollectionBottomSheet(
     onRemoveEmail: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     var emailInput by remember { mutableStateOf("") }
 
     val feedbackMessage = when (feedback) {
@@ -614,6 +620,26 @@ private fun ShareCollectionBottomSheet(
                             )
                         }
                     }
+                }
+                OutlinedButton(
+                    onClick = {
+                        val displayTitle = collectionTitle.trim().ifBlank { context.getString(R.string.app_name) }
+                        val inviteText = context.getString(R.string.share_invite_message, displayTitle)
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, inviteText)
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, null))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.share_send_invite_btn))
                 }
             }
         }

@@ -203,16 +203,35 @@ fun EditorScreen(
                 },
                 title = {
                     Column {
-                        Text(
-                            text = if (uiState.isRawMode) {
-                                stringResource(R.string.editor_raw_title)
-                            } else {
-                                stringResource(uiState.type.labelRes())
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = if (uiState.isRawMode) {
+                                    stringResource(R.string.editor_raw_title)
+                                } else {
+                                    stringResource(uiState.type.labelRes())
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (uiState.type == NoteType.CHECKLIST && !uiState.isRawMode && uiState.items.isNotEmpty()) {
+                                val doneCount = uiState.items.count { it.isChecked }
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    shape = RoundedCornerShape(999.dp)
+                                ) {
+                                    Text(
+                                        text = "$doneCount/${uiState.items.size}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
                         if (uiState.liveSyncActive) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1438,7 +1457,7 @@ private fun RawMarkdownEditor(
 private fun BulletListEditor(
     items: List<ListItem>,
     peerByIndex: Map<Int, String>,
-    onFocusIndexChanged: (Int?) -> Unit,
+    onFocusIndexChanged: (Int, Boolean) -> Unit,
     onAddItem: (String) -> Unit,
     onUpdateItem: (String, String) -> Unit,
     onMoveUp: (String) -> Unit,
@@ -1495,8 +1514,7 @@ private fun BulletListEditor(
                     modifier = Modifier
                         .weight(1f)
                         .onFocusChanged { focus ->
-                            if (focus.isFocused) onFocusIndexChanged(index)
-                            else onFocusIndexChanged(null)
+                            onFocusIndexChanged(index, focus.isFocused)
                         }
                         .padding(vertical = 10.dp)
                 )
@@ -1543,7 +1561,7 @@ private fun BulletListEditor(
 private fun ChecklistEditor(
     items: List<ListItem>,
     peerByIndex: Map<Int, String>,
-    onFocusIndexChanged: (Int?) -> Unit,
+    onFocusIndexChanged: (Int, Boolean) -> Unit,
     isGroceryMode: Boolean,
     groupByAisle: Boolean,
     groceryHistory: List<GroceryHistoryItem>,
@@ -1745,7 +1763,7 @@ private fun ChecklistEditor(
                     ChecklistRow(
                         item = item,
                         focusedPeerName = peerByIndex[fullIndex],
-                        onFocusChanged = { focused -> onFocusIndexChanged(if (focused && fullIndex >= 0) fullIndex else null) },
+                        onFocusChanged = { focused -> if (fullIndex >= 0) onFocusIndexChanged(fullIndex, focused) },
                         isGroceryMode = true,
                         isFavorite = hist?.isFavorite == true,
                         showReorder = false,
@@ -1774,7 +1792,7 @@ private fun ChecklistEditor(
                 ChecklistRow(
                     item = item,
                     focusedPeerName = peerByIndex[fullIndex],
-                    onFocusChanged = { focused -> onFocusIndexChanged(if (focused && fullIndex >= 0) fullIndex else null) },
+                    onFocusChanged = { focused -> if (fullIndex >= 0) onFocusIndexChanged(fullIndex, focused) },
                     isGroceryMode = isGroceryMode,
                     isFavorite = hist?.isFavorite == true,
                     showReorder = unchecked.size > 1,
@@ -1889,7 +1907,7 @@ private fun ChecklistEditor(
                         ChecklistRow(
                             item = item,
                             focusedPeerName = peerByIndex[fullIndex],
-                            onFocusChanged = { focused -> onFocusIndexChanged(if (focused && fullIndex >= 0) fullIndex else null) },
+                            onFocusChanged = { focused -> if (fullIndex >= 0) onFocusIndexChanged(fullIndex, focused) },
                             isGroceryMode = isGroceryMode,
                             isFavorite = false,
                             showReorder = false,
@@ -1951,10 +1969,14 @@ private fun ChecklistRow(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val parsed = remember(item.text, isGroceryMode) {
-        if (isGroceryMode) GroceryItemFormatter.parseExisting(item.text) else null
+    val structured = remember(item.text, isGroceryMode) {
+        if (isGroceryMode) {
+            GroceryItemFormatter.parseExisting(item.text)
+                .takeIf { !it.quantity.isNullOrBlank() || !it.note.isNullOrBlank() }
+        } else {
+            null
+        }
     }
-    val hasStructuredBadges = parsed != null && (!parsed.quantity.isNullOrBlank() || !parsed.note.isNullOrBlank())
 
     val decoratedModifier = if (focusedPeerName != null) {
         modifier
@@ -1979,7 +2001,7 @@ private fun ChecklistRow(
             checked = item.isChecked,
             onCheckedChange = { onToggle() }
         )
-        if (isGroceryMode && hasStructuredBadges && parsed != null) {
+        if (structured != null) {
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -1992,7 +2014,7 @@ private fun ChecklistRow(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = parsed.name,
+                        text = structured.name,
                         style = MaterialTheme.typography.bodyLarge.copy(
                             textDecoration = if (item.isChecked) TextDecoration.LineThrough else TextDecoration.None
                         ),
@@ -2015,7 +2037,7 @@ private fun ChecklistRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    parsed.quantity?.let { qty ->
+                    structured.quantity?.let { qty ->
                         Surface(
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -2028,7 +2050,7 @@ private fun ChecklistRow(
                             )
                         }
                     }
-                    parsed.note?.let { brandNote ->
+                    structured.note?.let { brandNote ->
                         Text(
                             text = brandNote,
                             style = MaterialTheme.typography.labelMedium,

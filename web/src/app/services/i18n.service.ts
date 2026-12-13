@@ -37,6 +37,15 @@ export interface Translations {
   emailPlaceholder: string;
   onlyYou: string;
   delete: string;
+  undo: string;
+  noteDeleted: string;
+  confirmDeleteCollection: (title: string) => string;
+  renameCollection: string;
+  collectionLabel: string;
+  noCollection: string;
+  convertType: string;
+  exportAllMd: string;
+  exportNoteMd: string;
   close: string;
   back: string;
   category: string;
@@ -131,6 +140,15 @@ const DICTIONARY: Record<Lang, Translations> = {
     emailPlaceholder: 'person@gmail.com',
     onlyYou: 'Only you have access.',
     delete: 'Delete',
+    undo: 'Undo',
+    noteDeleted: 'List deleted',
+    confirmDeleteCollection: (title) => `Delete collection "${title}"? Lists inside it will become standalone.`,
+    renameCollection: 'Rename',
+    collectionLabel: 'Collection',
+    noCollection: 'Standalone',
+    convertType: 'Type',
+    exportAllMd: 'Export backup (.md)',
+    exportNoteMd: 'Download .md',
     close: 'Close',
     back: 'Back',
     category: 'Category',
@@ -326,6 +344,15 @@ const DICTIONARY: Record<Lang, Translations> = {
     emailPlaceholder: 'person@gmail.com',
     onlyYou: 'Bara du har åtkomst.',
     delete: 'Ta bort',
+    undo: 'Ångra',
+    noteDeleted: 'Lista borttagen',
+    confirmDeleteCollection: (title) => `Ta bort samlingen "${title}"? Listor inuti blir fristående.`,
+    renameCollection: 'Byt namn',
+    collectionLabel: 'Samling',
+    noCollection: 'Fristående',
+    convertType: 'Typ',
+    exportAllMd: 'Exportera backup (.md)',
+    exportNoteMd: 'Ladda ner .md',
     close: 'Stäng',
     back: 'Tillbaka',
     category: 'Kategori',

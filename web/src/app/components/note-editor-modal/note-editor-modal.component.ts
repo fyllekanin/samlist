@@ -8,7 +8,9 @@ import {
   NOTE_COLORS,
   Note,
   NoteCategory,
+  NoteCollection,
   NoteColor,
+  NoteType,
 } from '../../models/samlist.models';
 import { I18nService } from '../../services/i18n.service';
 import { LiveOp, LivePeer } from '../../services/live-sync.service';
@@ -50,6 +52,14 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
             </span>
           }
           <div style="margin-left: auto; display: flex; gap: 6px;">
+            <button
+              type="button"
+              class="btn btn-icon"
+              (click)="exportNote.emit()"
+              [title]="i18n.t().exportNoteMd"
+            >
+              ⬇
+            </button>
             <button type="button" class="btn btn-icon" (click)="openShare.emit()" [title]="i18n.t().share">
               👥
             </button>
@@ -114,6 +124,17 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
             <select
               class="btn"
               style="padding: 5px 10px; font-size: 0.82rem;"
+              [ngModel]="noteType()"
+              (ngModelChange)="onTypeChange($event)"
+            >
+              @for (tp of allTypes; track tp) {
+                <option [value]="tp">{{ i18n.t().convertType }}: {{ i18n.t().types[tp] }}</option>
+              }
+            </select>
+
+            <select
+              class="btn"
+              style="padding: 5px 10px; font-size: 0.82rem;"
               [ngModel]="category()"
               (ngModelChange)="onCategoryChange($event)"
             >
@@ -121,6 +142,20 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
                 <option [value]="cat">{{ i18n.t().category }}: {{ i18n.t().categories[cat] }}</option>
               }
             </select>
+
+            @if (collections().length > 0) {
+              <select
+                class="btn"
+                style="padding: 5px 10px; font-size: 0.82rem;"
+                [ngModel]="note().collectionId ?? ''"
+                (ngModelChange)="moveCollection.emit($event || null)"
+              >
+                <option value="">{{ i18n.t().collectionLabel }}: {{ i18n.t().noCollection }}</option>
+                @for (col of collections(); track col.id) {
+                  <option [value]="col.id">📁 {{ col.title }}</option>
+                }
+              </select>
+            }
 
             @if (isGroceryMode()) {
               <button
@@ -141,7 +176,7 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
               [ngModel]="rawDraft()"
               (ngModelChange)="onRawChange($event)"
             ></textarea>
-          } @else if (note().type === 'text') {
+          } @else if (noteType() === 'text') {
             <textarea
               class="text-editor"
               [ngModel]="plainText()"
@@ -154,7 +189,7 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
             ></textarea>
           } @else {
             <div>
-              @if (note().type === 'checklist' && isGroceryMode() && groupByAisle()) {
+              @if (noteType() === 'checklist' && isGroceryMode() && groupByAisle()) {
                 @for (group of groupedAisles(); track group.aisle) {
                   <div class="aisle-header">
                     {{ i18n.t().aisles[group.aisle] }} ({{ group.list.length }})
@@ -181,7 +216,7 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
                           [ngModel]="item.text"
                           (ngModelChange)="updateItemText(item.id, $event)"
                           (focus)="emitRowFocus(item.id)"
-                          (blur)="onItemBlur()"
+                          (blur)="onItemBlur(item.id)"
                         />
                       }
                       @if (peerForItemId(item.id); as peerName) {
@@ -192,9 +227,9 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
                   }
                 }
               } @else {
-                @for (item of uncheckedItems(); track item.id) {
+                @for (item of uncheckedItems(); track item.id; let idx = $index; let last = $last) {
                   <div class="list-row" [class.list-row-peer-focused]="peerForItemId(item.id) !== null">
-                    @if (note().type === 'checklist') {
+                    @if (noteType() === 'checklist') {
                       <input type="checkbox" [checked]="item.isChecked" (change)="toggleItem(item.id)" />
                     } @else {
                       <span style="color: var(--primary); font-weight: 700;">•</span>
@@ -204,10 +239,30 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
                       [ngModel]="item.text"
                       (ngModelChange)="updateItemText(item.id, $event)"
                       (focus)="emitRowFocus(item.id)"
-                      (blur)="focusChange.emit({ focusIndex: null, focusLine: null })"
+                      (blur)="emitRowBlur(item.id)"
                     />
                     @if (peerForItemId(item.id); as peerName) {
                       <span class="peer-row-badge">{{ peerName }}</span>
+                    }
+                    @if (uncheckedItems().length > 1) {
+                      <button
+                        type="button"
+                        class="btn btn-ghost"
+                        [disabled]="idx === 0"
+                        (click)="moveItem(item.id, -1)"
+                        title="Move up"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-ghost"
+                        [disabled]="last"
+                        (click)="moveItem(item.id, 1)"
+                        title="Move down"
+                      >
+                        ↓
+                      </button>
                     }
                     <button type="button" class="btn btn-ghost" (click)="removeItem(item.id)">✕</button>
                   </div>
@@ -272,6 +327,7 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
 export class NoteEditorModalComponent {
   readonly i18n = inject(I18nService);
   readonly note = input.required<Note>();
+  readonly collections = input<NoteCollection[]>([]);
   readonly remoteUpdateVersion = input(0);
   readonly showLiveUpdatedBadge = input(false);
   readonly updatedBy = input<string | null>(null);
@@ -283,10 +339,12 @@ export class NoteEditorModalComponent {
     return list.find((p) => p.editing) ?? list[0] ?? null;
   });
 
-  readonly save = output<Note>();
+  readonly save = output<{ note: Note; immediate: boolean }>();
   readonly liveOp = output<LiveOp>();
-  readonly focusChange = output<{ focusIndex: number | null; focusLine: number | null }>();
+  readonly focusChange = output<{ focusIndex: number | null; focusLine: number | null; blurredIndex?: number | null }>();
   readonly resolveConflict = output<'mine' | 'theirs' | 'both'>();
+  readonly moveCollection = output<string | null>();
+  readonly exportNote = output<void>();
   readonly openShare = output<void>();
   readonly deleteNote = output<void>();
   readonly close = output<void>();
@@ -297,8 +355,10 @@ export class NoteEditorModalComponent {
 
   readonly allColors = NOTE_COLORS;
   readonly allCategories = NOTE_CATEGORIES;
+  readonly allTypes: NoteType[] = ['checklist', 'bullet', 'text'];
 
   readonly title = signal('');
+  readonly noteType = signal<NoteType>('checklist');
   readonly color = signal<NoteColor>('default');
   readonly category = signal<NoteCategory>('none');
   readonly plainText = signal('');
@@ -312,7 +372,7 @@ export class NoteEditorModalComponent {
   private loadedNoteId: string | null = null;
   private appliedRemoteVersion = -1;
 
-  readonly isGroceryMode = computed(() => this.note().type === 'checklist' && this.category() === 'grocery');
+  readonly isGroceryMode = computed(() => this.noteType() === 'checklist' && this.category() === 'grocery');
   readonly uncheckedItems = computed(() => this.items().filter((i) => !i.isChecked));
   readonly checkedItems = computed(() => this.items().filter((i) => i.isChecked));
 
@@ -334,6 +394,7 @@ export class NoteEditorModalComponent {
         this.loadedNoteId = n.id;
         this.appliedRemoteVersion = version;
         this.title.set(n.title);
+        this.noteType.set(n.type);
         this.color.set(n.color);
         this.category.set(n.category);
         this.plainText.set(n.parsed.plainText);
@@ -367,14 +428,61 @@ export class NoteEditorModalComponent {
     this.focusChange.emit({ focusIndex: idx >= 0 ? idx : null, focusLine: null });
   }
 
+  emitRowBlur(itemId: string): void {
+    const idx = this.items().findIndex((i) => i.id === itemId);
+    this.focusChange.emit({ focusIndex: null, focusLine: null, blurredIndex: idx >= 0 ? idx : null });
+  }
+
   startEditingItem(itemId: string): void {
     this.editingItemId.set(itemId);
     this.emitRowFocus(itemId);
   }
 
-  onItemBlur(): void {
+  onItemBlur(itemId: string): void {
     this.editingItemId.set(null);
-    this.focusChange.emit({ focusIndex: null, focusLine: null });
+    this.emitRowBlur(itemId);
+  }
+
+  onTypeChange(nextType: NoteType): void {
+    const prevType = this.noteType();
+    if (prevType === nextType) return;
+    let nextPlain = this.plainText();
+    let nextItems = this.items();
+
+    if (nextType === 'text') {
+      nextPlain = nextItems.map((i) => i.text).join('\n');
+      nextItems = [];
+    } else if (prevType === 'text') {
+      nextItems = nextPlain
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .map((text) => ({ id: makeId(), text, isChecked: false }));
+      nextPlain = '';
+    } else if (nextType === 'bullet') {
+      nextItems = nextItems.map((i) => ({ ...i, isChecked: false }));
+    }
+
+    this.noteType.set(nextType);
+    this.plainText.set(nextPlain);
+    this.items.set(nextItems);
+    this.emitCommit({ type: nextType, plainText: nextPlain, items: nextItems }, true);
+  }
+
+  moveItem(id: string, direction: -1 | 1): void {
+    const list = [...this.items()];
+    const from = list.findIndex((i) => i.id === id);
+    if (from < 0) return;
+    let to = from + direction;
+    while (to >= 0 && to < list.length && this.noteType() === 'checklist' && list[to].isChecked !== list[from].isChecked) {
+      to += direction;
+    }
+    if (to < 0 || to >= list.length) return;
+    const [moved] = list.splice(from, 1);
+    list.splice(to, 0, moved);
+    this.items.set(list);
+    this.liveOp.emit({ op: 'reorder', from, to });
+    this.emitCommit({ items: list }, true);
   }
 
   onTextCursorEvent(event: Event): void {
@@ -387,45 +495,46 @@ export class NoteEditorModalComponent {
 
   onTitleChange(next: string): void {
     this.title.set(next);
-    this.emitCommit({ title: next });
+    this.emitCommit({ title: next }, false);
     if (this.titleOpTimer) clearTimeout(this.titleOpTimer);
     this.titleOpTimer = setTimeout(() => this.liveOp.emit({ op: 'title', title: next }), 200);
   }
 
   onColorChange(next: NoteColor): void {
     this.color.set(next);
-    this.emitCommit({ color: next });
+    this.emitCommit({ color: next }, true);
   }
 
   onCategoryChange(next: NoteCategory): void {
     this.category.set(next);
     if (next === 'grocery') this.groupByAisle.set(true);
-    this.emitCommit({ category: next });
+    this.emitCommit({ category: next }, true);
   }
 
   onPlainTextChange(next: string): void {
     this.plainText.set(next);
-    this.emitCommit({ plainText: next });
+    this.emitCommit({ plainText: next }, false);
     if (this.textOpTimer) clearTimeout(this.textOpTimer);
     this.textOpTimer = setTimeout(() => this.liveOp.emit({ op: 'text', text: next }), 300);
   }
 
   onRawChange(next: string): void {
     this.rawDraft.set(next);
-    this.emitCommit({ rawMarkdown: next });
+    this.emitCommit({ rawMarkdown: next }, false);
   }
 
   toggleRawMode(): void {
     if (this.rawMode()) {
-      const parsed = parseMarkdown(this.rawDraft(), this.note().type);
+      const parsed = parseMarkdown(this.rawDraft(), this.noteType());
+      this.noteType.set(parsed.type);
       this.color.set(parsed.color);
       this.category.set(parsed.category);
       this.plainText.set(parsed.plainText);
       this.items.set(parsed.items);
       this.rawMode.set(false);
-      this.emitCommit({ rawMarkdown: this.rawDraft() });
+      this.emitCommit({ type: parsed.type, rawMarkdown: this.rawDraft() }, true);
     } else {
-      const latest = serializeMarkdown(this.note().type, {
+      const latest = serializeMarkdown(this.noteType(), {
         plainText: this.plainText(),
         items: this.items(),
         color: this.color(),
@@ -449,7 +558,7 @@ export class NoteEditorModalComponent {
     this.items.set(next);
     this.draftItem.set('');
     this.liveOp.emit({ op: 'add', text: finalText, checked: false });
-    this.emitCommit({ items: next });
+    this.emitCommit({ items: next }, true);
   }
 
   toggleItem(id: string): void {
@@ -460,14 +569,14 @@ export class NoteEditorModalComponent {
     if (target) {
       this.liveOp.emit({ op: 'toggle', index: idx, text: target.text, checked: !target.isChecked });
     }
-    this.emitCommit({ items: next });
+    this.emitCommit({ items: next }, true);
   }
 
   updateItemText(id: string, text: string): void {
     const idx = this.items().findIndex((i) => i.id === id);
     const next = this.items().map((i) => (i.id === id ? { ...i, text } : i));
     this.items.set(next);
-    this.emitCommit({ items: next });
+    this.emitCommit({ items: next }, false);
     if (idx >= 0) {
       if (this.editOpTimer) clearTimeout(this.editOpTimer);
       this.editOpTimer = setTimeout(() => this.liveOp.emit({ op: 'edit', index: idx, text }), 160);
@@ -482,55 +591,63 @@ export class NoteEditorModalComponent {
     if (target) {
       this.liveOp.emit({ op: 'delete', index: idx, text: target.text });
     }
-    this.emitCommit({ items: next });
+    this.emitCommit({ items: next }, true);
   }
 
   clearChecked(): void {
     const next = this.items().filter((i) => !i.isChecked);
     this.items.set(next);
     this.liveOp.emit({ op: 'clear_checked' });
-    this.emitCommit({ items: next });
+    this.emitCommit({ items: next }, true);
   }
 
   uncheckAll(): void {
     const next = this.items().map((i) => ({ ...i, isChecked: false }));
     this.items.set(next);
     this.liveOp.emit({ op: 'uncheck_all' });
-    this.emitCommit({ items: next });
+    this.emitCommit({ items: next }, true);
   }
 
-  private emitCommit(overrides: {
-    title?: string;
-    color?: NoteColor;
-    category?: NoteCategory;
-    plainText?: string;
-    items?: ListItem[];
-    rawMarkdown?: string;
-  }): void {
+  private emitCommit(
+    overrides: {
+      title?: string;
+      type?: NoteType;
+      color?: NoteColor;
+      category?: NoteCategory;
+      plainText?: string;
+      items?: ListItem[];
+      rawMarkdown?: string;
+    },
+    immediate: boolean
+  ): void {
     const current = this.note();
     const nextTitle = overrides.title ?? this.title();
+    const nextType = overrides.type ?? this.noteType();
     const nextColor = overrides.color ?? this.color();
     const nextCategory = overrides.category ?? this.category();
     const nextPlain = overrides.plainText ?? this.plainText();
     const nextItems = overrides.items ?? this.items();
     const raw =
       overrides.rawMarkdown ??
-      serializeMarkdown(current.type, {
+      serializeMarkdown(nextType, {
         plainText: nextPlain,
         items: nextItems,
         color: nextColor,
         category: nextCategory,
       });
-    const parsed = parseMarkdown(raw, current.type);
+    const parsed = parseMarkdown(raw, nextType);
     this.save.emit({
-      ...current,
-      title: nextTitle,
-      type: parsed.type,
-      color: parsed.color,
-      category: parsed.category,
-      rawMarkdown: raw,
-      parsed,
-      updatedAt: Date.now(),
+      note: {
+        ...current,
+        title: nextTitle,
+        type: parsed.type,
+        color: parsed.color,
+        category: parsed.category,
+        rawMarkdown: raw,
+        parsed,
+        updatedAt: Date.now(),
+      },
+      immediate,
     });
   }
 }

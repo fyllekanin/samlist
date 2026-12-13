@@ -1,6 +1,8 @@
 package app.samlist.data.sync
 
 import app.samlist.data.markdown.MarkdownNoteParser
+import app.samlist.data.model.NoteCategory
+import app.samlist.data.model.NoteColor
 import app.samlist.data.model.NoteType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -66,5 +68,24 @@ class NoteConflictMergerTest {
 
         assertTrue(parsed.plainText.contains("Local paragraph"))
         assertTrue(parsed.plainText.contains("Remote paragraph"))
+    }
+
+    @Test
+    fun `merging preserves note color and grocery category metadata`() {
+        val local = """
+            <!-- samlist:type=checklist color=sage category=grocery -->
+            - [ ] Mjölk — 2 liter
+        """.trimIndent()
+        val remote = """
+            <!-- samlist:type=checklist color=sage category=grocery -->
+            - [ ] Bröd
+        """.trimIndent()
+
+        val merged = NoteConflictMerger.merge(NoteType.CHECKLIST, local, remote)
+        val parsed = MarkdownNoteParser.parse(merged)
+
+        assertEquals(NoteColor.SAGE, parsed.color)
+        assertEquals(NoteCategory.GROCERY, parsed.category)
+        assertEquals(listOf("Mjölk — 2 liter", "Bröd"), parsed.items.map { it.text })
     }
 }
