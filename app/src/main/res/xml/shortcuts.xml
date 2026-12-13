@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="open_grocery"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_grocery_short"
+        android:shortcutLongLabel="@string/shortcut_grocery_long">
+        <intent
+            android:action="app.samlist.ACTION_OPEN_GROCERY"
+            android:targetPackage="app.samlist"
+            android:targetClass="app.samlist.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="new_checklist"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_new_checklist_short"
+        android:shortcutLongLabel="@string/shortcut_new_checklist_long">
+        <intent
+            android:action="app.samlist.ACTION_NEW_CHECKLIST"
+            android:targetPackage="app.samlist"
+            android:targetClass="app.samlist.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="new_note"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_new_note_short"
+        android:shortcutLongLabel="@string/shortcut_new_note_long">
+        <intent
+            android:action="app.samlist.ACTION_NEW_NOTE"
+            android:targetPackage="app.samlist"
+            android:targetClass="app.samlist.MainActivity" />
+    </shortcut>
+</shortcuts>

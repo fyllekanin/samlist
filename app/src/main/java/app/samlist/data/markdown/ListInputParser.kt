@@ -10,6 +10,14 @@ import app.samlist.data.model.NoteType
 object ListInputParser {
 
     private val LEADING_MARKER = Regex("""^\s*(?:[-*•–—+]\s+|(?:\[\s*[xX ]?\s*]\s+)|(?:\d+[.)]\s+)|(?:☐|☑|✓|✔)\s*)""")
+    private val URL_REGEX = Regex("""https?://[^\s<>()\[\]"']+""")
+
+    fun extractUrls(text: String): List<String> {
+        return URL_REGEX.findAll(text)
+            .map { it.value.trimEnd('.', ',', ';', ':', '!', '?') }
+            .distinct()
+            .toList()
+    }
 
     fun splitPastedItems(rawInput: String): List<String> {
         return rawInput

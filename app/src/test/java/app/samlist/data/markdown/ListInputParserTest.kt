@@ -1,8 +1,11 @@
 package app.samlist.data.markdown
 
 import app.samlist.data.model.ListItem
+import app.samlist.data.model.NoteCategory
+import app.samlist.data.model.NoteColor
 import app.samlist.data.model.NoteType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ListInputParserTest {
@@ -42,5 +45,31 @@ class ListInputParserTest {
             "Inköpslista\n☐ Mjölk — 2 liter\n☐ Bröd\n☑ Ägg — 12 st",
             formatted
         )
+    }
+
+    @Test
+    fun `extracts distinct clean urls from plain text notes`() {
+        val urls = ListInputParser.extractUrls(
+            "Recept: https://www.ica.se/recept/tacos/. Och boka på https://airbnb.com/rooms/123, samt https://www.ica.se/recept/tacos/!"
+        )
+        assertEquals(
+            listOf("https://www.ica.se/recept/tacos/", "https://airbnb.com/rooms/123"),
+            urls
+        )
+    }
+
+    @Test
+    fun `round-trips archived flag in markdown header`() {
+        val raw = MarkdownNoteParser.serialize(
+            type = NoteType.CHECKLIST,
+            items = listOf(ListItem(text = "Skidor", isChecked = true)),
+            color = NoteColor.SKY,
+            category = NoteCategory.NONE,
+            isArchived = true
+        )
+        assertTrue(raw.contains("archived=true"))
+        val parsed = MarkdownNoteParser.parse(raw)
+        assertTrue(parsed.isArchived)
+        assertEquals(1, parsed.items.size)
     }
 }

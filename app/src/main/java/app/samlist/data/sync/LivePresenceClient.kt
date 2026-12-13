@@ -46,6 +46,12 @@ data class RemoteUpdateSignal(
 )
 
 @Serializable
+data class LiveOpItem(
+    val text: String,
+    val checked: Boolean = false
+)
+
+@Serializable
 data class LiveOp(
     val op: String,
     val index: Int? = null,
@@ -53,13 +59,19 @@ data class LiveOp(
     val to: Int? = null,
     val text: String? = null,
     val checked: Boolean? = null,
-    val title: String? = null
+    val title: String? = null,
+    val items: List<LiveOpItem>? = null,
+    val color: String? = null,
+    val category: String? = null,
+    val noteType: String? = null,
+    val kind: String? = null
 )
 
 data class IncomingLiveOp(
     val op: LiveOp,
     val byName: String,
-    val timestampMs: Long
+    val timestampMs: Long,
+    val isReplay: Boolean = false
 )
 
 @Serializable
@@ -69,7 +81,9 @@ private data class WireMessage(
     val by: String? = null,
     val iv: String? = null,
     val ct: String? = null,
-    val ts: Long? = null
+    val ts: Long? = null,
+    val seq: Long? = null,
+    val replay: Boolean = false
 )
 
 @Serializable
@@ -153,6 +167,8 @@ class LivePresenceClient(
     private var currentFocusLine: Int? = null
     @Volatile
     private var isClosedManually: Boolean = false
+    @Volatile
+    private var lastReceivedSeq: Long = 0L
 
     private var reconnectJob: Job? = null
     private var reconnectDelayMs: Long = 3_000L
@@ -163,6 +179,9 @@ class LivePresenceClient(
 
         disconnectInternal(clearState = false)
         isClosedManually = false
+        if (activeDriveFileId != driveFileId) {
+            lastReceivedSeq = 0L
+        }
         activeDriveFileId = driveFileId
         activeDisplayName = cleanName
         reconnectDelayMs = 3_000L
@@ -227,7 +246,8 @@ class LivePresenceClient(
     private fun openSocket(driveFileId: String, displayName: String) {
         val roomHash = deriveRoomHash(driveFileId)
         val encodedName = URLEncoder.encode(displayName, "UTF-8")
-        val url = "$baseWsUrl/room/$roomHash?name=$encodedName&clientId=$clientId"
+        val seqQuery = if (lastReceivedSeq > 0L) "&sinceSeq=$lastReceivedSeq" else ""
+        val url = "$baseWsUrl/room/$roomHash?name=$encodedName&clientId=$clientId$seqQuery"
         val request = Request.Builder().url(url).build()
 
         activeSocket = httpClient.newWebSocket(
@@ -245,6 +265,11 @@ class LivePresenceClient(
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     val wire = runCatching { json.decodeFromString<WireMessage>(text) }.getOrNull() ?: return
                     when (wire.type) {
+                        "welcome" -> {
+                            wire.seq?.let { s ->
+                                if (s > lastReceivedSeq) lastReceivedSeq = s
+                            }
+                        }
                         "peers" -> {
                             _peers.value = wire.peers.map {
                                 LivePeer(
@@ -257,6 +282,9 @@ class LivePresenceClient(
                             }
                         }
                         "op" -> {
+                            wire.seq?.let { s ->
+                                if (s > lastReceivedSeq) lastReceivedSeq = s
+                            }
                             val fileId = activeDriveFileId ?: return
                             val iv = wire.iv ?: return
                             val ct = wire.ct ?: return
@@ -266,7 +294,8 @@ class LivePresenceClient(
                                 IncomingLiveOp(
                                     op = op,
                                     byName = wire.by?.takeIf { it.isNotBlank() } ?: "Partner",
-                                    timestampMs = wire.ts ?: System.currentTimeMillis()
+                                    timestampMs = wire.ts ?: System.currentTimeMillis(),
+                                    isReplay = wire.replay
                                 )
                             )
                         }
@@ -333,6 +362,7 @@ class LivePresenceClient(
             currentEditing = false
             currentFocusIndex = null
             currentFocusLine = null
+            lastReceivedSeq = 0L
         }
     }
 

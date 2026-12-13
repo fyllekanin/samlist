@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -47,8 +48,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.CollectionsBookmark
@@ -57,6 +62,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsNone
@@ -65,12 +71,16 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.PushPin
@@ -134,7 +144,9 @@ import app.samlist.data.grocery.GroceryItemFormatter
 import app.samlist.data.local.GroceryHistoryItem
 import app.samlist.data.location.NearbyStoreFinder
 import app.samlist.data.location.StoreGeofenceManager
+import app.samlist.data.markdown.ListInputParser
 import app.samlist.data.model.ListItem
+import app.samlist.data.model.Note
 import app.samlist.data.model.NoteCategory
 import app.samlist.data.model.NoteColor
 import app.samlist.data.model.NoteType
@@ -170,7 +182,10 @@ fun EditorScreen(
     var showReminderSheet by remember { mutableStateOf(false) }
     var showStoresSheet by remember { mutableStateOf(false) }
     var showMoveCollectionSheet by remember { mutableStateOf(false) }
+    var showSendToListSheet by remember { mutableStateOf(false) }
     var showConflictDialog by remember { mutableStateOf(false) }
+    var showFindBar by remember { mutableStateOf(false) }
+    var findQuery by remember { mutableStateOf("") }
     var editingGroceryItemId by remember { mutableStateOf<String?>(null) }
 
     val screenBg by animateColorAsState(
@@ -217,6 +232,32 @@ fun EditorScreen(
                 if (result == SnackbarResult.ActionPerformed) {
                     viewModel.undoLastItemsRemoval()
                 }
+            }
+            is EditorFeedback.SentToList -> {
+                snackbarHostState.showSnackbar(
+                    message = context.getString(R.string.snackbar_sent_to_list, fb.count, fb.targetTitle),
+                    duration = SnackbarDuration.Short
+                )
+            }
+            is EditorFeedback.SortedAlphabetically -> {
+                snackbarHostState.showSnackbar(
+                    message = context.getString(R.string.snackbar_sorted_az),
+                    duration = SnackbarDuration.Short
+                )
+            }
+            is EditorFeedback.NudgeSent -> {
+                snackbarHostState.showSnackbar(
+                    message = context.getString(R.string.snackbar_nudge_sent),
+                    duration = SnackbarDuration.Short
+                )
+            }
+            is EditorFeedback.ArchiveToggled -> {
+                snackbarHostState.showSnackbar(
+                    message = context.getString(
+                        if (fb.isArchived) R.string.snackbar_note_archived else R.string.snackbar_note_unarchived
+                    ),
+                    duration = SnackbarDuration.Short
+                )
             }
         }
         viewModel.clearEditorFeedback()
@@ -415,6 +456,42 @@ fun EditorScreen(
                                 }
                             )
                         }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.menu_find_in_note)) },
+                            leadingIcon = {
+                                Icon(Icons.Default.Search, contentDescription = null)
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                showFindBar = !showFindBar
+                                if (!showFindBar) findQuery = ""
+                            }
+                        )
+                        if (uiState.type != NoteType.TEXT && uiState.items.size >= 2) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.menu_sort_az)) },
+                                leadingIcon = {
+                                    Icon(Icons.Default.SortByAlpha, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.sortItemsAlphabetically()
+                                }
+                            )
+                        }
+                        if (uiState.otherNotes.isNotEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.menu_send_to_list)) },
+                                leadingIcon = {
+                                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showSendToListSheet = true
+                                }
+                            )
+                        }
                         HorizontalDivider()
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.menu_share_as_text)) },
@@ -442,6 +519,26 @@ fun EditorScreen(
                                 showMoreMenu = false
                                 val suffix = context.getString(R.string.duplicate_suffix)
                                 viewModel.duplicateNote(suffix, onOpenNote)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(
+                                        if (uiState.isArchived) R.string.menu_unarchive_note else R.string.menu_archive_note
+                                    )
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (uiState.isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
+                                    contentDescription = null
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.toggleArchive(onArchived = onNavigateBack)
                             }
                         )
                         HorizontalDivider()
@@ -617,7 +714,65 @@ fun EditorScreen(
             }
 
             AnimatedVisibility(
-                visible = uiState.remoteUpdateBannerVisible,
+                visible = uiState.liveWhisper != null,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                val whisper = uiState.liveWhisper
+                if (whisper != null) {
+                    val isNudge = whisper is LiveActivityWhisper.AtStoreNudge
+                    val whisperText = when (whisper) {
+                        is LiveActivityWhisper.Added -> stringResource(R.string.live_activity_added, whisper.byName, whisper.itemText)
+                        is LiveActivityWhisper.Checked -> stringResource(R.string.live_activity_checked, whisper.byName, whisper.itemText)
+                        is LiveActivityWhisper.Unchecked -> stringResource(R.string.live_activity_unchecked, whisper.byName, whisper.itemText)
+                        is LiveActivityWhisper.Deleted -> stringResource(R.string.live_activity_deleted, whisper.byName, whisper.itemText)
+                        is LiveActivityWhisper.Updated -> stringResource(R.string.live_activity_updated, whisper.byName)
+                        is LiveActivityWhisper.AtStoreNudge -> stringResource(R.string.live_nudge_at_store, whisper.byName)
+                    }
+                    Surface(
+                        color = if (isNudge) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = if (isNudge) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isNudge) Icons.Default.ShoppingCart else Icons.Default.Sync,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = whisperText,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (isNudge) {
+                                IconButton(
+                                    onClick = viewModel::dismissLiveWhisper,
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = uiState.remoteUpdateBannerVisible && uiState.liveWhisper == null,
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut()
             ) {
@@ -700,6 +855,50 @@ fun EditorScreen(
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
             Spacer(modifier = Modifier.height(8.dp))
 
+            AnimatedVisibility(visible = showFindBar) {
+                val matchCount = remember(findQuery, uiState.type, uiState.items, uiState.plainText) {
+                    val q = findQuery.trim()
+                    if (q.isEmpty()) 0
+                    else if (uiState.type == NoteType.TEXT) {
+                        Regex(Regex.escape(q), RegexOption.IGNORE_CASE).findAll(uiState.plainText).count()
+                    } else {
+                        uiState.items.count { it.text.contains(q, ignoreCase = true) }
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = findQuery,
+                        onValueChange = { findQuery = it },
+                        placeholder = { Text(stringResource(R.string.find_in_note_placeholder)) },
+                        singleLine = true,
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        trailingIcon = {
+                            if (findQuery.isNotBlank()) {
+                                Text(
+                                    text = stringResource(R.string.find_matches_count, matchCount),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(end = 8.dp)
+                                )
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = {
+                        showFindBar = false
+                        findQuery = ""
+                    }) {
+                        Icon(Icons.Default.Close, contentDescription = null)
+                    }
+                }
+            }
+
             when {
                 uiState.isRawMode -> {
                     RawMarkdownEditor(
@@ -719,12 +918,48 @@ fun EditorScreen(
                 }
 
                 uiState.type == NoteType.TEXT -> {
-                    PlainTextEditor(
-                        text = uiState.plainText,
-                        onTextChanged = viewModel::updatePlainText,
-                        onCursorLineChanged = viewModel::onPlainTextCursorLineChanged,
-                        modifier = Modifier.weight(1f)
-                    )
+                    val detectedUrls = remember(uiState.plainText) {
+                        ListInputParser.extractUrls(uiState.plainText)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        if (detectedUrls.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(bottom = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                detectedUrls.take(6).forEach { url ->
+                                    val hostLabel = remember(url) {
+                                        runCatching { Uri.parse(url).host?.removePrefix("www.") }.getOrNull()
+                                            ?: url.take(28)
+                                    }
+                                    SuggestionChip(
+                                        onClick = {
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                            }
+                                        },
+                                        icon = {
+                                            Icon(
+                                                imageVector = Icons.Default.Link,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        },
+                                        label = { Text(hostLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                    )
+                                }
+                            }
+                        }
+                        PlainTextEditor(
+                            text = uiState.plainText,
+                            onTextChanged = viewModel::updatePlainText,
+                            onCursorLineChanged = viewModel::onPlainTextCursorLineChanged,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
 
                 uiState.type == NoteType.BULLET_LIST -> {
@@ -735,6 +970,7 @@ fun EditorScreen(
                     }
                     BulletListEditor(
                         items = uiState.items,
+                        filterQuery = findQuery,
                         peerByIndex = peerByIndex,
                         peerDrafts = uiState.peerDrafts,
                         onFocusIndexChanged = viewModel::onItemFocusChanged,
@@ -765,6 +1001,7 @@ fun EditorScreen(
                     }
                     ChecklistEditor(
                         items = uiState.items,
+                        filterQuery = findQuery,
                         peerByIndex = peerByIndex,
                         peerDrafts = uiState.peerDrafts,
                         onFocusIndexChanged = viewModel::onItemFocusChanged,
@@ -773,6 +1010,19 @@ fun EditorScreen(
                         groupByAisle = uiState.groupByAisle,
                         groceryHistory = uiState.groceryHistory,
                         onToggleGroupByAisle = viewModel::toggleGroupByAisle,
+                        onAtStoreNudge = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            val sentLive = viewModel.sendAtStoreNudge()
+                            if (!sentLive) {
+                                val title = uiState.title.trim().ifBlank { context.getString(R.string.app_name) }
+                                val msg = context.getString(R.string.at_store_sms_message, title)
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, msg)
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, null))
+                            }
+                        },
                         onAddFromHistory = { historyItem ->
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.addGroceryFromHistory(historyItem)
@@ -862,6 +1112,18 @@ fun EditorScreen(
             nearbyStoreFinder = nearbyStoreFinder,
             initialCategory = uiState.category,
             onDismiss = { showStoresSheet = false }
+        )
+    }
+
+    if (showSendToListSheet) {
+        SendToListBottomSheet(
+            targets = uiState.otherNotes,
+            onSelectTarget = { target ->
+                showSendToListSheet = false
+                val targetTitle = target.title.ifBlank { context.getString(R.string.untitled_note) }
+                viewModel.sendItemsToNote(target.id, targetTitle)
+            },
+            onDismiss = { showSendToListSheet = false }
         )
     }
 
@@ -1558,6 +1820,7 @@ private fun RawMarkdownEditor(
 @Composable
 private fun BulletListEditor(
     items: List<ListItem>,
+    filterQuery: String = "",
     peerByIndex: Map<Int, String>,
     peerDrafts: Map<String, String>,
     onFocusIndexChanged: (Int, Boolean) -> Unit,
@@ -1570,13 +1833,18 @@ private fun BulletListEditor(
     modifier: Modifier = Modifier
 ) {
     var draft by remember { mutableStateOf("") }
+    val q = filterQuery.trim()
+    val visibleItems = remember(items, q) {
+        if (q.isEmpty()) items else items.filter { it.text.contains(q, ignoreCase = true) }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 80.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
+        itemsIndexed(visibleItems, key = { _, item -> item.id }) { _, item ->
+            val index = items.indexOfFirst { it.id == item.id }
             val focusedPeer = peerByIndex[index]
             val rowModifier = if (focusedPeer != null) {
                 Modifier
@@ -1680,6 +1948,7 @@ private fun BulletListEditor(
 @Composable
 private fun ChecklistEditor(
     items: List<ListItem>,
+    filterQuery: String = "",
     peerByIndex: Map<Int, String>,
     peerDrafts: Map<String, String>,
     onFocusIndexChanged: (Int, Boolean) -> Unit,
@@ -1688,6 +1957,7 @@ private fun ChecklistEditor(
     groupByAisle: Boolean,
     groceryHistory: List<GroceryHistoryItem>,
     onToggleGroupByAisle: () -> Unit,
+    onAtStoreNudge: () -> Unit = {},
     onAddFromHistory: (GroceryHistoryItem) -> Unit,
     onEditGroceryItem: (String) -> Unit,
     onAddItem: (String) -> Unit,
@@ -1701,9 +1971,14 @@ private fun ChecklistEditor(
     modifier: Modifier = Modifier
 ) {
     var draft by remember { mutableStateOf("") }
-    var checkedExpanded by remember { mutableStateOf(true) }
-    val unchecked = items.filterNot { it.isChecked }
-    val checked = items.filter { it.isChecked }
+    var checkedExpanded by remember { mutableStateOf(false) }
+    val q = filterQuery.trim()
+    val filteredItems = remember(items, q) {
+        if (q.isEmpty()) items else items.filter { it.text.contains(q, ignoreCase = true) }
+    }
+    val unchecked = filteredItems.filterNot { it.isChecked }
+    val checked = filteredItems.filter { it.isChecked }
+    val allDoneCelebration = items.isNotEmpty() && items.none { !it.isChecked } && q.isEmpty()
     val chevronRotation by animateFloatAsState(
         targetValue = if (checkedExpanded) 0f else -90f,
         label = "checked_chevron"
@@ -1789,6 +2064,18 @@ private fun ChecklistEditor(
                             },
                             label = { Text(stringResource(R.string.grocery_group_by_aisle)) }
                         )
+                        SuggestionChip(
+                            onClick = onAtStoreNudge,
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Default.ShoppingCart,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text(stringResource(R.string.action_at_store_nudge)) }
+                        )
                     }
 
                     if (dueItems.isNotEmpty()) {
@@ -1862,6 +2149,42 @@ private fun ChecklistEditor(
                                     }
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (allDoneCelebration) {
+            item(key = "all_done_celebration") {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Column {
+                            Text(
+                                text = stringResource(R.string.checklist_all_done_title),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = stringResource(R.string.checklist_all_done_subtitle),
+                                style = MaterialTheme.typography.bodySmall
+                            )
                         }
                     }
                 }
@@ -2412,12 +2735,13 @@ private fun ShareNoteBottomSheet(
     sharedWith: List<String>,
     isDriveConnected: Boolean,
     feedback: ShareFeedback?,
-    onAddEmail: (String) -> Unit,
+    onAddEmail: (String, String) -> Unit,
     onRemoveEmail: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     var emailInput by remember { mutableStateOf("") }
+    var selectedRole by remember { mutableStateOf("writer") }
 
     val feedbackMessage = when (feedback) {
         is ShareFeedback.SharedViaDrive -> stringResource(R.string.share_feedback_shared_drive, feedback.email)
@@ -2482,6 +2806,22 @@ private fun ShareNoteBottomSheet(
             }
 
             Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = selectedRole == "writer",
+                    onClick = { selectedRole = "writer" },
+                    label = { Text(stringResource(R.string.share_role_editor)) }
+                )
+                FilterChip(
+                    selected = selectedRole == "reader",
+                    onClick = { selectedRole = "reader" },
+                    label = { Text(stringResource(R.string.share_role_viewer)) }
+                )
+            }
+
+            Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2495,7 +2835,7 @@ private fun ShareNoteBottomSheet(
                 )
                 Button(
                     onClick = {
-                        onAddEmail(emailInput)
+                        onAddEmail(emailInput, selectedRole)
                         emailInput = ""
                     },
                     enabled = emailInput.contains("@") && emailInput.trim().length > 3
@@ -2551,6 +2891,61 @@ private fun ShareNoteBottomSheet(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(stringResource(R.string.share_send_invite_btn))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SendToListBottomSheet(
+    targets: List<Note>,
+    onSelectTarget: (Note) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.padding(bottom = 28.dp)) {
+            Text(
+                text = stringResource(R.string.send_to_list_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+            )
+            Text(
+                text = stringResource(R.string.send_to_list_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(280.dp)
+            ) {
+                itemsIndexed(targets, key = { _, n -> n.id }) { _, target ->
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = target.title.ifBlank { stringResource(R.string.untitled_note) },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        supportingContent = { Text(stringResource(target.type.labelRes())) },
+                        leadingContent = {
+                            Icon(
+                                imageVector = if (target.category == NoteCategory.GROCERY) {
+                                    Icons.Default.ShoppingCart
+                                } else {
+                                    Icons.Default.Checklist
+                                },
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        },
+                        modifier = Modifier.clickable { onSelectTarget(target) }
+                    )
                 }
             }
         }

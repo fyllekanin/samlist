@@ -13,20 +13,44 @@ export interface RemoteUpdateEvent {
   ts: number;
 }
 
+export interface LiveOpItem {
+  text: string;
+  checked: boolean;
+}
+
 export interface LiveOp {
-  op: 'toggle' | 'edit' | 'add' | 'draft' | 'delete' | 'reorder' | 'clear_checked' | 'uncheck_all' | 'title' | 'text';
+  op:
+    | 'toggle'
+    | 'edit'
+    | 'add'
+    | 'draft'
+    | 'delete'
+    | 'reorder'
+    | 'clear_checked'
+    | 'uncheck_all'
+    | 'replace_items'
+    | 'meta'
+    | 'nudge'
+    | 'title'
+    | 'text';
   index?: number;
   from?: number;
   to?: number;
   text?: string;
   checked?: boolean;
   title?: string;
+  items?: LiveOpItem[];
+  color?: string;
+  category?: string;
+  noteType?: string;
+  kind?: string;
 }
 
 export interface IncomingLiveOp {
   op: LiveOp;
   by: string;
   ts: number;
+  replay?: boolean;
 }
 
 const DEFAULT_SYNC_WS_URL = 'wss://sync.samlist.app';
@@ -49,6 +73,7 @@ export class LiveSyncService {
   private currentFocusIndex: number | null = null;
   private currentFocusLine: number | null = null;
   private closedManually = false;
+  private lastSeq = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private reconnectDelayMs = 3000;
@@ -69,6 +94,9 @@ export class LiveSyncService {
 
     this.disconnectInternal(false);
     this.closedManually = false;
+    if (this.activeDriveFileId !== driveFileId) {
+      this.lastSeq = 0;
+    }
     this.activeDriveFileId = driveFileId;
     this.activeName = cleanName;
     this.activeCryptoKey = await this.deriveAesKey(driveFileId);
@@ -122,7 +150,8 @@ export class LiveSyncService {
     const roomHash = (await this.sha256Hex(`samlist:room:${driveFileId}`)).slice(0, 32);
     if (this.closedManually || this.activeDriveFileId !== driveFileId) return;
 
-    const url = `${DEFAULT_SYNC_WS_URL}/room/${roomHash}?name=${encodeURIComponent(displayName)}&clientId=${encodeURIComponent(this.clientId)}`;
+    const seqQuery = this.lastSeq > 0 ? `&sinceSeq=${this.lastSeq}` : '';
+    const url = `${DEFAULT_SYNC_WS_URL}/room/${roomHash}?name=${encodeURIComponent(displayName)}&clientId=${encodeURIComponent(this.clientId)}${seqQuery}`;
     const socket = new WebSocket(url);
     this.ws = socket;
 
@@ -178,8 +207,12 @@ export class LiveSyncService {
         iv?: string;
         ct?: string;
         ts?: number;
+        seq?: number;
+        replay?: boolean;
       };
-      if (msg.type === 'peers' && Array.isArray(msg.peers)) {
+      if (msg.type === 'welcome' && typeof msg.seq === 'number') {
+        if (msg.seq > this.lastSeq) this.lastSeq = msg.seq;
+      } else if (msg.type === 'peers' && Array.isArray(msg.peers)) {
         this.peers.set(
           msg.peers.map((p) => ({
             id: p.id,
@@ -190,12 +223,16 @@ export class LiveSyncService {
           }))
         );
       } else if (msg.type === 'op' && msg.iv && msg.ct && this.activeCryptoKey) {
+        if (typeof msg.seq === 'number' && msg.seq > this.lastSeq) {
+          this.lastSeq = msg.seq;
+        }
         const plain = await this.decryptPayload(this.activeCryptoKey, msg.iv, msg.ct);
         const op = JSON.parse(plain) as LiveOp;
         this.onOpCallback?.({
           op,
           by: msg.by?.trim() || 'Partner',
           ts: msg.ts ?? Date.now(),
+          replay: Boolean(msg.replay),
         });
       } else if (msg.type === 'updated') {
         this.onUpdatedCallback?.({
@@ -244,6 +281,7 @@ export class LiveSyncService {
       this.currentEditing = false;
       this.currentFocusIndex = null;
       this.currentFocusLine = null;
+      this.lastSeq = 0;
     }
   }
 

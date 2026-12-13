@@ -57,6 +57,30 @@ export interface Translations {
   checkedCleared: (count: number) => string;
   offlineLabel: string;
   themeLabel: (mode: 'system' | 'light' | 'dark') => string;
+  liveAdded: (by: string, item: string) => string;
+  liveChecked: (by: string, item: string) => string;
+  liveUnchecked: (by: string, item: string) => string;
+  liveDeleted: (by: string, item: string) => string;
+  liveUpdatedList: (by: string) => string;
+  liveAtStore: (by: string) => string;
+  atStoreBtn: string;
+  atStoreSent: string;
+  atStoreCopied: string;
+  atStoreMessage: (title: string) => string;
+  shareRoleEditor: string;
+  shareRoleViewer: string;
+  sendToList: string;
+  sentToList: (count: number, target: string) => string;
+  archive: string;
+  unarchive: string;
+  archivedHeader: (count: number) => string;
+  findInNote: string;
+  findPlaceholder: string;
+  findMatches: (count: number) => string;
+  sortAZ: string;
+  sortedAZ: string;
+  allDoneTitle: string;
+  allDoneSubtitle: string;
   close: string;
   back: string;
   category: string;
@@ -171,6 +195,30 @@ const DICTIONARY: Record<Lang, Translations> = {
     checkedCleared: (count) => `Cleared ${count} checked items`,
     offlineLabel: 'Offline · saved locally',
     themeLabel: (m) => (m === 'light' ? 'Theme: Light' : m === 'dark' ? 'Theme: Dark' : 'Theme: System'),
+    liveAdded: (by, item) => `${by} added ${item}`,
+    liveChecked: (by, item) => `${by} checked off ${item}`,
+    liveUnchecked: (by, item) => `${by} unchecked ${item}`,
+    liveDeleted: (by, item) => `${by} removed ${item}`,
+    liveUpdatedList: (by) => `${by} updated the list`,
+    liveAtStore: (by) => `${by} is at the store — add anything now!`,
+    atStoreBtn: 'At the store!',
+    atStoreSent: 'Notified everyone viewing this list!',
+    atStoreCopied: 'Copied "At the store" message to paste in chat!',
+    atStoreMessage: (title) => `I'm at the store! Add anything you need to "${title}" in Samlist 🛒`,
+    shareRoleEditor: 'Can edit',
+    shareRoleViewer: 'View only',
+    sendToList: 'Send items to…',
+    sentToList: (count, target) => `Sent ${count} items to ${target}`,
+    archive: 'Archive',
+    unarchive: 'Unarchive',
+    archivedHeader: (count) => `Archived (${count})`,
+    findInNote: 'Find in note',
+    findPlaceholder: 'Find in this note…',
+    findMatches: (count) => `${count} matches`,
+    sortAZ: 'Sort A–Z',
+    sortedAZ: 'Sorted alphabetically',
+    allDoneTitle: 'All done! 🎉',
+    allDoneSubtitle: 'Every item on this list is checked off.',
     close: 'Close',
     back: 'Back',
     category: 'Category',
@@ -386,6 +434,30 @@ const DICTIONARY: Record<Lang, Translations> = {
     checkedCleared: (count) => `Rensade ${count} avbockade`,
     offlineLabel: 'Offline · sparat lokalt',
     themeLabel: (m) => (m === 'light' ? 'Tema: Ljust' : m === 'dark' ? 'Tema: Mörkt' : 'Tema: System'),
+    liveAdded: (by, item) => `${by} la till ${item}`,
+    liveChecked: (by, item) => `${by} bockade av ${item}`,
+    liveUnchecked: (by, item) => `${by} avmarkerade ${item}`,
+    liveDeleted: (by, item) => `${by} tog bort ${item}`,
+    liveUpdatedList: (by) => `${by} uppdaterade listan`,
+    liveAtStore: (by) => `${by} är i affären — lägg till nu om något saknas!`,
+    atStoreBtn: 'Jag är i affären!',
+    atStoreSent: 'Meddelade alla som tittar på listan!',
+    atStoreCopied: 'Kopierade meddelande att klistra in i chatten!',
+    atStoreMessage: (title) => `Jag är i affären! Lägg till om du behöver något i "${title}" i Samlist 🛒`,
+    shareRoleEditor: 'Kan redigera',
+    shareRoleViewer: 'Endast läsa',
+    sendToList: 'Skicka varor till…',
+    sentToList: (count, target) => `Skickade ${count} rader till ${target}`,
+    archive: 'Arkivera',
+    unarchive: 'Avarkivera',
+    archivedHeader: (count) => `Arkiverade (${count})`,
+    findInNote: 'Sök i anteckning',
+    findPlaceholder: 'Sök i anteckningen…',
+    findMatches: (count) => `${count} träffar`,
+    sortAZ: 'Sortera A–Ö',
+    sortedAZ: 'Sorterad i bokstavsordning',
+    allDoneTitle: 'Allt klart! 🎉',
+    allDoneSubtitle: 'Alla punkter på listan är avbockade.',
     close: 'Stäng',
     back: 'Tillbaka',
     category: 'Kategori',

@@ -320,7 +320,10 @@ class DriveSyncEngine(
         }
     }
 
-    override suspend fun shareNoteWithEmail(noteId: String, email: String): Result<Unit> = syncMutex.withLock {
+    override suspend fun shareNoteWithEmail(noteId: String, email: String): Result<Unit> =
+        shareNoteWithEmail(noteId, email, "writer")
+
+    override suspend fun shareNoteWithEmail(noteId: String, email: String, role: String): Result<Unit> = syncMutex.withLock {
         if (isPlaceholderEmail(email)) {
             return Result.failure(IllegalArgumentException("Cannot share with placeholder address '$email'."))
         }
@@ -338,7 +341,7 @@ class DriveSyncEngine(
             } else {
                 local.driveFileId
             }
-            remoteClient.shareFileWithEmail(token, driveFileId, email)
+            remoteClient.shareFileWithEmail(token, driveFileId, email, role)
         }
     }
 
@@ -361,6 +364,9 @@ class DriveSyncEngine(
     }
 
     override suspend fun shareCollectionWithEmail(collectionId: String, email: String): Result<Unit> =
+        shareCollectionWithEmail(collectionId, email, "writer")
+
+    override suspend fun shareCollectionWithEmail(collectionId: String, email: String, role: String): Result<Unit> =
         syncMutex.withLock {
             if (isPlaceholderEmail(email)) {
                 return Result.failure(IllegalArgumentException("Cannot share with placeholder address '$email'."))
@@ -378,7 +384,7 @@ class DriveSyncEngine(
                 } else {
                     local.driveFolderId
                 }
-                remoteClient.shareFileWithEmail(token, folderId, email)
+                remoteClient.shareFileWithEmail(token, folderId, email, role)
             }
         }
 

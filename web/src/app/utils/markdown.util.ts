@@ -27,6 +27,7 @@ export function serializeMarkdown(
     items?: ListItem[];
     color?: NoteColor;
     category?: NoteCategory;
+    isArchived?: boolean;
   } = {}
 ): string {
   const color = opts.color ?? 'default';
@@ -34,6 +35,7 @@ export function serializeMarkdown(
   const attrs = [`type=${type}`];
   if (color !== 'default') attrs.push(`color=${color}`);
   if (category !== 'none') attrs.push(`category=${category}`);
+  if (opts.isArchived) attrs.push('archived=true');
   const header = `<!-- samlist:${attrs.join(' ')} -->`;
 
   let body = '';
@@ -65,6 +67,7 @@ export function parseMarkdown(
   let explicitType: NoteType | null = null;
   let color: NoteColor = 'default';
   let category: NoteCategory = 'none';
+  let isArchived = false;
   let bodyStart = 0;
 
   const firstNonBlank = lines.findIndex((l) => l.trim().length > 0);
@@ -84,6 +87,9 @@ export function parseMarkdown(
       if (attrs['category'] && NOTE_CATEGORIES.includes(attrs['category'] as NoteCategory)) {
         category = attrs['category'] as NoteCategory;
       }
+      if (attrs['archived'] === 'true') {
+        isArchived = true;
+      }
       bodyStart = firstNonBlank + 1;
     }
   }
@@ -100,6 +106,7 @@ export function parseMarkdown(
       type: 'text',
       color,
       category,
+      isArchived,
       plainText: bodyLines.join('\n'),
       items: [],
       rawMarkdown,
@@ -147,6 +154,7 @@ export function parseMarkdown(
     type: resolvedType,
     color,
     category,
+    isArchived,
     plainText: bodyLines.join('\n'),
     items,
     rawMarkdown,
@@ -197,4 +205,12 @@ export function formatShareableText(note: Note): string {
   }
 
   return parts.join('\n\n').trim();
+}
+
+const URL_REGEX = /https?:\/\/[^\s<>()[\]"']+/g;
+
+export function extractUrls(text: string): string[] {
+  const matches = text.match(URL_REGEX) ?? [];
+  const cleaned = matches.map((u) => u.replace(/[.,;:!?]+$/, ''));
+  return Array.from(new Set(cleaned));
 }

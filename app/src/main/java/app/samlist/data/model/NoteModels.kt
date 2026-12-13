@@ -76,6 +76,7 @@ data class ParsedNoteContent(
     val type: NoteType,
     val color: NoteColor = NoteColor.DEFAULT,
     val category: NoteCategory = NoteCategory.NONE,
+    val isArchived: Boolean = false,
     val plainText: String = "",
     val items: List<ListItem> = emptyList(),
     val rawMarkdown: String = "",
@@ -110,6 +111,9 @@ data class Note(
     val updatedAt: Long = System.currentTimeMillis(),
     val createdAt: Long = System.currentTimeMillis()
 ) {
+    val isArchived: Boolean
+        get() = parsedContent.isArchived
+
     val isShared: Boolean
         get() = shareDirection != ShareDirection.PERSONAL || sharedWith.isNotEmpty()
 
@@ -120,7 +124,7 @@ data class Note(
         get() = reminderAt != null && reminderAt > System.currentTimeMillis()
 
     val hasActionableItems: Boolean
-        get() = when (type) {
+        get() = !isArchived && when (type) {
             NoteType.CHECKLIST -> parsedContent.items.any { !it.isChecked }
             NoteType.BULLET_LIST -> parsedContent.items.isNotEmpty()
             NoteType.TEXT -> parsedContent.plainText.isNotBlank()

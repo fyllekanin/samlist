@@ -16,10 +16,14 @@ interface DriveSyncGateway {
     suspend fun pushSingleNote(noteId: String, forceOverwrite: Boolean = false): Result<Unit>
     suspend fun pullSingleNote(noteId: String): Result<Boolean> = Result.success(false)
     suspend fun shareNoteWithEmail(noteId: String, email: String): Result<Unit>
+    suspend fun shareNoteWithEmail(noteId: String, email: String, role: String): Result<Unit> =
+        shareNoteWithEmail(noteId, email)
     suspend fun revokeShare(noteId: String, email: String): Result<Unit>
     suspend fun deleteRemoteNote(driveFileId: String): Result<Unit>
 
     suspend fun shareCollectionWithEmail(collectionId: String, email: String): Result<Unit> = Result.success(Unit)
+    suspend fun shareCollectionWithEmail(collectionId: String, email: String, role: String): Result<Unit> =
+        shareCollectionWithEmail(collectionId, email)
     suspend fun revokeCollectionShare(collectionId: String, email: String): Result<Unit> = Result.success(Unit)
     suspend fun deleteRemoteCollection(driveFolderId: String): Result<Unit> = Result.success(Unit)
     suspend fun moveRemoteNoteToCollection(

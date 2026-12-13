@@ -318,14 +318,18 @@ class DriveRestClient(
     }
 
     override suspend fun shareFileWithEmail(accessToken: String, fileId: String, email: String) =
+        shareFileWithEmail(accessToken, fileId, email, "writer")
+
+    override suspend fun shareFileWithEmail(accessToken: String, fileId: String, email: String, role: String) =
         withContext(Dispatchers.IO) {
+            val safeRole = if (role == "reader") "reader" else "writer"
             val url = "$DRIVE_BASE_URL/files/$fileId/permissions".toHttpUrl().newBuilder()
                 .addQueryParameter("sendNotificationEmail", "true")
                 .build()
             val payload = json.encodeToString(
                 DriveCreatePermissionRequest(
                     type = "user",
-                    role = "writer",
+                    role = safeRole,
                     emailAddress = email.trim()
                 )
             )

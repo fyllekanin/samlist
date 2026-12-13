@@ -20,6 +20,7 @@ import app.samlist.data.model.SyncStatus
 import app.samlist.data.repository.NoteRepository
 import app.samlist.data.sync.IncomingLiveOp
 import app.samlist.data.sync.LiveOp
+import app.samlist.data.sync.LiveOpItem
 import app.samlist.data.sync.LivePeer
 import app.samlist.data.sync.LivePresenceClient
 import kotlinx.coroutines.Job
@@ -43,6 +44,19 @@ sealed interface EditorFeedback {
     data class UncheckedReadded(val itemText: String) : EditorFeedback
     data class AddedMultiple(val count: Int) : EditorFeedback
     data class ItemRemoved(val count: Int, val isClearedChecked: Boolean) : EditorFeedback
+    data class SentToList(val count: Int, val targetTitle: String) : EditorFeedback
+    data object SortedAlphabetically : EditorFeedback
+    data object NudgeSent : EditorFeedback
+    data class ArchiveToggled(val isArchived: Boolean) : EditorFeedback
+}
+
+sealed interface LiveActivityWhisper {
+    data class Added(val byName: String, val itemText: String) : LiveActivityWhisper
+    data class Checked(val byName: String, val itemText: String) : LiveActivityWhisper
+    data class Unchecked(val byName: String, val itemText: String) : LiveActivityWhisper
+    data class Deleted(val byName: String, val itemText: String) : LiveActivityWhisper
+    data class Updated(val byName: String) : LiveActivityWhisper
+    data class AtStoreNudge(val byName: String) : LiveActivityWhisper
 }
 
 data class LiveRowConflict(
@@ -65,6 +79,7 @@ data class EditorUiState(
     val rawMarkdown: String = "",
     val isRawMode: Boolean = false,
     val isPinned: Boolean = false,
+    val isArchived: Boolean = false,
     val shareDirection: ShareDirection = ShareDirection.PERSONAL,
     val ownerName: String? = null,
     val sharedWith: List<String> = emptyList(),
@@ -77,6 +92,7 @@ data class EditorUiState(
     val targetPlaceId: String? = null,
     val collectionId: String? = null,
     val availableCollections: List<NoteCollection> = emptyList(),
+    val otherNotes: List<Note> = emptyList(),
     val savedPlaces: List<SavedPlace> = emptyList(),
     val groceryHistory: List<GroceryHistoryItem> = emptyList(),
     val groupByAisle: Boolean = true,
@@ -85,6 +101,7 @@ data class EditorUiState(
     val activePeers: List<LivePeer> = emptyList(),
     val peerDrafts: Map<String, String> = emptyMap(),
     val liveRowConflict: LiveRowConflict? = null,
+    val liveWhisper: LiveActivityWhisper? = null,
     val remoteUpdateBannerVisible: Boolean = false,
     val remoteUpdatedBy: String? = null,
     val shareFeedback: ShareFeedback? = null,
@@ -118,6 +135,7 @@ class EditorViewModel(
     private var fastPushJob: Job? = null
     private var editingIdleJob: Job? = null
     private var liveBannerJob: Job? = null
+    private var liveWhisperJob: Job? = null
     private var throttledEditOpJob: Job? = null
     private var throttledDraftOpJob: Job? = null
     private var throttledTitleOpJob: Job? = null
@@ -149,6 +167,18 @@ class EditorViewModel(
         viewModelScope.launch {
             repository.observeAllCollections().collect { collections ->
                 _uiState.update { it.copy(availableCollections = collections) }
+            }
+        }
+        viewModelScope.launch {
+            repository.observeAllNotes().collect { notes ->
+                val targets = notes
+                    .filter { it.id != noteId && !it.isArchived }
+                    .sortedWith(
+                        compareByDescending<Note> { it.category == NoteCategory.GROCERY }
+                            .thenByDescending { it.isPinned }
+                            .thenByDescending { it.updatedAt }
+                    )
+                _uiState.update { it.copy(otherNotes = targets) }
             }
         }
         viewModelScope.launch {
@@ -329,9 +359,49 @@ class EditorViewModel(
     private fun applyIncomingLiveOp(incoming: IncomingLiveOp) {
         val op = incoming.op
         var changed = false
+        var whisper: LiveActivityWhisper? = null
         val editedRecently = System.currentTimeMillis() - lastLocalEditAtMs < SAME_ROW_CONFLICT_WINDOW_MS
         _uiState.update { state ->
             when (op.op) {
+                "nudge" -> {
+                    if (op.kind == "at_store") {
+                        whisper = LiveActivityWhisper.AtStoreNudge(incoming.byName)
+                    }
+                    state
+                }
+                "meta" -> {
+                    val nextColor = op.color?.let { NoteColor.fromKey(it) } ?: state.color
+                    val nextCategory = op.category?.let { NoteCategory.fromKey(it) } ?: state.category
+                    val nextType = op.noteType?.let { NoteType.fromMarkdownTag(it) } ?: state.type
+                    if (nextColor == state.color && nextCategory == state.category && nextType == state.type) {
+                        return@update state
+                    }
+                    changed = true
+                    whisper = LiveActivityWhisper.Updated(incoming.byName)
+                    val raw = MarkdownNoteParser.serialize(
+                        type = nextType,
+                        plainText = state.plainText,
+                        items = state.items,
+                        color = nextColor,
+                        category = nextCategory,
+                        isArchived = state.isArchived
+                    )
+                    state.copy(type = nextType, color = nextColor, category = nextCategory, rawMarkdown = raw)
+                }
+                "replace_items" -> {
+                    val incomingItems = op.items?.map { ListItem(text = it.text, isChecked = it.checked) }
+                        ?: return@update state
+                    changed = true
+                    whisper = LiveActivityWhisper.Updated(incoming.byName)
+                    val raw = MarkdownNoteParser.serialize(
+                        type = state.type,
+                        items = incomingItems,
+                        color = state.color,
+                        category = state.category,
+                        isArchived = state.isArchived
+                    )
+                    state.copy(items = incomingItems, rawMarkdown = raw)
+                }
                 "title" -> {
                     val nextTitle = op.title ?: return@update state
                     if (nextTitle == state.title) return@update state
@@ -357,7 +427,8 @@ class EditorViewModel(
                         type = NoteType.TEXT,
                         plainText = nextText,
                         color = state.color,
-                        category = state.category
+                        category = state.category,
+                        isArchived = state.isArchived
                     )
                     state.copy(plainText = nextText, rawMarkdown = raw)
                 }
@@ -367,6 +438,12 @@ class EditorViewModel(
                     if (targetIdx !in state.items.indices) return@update state
                     if (state.items[targetIdx].isChecked == checked) return@update state
                     changed = true
+                    val itemLabel = state.items[targetIdx].text
+                    whisper = if (checked) {
+                        LiveActivityWhisper.Checked(incoming.byName, itemLabel)
+                    } else {
+                        LiveActivityWhisper.Unchecked(incoming.byName, itemLabel)
+                    }
                     val updatedItems = state.items.mapIndexed { idx, item ->
                         if (idx == targetIdx) item.copy(isChecked = checked) else item
                     }
@@ -374,7 +451,8 @@ class EditorViewModel(
                         type = state.type,
                         items = updatedItems,
                         color = state.color,
-                        category = state.category
+                        category = state.category,
+                        isArchived = state.isArchived
                     )
                     state.copy(items = updatedItems, rawMarkdown = raw)
                 }
@@ -402,7 +480,8 @@ class EditorViewModel(
                         type = state.type,
                         items = updatedItems,
                         color = state.color,
-                        category = state.category
+                        category = state.category,
+                        isArchived = state.isArchived
                     )
                     state.copy(items = updatedItems, rawMarkdown = raw)
                 }
@@ -420,12 +499,14 @@ class EditorViewModel(
                     val newText = op.text?.trim()?.takeIf { it.isNotEmpty() } ?: return@update state
                     val checked = op.checked ?: false
                     changed = true
+                    whisper = LiveActivityWhisper.Added(incoming.byName, newText)
                     val updatedItems = state.items + ListItem(text = newText, isChecked = checked)
                     val raw = MarkdownNoteParser.serialize(
                         type = state.type,
                         items = updatedItems,
                         color = state.color,
-                        category = state.category
+                        category = state.category,
+                        isArchived = state.isArchived
                     )
                     state.copy(
                         items = updatedItems,
@@ -437,12 +518,14 @@ class EditorViewModel(
                     val targetIdx = resolveTargetIndex(state.items, op.index, op.text)
                     if (targetIdx !in state.items.indices) return@update state
                     changed = true
+                    whisper = LiveActivityWhisper.Deleted(incoming.byName, state.items[targetIdx].text)
                     val updatedItems = state.items.filterIndexed { idx, _ -> idx != targetIdx }
                     val raw = MarkdownNoteParser.serialize(
                         type = state.type,
                         items = updatedItems,
                         color = state.color,
-                        category = state.category
+                        category = state.category,
+                        isArchived = state.isArchived
                     )
                     state.copy(items = updatedItems, rawMarkdown = raw)
                 }
@@ -460,7 +543,8 @@ class EditorViewModel(
                         type = state.type,
                         items = list,
                         color = state.color,
-                        category = state.category
+                        category = state.category,
+                        isArchived = state.isArchived
                     )
                     state.copy(items = list, rawMarkdown = raw)
                 }
@@ -468,32 +552,54 @@ class EditorViewModel(
                     val remaining = state.items.filterNot { it.isChecked }
                     if (remaining.size == state.items.size) return@update state
                     changed = true
+                    whisper = LiveActivityWhisper.Updated(incoming.byName)
                     val raw = MarkdownNoteParser.serialize(
                         type = state.type,
                         items = remaining,
                         color = state.color,
-                        category = state.category
+                        category = state.category,
+                        isArchived = state.isArchived
                     )
                     state.copy(items = remaining, rawMarkdown = raw)
                 }
                 "uncheck_all" -> {
                     if (state.items.none { it.isChecked }) return@update state
                     changed = true
+                    whisper = LiveActivityWhisper.Updated(incoming.byName)
                     val unchecked = state.items.map { it.copy(isChecked = false) }
                     val raw = MarkdownNoteParser.serialize(
                         type = state.type,
                         items = unchecked,
                         color = state.color,
-                        category = state.category
+                        category = state.category,
+                        isArchived = state.isArchived
                     )
                     state.copy(items = unchecked, rawMarkdown = raw)
                 }
                 else -> state
             }
         }
-        if (changed) {
+        val activeWhisper = whisper
+        if (activeWhisper != null && !incoming.isReplay) {
+            showLiveWhisper(activeWhisper)
+        } else if (changed && !incoming.isReplay) {
             showRemoteUpdatedBanner(incoming.byName)
         }
+    }
+
+    private fun showLiveWhisper(whisper: LiveActivityWhisper) {
+        liveWhisperJob?.cancel()
+        _uiState.update { it.copy(liveWhisper = whisper) }
+        val durationMs = if (whisper is LiveActivityWhisper.AtStoreNudge) 10_000L else 3_800L
+        liveWhisperJob = viewModelScope.launch {
+            delay(durationMs)
+            _uiState.update { it.copy(liveWhisper = null) }
+        }
+    }
+
+    fun dismissLiveWhisper() {
+        liveWhisperJob?.cancel()
+        _uiState.update { it.copy(liveWhisper = null) }
     }
 
     private fun resolveTargetIndex(items: List<ListItem>, preferredIndex: Int?, expectedText: String?): Int {
@@ -629,6 +735,7 @@ class EditorViewModel(
                 items = note.parsedContent.items,
                 rawMarkdown = note.rawMarkdown,
                 isPinned = note.isPinned,
+                isArchived = note.isArchived,
                 shareDirection = note.shareDirection,
                 ownerName = note.ownerName,
                 sharedWith = note.sharedWith,
@@ -663,10 +770,12 @@ class EditorViewModel(
                 plainText = state.plainText,
                 items = state.items,
                 color = color,
-                category = state.category
+                category = state.category,
+                isArchived = state.isArchived
             )
             state.copy(color = color, rawMarkdown = raw)
         }
+        emitLiveOpIfShared(LiveOp(op = "meta", color = color.key))
         saveImmediately()
     }
 
@@ -678,7 +787,8 @@ class EditorViewModel(
                 plainText = state.plainText,
                 items = state.items,
                 color = state.color,
-                category = category
+                category = category,
+                isArchived = state.isArchived
             )
             state.copy(
                 category = category,
@@ -687,6 +797,7 @@ class EditorViewModel(
                 rawMarkdown = raw
             )
         }
+        emitLiveOpIfShared(LiveOp(op = "meta", category = category.key))
         viewModelScope.launch {
             repository.updateCategoryAndLocationAlert(noteId, category, enableLocation, targetPlaceId = null)
         }
@@ -763,11 +874,95 @@ class EditorViewModel(
                 type = state.type,
                 items = snapshot,
                 color = state.color,
-                category = state.category
+                category = state.category,
+                isArchived = state.isArchived
             )
             state.copy(items = snapshot, rawMarkdown = raw, editorFeedback = null)
         }
+        emitLiveOpIfShared(
+            LiveOp(
+                op = "replace_items",
+                items = snapshot.map { LiveOpItem(text = it.text, checked = it.isChecked) }
+            )
+        )
         saveImmediately()
+    }
+
+    fun sortItemsAlphabetically() {
+        var sortedList: List<ListItem>? = null
+        _uiState.update { state ->
+            if (state.type == NoteType.TEXT || state.items.size < 2) return@update state
+            val unchecked = state.items.filterNot { it.isChecked }
+                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.text.trim() })
+            val checked = state.items.filter { it.isChecked }
+                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.text.trim() })
+            val combined = unchecked + checked
+            sortedList = combined
+            val raw = MarkdownNoteParser.serialize(
+                type = state.type,
+                items = combined,
+                color = state.color,
+                category = state.category,
+                isArchived = state.isArchived
+            )
+            state.copy(
+                items = combined,
+                rawMarkdown = raw,
+                groupByAisle = false,
+                editorFeedback = EditorFeedback.SortedAlphabetically
+            )
+        }
+        sortedList?.let { list ->
+            emitLiveOpIfShared(
+                LiveOp(
+                    op = "replace_items",
+                    items = list.map { LiveOpItem(text = it.text, checked = it.isChecked) }
+                )
+            )
+            saveImmediately()
+        }
+    }
+
+    fun sendAtStoreNudge(): Boolean {
+        val state = _uiState.value
+        val hasLivePeers = state.activePeers.isNotEmpty() && livePresenceClient.isConnected.value
+        if (hasLivePeers) {
+            emitLiveOpIfShared(LiveOp(op = "nudge", kind = "at_store"))
+            _uiState.update { it.copy(editorFeedback = EditorFeedback.NudgeSent) }
+            return true
+        }
+        return false
+    }
+
+    fun sendItemsToNote(targetNoteId: String, targetTitle: String) {
+        val state = _uiState.value
+        val lines = when (state.type) {
+            NoteType.CHECKLIST -> state.items.filterNot { it.isChecked }.map { it.text }
+            NoteType.BULLET_LIST -> state.items.map { it.text }
+            NoteType.TEXT -> ListInputParser.splitPastedItems(state.plainText)
+        }.filter { it.isNotBlank() }
+        if (lines.isEmpty()) return
+        viewModelScope.launch {
+            repository.appendItemsToNote(targetNoteId, lines)
+            _uiState.update {
+                it.copy(editorFeedback = EditorFeedback.SentToList(lines.size, targetTitle))
+            }
+        }
+    }
+
+    fun toggleArchive(onArchived: () -> Unit = {}) {
+        viewModelScope.launch {
+            flushSave()
+            val archived = repository.toggleArchive(noteId)
+            _uiState.update {
+                it.copy(
+                    isArchived = archived,
+                    isPinned = if (archived) false else it.isPinned,
+                    editorFeedback = EditorFeedback.ArchiveToggled(archived)
+                )
+            }
+            if (archived) onArchived()
+        }
     }
 
     fun formatShareableText(): String {
@@ -1269,7 +1464,8 @@ class EditorViewModel(
             plainText = newPlainText,
             items = newItems,
             color = current.color,
-            category = current.category
+            category = current.category,
+            isArchived = current.isArchived
         )
         _uiState.update {
             it.copy(
@@ -1282,6 +1478,7 @@ class EditorViewModel(
                 isRawMode = false
             )
         }
+        emitLiveOpIfShared(LiveOp(op = "meta", noteType = newType.markdownTag))
         saveImmediately()
     }
 
@@ -1299,11 +1496,11 @@ class EditorViewModel(
         }
     }
 
-    fun addCollaborator(email: String) {
+    fun addCollaborator(email: String, role: String = "writer") {
         val clean = email.trim().lowercase()
         if (clean.isBlank() || !clean.contains("@")) return
         viewModelScope.launch {
-            val result = repository.addCollaborator(noteId, clean)
+            val result = repository.addCollaborator(noteId, clean, role)
             val refreshed = repository.getNote(noteId)
             val feedback = result.fold(
                 onSuccess = {
@@ -1405,7 +1602,8 @@ class EditorViewModel(
             color = state.color,
             category = state.category,
             plainText = state.plainText,
-            items = state.items
+            items = state.items,
+            isArchived = state.isArchived
         )
         signalLocalEditingAndFastPush()
     }

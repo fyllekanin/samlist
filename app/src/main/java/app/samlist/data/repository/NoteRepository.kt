@@ -138,7 +138,11 @@ class NoteRepository(
         )
     }
 
-    suspend fun addCollectionCollaborator(collectionId: String, email: String): Result<Unit> {
+    suspend fun addCollectionCollaborator(
+        collectionId: String,
+        email: String,
+        role: String = "writer"
+    ): Result<Unit> {
         val cleanEmail = email.trim().lowercase()
         if (cleanEmail.isBlank()) return Result.success(Unit)
         val dao = collectionDao ?: return Result.success(Unit)
@@ -162,7 +166,7 @@ class NoteRepository(
             )
         )
         return if (driveSyncGateway.isConnected) {
-            driveSyncGateway.shareCollectionWithEmail(collectionId, cleanEmail)
+            driveSyncGateway.shareCollectionWithEmail(collectionId, cleanEmail, role)
         } else {
             Result.success(Unit)
         }
@@ -422,15 +426,18 @@ class NoteRepository(
         color: NoteColor,
         category: NoteCategory,
         plainText: String,
-        items: List<ListItem>
+        items: List<ListItem>,
+        isArchived: Boolean? = null
     ) {
         val existing = noteDao.getNoteById(noteId) ?: return
+        val archivedFlag = isArchived ?: existing.toDomain().isArchived
         val rawMarkdown = MarkdownNoteParser.serialize(
             type = type,
             plainText = plainText,
             items = items,
             color = color,
-            category = category
+            category = category,
+            isArchived = archivedFlag
         )
         val updated = existing.copy(
             title = title,
@@ -507,7 +514,8 @@ class NoteRepository(
                 plainText = domain.parsedContent.plainText,
                 items = domain.parsedContent.items,
                 color = domain.color,
-                category = category
+                category = category,
+                isArchived = domain.isArchived
             )
         }
         noteDao.upsert(
@@ -643,7 +651,7 @@ class NoteRepository(
         )
     }
 
-    suspend fun addCollaborator(noteId: String, email: String): Result<Unit> {
+    suspend fun addCollaborator(noteId: String, email: String, role: String = "writer"): Result<Unit> {
         val cleanEmail = email.trim().lowercase()
         if (cleanEmail.isBlank()) return Result.success(Unit)
         val existing = noteDao.getNoteById(noteId) ?: return Result.success(Unit)
@@ -666,7 +674,7 @@ class NoteRepository(
             )
         )
         return if (driveSyncGateway.isConnected) {
-            driveSyncGateway.shareNoteWithEmail(noteId, cleanEmail)
+            driveSyncGateway.shareNoteWithEmail(noteId, cleanEmail, role)
         } else {
             Result.success(Unit)
         }
@@ -827,10 +835,72 @@ class NoteRepository(
         )
     }
 
+    suspend fun toggleArchive(noteId: String): Boolean {
+        val existing = noteDao.getNoteById(noteId)?.takeUnless { it.isDeletedLocally } ?: return false
+        val domain = existing.toDomain()
+        val nextArchived = !domain.isArchived
+        val raw = MarkdownNoteParser.serialize(
+            type = domain.type,
+            plainText = domain.parsedContent.plainText,
+            items = domain.parsedContent.items,
+            color = domain.color,
+            category = domain.category,
+            isArchived = nextArchived
+        )
+        noteDao.upsert(
+            existing.copy(
+                rawMarkdown = raw,
+                isPinned = if (nextArchived) false else existing.isPinned,
+                syncStatus = if (driveSyncGateway.isConnected) SyncStatus.PENDING_UPLOAD.name else SyncStatus.LOCAL_ONLY.name,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        triggerBackgroundSyncIfConnected()
+        return nextArchived
+    }
+
+    suspend fun toggleChecklistItemByTextOrIndex(noteId: String, uncheckedPosition: Int) {
+        val existing = noteDao.getNoteById(noteId)?.takeUnless { it.isDeletedLocally } ?: return
+        val domain = existing.toDomain()
+        if (domain.type != NoteType.CHECKLIST) return
+        val items = domain.parsedContent.items.toMutableList()
+        val uncheckedIndices = items.indices.filter { !items[it].isChecked }
+        val targetIdx = uncheckedIndices.getOrNull(uncheckedPosition) ?: return
+        val toggled = items[targetIdx].copy(isChecked = true)
+        items[targetIdx] = toggled
+        saveStructuredNote(
+            noteId = noteId,
+            title = domain.title,
+            type = domain.type,
+            color = domain.color,
+            category = domain.category,
+            plainText = "",
+            items = items,
+            isArchived = domain.isArchived
+        )
+        if (domain.category == NoteCategory.GROCERY) {
+            recordGroceryItemChecked(toggled.text)
+        }
+    }
+
     suspend fun getSnapshotNotes(): List<Note> {
         return noteDao.getAllNotesSnapshot()
             .filterNot { it.isDeletedLocally }
             .map { it.toDomain() }
+    }
+
+    suspend fun findFeaturedGroceryOrPinnedNoteId(): String? {
+        return getSnapshotNotes()
+            .filterNot { it.isArchived }
+            .sortedWith(
+                compareByDescending<Note> { it.isPinned && it.category == NoteCategory.GROCERY }
+                    .thenByDescending { it.category == NoteCategory.GROCERY && it.type == NoteType.CHECKLIST }
+                    .thenByDescending { it.isPinned }
+                    .thenByDescending { it.type == NoteType.CHECKLIST }
+                    .thenByDescending { it.updatedAt }
+            )
+            .firstOrNull()
+            ?.id
     }
 
     private fun triggerBackgroundSyncIfConnected() {

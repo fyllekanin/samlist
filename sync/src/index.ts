@@ -29,7 +29,18 @@ const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Headers': 'Content-Type',
 };
 
+interface BufferedEncryptedOp {
+  seq: number;
+  by: string;
+  clientId: string;
+  iv: string;
+  ct: string;
+  ts: number;
+}
+
 const MAX_MESSAGE_BYTES = 65_536;
+const MAX_BUFFERED_OPS = 30;
+const MAX_BUFFER_AGE_MS = 5 * 60 * 1000;
 
 /**
  * Ephemeral presence & E2E-encrypted live-op relay for Samlist.
@@ -45,10 +56,13 @@ export default {
 
     const url = new URL(request.url);
     if (url.pathname === '/health' || url.pathname === '/') {
-      return new Response(JSON.stringify({ status: 'ok', service: 'samlist-sync', e2e: true }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
-      });
+      return new Response(
+        JSON.stringify({ status: 'ok', service: 'samlist-sync', e2e: true, replayBuffer: true }),
+        {
+          status: 200,
+          headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+        }
+      );
     }
 
     const match = url.pathname.match(/^\/room\/([a-zA-Z0-9_-]{8,128})$/);
@@ -68,6 +82,9 @@ export default {
 };
 
 export class NoteRoom extends DurableObject<Env> {
+  private seq = 0;
+  private recentOps: BufferedEncryptedOp[] = [];
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
   }
@@ -76,6 +93,8 @@ export class NoteRoom extends DurableObject<Env> {
     const url = new URL(request.url);
     const rawName = (url.searchParams.get('name') ?? 'Someone').trim().slice(0, 40) || 'Someone';
     const clientId = (url.searchParams.get('clientId') ?? crypto.randomUUID()).trim().slice(0, 64);
+    const sinceSeqRaw = Number(url.searchParams.get('sinceSeq') ?? '0');
+    const sinceSeq = Number.isFinite(sinceSeqRaw) && sinceSeqRaw > 0 ? Math.floor(sinceSeqRaw) : 0;
 
     const pair = new WebSocketPair();
     const client = pair[0];
@@ -90,6 +109,32 @@ export class NoteRoom extends DurableObject<Env> {
     };
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(meta);
+
+    // Tell the client the latest sequence number so it can request replay on blip reconnects
+    this.safeSend(server, JSON.stringify({ type: 'welcome', seq: this.seq }));
+
+    // Replay missed E2E-encrypted ops if reconnecting after a brief signal drop
+    if (sinceSeq > 0 && this.recentOps.length > 0) {
+      const now = Date.now();
+      this.recentOps = this.recentOps.filter((entry) => now - entry.ts <= MAX_BUFFER_AGE_MS);
+      for (const entry of this.recentOps) {
+        if (entry.seq > sinceSeq && entry.clientId !== clientId) {
+          this.safeSend(
+            server,
+            JSON.stringify({
+              type: 'op',
+              seq: entry.seq,
+              by: entry.by,
+              clientId: entry.clientId,
+              iv: entry.iv,
+              ct: entry.ct,
+              ts: entry.ts,
+              replay: true,
+            })
+          );
+        }
+      }
+    }
 
     this.broadcastPeers();
     return new Response(null, { status: 101, webSocket: client });
@@ -142,13 +187,29 @@ export class NoteRoom extends DurableObject<Env> {
       case 'op': {
         if (typeof parsed.iv !== 'string' || typeof parsed.ct !== 'string') return;
         const by = (parsed.by ?? current.name).trim().slice(0, 40) || current.name;
-        const payload = JSON.stringify({
-          type: 'op',
+        const ts = Date.now();
+        this.seq += 1;
+        const entry: BufferedEncryptedOp = {
+          seq: this.seq,
           by,
           clientId: current.clientId,
           iv: parsed.iv,
           ct: parsed.ct,
-          ts: Date.now(),
+          ts,
+        };
+        this.recentOps.push(entry);
+        if (this.recentOps.length > MAX_BUFFERED_OPS) {
+          this.recentOps.splice(0, this.recentOps.length - MAX_BUFFERED_OPS);
+        }
+
+        const payload = JSON.stringify({
+          type: 'op',
+          seq: entry.seq,
+          by,
+          clientId: current.clientId,
+          iv: parsed.iv,
+          ct: parsed.ct,
+          ts,
         });
         for (const peer of this.ctx.getWebSockets()) {
           if (peer !== ws) {
@@ -195,6 +256,11 @@ export class NoteRoom extends DurableObject<Env> {
 
   private broadcastPeers(excluding?: WebSocket): void {
     const sockets = this.ctx.getWebSockets().filter((s) => s !== excluding);
+    if (sockets.length === 0) {
+      // Wipe ephemeral in-memory encrypted buffer as soon as the room is empty
+      this.recentOps = [];
+      return;
+    }
     const metas = sockets.map((s) => ({
       ws: s,
       meta: (s.deserializeAttachment() as SocketMeta | null) ?? {

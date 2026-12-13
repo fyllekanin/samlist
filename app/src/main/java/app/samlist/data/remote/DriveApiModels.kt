@@ -109,6 +109,9 @@ interface DriveRemoteClient {
         removeParentId: String?
     ) = Unit
     suspend fun shareFileWithEmail(accessToken: String, fileId: String, email: String)
+    suspend fun shareFileWithEmail(accessToken: String, fileId: String, email: String, role: String) {
+        shareFileWithEmail(accessToken, fileId, email)
+    }
     suspend fun revokeEmailAccess(accessToken: String, fileId: String, email: String)
     suspend fun trashFile(accessToken: String, fileId: String)
 }

@@ -95,11 +95,11 @@ class CollectionDetailViewModel(
         }
     }
 
-    fun addCollaborator(email: String) {
+    fun addCollaborator(email: String, role: String = "writer") {
         val clean = email.trim().lowercase()
         if (clean.isBlank() || !clean.contains("@")) return
         viewModelScope.launch {
-            val result = repository.addCollectionCollaborator(collectionId, clean)
+            val result = repository.addCollectionCollaborator(collectionId, clean, role)
             shareFeedback.value = result.fold(
                 onSuccess = {
                     if (repository.isDriveConnected) ShareFeedback.SharedViaDrive(clean)

@@ -336,4 +336,40 @@
     <string name="widget_description">Shows your pinned or grocery list at a glance</string>
     <string name="widget_empty">Tap to open Samlist</string>
     <string name="widget_all_done">All done!</string>
+
+    <!-- v1.2.0: Live whispers, At-the-store nudge, View-only share, Send to list, Archive, Find, Sort, Shortcuts -->
+    <string name="live_activity_added">%1$s added %2$s</string>
+    <string name="live_activity_checked">%1$s checked off %2$s</string>
+    <string name="live_activity_unchecked">%1$s unchecked %2$s</string>
+    <string name="live_activity_deleted">%1$s removed %2$s</string>
+    <string name="live_activity_updated">%1$s updated the list</string>
+    <string name="live_nudge_at_store">%1$s is at the store — add anything now!</string>
+    <string name="action_at_store_nudge">At the store!</string>
+    <string name="at_store_sms_message">I\'m at the store! Add anything you need to \"%1$s\" in Samlist 🛒</string>
+    <string name="snackbar_nudge_sent">Notified everyone viewing this list!</string>
+    <string name="share_role_editor">Can edit</string>
+    <string name="share_role_viewer">View only</string>
+    <string name="menu_send_to_list">Send items to list…</string>
+    <string name="send_to_list_title">Send items to list</string>
+    <string name="send_to_list_subtitle">Unchecked items will be merged cleanly into the chosen list.</string>
+    <string name="snackbar_sent_to_list">Sent %1$d items to %2$s</string>
+    <string name="menu_archive_note">Archive</string>
+    <string name="menu_unarchive_note">Unarchive</string>
+    <string name="snackbar_note_archived">Moved to archive</string>
+    <string name="snackbar_note_unarchived">Restored from archive</string>
+    <string name="home_archived_header">Archived (%1$d)</string>
+    <string name="menu_find_in_note">Find in note</string>
+    <string name="find_in_note_placeholder">Find in this note…</string>
+    <string name="find_matches_count">%1$d matches</string>
+    <string name="menu_sort_az">Sort A–Z</string>
+    <string name="snackbar_sorted_az">Sorted alphabetically</string>
+    <string name="checklist_all_done_title">All done! 🎉</string>
+    <string name="checklist_all_done_subtitle">Every item on this list is checked off.</string>
+    <string name="links_detected_label">Links</string>
+    <string name="shortcut_new_checklist_short">New checklist</string>
+    <string name="shortcut_new_checklist_long">Create a new checklist</string>
+    <string name="shortcut_new_note_short">New note</string>
+    <string name="shortcut_new_note_long">Create a new text note</string>
+    <string name="shortcut_grocery_short">Grocery list</string>
+    <string name="shortcut_grocery_long">Open your pinned or grocery list</string>
 </resources>

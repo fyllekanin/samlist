@@ -17,6 +17,26 @@ import { I18nService } from '../../services/i18n.service';
           @if (hint()) {
             <p class="muted" style="margin: 0;">{{ hint() }}</p>
           }
+          <div style="display: flex; gap: 6px;">
+            <button
+              type="button"
+              class="btn"
+              [class.btn-primary]="role() === 'writer'"
+              style="padding: 5px 10px; font-size: 0.82rem;"
+              (click)="role.set('writer')"
+            >
+              ✎ {{ i18n.t().shareRoleEditor }}
+            </button>
+            <button
+              type="button"
+              class="btn"
+              [class.btn-primary]="role() === 'reader'"
+              style="padding: 5px 10px; font-size: 0.82rem;"
+              (click)="role.set('reader')"
+            >
+              👁 {{ i18n.t().shareRoleViewer }}
+            </button>
+          </div>
           <form (ngSubmit)="submit()" style="display: flex; gap: 8px;">
             <input
               type="email"
@@ -61,17 +81,18 @@ export class ShareModalComponent {
   readonly hint = input<string | null>(null);
   readonly sharedWith = input.required<string[]>();
 
-  readonly addEmail = output<string>();
+  readonly addEmail = output<{ email: string; role: 'writer' | 'reader' }>();
   readonly removeEmail = output<string>();
   readonly close = output<void>();
 
   readonly email = signal('');
+  readonly role = signal<'writer' | 'reader'>('writer');
   readonly copied = signal(false);
 
   submit(): void {
     const clean = this.email().trim().toLowerCase();
     if (!clean.includes('@')) return;
-    this.addEmail.emit(clean);
+    this.addEmail.emit({ email: clean, role: this.role() });
     this.email.set('');
   }
 

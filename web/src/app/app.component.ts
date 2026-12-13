@@ -159,12 +159,14 @@ import { ThemeService } from './services/theme.service';
         <sl-note-editor-modal
           [note]="note"
           [collections]="store.collections()"
+          [otherNotes]="store.otherActiveNotesFor(note.id)"
           [remoteUpdateVersion]="store.remoteUpdateVersion()"
           [showLiveUpdatedBadge]="store.liveUpdatedNoteId() === note.id"
           [updatedBy]="store.liveUpdatedBy()"
           [activePeers]="store.liveSync.peers()"
           [peerDrafts]="store.peerDrafts()"
           [liveConflict]="store.liveRowConflict()"
+          [liveWhisper]="store.liveWhisper()"
           [isOnline]="store.isOnline()"
           (save)="store.saveNote($event.note, $event.immediate)"
           (liveOp)="store.sendLiveOp($event)"
@@ -172,6 +174,10 @@ import { ThemeService } from './services/theme.service';
           (draftActivity)="store.setLiveDraftActivity($event.text, $event.focused)"
           (resolveConflict)="store.resolveLiveConflict($event)"
           (moveCollection)="store.moveNoteToCollection(note, $event)"
+          (sendToNote)="store.sendItemsToNote(note, $event)"
+          (atStoreNudge)="store.sendAtStoreNudge(note)"
+          (dismissWhisper)="store.dismissLiveWhisper()"
+          (toggleArchive)="store.toggleArchiveNote(note)"
           (copyAsText)="store.copyNoteAsText(note)"
           (duplicateNote)="store.duplicateNote(note)"
           (exportNote)="store.exportNoteMarkdown(note)"
@@ -185,7 +191,7 @@ import { ThemeService } from './services/theme.service';
         <sl-share-modal
           [title]="i18n.t().shareNoteTitle"
           [sharedWith]="note.sharedWith"
-          (addEmail)="store.shareNoteWithEmail(note, $event)"
+          (addEmail)="store.shareNoteWithEmail(note, $event.email, $event.role)"
           (removeEmail)="store.revokeNoteShare(note, $event)"
           (close)="store.sharingNoteId.set(null)"
         />
@@ -196,7 +202,7 @@ import { ThemeService } from './services/theme.service';
           [title]="i18n.t().shareCollectionTitle"
           [hint]="i18n.t().shareCollectionHint"
           [sharedWith]="col.sharedWith"
-          (addEmail)="store.shareCollectionWithEmail(col, $event)"
+          (addEmail)="store.shareCollectionWithEmail(col, $event.email, $event.role)"
           (removeEmail)="store.revokeCollectionShare(col, $event)"
           (close)="store.sharingCollectionId.set(null)"
         />

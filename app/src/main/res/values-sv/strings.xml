@@ -336,4 +336,40 @@
     <string name="widget_description">Visar din fästa lista eller inköpslista direkt på hemskärmen</string>
     <string name="widget_empty">Tryck för att öppna Samlist</string>
     <string name="widget_all_done">Allt klart!</string>
+
+    <!-- v1.2.0: Live whispers, At-the-store nudge, View-only share, Send to list, Archive, Find, Sort, Shortcuts -->
+    <string name="live_activity_added">%1$s la till %2$s</string>
+    <string name="live_activity_checked">%1$s bockade av %2$s</string>
+    <string name="live_activity_unchecked">%1$s avmarkerade %2$s</string>
+    <string name="live_activity_deleted">%1$s tog bort %2$s</string>
+    <string name="live_activity_updated">%1$s uppdaterade listan</string>
+    <string name="live_nudge_at_store">%1$s är i affären — lägg till nu om något saknas!</string>
+    <string name="action_at_store_nudge">Jag är i affären!</string>
+    <string name="at_store_sms_message">Jag är i affären! Lägg till om du behöver något i \"%1$s\" i Samlist 🛒</string>
+    <string name="snackbar_nudge_sent">Meddelade alla som tittar på listan!</string>
+    <string name="share_role_editor">Kan redigera</string>
+    <string name="share_role_viewer">Endast läsa</string>
+    <string name="menu_send_to_list">Skicka varor till lista…</string>
+    <string name="send_to_list_title">Skicka varor till lista</string>
+    <string name="send_to_list_subtitle">Omarkerade rader läggs smidigt till i vald lista.</string>
+    <string name="snackbar_sent_to_list">Skickade %1$d rader till %2$s</string>
+    <string name="menu_archive_note">Arkivera</string>
+    <string name="menu_unarchive_note">Avarkivera</string>
+    <string name="snackbar_note_archived">Flyttad till arkivet</string>
+    <string name="snackbar_note_unarchived">Återställd från arkivet</string>
+    <string name="home_archived_header">Arkiverade (%1$d)</string>
+    <string name="menu_find_in_note">Sök i anteckning</string>
+    <string name="find_in_note_placeholder">Sök i anteckningen…</string>
+    <string name="find_matches_count">%1$d träffar</string>
+    <string name="menu_sort_az">Sortera A–Ö</string>
+    <string name="snackbar_sorted_az">Sorterad i bokstavsordning</string>
+    <string name="checklist_all_done_title">Allt klart! 🎉</string>
+    <string name="checklist_all_done_subtitle">Alla punkter på listan är avbockade.</string>
+    <string name="links_detected_label">Länkar</string>
+    <string name="shortcut_new_checklist_short">Ny checklista</string>
+    <string name="shortcut_new_checklist_long">Skapa en ny checklista</string>
+    <string name="shortcut_new_note_short">Ny anteckning</string>
+    <string name="shortcut_new_note_long">Skapa en ny textanteckning</string>
+    <string name="shortcut_grocery_short">Inköpslista</string>
+    <string name="shortcut_grocery_long">Öppna din inköps- eller fästa lista</string>
 </resources>

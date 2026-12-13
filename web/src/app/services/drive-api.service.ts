@@ -439,13 +439,18 @@ export class DriveApiService {
     return created.id;
   }
 
-  async shareItem(token: string, fileOrFolderId: string, email: string): Promise<void> {
+  async shareItem(
+    token: string,
+    fileOrFolderId: string,
+    email: string,
+    role: 'writer' | 'reader' = 'writer'
+  ): Promise<void> {
     const clean = email.trim().toLowerCase();
     if (!clean || clean.endsWith('@example.com') || clean.endsWith('@example.org')) return;
     await this.driveFetch(token, `${DRIVE_BASE}/files/${fileOrFolderId}/permissions?sendNotificationEmail=true`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json; charset=UTF-8' },
-      body: JSON.stringify({ type: 'user', role: 'writer', emailAddress: clean }),
+      body: JSON.stringify({ type: 'user', role: role === 'reader' ? 'reader' : 'writer', emailAddress: clean }),
     });
   }
 

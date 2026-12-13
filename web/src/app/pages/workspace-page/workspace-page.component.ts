@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CollectionCardComponent } from '../../components/collection-card/collection-card.component';
 import { NoteCardComponent } from '../../components/note-card/note-card.component';
@@ -219,7 +219,11 @@ import { SamlistStoreService } from '../../services/samlist-store.service';
             }
           </div>
         } @else {
-          @if (store.visibleCollections().length === 0 && store.visibleStandaloneNotes().length === 0) {
+          @if (
+            store.visibleCollections().length === 0 &&
+            store.visibleStandaloneNotes().length === 0 &&
+            !(store.tab() === 'all' && store.archivedNotes().length > 0 && !store.search().trim())
+          ) {
             <div class="empty-box">
               @switch (store.tab()) {
                 @case ('shared') {
@@ -259,6 +263,31 @@ import { SamlistStoreService } from '../../services/samlist-store.service';
                 />
               }
             </div>
+
+            @if (store.tab() === 'all' && store.archivedNotes().length > 0 && !store.search().trim()) {
+              <div style="margin-top: 22px;">
+                <button
+                  type="button"
+                  class="btn"
+                  style="width: 100%; justify-content: space-between;"
+                  (click)="archivedOpen.set(!archivedOpen())"
+                >
+                  <span>📦 {{ i18n.t().archivedHeader(store.archivedNotes().length) }}</span>
+                  <span>{{ archivedOpen() ? '▴' : '▾' }}</span>
+                </button>
+                @if (archivedOpen()) {
+                  <div class="cards-grid" style="margin-top: 12px;">
+                    @for (note of store.archivedNotes(); track note.id) {
+                      <sl-note-card
+                        [note]="note"
+                        (open)="store.editingNoteId.set(note.id)"
+                        (togglePin)="store.toggleNotePin(note)"
+                      />
+                    }
+                  </div>
+                }
+              </div>
+            }
           }
         }
       </main>
@@ -301,6 +330,7 @@ export class WorkspacePageComponent {
   readonly store = inject(SamlistStoreService);
   readonly i18n = inject(I18nService);
   readonly allColors = NOTE_COLORS;
+  readonly archivedOpen = signal(false);
 
   onRenameCollection(col: NoteCollection): void {
     const next = window.prompt(this.i18n.t().renameCollection, col.title);

@@ -24,6 +24,7 @@ export interface ParsedNoteContent {
   type: NoteType;
   color: NoteColor;
   category: NoteCategory;
+  isArchived?: boolean;
   plainText: string;
   items: ListItem[];
   rawMarkdown: string;

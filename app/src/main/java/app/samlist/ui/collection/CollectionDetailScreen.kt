@@ -48,6 +48,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -495,12 +496,13 @@ private fun ShareCollectionBottomSheet(
     sharedWith: List<String>,
     isDriveConnected: Boolean,
     feedback: ShareFeedback?,
-    onAddEmail: (String) -> Unit,
+    onAddEmail: (String, String) -> Unit,
     onRemoveEmail: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     var emailInput by remember { mutableStateOf("") }
+    var selectedRole by remember { mutableStateOf("writer") }
 
     val feedbackMessage = when (feedback) {
         is ShareFeedback.SharedViaDrive -> stringResource(R.string.share_feedback_shared_drive, feedback.email)
@@ -571,6 +573,22 @@ private fun ShareCollectionBottomSheet(
             }
 
             Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = selectedRole == "writer",
+                    onClick = { selectedRole = "writer" },
+                    label = { Text(stringResource(R.string.share_role_editor)) }
+                )
+                FilterChip(
+                    selected = selectedRole == "reader",
+                    onClick = { selectedRole = "reader" },
+                    label = { Text(stringResource(R.string.share_role_viewer)) }
+                )
+            }
+
+            Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -584,7 +602,7 @@ private fun ShareCollectionBottomSheet(
                 )
                 Button(
                     onClick = {
-                        onAddEmail(emailInput)
+                        onAddEmail(emailInput, selectedRole)
                         emailInput = ""
                     },
                     enabled = emailInput.contains("@") && emailInput.trim().length > 3

@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Component, HostListener, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   GROCERY_AISLES,
@@ -14,14 +14,14 @@ import {
 } from '../../models/samlist.models';
 import { I18nService } from '../../services/i18n.service';
 import { LiveOp, LivePeer } from '../../services/live-sync.service';
-import { LiveRowConflict } from '../../services/samlist-store.service';
+import { LiveRowConflict, LiveWhisper } from '../../services/samlist-store.service';
 import {
   classifyGroceryAisle,
   formatGroceryItem,
   parseExistingGroceryItem,
   parseQuickGroceryInput,
 } from '../../utils/grocery.util';
-import { makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../../utils/markdown.util';
+import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../../utils/markdown.util';
 
 @Component({
   selector: 'sl-note-editor-modal',
@@ -51,7 +51,16 @@ import { makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../.
               ↻ {{ updatedBy() ? i18n.t().liveUpdatedBy(updatedBy()!) : i18n.t().liveUpdatedBadge }}
             </span>
           }
-          <div style="margin-left: auto; display: flex; gap: 6px;">
+          <div style="margin-left: auto; display: flex; gap: 5px; flex-wrap: wrap;">
+            <button
+              type="button"
+              class="btn btn-icon"
+              [class.btn-primary]="showFind()"
+              (click)="toggleFind()"
+              [title]="i18n.t().findInNote"
+            >
+              🔍
+            </button>
             <button
               type="button"
               class="btn btn-icon"
@@ -67,6 +76,14 @@ import { makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../.
               [title]="i18n.t().duplicateList"
             >
               📑
+            </button>
+            <button
+              type="button"
+              class="btn btn-icon"
+              (click)="toggleArchive.emit()"
+              [title]="note().parsed.isArchived ? i18n.t().unarchive : i18n.t().archive"
+            >
+              📦
             </button>
             <button
               type="button"
@@ -101,6 +118,19 @@ import { makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../.
           @if (!isOnline()) {
             <div class="pill pill-neutral" style="align-self: flex-start;">
               📡 {{ i18n.t().offlineLabel }}
+            </div>
+          }
+          @if (liveWhisper(); as whisper) {
+            <div
+              class="info-banner"
+              [style.background]="whisper.isNudge ? 'var(--primary-container)' : 'var(--secondary-container)'"
+              [style.color]="whisper.isNudge ? 'var(--on-primary-container)' : 'var(--on-secondary-container)'"
+              style="padding: 8px 12px; margin-bottom: 4px; font-size: 0.86rem;"
+            >
+              <span>{{ whisper.isNudge ? '🛒' : '✨' }} {{ whisper.text }}</span>
+              @if (whisper.isNudge) {
+                <button type="button" class="btn btn-ghost" (click)="dismissWhisper.emit()">✕</button>
+              }
             </div>
           }
           @if (editorToast(); as toast) {
@@ -203,8 +233,57 @@ import { makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../.
               >
                 {{ i18n.t().groupByAisle }}
               </button>
+              <button
+                type="button"
+                class="btn"
+                style="padding: 5px 10px; font-size: 0.82rem;"
+                (click)="onAtStoreNudge()"
+              >
+                🛒 {{ i18n.t().atStoreBtn }}
+              </button>
+            }
+
+            @if (noteType() !== 'text' && items().length >= 2) {
+              <button
+                type="button"
+                class="btn"
+                style="padding: 5px 10px; font-size: 0.82rem;"
+                (click)="sortAlphabetically()"
+              >
+                🔤 {{ i18n.t().sortAZ }}
+              </button>
+            }
+
+            @if (otherNotes().length > 0) {
+              <select
+                class="btn"
+                style="padding: 5px 10px; font-size: 0.82rem;"
+                [ngModel]="''"
+                (ngModelChange)="onSendToTarget($event)"
+              >
+                <option value="">↗ {{ i18n.t().sendToList }}</option>
+                @for (target of otherNotes(); track target.id) {
+                  <option [value]="target.id">{{ target.title || 'Untitled' }}</option>
+                }
+              </select>
             }
           </div>
+
+          @if (showFind()) {
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <input
+                class="input-field"
+                style="padding: 6px 10px; font-size: 0.88rem;"
+                [ngModel]="findQuery()"
+                (ngModelChange)="findQuery.set($event)"
+                [placeholder]="i18n.t().findPlaceholder"
+              />
+              @if (findQuery().trim().length > 0) {
+                <span class="pill pill-primary">{{ i18n.t().findMatches(findMatchCount()) }}</span>
+              }
+              <button type="button" class="btn btn-icon" (click)="toggleFind()">✕</button>
+            </div>
+          }
 
           @if (rawMode()) {
             <textarea
@@ -213,6 +292,21 @@ import { makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../.
               (ngModelChange)="onRawChange($event)"
             ></textarea>
           } @else if (noteType() === 'text') {
+            @if (detectedUrls().length > 0) {
+              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                @for (url of detectedUrls(); track url) {
+                  <a
+                    [href]="url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="pill pill-secondary"
+                    style="text-decoration: none;"
+                  >
+                    🔗 {{ urlHost(url) }}
+                  </a>
+                }
+              </div>
+            }
             <textarea
               class="text-editor"
               [ngModel]="plainText()"
@@ -225,6 +319,14 @@ import { makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../.
             ></textarea>
           } @else {
             <div>
+              @if (allDoneCelebration()) {
+                <div class="info-banner" style="background: var(--primary-container); color: var(--on-primary-container); margin-bottom: 10px;">
+                  <div>
+                    <strong>{{ i18n.t().allDoneTitle }}</strong>
+                    <div style="font-size: 0.84rem; opacity: 0.9;">{{ i18n.t().allDoneSubtitle }}</div>
+                  </div>
+                </div>
+              }
               @if (noteType() === 'checklist' && isGroceryMode() && groupByAisle()) {
                 @for (group of groupedAisles(); track group.aisle) {
                   <div class="aisle-header">
@@ -335,7 +437,13 @@ import { makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../.
               @if (note().type === 'checklist' && checkedItems().length > 0) {
                 <div style="margin-top: 16px;">
                   <div style="display: flex; align-items: center; justify-content: space-between;">
-                    <span class="muted">{{ i18n.t().checkedHeader }} ({{ checkedItems().length }})</span>
+                    <button
+                      type="button"
+                      class="btn btn-ghost muted"
+                      (click)="checkedExpanded.set(!checkedExpanded())"
+                    >
+                      {{ checkedExpanded() ? '▾' : '▸' }} {{ i18n.t().checkedHeader }} ({{ checkedItems().length }})
+                    </button>
                     <div style="display: flex; gap: 6px;">
                       <button
                         type="button"
@@ -355,12 +463,14 @@ import { makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../.
                       </button>
                     </div>
                   </div>
-                  @for (item of checkedItems(); track item.id) {
-                    <div class="list-row">
-                      <input type="checkbox" checked (change)="toggleItem(item.id)" />
-                      <span class="list-row-input preview-item done">{{ item.text }}</span>
-                      <button type="button" class="btn btn-ghost" (click)="removeItem(item.id)">✕</button>
-                    </div>
+                  @if (checkedExpanded()) {
+                    @for (item of checkedItems(); track item.id) {
+                      <div class="list-row">
+                        <input type="checkbox" checked (change)="toggleItem(item.id)" />
+                        <span class="list-row-input preview-item done">{{ item.text }}</span>
+                        <button type="button" class="btn btn-ghost" (click)="removeItem(item.id)">✕</button>
+                      </div>
+                    }
                   }
                 </div>
               }
@@ -375,12 +485,14 @@ export class NoteEditorModalComponent {
   readonly i18n = inject(I18nService);
   readonly note = input.required<Note>();
   readonly collections = input<NoteCollection[]>([]);
+  readonly otherNotes = input<Note[]>([]);
   readonly remoteUpdateVersion = input(0);
   readonly showLiveUpdatedBadge = input(false);
   readonly updatedBy = input<string | null>(null);
   readonly activePeers = input<LivePeer[]>([]);
   readonly peerDrafts = input<Record<string, string>>({});
   readonly liveConflict = input<LiveRowConflict | null>(null);
+  readonly liveWhisper = input<LiveWhisper | null>(null);
   readonly isOnline = input(true);
 
   readonly peerDraftEntries = computed(() =>
@@ -400,6 +512,10 @@ export class NoteEditorModalComponent {
   readonly draftActivity = output<{ text: string; focused: boolean }>();
   readonly resolveConflict = output<'mine' | 'theirs' | 'both'>();
   readonly moveCollection = output<string | null>();
+  readonly sendToNote = output<string>();
+  readonly atStoreNudge = output<void>();
+  readonly dismissWhisper = output<void>();
+  readonly toggleArchive = output<void>();
   readonly copyAsText = output<void>();
   readonly duplicateNote = output<void>();
   readonly exportNote = output<void>();
@@ -430,14 +546,38 @@ export class NoteEditorModalComponent {
   readonly rawDraft = signal('');
   readonly draftItem = signal('');
   readonly groupByAisle = signal(false);
+  readonly checkedExpanded = signal(false);
+  readonly showFind = signal(false);
+  readonly findQuery = signal('');
   readonly editingItemId = signal<string | null>(null);
 
   private loadedNoteId: string | null = null;
   private appliedRemoteVersion = -1;
 
   readonly isGroceryMode = computed(() => this.noteType() === 'checklist' && this.category() === 'grocery');
-  readonly uncheckedItems = computed(() => this.items().filter((i) => !i.isChecked));
-  readonly checkedItems = computed(() => this.items().filter((i) => i.isChecked));
+  readonly filteredItems = computed(() => {
+    const q = this.findQuery().trim().toLowerCase();
+    const list = this.items();
+    return q ? list.filter((i) => i.text.toLowerCase().includes(q)) : list;
+  });
+  readonly uncheckedItems = computed(() => this.filteredItems().filter((i) => !i.isChecked));
+  readonly checkedItems = computed(() => this.filteredItems().filter((i) => i.isChecked));
+  readonly allDoneCelebration = computed(
+    () =>
+      this.noteType() === 'checklist' &&
+      this.items().length > 0 &&
+      this.items().every((i) => i.isChecked) &&
+      !this.findQuery().trim()
+  );
+  readonly detectedUrls = computed(() => (this.noteType() === 'text' ? extractUrls(this.plainText()).slice(0, 6) : []));
+  readonly findMatchCount = computed(() => {
+    const q = this.findQuery().trim().toLowerCase();
+    if (!q) return 0;
+    if (this.noteType() === 'text') {
+      return this.plainText().toLowerCase().split(q).length - 1;
+    }
+    return this.filteredItems().length;
+  });
 
   readonly groupedAisles = computed<{ aisle: GroceryAisle; list: ListItem[] }[]>(() => {
     if (!this.isGroceryMode() || !this.groupByAisle()) return [];
@@ -529,7 +669,64 @@ export class NoteEditorModalComponent {
     this.noteType.set(nextType);
     this.plainText.set(nextPlain);
     this.items.set(nextItems);
+    this.liveOp.emit({ op: 'meta', noteType: nextType });
     this.emitCommit({ type: nextType, plainText: nextPlain, items: nextItems }, true);
+  }
+
+  @HostListener('window:keydown', ['$event'])
+  onEditorKeydown(event: KeyboardEvent): void {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
+      event.preventDefault();
+      this.showFind.set(true);
+    }
+  }
+
+  toggleFind(): void {
+    this.showFind.update((v) => !v);
+    if (!this.showFind()) this.findQuery.set('');
+  }
+
+  urlHost(url: string): string {
+    try {
+      return new URL(url).hostname.replace(/^www\./, '');
+    } catch {
+      return url.slice(0, 28);
+    }
+  }
+
+  sortAlphabetically(): void {
+    const current = this.items();
+    if (current.length < 2) return;
+    const cmp = (a: ListItem, b: ListItem) => a.text.trim().localeCompare(b.text.trim(), undefined, { sensitivity: 'base' });
+    const unchecked = current.filter((i) => !i.isChecked).sort(cmp);
+    const checked = current.filter((i) => i.isChecked).sort(cmp);
+    const next = [...unchecked, ...checked];
+    this.groupByAisle.set(false);
+    this.items.set(next);
+    this.liveOp.emit({ op: 'replace_items', items: next.map((i) => ({ text: i.text, checked: i.isChecked })) });
+    this.emitCommit({ items: next }, true);
+    this.showToast(this.i18n.t().sortedAZ, false);
+  }
+
+  onSendToTarget(targetNoteId: string): void {
+    if (!targetNoteId) return;
+    const target = this.otherNotes().find((n) => n.id === targetNoteId);
+    const count =
+      this.noteType() === 'checklist'
+        ? this.items().filter((i) => !i.isChecked).length
+        : this.noteType() === 'bullet'
+          ? this.items().length
+          : splitPastedLines(this.plainText()).length;
+    this.sendToNote.emit(targetNoteId);
+    if (count > 0) {
+      this.showToast(this.i18n.t().sentToList(count, target?.title || 'Untitled'), false);
+    }
+  }
+
+  onAtStoreNudge(): void {
+    const hasLivePeers = this.activePeers().length > 0;
+    this.atStoreNudge.emit();
+    this.showToast(hasLivePeers ? this.i18n.t().atStoreSent : this.i18n.t().atStoreCopied, false);
   }
 
   moveItem(id: string, direction: -1 | 1): void {
@@ -565,12 +762,14 @@ export class NoteEditorModalComponent {
 
   onColorChange(next: NoteColor): void {
     this.color.set(next);
+    this.liveOp.emit({ op: 'meta', color: next });
     this.emitCommit({ color: next }, true);
   }
 
   onCategoryChange(next: NoteCategory): void {
     this.category.set(next);
     if (next === 'grocery') this.groupByAisle.set(true);
+    this.liveOp.emit({ op: 'meta', category: next });
     this.emitCommit({ category: next }, true);
   }
 
@@ -714,6 +913,7 @@ export class NoteEditorModalComponent {
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.editorToast.set(null);
     this.items.set(snap);
+    this.liveOp.emit({ op: 'replace_items', items: snap.map((i) => ({ text: i.text, checked: i.isChecked })) });
     this.emitCommit({ items: snap }, true);
   }
 
@@ -798,6 +998,7 @@ export class NoteEditorModalComponent {
         items: nextItems,
         color: nextColor,
         category: nextCategory,
+        isArchived: Boolean(current.parsed.isArchived),
       });
     const parsed = parseMarkdown(raw, nextType);
     this.save.emit({

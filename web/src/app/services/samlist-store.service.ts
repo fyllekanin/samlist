@@ -1,7 +1,18 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { ENV } from '../config/env.generated';
-import { DriveUser, HomeTab, Note, NoteCollection, NoteColor, NoteType } from '../models/samlist.models';
-import { formatShareableText, makeId, parseMarkdown, serializeMarkdown } from '../utils/markdown.util';
+import {
+  DriveUser,
+  HomeTab,
+  NOTE_CATEGORIES,
+  NOTE_COLORS,
+  Note,
+  NoteCategory,
+  NoteCollection,
+  NoteColor,
+  NoteType,
+} from '../models/samlist.models';
+import { formatGroceryItem, parseExistingGroceryItem, parseQuickGroceryInput } from '../utils/grocery.util';
+import { formatShareableText, makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../utils/markdown.util';
 import { DriveApiService, DriveAuthExpiredError } from './drive-api.service';
 import { I18nService } from './i18n.service';
 import { IncomingLiveOp, LiveOp, LiveSyncService } from './live-sync.service';
@@ -30,6 +41,11 @@ export interface LiveRowConflict {
   isPlainText: boolean;
 }
 
+export interface LiveWhisper {
+  text: string;
+  isNudge: boolean;
+}
+
 @Injectable({ providedIn: 'root' })
 export class SamlistStoreService {
   private readonly drive = inject(DriveApiService);
@@ -55,6 +71,7 @@ export class SamlistStoreService {
   readonly liveUpdatedNoteId = signal<string | null>(null);
   readonly liveUpdatedBy = signal<string | null>(null);
   readonly liveRowConflict = signal<LiveRowConflict | null>(null);
+  readonly liveWhisper = signal<LiveWhisper | null>(null);
   readonly peerDrafts = signal<Record<string, string>>({});
   readonly deletedNoteUndo = signal<Note | null>(null);
 
@@ -71,6 +88,7 @@ export class SamlistStoreService {
   private localFocusIndex: number | null = null;
   private localFocusPlainText = false;
   private liveBadgeTimer: ReturnType<typeof setTimeout> | null = null;
+  private liveWhisperTimer: ReturnType<typeof setTimeout> | null = null;
   private editingIdleTimer: ReturnType<typeof setTimeout> | null = null;
   private undoToastTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingDriveSaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -104,10 +122,18 @@ export class SamlistStoreService {
       .sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || b.updatedAt - a.updatedAt);
   });
 
+  readonly archivedNotes = computed(() =>
+    this.notes()
+      .filter((n) => Boolean(n.parsed.isArchived))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+  );
+
   readonly sharedCount = computed(() => {
     const cols = this.collections();
     const validColIds = new Set(cols.map((c) => c.id));
-    const standalone = this.notes().filter((n) => !n.collectionId || !validColIds.has(n.collectionId));
+    const standalone = this.notes().filter(
+      (n) => !n.parsed.isArchived && (!n.collectionId || !validColIds.has(n.collectionId))
+    );
     return (
       cols.filter((c) => c.shareDirection !== 'personal' || c.sharedWith.length > 0).length +
       standalone.filter((n) => n.shareDirection !== 'personal' || n.sharedWith.length > 0).length
@@ -117,7 +143,7 @@ export class SamlistStoreService {
   readonly visibleCollections = computed(() => {
     const q = this.search().trim().toLowerCase();
     const currentTab = this.tab();
-    const allNotes = this.notes();
+    const allNotes = this.notes().filter((n) => !n.parsed.isArchived);
     return this.collections()
       .filter((c) => this.matchesTab(currentTab, c.shareDirection, c.sharedWith))
       .filter((c) => {
@@ -133,11 +159,23 @@ export class SamlistStoreService {
     const currentTab = this.tab();
     const validColIds = new Set(this.collections().map((c) => c.id));
     return this.notes()
+      .filter((n) => (q ? true : !n.parsed.isArchived))
       .filter((n) => !n.collectionId || !validColIds.has(n.collectionId))
       .filter((n) => this.matchesTab(currentTab, n.shareDirection, n.sharedWith))
       .filter((n) => this.matchesNoteQuery(n, q))
       .sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || b.updatedAt - a.updatedAt);
   });
+
+  otherActiveNotesFor(noteId: string): Note[] {
+    return this.notes()
+      .filter((n) => n.id !== noteId && !n.parsed.isArchived)
+      .sort(
+        (a, b) =>
+          Number(b.category === 'grocery') - Number(a.category === 'grocery') ||
+          Number(b.isPinned) - Number(a.isPinned) ||
+          b.updatedAt - a.updatedAt
+      );
+  }
 
   constructor() {
     this.restoreSavedSession();
@@ -426,9 +464,14 @@ export class SamlistStoreService {
     const op = incoming.op;
     const editedRecently = Date.now() - this.lastLocalSaveAt < 3500;
     let nextTitle = current.title;
+    let nextType: NoteType = current.type;
+    let nextColor: NoteColor = current.color;
+    let nextCategory: NoteCategory = current.category;
     let nextPlain = current.parsed.plainText;
     let nextItems = [...current.parsed.items];
     let changed = false;
+    let whisper: LiveWhisper | null = null;
+    const t = this.i18n.t();
 
     const resolveIdx = (preferred?: number, expectedText?: string): number => {
       if (preferred !== undefined && preferred >= 0 && preferred < nextItems.length) {
@@ -442,6 +485,40 @@ export class SamlistStoreService {
     };
 
     switch (op.op) {
+      case 'nudge':
+        if (op.kind === 'at_store' && !incoming.replay) {
+          this.showLiveWhisper({ text: t.liveAtStore(incoming.by), isNudge: true });
+        }
+        return;
+      case 'meta':
+        if (op.color && NOTE_COLORS.includes(op.color as NoteColor) && op.color !== nextColor) {
+          nextColor = op.color as NoteColor;
+          changed = true;
+        }
+        if (op.category && NOTE_CATEGORIES.includes(op.category as NoteCategory) && op.category !== nextCategory) {
+          nextCategory = op.category as NoteCategory;
+          changed = true;
+        }
+        if (
+          (op.noteType === 'checklist' || op.noteType === 'bullet' || op.noteType === 'text') &&
+          op.noteType !== nextType
+        ) {
+          nextType = op.noteType;
+          changed = true;
+        }
+        if (changed) whisper = { text: t.liveUpdatedList(incoming.by), isNudge: false };
+        break;
+      case 'replace_items':
+        if (Array.isArray(op.items)) {
+          nextItems = op.items.map((it) => ({
+            id: makeId(),
+            text: it.text,
+            isChecked: Boolean(it.checked),
+          }));
+          changed = true;
+          whisper = { text: t.liveUpdatedList(incoming.by), isNudge: false };
+        }
+        break;
       case 'title':
         if (typeof op.title === 'string' && op.title !== nextTitle) {
           nextTitle = op.title;
@@ -468,8 +545,13 @@ export class SamlistStoreService {
         const idx = resolveIdx(op.index, op.text);
         if (idx >= 0 && idx < nextItems.length && typeof op.checked === 'boolean') {
           if (nextItems[idx].isChecked !== op.checked) {
+            const label = nextItems[idx].text;
             nextItems[idx] = { ...nextItems[idx], isChecked: op.checked };
             changed = true;
+            whisper = {
+              text: op.checked ? t.liveChecked(incoming.by, label) : t.liveUnchecked(incoming.by, label),
+              isNudge: false,
+            };
           }
         }
         break;
@@ -510,6 +592,7 @@ export class SamlistStoreService {
         if (cleaned) {
           nextItems = [...nextItems, { id: makeId(), text: cleaned, isChecked: Boolean(op.checked) }];
           changed = true;
+          whisper = { text: t.liveAdded(incoming.by, cleaned), isNudge: false };
           this.peerDrafts.update((curr) => {
             if (!(incoming.by in curr)) return curr;
             const next = { ...curr };
@@ -522,8 +605,10 @@ export class SamlistStoreService {
       case 'delete': {
         const idx = resolveIdx(op.index, op.text);
         if (idx >= 0 && idx < nextItems.length) {
+          const removedText = nextItems[idx].text;
           nextItems = nextItems.filter((_, i) => i !== idx);
           changed = true;
+          whisper = { text: t.liveDeleted(incoming.by, removedText), isNudge: false };
         }
         break;
       }
@@ -542,6 +627,7 @@ export class SamlistStoreService {
         if (remaining.length !== nextItems.length) {
           nextItems = remaining;
           changed = true;
+          whisper = { text: t.liveUpdatedList(incoming.by), isNudge: false };
         }
         break;
       }
@@ -549,6 +635,7 @@ export class SamlistStoreService {
         if (nextItems.some((i) => i.isChecked)) {
           nextItems = nextItems.map((i) => ({ ...i, isChecked: false }));
           changed = true;
+          whisper = { text: t.liveUpdatedList(incoming.by), isNudge: false };
         }
         break;
       }
@@ -556,27 +643,54 @@ export class SamlistStoreService {
 
     if (!changed) return;
 
-    const raw = serializeMarkdown(current.type, {
+    const raw = serializeMarkdown(nextType, {
       plainText: nextPlain,
       items: nextItems,
-      color: current.color,
-      category: current.category,
+      color: nextColor,
+      category: nextCategory,
+      isArchived: Boolean(current.parsed.isArchived),
     });
     const updatedNote: Note = {
       ...current,
       title: nextTitle,
+      type: nextType,
+      color: nextColor,
+      category: nextCategory,
       rawMarkdown: raw,
       parsed: {
         ...current.parsed,
+        type: nextType,
+        color: nextColor,
+        category: nextCategory,
         plainText: nextPlain,
         items: nextItems,
+        rawMarkdown: raw,
       },
       updatedAt: Date.now(),
     };
 
     this.notes.update((prev) => prev.map((n) => (n.id === openNoteId ? updatedNote : n)));
     this.remoteUpdateVersion.update((v) => v + 1);
-    this.flashLiveBadge(openNoteId, incoming.by);
+    if (!incoming.replay) {
+      if (whisper) {
+        this.showLiveWhisper(whisper);
+      } else {
+        this.flashLiveBadge(openNoteId, incoming.by);
+      }
+    }
+  }
+
+  private showLiveWhisper(whisper: LiveWhisper): void {
+    if (this.liveWhisperTimer) clearTimeout(this.liveWhisperTimer);
+    this.liveWhisper.set(whisper);
+    this.liveWhisperTimer = setTimeout(() => {
+      this.liveWhisper.set(null);
+    }, whisper.isNudge ? 10_000 : 3_800);
+  }
+
+  dismissLiveWhisper(): void {
+    if (this.liveWhisperTimer) clearTimeout(this.liveWhisperTimer);
+    this.liveWhisper.set(null);
   }
 
   private flashLiveBadge(openNoteId: string, updatedBy: string | null): void {
@@ -991,7 +1105,100 @@ export class SamlistStoreService {
     URL.revokeObjectURL(url);
   }
 
-  async shareNoteWithEmail(note: Note, email: string): Promise<void> {
+  toggleArchiveNote(note: Note): void {
+    const nextArchived = !Boolean(note.parsed.isArchived);
+    const raw = serializeMarkdown(note.type, {
+      plainText: note.parsed.plainText,
+      items: note.parsed.items,
+      color: note.color,
+      category: note.category,
+      isArchived: nextArchived,
+    });
+    const updated: Note = {
+      ...note,
+      isPinned: nextArchived ? false : note.isPinned,
+      rawMarkdown: raw,
+      parsed: { ...note.parsed, isArchived: nextArchived, rawMarkdown: raw },
+      updatedAt: Date.now(),
+    };
+    this.saveNote(updated, true);
+    if (nextArchived) {
+      this.editingNoteId.set(null);
+    }
+  }
+
+  sendItemsToNote(source: Note, targetNoteId: string): { count: number; targetTitle: string } | null {
+    const target = this.notes().find((n) => n.id === targetNoteId);
+    if (!target) return null;
+    const rawLines =
+      source.type === 'checklist'
+        ? source.parsed.items.filter((i) => !i.isChecked).map((i) => i.text)
+        : source.type === 'bullet'
+          ? source.parsed.items.map((i) => i.text)
+          : splitPastedLines(source.parsed.plainText);
+    const cleanLines = rawLines.map((l) => l.trim()).filter(Boolean);
+    if (cleanLines.length === 0) return null;
+
+    const isGroceryTarget = target.type === 'checklist' && target.category === 'grocery';
+    const formatted = cleanLines.map((line) =>
+      isGroceryTarget
+        ? (() => {
+            const p = parseQuickGroceryInput(line);
+            return formatGroceryItem(p.name, p.quantity, p.note);
+          })()
+        : line
+    );
+
+    let nextPlain = target.parsed.plainText;
+    const nextItems = [...target.parsed.items];
+    if (target.type === 'text') {
+      nextPlain = [nextPlain.trimEnd(), formatted.join('\n')].filter(Boolean).join('\n\n');
+    } else {
+      const norm = (s: string) => parseExistingGroceryItem(s).name.trim().toLowerCase();
+      for (const itemText of formatted) {
+        const key = norm(itemText);
+        const checkedIdx = nextItems.findIndex((it) => it.isChecked && norm(it.text) === key);
+        const activeExists = nextItems.some((it) => !it.isChecked && norm(it.text) === key);
+        if (checkedIdx >= 0) {
+          nextItems[checkedIdx] = { ...nextItems[checkedIdx], text: itemText, isChecked: false };
+        } else if (!activeExists) {
+          nextItems.push({ id: makeId(), text: itemText, isChecked: false });
+        }
+      }
+    }
+
+    const raw = serializeMarkdown(target.type, {
+      plainText: nextPlain,
+      items: nextItems,
+      color: target.color,
+      category: target.category,
+      isArchived: Boolean(target.parsed.isArchived),
+    });
+    const updatedTarget: Note = {
+      ...target,
+      rawMarkdown: raw,
+      parsed: parseMarkdown(raw, target.type),
+      updatedAt: Date.now(),
+    };
+    this.saveNote(updatedTarget, true);
+    return { count: formatted.length, targetTitle: target.title || 'Untitled' };
+  }
+
+  async sendAtStoreNudge(note: Note): Promise<'live' | 'copied'> {
+    if (this.liveSync.connected() && this.liveSync.peers().length > 0) {
+      this.sendLiveOp({ op: 'nudge', kind: 'at_store' });
+      return 'live';
+    }
+    const msg = this.i18n.t().atStoreMessage(note.title || this.i18n.t().appName);
+    try {
+      await navigator.clipboard.writeText(msg);
+    } catch {
+      // ignore
+    }
+    return 'copied';
+  }
+
+  async shareNoteWithEmail(note: Note, email: string, role: 'writer' | 'reader' = 'writer'): Promise<void> {
     const nextShared = Array.from(new Set([...note.sharedWith, email]));
     const updated: Note = {
       ...note,
@@ -1002,7 +1209,7 @@ export class SamlistStoreService {
     const token = this.accessToken();
     if (token) {
       const fileId = note.driveFileId ?? (await this.drive.saveNote(token, updated));
-      await this.drive.shareItem(token, fileId, email);
+      await this.drive.shareItem(token, fileId, email, role);
     }
   }
 
@@ -1030,7 +1237,11 @@ export class SamlistStoreService {
     }
   }
 
-  async shareCollectionWithEmail(col: NoteCollection, email: string): Promise<void> {
+  async shareCollectionWithEmail(
+    col: NoteCollection,
+    email: string,
+    role: 'writer' | 'reader' = 'writer'
+  ): Promise<void> {
     const nextShared = Array.from(new Set([...col.sharedWith, email]));
     const updated: NoteCollection = {
       ...col,
@@ -1041,7 +1252,7 @@ export class SamlistStoreService {
     const token = this.accessToken();
     if (token) {
       const folderId = col.driveFolderId ?? (await this.drive.saveCollection(token, updated));
-      await this.drive.shareItem(token, folderId, email);
+      await this.drive.shareItem(token, folderId, email, role);
     }
   }
 

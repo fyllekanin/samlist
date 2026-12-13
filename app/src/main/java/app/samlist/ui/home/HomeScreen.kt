@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
@@ -46,6 +47,8 @@ import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Language
@@ -170,6 +173,7 @@ fun HomeScreen(
     var showStoresSheet by remember { mutableStateOf(false) }
     var isManualRefreshing by remember { mutableStateOf(false) }
     var dismissedDriveOnboarding by remember { mutableStateOf(false) }
+    var archivedExpanded by remember { mutableStateOf(false) }
     val updateChecker = remember { AppUpdateChecker() }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
 
@@ -355,7 +359,10 @@ fun HomeScreen(
                 },
                 label = "home_tab_transition"
             ) { currentTab ->
-                if (uiState.entries.isEmpty()) {
+                val showArchivedSection = currentTab == HomeTab.ALL &&
+                    uiState.archivedNotes.isNotEmpty() &&
+                    uiState.searchQuery.isBlank()
+                if (uiState.entries.isEmpty() && !showArchivedSection) {
                     EmptyState(
                         tab = currentTab,
                         isSearching = uiState.searchQuery.isNotBlank(),
@@ -555,6 +562,73 @@ fun HomeScreen(
                                                 stiffness = Spring.StiffnessMediumLow
                                             )
                                         )
+                                    )
+                                }
+                            }
+                        }
+
+                        if (showArchivedSection) {
+                            item(key = "archived_section_header") {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 6.dp)
+                                        .clickable { archivedExpanded = !archivedExpanded }
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Archive,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.home_archived_header, uiState.archivedNotes.size),
+                                                style = MaterialTheme.typography.titleSmall
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = if (archivedExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            if (archivedExpanded) {
+                                items(uiState.archivedNotes, key = { "arch_${it.id}" }) { note ->
+                                    SwipeableNoteItem(
+                                        note = note,
+                                        onOpen = { onOpenNote(note.id) },
+                                        onTogglePin = { viewModel.togglePin(note.id) },
+                                        onDelete = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            viewModel.deleteNote(note.id) { deletedSnapshot ->
+                                                scope.launch {
+                                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                                    val result = snackbarHostState.showSnackbar(
+                                                        message = context.getString(R.string.snackbar_note_deleted),
+                                                        actionLabel = context.getString(R.string.action_undo),
+                                                        duration = SnackbarDuration.Short
+                                                    )
+                                                    if (result == SnackbarResult.ActionPerformed) {
+                                                        viewModel.restoreNote(deletedSnapshot)
+                                                    }
+                                                }
+                                            }
+                                        }
                                     )
                                 }
                             }

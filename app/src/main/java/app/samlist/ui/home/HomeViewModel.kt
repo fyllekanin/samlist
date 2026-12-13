@@ -59,6 +59,7 @@ data class HomeUiState(
     val searchQuery: String = "",
     val isSearchActive: Boolean = false,
     val entries: List<HomeEntry> = emptyList(),
+    val archivedNotes: List<Note> = emptyList(),
     val sharedCount: Int = 0,
     val personalCount: Int = 0,
     val allNotes: List<Note> = emptyList(),
@@ -89,13 +90,18 @@ class HomeViewModel(
         repository.accountState,
         filterFlow
     ) { allNotes, allCollections, driveAccount, filter ->
-        val notesByCollection = allNotes
+        val activeNotes = allNotes.filterNot { it.isArchived }
+        val archivedNotes = allNotes
+            .filter { it.isArchived }
+            .sortedByDescending { it.updatedAt }
+
+        val notesByCollection = activeNotes
             .filter { it.collectionId != null }
             .groupBy { it.collectionId!! }
 
         val validCollectionIds = allCollections.map { it.id }.toSet()
         // Standalone notes (plus any note whose parent collection isn't loaded yet)
-        val standaloneNotes = allNotes.filter { it.collectionId == null || it.collectionId !in validCollectionIds }
+        val standaloneNotes = activeNotes.filter { it.collectionId == null || it.collectionId !in validCollectionIds }
 
         val collectionEntries = allCollections.map { col ->
             HomeEntry.CollectionEntry(
@@ -139,7 +145,7 @@ class HomeViewModel(
         val visibleEntries = if (q.isEmpty()) {
             tabEntries
         } else {
-            tabEntries.filter { entry ->
+            val matchingActive = tabEntries.filter { entry ->
                 when (entry) {
                     is HomeEntry.NoteEntry -> matchesNote(entry.note, q)
                     is HomeEntry.CollectionEntry -> {
@@ -150,6 +156,10 @@ class HomeViewModel(
                     }
                 }
             }
+            val matchingArchived = archivedNotes
+                .filter { matchesNote(it, q) }
+                .map { HomeEntry.NoteEntry(it) }
+            matchingActive + matchingArchived
         }
 
         HomeUiState(
@@ -157,9 +167,10 @@ class HomeViewModel(
             searchQuery = filter.query,
             isSearchActive = filter.isSearchActive,
             entries = visibleEntries,
+            archivedNotes = archivedNotes,
             sharedCount = sharedEntries.size,
             personalCount = personalEntries.size,
-            allNotes = allNotes.sortedWith(
+            allNotes = activeNotes.sortedWith(
                 compareByDescending<Note> { it.isPinned }.thenByDescending { it.updatedAt }
             ),
             driveAccount = driveAccount

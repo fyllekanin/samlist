@@ -14,6 +14,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import app.samlist.data.model.NoteType
 import app.samlist.data.reminder.NotificationHelper
 import app.samlist.data.remote.DriveAuthStep
 import app.samlist.data.sync.DriveSyncScheduler
@@ -142,6 +144,36 @@ class MainActivity : AppCompatActivity() {
                 val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim()?.takeIf { it.isNotEmpty() }
                 pendingSharedText.value = SharedIncomingText(subject = subject, text = sharedText)
             }
+            return
         }
+        val app = application as? SamlistApplication ?: return
+        when (intent.action) {
+            ACTION_NEW_CHECKLIST -> {
+                lifecycleScope.launch {
+                    val note = app.noteRepository.createNote(type = NoteType.CHECKLIST)
+                    pendingOpenNoteId.value = note.id
+                }
+            }
+            ACTION_NEW_NOTE -> {
+                lifecycleScope.launch {
+                    val note = app.noteRepository.createNote(type = NoteType.TEXT)
+                    pendingOpenNoteId.value = note.id
+                }
+            }
+            ACTION_OPEN_GROCERY -> {
+                lifecycleScope.launch {
+                    val featuredId = app.noteRepository.findFeaturedGroceryOrPinnedNoteId()
+                    if (featuredId != null) {
+                        pendingOpenNoteId.value = featuredId
+                    }
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_NEW_CHECKLIST = "app.samlist.ACTION_NEW_CHECKLIST"
+        const val ACTION_NEW_NOTE = "app.samlist.ACTION_NEW_NOTE"
+        const val ACTION_OPEN_GROCERY = "app.samlist.ACTION_OPEN_GROCERY"
     }
 }

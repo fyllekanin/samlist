@@ -50,6 +50,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="app.samlist.widget.ACTION_TOGGLE_ITEM" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -70,6 +71,9 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
     </application>
 </manifest>
