@@ -14,6 +14,7 @@ interface DriveSyncGateway {
 
     suspend fun syncAll(explicitAccessToken: String? = null): Result<Unit>
     suspend fun pushSingleNote(noteId: String, forceOverwrite: Boolean = false): Result<Unit>
+    suspend fun pullSingleNote(noteId: String): Result<Boolean> = Result.success(false)
     suspend fun shareNoteWithEmail(noteId: String, email: String): Result<Unit>
     suspend fun revokeShare(noteId: String, email: String): Result<Unit>
     suspend fun deleteRemoteNote(driveFileId: String): Result<Unit>

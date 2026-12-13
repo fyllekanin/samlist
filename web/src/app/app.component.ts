@@ -130,6 +130,8 @@ import { SamlistStoreService } from './services/samlist-store.service';
           [note]="note"
           [remoteUpdateVersion]="store.remoteUpdateVersion()"
           [showLiveUpdatedBadge]="store.liveUpdatedNoteId() === note.id"
+          [updatedBy]="store.liveUpdatedBy()"
+          [activePeers]="store.liveSync.peers()"
           (save)="store.saveNote($event)"
           (openShare)="store.sharingNoteId.set(note.id)"
           (deleteNote)="store.deleteNote(note)"

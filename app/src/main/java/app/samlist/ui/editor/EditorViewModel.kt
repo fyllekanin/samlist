@@ -17,6 +17,8 @@ import app.samlist.data.model.SavedPlace
 import app.samlist.data.model.ShareDirection
 import app.samlist.data.model.SyncStatus
 import app.samlist.data.repository.NoteRepository
+import app.samlist.data.sync.LivePeer
+import app.samlist.data.sync.LivePresenceClient
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,7 +64,9 @@ data class EditorUiState(
     val groupByAisle: Boolean = true,
     val isDriveConnected: Boolean = false,
     val liveSyncActive: Boolean = false,
+    val activePeers: List<LivePeer> = emptyList(),
     val remoteUpdateBannerVisible: Boolean = false,
+    val remoteUpdatedBy: String? = null,
     val shareFeedback: ShareFeedback? = null
 ) {
     val hasConflict: Boolean
@@ -90,14 +94,19 @@ class EditorViewModel(
     val uiState: StateFlow<EditorUiState> = _uiState.asStateFlow()
 
     private var saveJob: Job? = null
+    private var fastPushJob: Job? = null
+    private var editingIdleJob: Job? = null
     private var liveBannerJob: Job? = null
     private var lastLocalEditAtMs: Long = 0L
     private var hasPendingChanges: Boolean = false
+    private var activeDriveFileId: String? = null
+    private val livePresenceClient = LivePresenceClient()
 
     init {
         viewModelScope.launch {
             val note = repository.getNote(noteId) ?: return@launch
             applyLoadedNote(note)
+            connectLivePresenceIfEligible(note)
         }
         viewModelScope.launch {
             repository.observeSavedPlaces().collect { places ->
@@ -114,52 +123,116 @@ class EditorViewModel(
                 _uiState.update { it.copy(availableCollections = collections) }
             }
         }
-        startLiveSyncPolling()
+        viewModelScope.launch {
+            livePresenceClient.peers.collect { peers ->
+                _uiState.update { it.copy(activePeers = peers) }
+            }
+        }
+        viewModelScope.launch {
+            livePresenceClient.remoteUpdates.collect { signal ->
+                pullSingleNoteAndRefresh(updatedBy = signal.byName)
+            }
+        }
+        startFallbackPolling()
     }
 
-    private fun startLiveSyncPolling() {
+    private fun myDisplayName(): String {
+        val account = repository.accountState.value
+        val name = account.displayName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: account.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
+        return name ?: "Partner"
+    }
+
+    private fun connectLivePresenceIfEligible(note: Note) {
+        val driveFileId = note.driveFileId?.takeIf { it.isNotBlank() }
+        activeDriveFileId = driveFileId
+        val isShared = note.shareDirection != ShareDirection.PERSONAL || note.sharedWith.isNotEmpty()
+        if (repository.isDriveConnected && isShared && driveFileId != null) {
+            livePresenceClient.connect(driveFileId, myDisplayName())
+        }
+    }
+
+    private fun startFallbackPolling() {
         viewModelScope.launch {
             while (true) {
-                delay(LIVE_SYNC_INTERVAL_MS)
+                delay(FALLBACK_POLL_INTERVAL_MS)
                 val connected = repository.isDriveConnected
                 val current = _uiState.value
                 val isShared = current.shareDirection != ShareDirection.PERSONAL || current.sharedWith.isNotEmpty()
                 _uiState.update { it.copy(liveSyncActive = connected && isShared) }
                 if (!connected || !current.isLoaded || current.hasConflict) continue
-                if (saveJob?.isActive == true) continue
-                if (System.currentTimeMillis() - lastLocalEditAtMs < LIVE_SYNC_EDIT_COOLDOWN_MS) continue
-
-                val beforeRaw = current.rawMarkdown
-                val beforeTitle = current.title
-                val beforeStatus = current.syncStatus
-                val beforeShared = current.sharedWith
-
-                val result = repository.syncNow()
-                if (result.isFailure) continue
-                // Guard again in case the user typed while Drive sync was in flight
-                if (saveJob?.isActive == true) continue
-                if (System.currentTimeMillis() - lastLocalEditAtMs < LIVE_SYNC_EDIT_COOLDOWN_MS) continue
-
-                val latest = repository.getNote(noteId) ?: continue
-                val contentChanged = latest.rawMarkdown != beforeRaw || latest.title != beforeTitle
-                val metaChanged = latest.syncStatus != beforeStatus || latest.sharedWith != beforeShared
-                if (contentChanged || metaChanged) {
-                    applyLoadedNote(latest)
-                    if (contentChanged && latest.syncStatus != SyncStatus.CONFLICT) {
-                        showRemoteUpdatedBanner()
-                    }
-                }
+                // When WebSocket is connected we get instant push pings; only poll lightly as fallback
+                if (livePresenceClient.isConnected.value) continue
+                pullSingleNoteAndRefresh(updatedBy = null)
             }
         }
     }
 
-    private fun showRemoteUpdatedBanner() {
+    private suspend fun pullSingleNoteAndRefresh(updatedBy: String?) {
+        val current = _uiState.value
+        if (!repository.isDriveConnected || !current.isLoaded || current.hasConflict) return
+        if (saveJob?.isActive == true) return
+        if (System.currentTimeMillis() - lastLocalEditAtMs < LIVE_SYNC_EDIT_COOLDOWN_MS) return
+
+        val beforeRaw = current.rawMarkdown
+        val beforeTitle = current.title
+        val beforeStatus = current.syncStatus
+        val beforeShared = current.sharedWith
+
+        val pullResult = repository.pullSingleNote(noteId)
+        if (pullResult.isFailure) return
+        if (saveJob?.isActive == true) return
+        if (System.currentTimeMillis() - lastLocalEditAtMs < LIVE_SYNC_EDIT_COOLDOWN_MS) return
+
+        val latest = repository.getNote(noteId) ?: return
+        connectLivePresenceIfEligible(latest)
+        val contentChanged = latest.rawMarkdown != beforeRaw || latest.title != beforeTitle
+        val metaChanged = latest.syncStatus != beforeStatus || latest.sharedWith != beforeShared
+        if (contentChanged || metaChanged) {
+            applyLoadedNote(latest)
+            if (contentChanged && latest.syncStatus != SyncStatus.CONFLICT) {
+                showRemoteUpdatedBanner(updatedBy)
+            }
+        }
+    }
+
+    private fun showRemoteUpdatedBanner(updatedBy: String?) {
         liveBannerJob?.cancel()
-        _uiState.update { it.copy(remoteUpdateBannerVisible = true) }
+        _uiState.update { it.copy(remoteUpdateBannerVisible = true, remoteUpdatedBy = updatedBy) }
         liveBannerJob = viewModelScope.launch {
             delay(4_000L)
             _uiState.update { it.copy(remoteUpdateBannerVisible = false) }
         }
+    }
+
+    private fun signalLocalEditingAndFastPush() {
+        val state = _uiState.value
+        val isShared = state.shareDirection != ShareDirection.PERSONAL || state.sharedWith.isNotEmpty()
+        if (!repository.isDriveConnected || !isShared) return
+
+        livePresenceClient.setEditing(true)
+        editingIdleJob?.cancel()
+        editingIdleJob = viewModelScope.launch {
+            delay(3_000L)
+            livePresenceClient.setEditing(false)
+        }
+
+        fastPushJob?.cancel()
+        fastPushJob = viewModelScope.launch {
+            delay(650L)
+            val pushResult = repository.pushSingleNote(noteId)
+            if (pushResult.isSuccess) {
+                if (activeDriveFileId == null) {
+                    repository.getNote(noteId)?.let { connectLivePresenceIfEligible(it) }
+                }
+                livePresenceClient.notifyUpdated(myDisplayName())
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        livePresenceClient.close()
     }
 
     private fun applyLoadedNote(note: Note) {
@@ -763,6 +836,7 @@ class EditorViewModel(
             plainText = state.plainText,
             items = state.items
         )
+        signalLocalEditingAndFastPush()
     }
 
     private suspend fun persistRaw() {
@@ -774,11 +848,12 @@ class EditorViewModel(
             title = state.title,
             rawMarkdown = state.rawMarkdown
         )
+        signalLocalEditingAndFastPush()
     }
 
     companion object {
-        private const val LIVE_SYNC_INTERVAL_MS = 20_000L
-        private const val LIVE_SYNC_EDIT_COOLDOWN_MS = 4_000L
+        private const val FALLBACK_POLL_INTERVAL_MS = 12_000L
+        private const val LIVE_SYNC_EDIT_COOLDOWN_MS = 1_800L
     }
 
     class Factory(

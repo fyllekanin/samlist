@@ -4,6 +4,7 @@ import { DriveUser, HomeTab, Note, NoteCollection, NoteType } from '../models/sa
 import { makeId, parseMarkdown, serializeMarkdown } from '../utils/markdown.util';
 import { DriveApiService, DriveAuthExpiredError } from './drive-api.service';
 import { I18nService } from './i18n.service';
+import { LiveSyncService } from './live-sync.service';
 
 const STORAGE_NOTES = 'samlist_web_notes_v1';
 const STORAGE_COLLECTIONS = 'samlist_web_collections_v1';
@@ -25,6 +26,7 @@ interface PersistedDriveSession {
 export class SamlistStoreService {
   private readonly drive = inject(DriveApiService);
   private readonly i18n = inject(I18nService);
+  readonly liveSync = inject(LiveSyncService);
 
   readonly tab = signal<HomeTab>('all');
   readonly search = signal('');
@@ -42,6 +44,7 @@ export class SamlistStoreService {
   );
   readonly remoteUpdateVersion = signal(0);
   readonly liveUpdatedNoteId = signal<string | null>(null);
+  readonly liveUpdatedBy = signal<string | null>(null);
 
   readonly activeCollectionId = signal<string | null>(null);
   readonly editingNoteId = signal<string | null>(null);
@@ -54,6 +57,7 @@ export class SamlistStoreService {
   private lastLocalSaveAt = 0;
   private activeClientId = '';
   private liveBadgeTimer: ReturnType<typeof setTimeout> | null = null;
+  private editingIdleTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly activeCollection = computed(() => {
     const id = this.activeCollectionId();
@@ -131,15 +135,43 @@ export class SamlistStoreService {
       }
     });
 
-    // Gentle live sync poll every 20s while connected and editing a note
+    this.liveSync.onRemoteUpdated((evt) => {
+      const openNoteId = this.editingNoteId();
+      if (openNoteId) {
+        void this.pullOpenNoteSilently(openNoteId, evt.by);
+      }
+    });
+
+    // Connect ephemeral live presence WebSocket while editing a shared synced note
+    effect((onCleanup) => {
+      const token = this.accessToken();
+      const note = this.editingNote();
+      const user = this.driveUser();
+      const isShared = Boolean(note && (note.shareDirection !== 'personal' || note.sharedWith.length > 0));
+      if (!token || !note?.driveFileId || !isShared) {
+        this.liveSync.disconnect();
+        return;
+      }
+
+      const displayName =
+        user?.displayName?.trim() || user?.emailAddress?.split('@')[0]?.trim() || 'Partner';
+      void this.liveSync.connect(note.driveFileId, displayName);
+      onCleanup(() => {
+        this.liveSync.disconnect();
+      });
+    });
+
+    // Lightweight single-file fallback poll every 15s when WebSocket is disconnected
     effect((onCleanup) => {
       const token = this.accessToken();
       const openNoteId = this.editingNoteId();
       if (!token || !openNoteId) return;
 
       const intervalId = setInterval(() => {
-        void this.pollDriveSilently(openNoteId);
-      }, 20_000);
+        if (!this.liveSync.connected()) {
+          void this.pullOpenNoteSilently(openNoteId, null);
+        }
+      }, 15_000);
       onCleanup(() => clearInterval(intervalId));
     });
   }
@@ -240,38 +272,39 @@ export class SamlistStoreService {
     }
   }
 
-  private async pollDriveSilently(openNoteId: string): Promise<void> {
+  private async pullOpenNoteSilently(openNoteId: string, updatedBy: string | null): Promise<void> {
     const token = this.accessToken();
     if (!token || this.syncing()) return;
-    // Skip poll if the user just edited locally in the last 4 seconds
-    if (Date.now() - this.lastLocalSaveAt < 4000) return;
+    if (Date.now() - this.lastLocalSaveAt < 1800) return;
+
+    const currentNote = this.notes().find((n) => n.id === openNoteId);
+    if (!currentNote?.driveFileId) return;
 
     try {
-      const beforeNote = this.notes().find((n) => n.id === openNoteId);
-      const remote = await this.drive.fetchAllData(token, this.driveUser()?.emailAddress);
-      // Re-check local edit timestamp after network round-trip
-      if (Date.now() - this.lastLocalSaveAt < 4000) return;
+      const latest = await this.drive.fetchSingleNote(
+        token,
+        currentNote.driveFileId,
+        currentNote,
+        this.driveUser()?.emailAddress
+      );
+      if (!latest || Date.now() - this.lastLocalSaveAt < 1800) return;
 
-      const afterNote = remote.notes.find((n) => n.id === openNoteId);
-      const openNoteChanged =
-        Boolean(beforeNote && afterNote) &&
-        (beforeNote!.rawMarkdown !== afterNote!.rawMarkdown || beforeNote!.title !== afterNote!.title);
-
-      this.collections.set(remote.collections);
-      this.notes.set(remote.notes);
-
-      if (openNoteChanged) {
+      const changed = latest.rawMarkdown !== currentNote.rawMarkdown || latest.title !== currentNote.title;
+      if (changed) {
+        this.notes.update((prev) => prev.map((n) => (n.id === openNoteId ? latest : n)));
         this.remoteUpdateVersion.update((v) => v + 1);
         this.liveUpdatedNoteId.set(openNoteId);
+        this.liveUpdatedBy.set(updatedBy);
         if (this.liveBadgeTimer) clearTimeout(this.liveBadgeTimer);
         this.liveBadgeTimer = setTimeout(() => {
           if (this.liveUpdatedNoteId() === openNoteId) {
             this.liveUpdatedNoteId.set(null);
+            this.liveUpdatedBy.set(null);
           }
         }, 4500);
       }
     } catch {
-      // Silent background poll should never disturb editing on transient network hiccups
+      // Silent background sync should never disturb editing on transient hiccups
     }
   }
 
@@ -402,6 +435,13 @@ export class SamlistStoreService {
   async saveNote(updated: Note): Promise<void> {
     this.lastLocalSaveAt = Date.now();
     this.notes.update((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
+    const isShared = updated.shareDirection !== 'personal' || updated.sharedWith.length > 0;
+    if (isShared && this.liveSync.connected()) {
+      this.liveSync.setEditing(true);
+      if (this.editingIdleTimer) clearTimeout(this.editingIdleTimer);
+      this.editingIdleTimer = setTimeout(() => this.liveSync.setEditing(false), 3000);
+    }
+
     const token = this.accessToken();
     if (token) {
       try {
@@ -409,6 +449,13 @@ export class SamlistStoreService {
         const driveId = await this.drive.saveNote(token, updated, parentCol?.driveFolderId);
         if (!updated.driveFileId) {
           this.notes.update((prev) => prev.map((n) => (n.id === updated.id ? { ...n, driveFileId: driveId } : n)));
+        }
+        if (isShared) {
+          const myName =
+            this.driveUser()?.displayName?.trim() ||
+            this.driveUser()?.emailAddress?.split('@')[0]?.trim() ||
+            'Partner';
+          this.liveSync.notifyUpdated(myName);
         }
       } catch (err) {
         this.handleDriveError(err, 'Save failed.');

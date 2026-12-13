@@ -361,6 +361,55 @@ fun EditorScreen(
                 .padding(horizontal = 16.dp)
         ) {
             AnimatedVisibility(
+                visible = uiState.activePeers.isNotEmpty(),
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                val editingPeer = uiState.activePeers.firstOrNull { it.isEditing }
+                val displayPeer = editingPeer ?: uiState.activePeers.firstOrNull()
+                if (displayPeer != null) {
+                    val peerLabel = if (displayPeer.isEditing) {
+                        stringResource(R.string.editor_peer_editing, displayPeer.name)
+                    } else {
+                        stringResource(R.string.editor_peer_viewing, displayPeer.name)
+                    }
+                    Surface(
+                        color = if (displayPeer.isEditing) {
+                            MaterialTheme.colorScheme.tertiaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        },
+                        contentColor = if (displayPeer.isEditing) {
+                            MaterialTheme.colorScheme.onTertiaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
+                            Text(
+                                text = peerLabel,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(
                 visible = uiState.remoteUpdateBannerVisible,
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut()
@@ -384,7 +433,9 @@ fun EditorScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = stringResource(R.string.editor_live_updated_from_drive),
+                            text = uiState.remoteUpdatedBy?.let { by ->
+                                stringResource(R.string.editor_live_updated_by, by)
+                            } ?: stringResource(R.string.editor_live_updated_from_drive),
                             style = MaterialTheme.typography.labelMedium
                         )
                     }

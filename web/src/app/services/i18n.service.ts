@@ -60,6 +60,9 @@ export interface Translations {
   importFromAndroidBannerTitle: string;
   importFromAndroidBannerBody: string;
   liveUpdatedBadge: string;
+  liveUpdatedBy: (name: string) => string;
+  peerViewing: (name: string) => string;
+  peerEditing: (name: string) => string;
   footerPrivacy: string;
   footerTerms: string;
   footerDownloadAndroid: string;
@@ -150,6 +153,9 @@ const DICTIONARY: Record<Lang, Translations> = {
     importFromAndroidBannerBody:
       'Connect Google Drive and pick any list or folder shared with you. Once picked, tap Sync back in the Android app and it will appear automatically!',
     liveUpdatedBadge: 'Updated from Drive',
+    liveUpdatedBy: (name) => `Updated by ${name}`,
+    peerViewing: (name) => `${name} is viewing`,
+    peerEditing: (name) => `${name} is editing…`,
     footerPrivacy: 'Privacy Policy',
     footerTerms: 'Terms of Service',
     footerDownloadAndroid: 'Android (.apk)',
@@ -191,8 +197,8 @@ const DICTIONARY: Record<Lang, Translations> = {
     privacyUpdated: 'Last updated: December 2026',
     privacySections: [
       {
-        heading: '1. Serverless by Design (No Developer Backend)',
-        body: 'Samlist ("we", "the app") is a purely client-side application for Web (samlist.app) and Android (app.samlist). We do not operate a backend server, database, analytics tracker, or ad network, and we never collect, store, sell, or share your personal data or list contents.',
+        heading: '1. Serverless by Design (No Developer Database)',
+        body: 'Samlist ("we", "the app") is a client-side application for Web (samlist.app) and Android (app.samlist). We do not operate a user database, analytics tracker, or ad network, and we never store, sell, or inspect your list contents. An optional ephemeral WebSocket relay (sync.samlist.app) relays only active presence ("viewing/editing") and sync-trigger pings using a one-way hash of the file ID — zero list contents or Google tokens ever pass through it.',
       },
       {
         heading: '2. Google Drive Data Usage & Limited Use Compliance',
@@ -335,6 +341,9 @@ const DICTIONARY: Record<Lang, Translations> = {
     importFromAndroidBannerBody:
       'Anslut Google Drive och välj listan eller mappen som delats med dig. Tryck sedan på Synka i Android-appen så dyker den upp automatiskt!',
     liveUpdatedBadge: 'Uppdaterad från Drive',
+    liveUpdatedBy: (name) => `Uppdaterad av ${name}`,
+    peerViewing: (name) => `${name} tittar här`,
+    peerEditing: (name) => `${name} redigerar…`,
     footerPrivacy: 'Integritetspolicy',
     footerTerms: 'Användarvillkor',
     footerDownloadAndroid: 'Android (.apk)',
@@ -376,8 +385,8 @@ const DICTIONARY: Record<Lang, Translations> = {
     privacyUpdated: 'Senast uppdaterad: december 2026',
     privacySections: [
       {
-        heading: '1. Serverlös arkitektur (ingen utvecklarserver)',
-        body: 'Samlist är en ren klientapplikation för webb (samlist.app) och Android (app.samlist). Vi driver ingen egen server, databas, spårning eller annonsering och samlar aldrig in, lagrar eller säljer dina personuppgifter eller listor.',
+        heading: '1. Serverlös arkitektur (ingen användardatabas)',
+        body: 'Samlist är en klientapplikation för webb (samlist.app) och Android (app.samlist). Vi driver ingen databas, spårning eller annonsering och lagrar, säljer eller läser aldrig innehållet i dina listor. En valfri tillfällig WebSocket-relätjänst (sync.samlist.app) skickar enbart närvarosignaler ("tittar/redigerar") och synk-pingar med en envägshash av fil-ID — inget listinnehåll och inga Google-token passerar någonsin via den.',
       },
       {
         heading: '2. Användning av Google Drive-data (Limited Use)',

@@ -11,6 +11,7 @@ import {
   NoteColor,
 } from '../../models/samlist.models';
 import { I18nService } from '../../services/i18n.service';
+import { LivePeer } from '../../services/live-sync.service';
 import {
   classifyGroceryAisle,
   formatGroceryItem,
@@ -30,8 +31,15 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
           <span class="pill pill-neutral">
             {{ rawMode() ? i18n.t().rawMd : i18n.t().types[note().type] }}
           </span>
+          @if (primaryPeer(); as peer) {
+            <span [class]="peer.editing ? 'pill pill-tertiary' : 'pill pill-secondary'">
+              ● {{ peer.editing ? i18n.t().peerEditing(peer.name) : i18n.t().peerViewing(peer.name) }}
+            </span>
+          }
           @if (showLiveUpdatedBadge()) {
-            <span class="pill pill-primary">↻ {{ i18n.t().liveUpdatedBadge }}</span>
+            <span class="pill pill-primary">
+              ↻ {{ updatedBy() ? i18n.t().liveUpdatedBy(updatedBy()!) : i18n.t().liveUpdatedBadge }}
+            </span>
           }
           <div style="margin-left: auto; display: flex; gap: 6px;">
             <button type="button" class="btn btn-icon" (click)="openShare.emit()" [title]="i18n.t().share">
@@ -215,6 +223,13 @@ export class NoteEditorModalComponent {
   readonly note = input.required<Note>();
   readonly remoteUpdateVersion = input(0);
   readonly showLiveUpdatedBadge = input(false);
+  readonly updatedBy = input<string | null>(null);
+  readonly activePeers = input<LivePeer[]>([]);
+
+  readonly primaryPeer = computed<LivePeer | null>(() => {
+    const list = this.activePeers();
+    return list.find((p) => p.editing) ?? list[0] ?? null;
+  });
 
   readonly save = output<Note>();
   readonly openShare = output<void>();

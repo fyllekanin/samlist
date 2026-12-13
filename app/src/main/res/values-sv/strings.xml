@@ -284,9 +284,12 @@
     <string name="bg_location_disclosure_accept">Fortsätt</string>
     <string name="bg_location_disclosure_decline">Inte nu</string>
 
-    <!-- Live sync indicator -->
+    <!-- Live sync & real-time presence -->
     <string name="editor_live_updated_from_drive">Uppdaterad från Drive</string>
+    <string name="editor_live_updated_by">Uppdaterad av %1$s</string>
     <string name="editor_live_sync_active">Livesynk</string>
+    <string name="editor_peer_viewing">%1$s tittar på listan</string>
+    <string name="editor_peer_editing">%1$s redigerar…</string>
 
     <!-- drive.file Shared Import -->
     <string name="import_shared_title">Hämta delad lista från Drive</string>

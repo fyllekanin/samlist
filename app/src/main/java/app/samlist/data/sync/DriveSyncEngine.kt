@@ -279,6 +279,30 @@ class DriveSyncEngine(
         return synced
     }
 
+    override suspend fun pullSingleNote(noteId: String): Result<Boolean> = syncMutex.withLock {
+        val token = tokenProvider.getSilentAccessToken()
+            ?: return Result.success(false)
+        val local = noteDao.getNoteById(noteId) ?: return Result.success(false)
+        val driveFileId = local.driveFileId?.takeIf { it.isNotBlank() } ?: return Result.success(false)
+
+        return runCatching {
+            val remote = remoteClient.getFileMetadata(token, driveFileId) ?: return@runCatching false
+            if (remote.trashed) return@runCatching false
+            if (remote.md5Checksum != null && remote.md5Checksum == local.driveMd5Checksum) {
+                return@runCatching false
+            }
+            val currentUserEmail = tokenProvider.accountState.value.email?.trim()?.lowercase()
+            reconcileRemoteFile(
+                token = token,
+                remote = remote,
+                existingLocal = local,
+                resolvedCollectionId = local.collectionId,
+                currentUserEmail = currentUserEmail
+            )
+            true
+        }
+    }
+
     override suspend fun pushSingleNote(noteId: String, forceOverwrite: Boolean): Result<Unit> = syncMutex.withLock {
         val token = tokenProvider.getSilentAccessToken()
             ?: return Result.failure(IllegalStateException("Google Drive is not connected."))

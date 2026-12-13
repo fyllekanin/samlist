@@ -361,6 +361,16 @@ class NoteRepository(
         return driveSyncGateway.syncAll(explicitAccessToken)
     }
 
+    suspend fun pushSingleNote(noteId: String): Result<Unit> {
+        if (!driveSyncGateway.isConnected) return Result.success(Unit)
+        return driveSyncGateway.pushSingleNote(noteId, forceOverwrite = false)
+    }
+
+    suspend fun pullSingleNote(noteId: String): Result<Boolean> {
+        if (!driveSyncGateway.isConnected) return Result.success(false)
+        return driveSyncGateway.pullSingleNote(noteId)
+    }
+
     suspend fun createNote(
         type: NoteType,
         title: String = "",

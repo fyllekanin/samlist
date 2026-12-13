@@ -347,6 +347,38 @@ export class DriveApiService {
     return { collections, notes };
   }
 
+  async fetchSingleNote(
+    token: string,
+    driveFileId: string,
+    existing: Note,
+    currentUserEmail?: string
+  ): Promise<Note | null> {
+    const [metaRes, contentRes] = await Promise.all([
+      this.driveFetch(token, `${DRIVE_BASE}/files/${driveFileId}?fields=${FILE_FIELDS}`),
+      this.driveFetch(token, `${DRIVE_BASE}/files/${driveFileId}?alt=media`),
+    ]);
+    const dto = (await metaRes.json()) as DriveFileDto & { trashed?: boolean };
+    if (dto.trashed) return null;
+    const rawMarkdown = await contentRes.text();
+    const parsed = parseMarkdown(rawMarkdown);
+    const share = this.extractShareInfo(dto, currentUserEmail);
+
+    return {
+      ...existing,
+      title: dto.name.replace(/\.md$/i, '').trim(),
+      type: parsed.type,
+      color: parsed.color,
+      category: parsed.category,
+      rawMarkdown,
+      parsed,
+      shareDirection: share.shareDirection,
+      ownerName: share.ownerName,
+      sharedWith: share.sharedWith,
+      driveFileId: dto.id,
+      updatedAt: dto.modifiedTime ? Date.parse(dto.modifiedTime) : Date.now(),
+    };
+  }
+
   async saveNote(token: string, note: Note, parentFolderId?: string | null): Promise<string> {
     if (note.driveFileId) {
       const mp = this.buildMultipart({ name: this.toFilename(note.title), mimeType: 'text/markdown' }, note.rawMarkdown);
