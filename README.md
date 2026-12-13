@@ -4,6 +4,9 @@
 
 No custom backend servers, no subscriptions, and your lists stay 100% yours in your own Google Drive.
 
+- **Web App:** [samlist.app](https://samlist.app)
+- **Android App:** [Download latest `.apk` from GitHub Releases](https://github.com/fyllekanin/samlist/releases/latest)
+
 ---
 
 ## Key Features

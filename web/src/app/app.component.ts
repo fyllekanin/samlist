@@ -89,6 +89,9 @@ import { SamlistStoreService } from './services/samlist-store.service';
         <div class="site-footer-inner">
           <span>{{ i18n.t().footerServerless }}</span>
           <div class="footer-links">
+            <a href="https://github.com/fyllekanin/samlist/releases/latest" target="_blank" rel="noopener noreferrer">
+              {{ i18n.t().footerDownloadAndroid }}
+            </a>
             <a routerLink="/privacy">{{ i18n.t().footerPrivacy }}</a>
             <a routerLink="/terms">{{ i18n.t().footerTerms }}</a>
             <a href="https://github.com/fyllekanin/samlist" target="_blank" rel="noopener noreferrer">GitHub</a>

@@ -49,6 +49,15 @@ import { SamlistStoreService } from '../../services/samlist-store.service';
               >
                 ☁ {{ i18n.t().connectDrive }}
               </button>
+              <a
+                href="https://github.com/fyllekanin/samlist/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-lg"
+                style="text-decoration: none;"
+              >
+                📱 {{ i18n.t().landingDownloadAndroid }}
+              </a>
               <button type="button" class="btn btn-lg" (click)="store.demoMode.set(true)">
                 ✨ {{ i18n.t().landingTryDemo }}
               </button>

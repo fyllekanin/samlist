@@ -62,10 +62,12 @@ export interface Translations {
   liveUpdatedBadge: string;
   footerPrivacy: string;
   footerTerms: string;
+  footerDownloadAndroid: string;
   footerServerless: string;
   landingEyebrow: string;
   landingTitle: string;
   landingSubtitle: string;
+  landingDownloadAndroid: string;
   landingTryDemo: string;
   landingBackToOverview: string;
   landingFeatures: { icon: string; title: string; body: string }[];
@@ -150,11 +152,13 @@ const DICTIONARY: Record<Lang, Translations> = {
     liveUpdatedBadge: 'Updated from Drive',
     footerPrivacy: 'Privacy Policy',
     footerTerms: 'Terms of Service',
+    footerDownloadAndroid: 'Android (.apk)',
     footerServerless: '100% serverless · Stored in your Google Drive',
     landingEyebrow: 'Serverless shared lists & notes',
     landingTitle: 'Shared lists, collections & smart groceries — in your own Google Drive.',
     landingSubtitle:
       'Samlist keeps your checklists, bullet lists, and shared collections synced between Web and Android as human-readable Markdown (.md) files. No custom servers, no lock-in.',
+    landingDownloadAndroid: 'Download Android (.apk)',
     landingTryDemo: 'Try local demo',
     landingBackToOverview: 'About Samlist',
     landingFeatures: [
@@ -333,11 +337,13 @@ const DICTIONARY: Record<Lang, Translations> = {
     liveUpdatedBadge: 'Uppdaterad från Drive',
     footerPrivacy: 'Integritetspolicy',
     footerTerms: 'Användarvillkor',
+    footerDownloadAndroid: 'Android (.apk)',
     footerServerless: '100 % serverlös · Lagras i din Google Drive',
     landingEyebrow: 'Serverlösa delade listor & anteckningar',
     landingTitle: 'Delade listor, samlingar & smarta inköp — direkt i din egen Google Drive.',
     landingSubtitle:
       'Samlist synkar checklistor, punktlistor och delade samlingar mellan webben och Android som vanliga läsbara Markdown-filer (.md). Inga egna servrar, ingen inlåsning.',
+    landingDownloadAndroid: 'Ladda ner Android (.apk)',
     landingTryDemo: 'Testa lokalt demoläge',
     landingBackToOverview: 'Om Samlist',
     landingFeatures: [
