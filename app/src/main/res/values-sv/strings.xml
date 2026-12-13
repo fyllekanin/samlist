@@ -1,0 +1,280 @@
+<resources>
+    <string name="app_name">Samlist</string>
+
+    <!-- Tabs & Home -->
+    <string name="tab_shared">Delade</string>
+    <string name="tab_personal">Personliga</string>
+    <string name="tab_all">Alla</string>
+    <string name="action_new">Ny</string>
+    <string name="action_search">Sök</string>
+    <string name="action_close_search">Stäng sökning</string>
+    <string name="search_placeholder">Sök anteckningar, rader, personer…</string>
+    <string name="action_sync_drive">Synka med Google Drive</string>
+    <string name="action_language">Språk</string>
+
+    <!-- Drive Status & Sync Sheet -->
+    <string name="drive_status_syncing">Synkar…</string>
+    <string name="drive_status_issue">Synkfel</string>
+    <string name="drive_status_connected">Drive</string>
+    <string name="drive_status_connect">Anslut Drive</string>
+    <string name="drive_sheet_title">Google Drive-synk</string>
+    <string name="drive_connected_plain">Ansluten</string>
+    <string name="drive_connected_as">Ansluten som %1$s</string>
+    <string name="drive_last_synced">Senast synkad: %1$s</string>
+    <string name="drive_connect_description">Anslut ditt Google-konto för att synka personliga och delade Markdown-anteckningar (.md) direkt med Google Drive — helt utan egen server.</string>
+    <string name="action_sync_now">Synka nu</string>
+    <string name="action_disconnect">Koppla från</string>
+    <string name="action_connect_drive">Anslut Google Drive</string>
+
+    <!-- Language Sheet -->
+    <string name="language_sheet_title">Appspråk</string>
+    <string name="language_system">Följ telefonens språk</string>
+    <string name="language_swedish">Svenska</string>
+    <string name="language_english">English</string>
+
+    <!-- Note Types & Create Sheet -->
+    <string name="note_type_checklist">Checklista</string>
+    <string name="note_type_bullet">Punktlista</string>
+    <string name="note_type_text">Ren text</string>
+    <string name="create_sheet_title">Skapa ny anteckning</string>
+    <string name="create_checklist_subtitle">Bocka av matvaror, uppgifter eller packlistor</string>
+    <string name="create_bullet_subtitle">Enkel lista med idéer, filmer eller påminnelser</string>
+    <string name="create_text_subtitle">Fri text som sparas snyggt som Markdown</string>
+    <string name="untitled_note">Namnlös %1$s</string>
+
+    <!-- Note Card Preview & Badges -->
+    <string name="empty_checklist">Tom checklista</string>
+    <string name="empty_list">Tom lista</string>
+    <string name="empty_note">Tom anteckning</string>
+    <string name="checklist_done_summary">%1$d/%2$d klara</string>
+    <string name="checklist_more_and_done">+%1$d till • %2$d/%3$d klara</string>
+    <string name="more_items_count">+%1$d rader till</string>
+    <string name="corrupted_preview">Filen kunde inte läsas ordentligt. Öppna för att granska säkert.</string>
+    <string name="badge_shared_by">Delad av %1$s</string>
+    <string name="badge_shared_with_one">Delad med %1$s</string>
+    <string name="badge_shared_with_more">Delad med %1$s +%2$d</string>
+    <string name="badge_shared_generic">Delad</string>
+    <string name="badge_collaborator_fallback">Medarbetare</string>
+    <string name="badge_sync_conflict">Synkkonflikt</string>
+    <string name="badge_format_warning">Formatvarning</string>
+    <string name="cd_pending_sync">Väntar på synk</string>
+    <string name="cd_pinned">Fäst</string>
+
+    <!-- Swipe & Snackbar -->
+    <string name="swipe_pin">Fäst</string>
+    <string name="swipe_unpin">Lossa</string>
+    <string name="swipe_delete">Ta bort</string>
+    <string name="snackbar_note_deleted">Anteckning borttagen</string>
+    <string name="snackbar_note_pinned">Fäst längst upp</string>
+    <string name="snackbar_note_unpinned">Lossad</string>
+    <string name="action_undo">Ångra</string>
+
+    <!-- Relative Timestamps -->
+    <string name="time_just_now">Nyss</string>
+    <string name="time_minutes_ago">%1$d min sedan</string>
+    <string name="time_hours_ago">%1$d tim sedan</string>
+    <string name="time_yesterday">Igår</string>
+    <string name="time_days_ago">%1$d d sedan</string>
+
+    <!-- Empty States -->
+    <string name="empty_search_title">Inga matchande anteckningar</string>
+    <string name="empty_search_body">Prova ett annat sökord eller rensa sökningen.</string>
+    <string name="empty_shared_title">Inga delade anteckningar än</string>
+    <string name="empty_shared_body">Anteckningar som delas med dig eller av dig hamnar här.</string>
+    <string name="empty_personal_title">Inga personliga anteckningar än</string>
+    <string name="empty_all_title">Inga anteckningar än</string>
+    <string name="empty_create_body">Tryck på + Ny för att skapa en checklista, punktlista eller text.</string>
+
+    <!-- Editor -->
+    <string name="cd_back">Tillbaka</string>
+    <string name="editor_raw_title">Rå .md</string>
+    <string name="cd_pin">Fäst</string>
+    <string name="cd_unpin">Lossa</string>
+    <string name="cd_share_note">Dela anteckning</string>
+    <string name="cd_color_picker">Färg på kort</string>
+    <string name="cd_toggle_raw">Växla rå Markdown</string>
+    <string name="cd_more_options">Fler alternativ</string>
+    <string name="menu_convert_to">Gör om till %1$s</string>
+    <string name="menu_delete_note">Ta bort anteckning</string>
+    <string name="editor_title_placeholder">Rubrik</string>
+    <string name="editor_text_placeholder">Börja skriva…</string>
+    <string name="editor_add_bullet">Lägg till punkt…</string>
+    <string name="editor_add_checklist">Lägg till sak…</string>
+    <string name="action_add">Lägg till</string>
+    <string name="checked_section_header">Avbockade (%1$d)</string>
+    <string name="action_clear_checked">Rensa avbockade</string>
+    <string name="cd_remove_item">Ta bort rad</string>
+    <string name="cd_move_up">Flytta upp</string>
+    <string name="cd_move_down">Flytta ner</string>
+    <string name="editor_raw_hint">Du redigerar rå .md-fil direkt. Växla tillbaka för att se hur Samlist hanterar manuella ändringar.</string>
+    <string name="editor_corrupted_readonly">Filen är låst i säkert skrivskyddat läge för att inget ska gå förlorat. Tryck på \"Granska rå .md\" ovan.</string>
+
+    <!-- Color Picker -->
+    <string name="color_sheet_title">Färg på anteckning</string>
+    <string name="color_default">Standard</string>
+    <string name="color_sage">Salvia</string>
+    <string name="color_sand">Sand</string>
+    <string name="color_sky">Himmel</string>
+    <string name="color_blossom">Ros</string>
+    <string name="color_lavender">Lavendel</string>
+
+    <!-- Conflicts & Manual Edit Banners -->
+    <string name="conflict_banner_title">Synkkonflikt upptäckt</string>
+    <string name="conflict_banner_body">Anteckningen har ändrats både här och på Google Drive. Inga ändringar har gått förlorade.</string>
+    <string name="action_merge_both">Slå ihop båda</string>
+    <string name="action_compare">Jämför</string>
+    <string name="conflict_dialog_title">Lös synkkonflikt</string>
+    <string name="conflict_local_label">Din lokala version:</string>
+    <string name="conflict_remote_label">Google Drive-version:</string>
+    <string name="action_keep_mine">Behåll min</string>
+    <string name="action_keep_drive">Behåll Drive</string>
+    <string name="manual_edit_corrupted_title">Skadad extern fil upptäckt</string>
+    <string name="manual_edit_warning_title">Manuell ändring upptäckt</string>
+    <string name="action_inspect_raw">Granska rå .md</string>
+    <string name="action_clean_save">Städa &amp; spara</string>
+    <string name="action_as_text">Som text</string>
+
+    <!-- Share Bottom Sheet -->
+    <string name="share_sheet_title">Dela anteckningen</string>
+    <string name="share_owned_by">Ägs av %1$s och delas med dig.</string>
+    <string name="share_another_person">en annan person</string>
+    <string name="share_drive_not_connected">Anslut Google Drive på startskärmen för att dela direkt med andra Google-konton. Adresser som läggs till här sparas lokalt och delas automatiskt när du ansluter.</string>
+    <string name="share_email_placeholder">person@gmail.com</string>
+    <string name="action_share">Dela</string>
+    <string name="share_only_you">Bara du har åtkomst till den här anteckningen.</string>
+    <string name="share_people_with_access">Personer med åtkomst</string>
+    <string name="cd_remove_collaborator">Ta bort person</string>
+    <string name="share_feedback_shared_drive">Delad med %1$s via Google Drive.</string>
+    <string name="share_feedback_shared_local">La till %1$s lokalt (delas när Drive ansluts).</string>
+    <string name="share_feedback_share_failed">Sparad lokalt, men delning via Drive misslyckades: %1$s</string>
+    <string name="share_feedback_removed">Tog bort %1$s.</string>
+    <string name="share_feedback_remove_failed">Borttagen lokalt, men Drive kunde inte uppdateras: %1$s</string>
+
+    <!-- Categories -->
+    <string name="category_none">Ingen</string>
+    <string name="category_grocery">Matbutik</string>
+    <string name="category_pharmacy">Apotek</string>
+    <string name="category_hardware">Byggvaruhus</string>
+    <string name="category_home">Hemma</string>
+    <string name="category_errand">Ärende</string>
+
+    <!-- Reminders & Store Alerts -->
+    <string name="cd_reminder_button">Påminnelse &amp; butiksnotis</string>
+    <string name="action_saved_stores">Sparade butiker</string>
+    <string name="reminder_sheet_title">Påminnelser &amp; butiksnotis</string>
+    <string name="reminder_category_label">Kategori på listan</string>
+    <string name="reminder_store_toggle_title">Meddela när jag kommer till butiken</string>
+    <string name="reminder_store_toggle_subtitle">Skickar notis när du går in i en sparad %1$s (bara om saker finns kvar).</string>
+    <string name="reminder_store_pick_category_hint">Välj en kategori ovan (t.ex. Matbutik) för att aktivera platsnotiser.</string>
+    <string name="reminder_manage_stores_button">Hantera sparade butiker (%1$d)</string>
+    <string name="reminder_time_section_title">Tidspåminnelse</string>
+    <string name="reminder_preset_1h">Om 1 timme</string>
+    <string name="reminder_preset_tonight">Ikväll 18:00</string>
+    <string name="reminder_preset_tomorrow">Imorgon 09:00</string>
+    <string name="reminder_pick_custom">Välj datum &amp; tid…</string>
+    <string name="reminder_scheduled_for">Schemalagd: %1$s</string>
+    <string name="reminder_clear">Ta bort påminnelse</string>
+    <string name="reminder_active_chip">Butiksnotis på</string>
+
+    <!-- Saved Stores Sheet -->
+    <string name="stores_sheet_title">Butiksnotiser (GPS)</string>
+    <string name="stores_sheet_subtitle">Spara dina vanliga butiker så påminner Samlist dig när du går in och har saker kvar på listan.</string>
+    <string name="stores_find_nearby">Hitta butiker nära mig</string>
+    <string name="stores_searching">Söker på OpenStreetMap…</string>
+    <string name="stores_save_here">Spara här</string>
+    <string name="stores_nearby_results">Butiker i närheten</string>
+    <string name="stores_add_all">Lägg till alla</string>
+    <string name="stores_none_found">Hittade inga matchande butiker inom 3 km. Prova \"Spara här\" istället.</string>
+    <string name="stores_saved_section">Dina sparade platser (%1$d)</string>
+    <string name="stores_empty">Inga sparade platser än. Tryck på \"Hitta butiker nära mig\" för att hitta ICA, Coop, Willys, Lidl m.fl.!</string>
+    <string name="stores_permission_needed">Platsbehörighet krävs för att hitta butiker i närheten och känna av när du kommer fram.</string>
+    <string name="stores_background_permission_hint">Tips: Tillåt platsåtkomst \"Alltid\" så Samlist kan påminna dig även när appen är stängd.</string>
+    <string name="stores_grant_background">Aktivera bakgrundsplats</string>
+    <string name="stores_test_alert">Testa notis</string>
+    <string name="stores_test_sent">Skickade en testnotis!</string>
+    <string name="stores_test_no_lists">Ingen aktiv lista matchar den här kategorin än. Öppna en lista, tryck på klockan och märk den som %1$s.</string>
+    <string name="stores_distance_m">%1$d m bort</string>
+    <string name="stores_distance_km">%1$.1f km bort</string>
+    <string name="stores_save_here_dialog_title">Spara nuvarande plats</string>
+    <string name="stores_name_placeholder">Butikens namn (t.ex. ICA Maxi)</string>
+    <string name="action_save">Spara</string>
+    <string name="action_cancel">Avbryt</string>
+
+    <!-- Notification Channels & Copy -->
+    <string name="notif_channel_reminders_name">Anteckningspåminnelser</string>
+    <string name="notif_channel_reminders_desc">Schemalagda påminnelser för dina listor och anteckningar i Samlist</string>
+    <string name="notif_channel_stores_name">Butiksnotiser</string>
+    <string name="notif_channel_stores_desc">Påminner dig om matchande listor när du anländer till en sparad butik</string>
+    <string name="notif_reminder_title">Påminnelse: %1$s</string>
+    <string name="notif_store_title">Glöm inte %1$s!</string>
+    <string name="notif_store_title_at_place">På %1$s? Glöm inte %2$s</string>
+    <string name="notif_items_left">%1$d kvar: %2$s</string>
+    <string name="notif_open_list_fallback">Tryck för att öppna listan i Samlist.</string>
+
+    <!-- Smart Store Guards (Active Hours, Exclude, Specific Store) -->
+    <string name="stores_active_hours_title">Aktiva tider</string>
+    <string name="stores_active_hours_range">%1$s – %2$s</string>
+    <string name="stores_active_hours_hint">Tyst utanför dessa tider (t.ex. jobb kl. 05). Att köra förbi ignoreras automatiskt (2 min uppehåll + hastighetskoll).</string>
+    <string name="stores_excluded_badge">Exkluderad (tystad)</string>
+    <string name="cd_exclude_store">Exkludera butik (t.ex. arbetsplats)</string>
+    <string name="cd_unexclude_store">Aktivera butik igen</string>
+    <string name="reminder_target_store_label">Matcha butik</string>
+    <string name="reminder_target_any_store">Alla (%1$s)</string>
+
+    <!-- Smart Grocery Mode (Aisles, Quantity/Brand, Favorites & Recurring) -->
+    <string name="aisle_produce">Frukt &amp; grönt</string>
+    <string name="aisle_bakery">Bröd &amp; bageri</string>
+    <string name="aisle_dairy">Mejeri &amp; kyl</string>
+    <string name="aisle_meat_fish">Kött &amp; fisk</string>
+    <string name="aisle_pantry">Skafferi</string>
+    <string name="aisle_frozen">Frys</string>
+    <string name="aisle_drinks">Dryck</string>
+    <string name="aisle_hygiene_home">Hygien &amp; hem</string>
+    <string name="aisle_other">Övrigt</string>
+
+    <string name="grocery_group_by_aisle">Gruppera avdelning</string>
+    <string name="grocery_quick_add_toggle">Favoriter &amp; påfyllning</string>
+    <string name="grocery_running_low_label">Börjar ta slut?</string>
+    <string name="grocery_favorites_label">Favoriter</string>
+    <string name="grocery_suggestions_label">Förslag</string>
+    <string name="grocery_add_placeholder">Lägg till vara (t.ex. 2 liter mjölk)…</string>
+    <string name="cd_edit_item_details">Ändra mängd, märke, avdelning &amp; återkommande</string>
+    <string name="grocery_item_sheet_title">Varudetaljer</string>
+    <string name="grocery_item_name_label">Vara</string>
+    <string name="grocery_quantity_label">Mängd &amp; enhet</string>
+    <string name="grocery_quantity_placeholder">t.ex. 2 liter, 800 g, 3 paket</string>
+    <string name="grocery_comment_label">Märke eller kommentar</string>
+    <string name="grocery_comment_placeholder">t.ex. Ekologisk, Arla, mogen</string>
+    <string name="grocery_aisle_label">Avdelning i butiken</string>
+    <string name="grocery_favorite_toggle">Favoritvara</string>
+    <string name="grocery_favorite_subtitle">Visa som snabbval på inköpslistor</string>
+    <string name="grocery_recurrence_label">Återkommande inköp</string>
+    <string name="grocery_recurrence_none">Av</string>
+    <string name="grocery_recurrence_weekly">Varje vecka</string>
+    <string name="grocery_recurrence_biweekly">Varannan vecka</string>
+    <string name="grocery_recurrence_monthly">Varje månad</string>
+
+    <!-- Collections -->
+    <string name="create_collection_title">Samling</string>
+    <string name="create_collection_subtitle">Samla flera listor (t.ex. Skidresa 2026) och dela allt på en gång</string>
+    <string name="collection_create_dialog_title">Ny samling</string>
+    <string name="collection_name_placeholder">Namn på samling (t.ex. Skidresa 2026)</string>
+    <string name="collection_rename_dialog_title">Byt namn på samling</string>
+    <string name="collection_lists_count_one">1 lista</string>
+    <string name="collection_lists_count_many">%1$d listor</string>
+    <string name="collection_empty_card">Inga listor än</string>
+    <string name="collection_empty_screen_title">Samlingen är tom</string>
+    <string name="collection_empty_screen_body">Tryck på + Ny lista för att lägga till checklistor, punktlistor eller texter i samlingen.</string>
+    <string name="action_new_list">Ny lista</string>
+    <string name="collection_share_sheet_title">Dela hela samlingen</string>
+    <string name="collection_share_banner">Alla listor i den här samlingen delas automatiskt med alla som har åtkomst.</string>
+    <string name="collection_share_drive_not_connected">Anslut Google Drive på startskärmen för att dela samlingsmappen direkt. Adresser du lägger till här delas automatiskt när du ansluter.</string>
+    <string name="collection_only_you">Bara du har åtkomst till den här samlingen.</string>
+    <string name="collection_menu_rename">Byt namn</string>
+    <string name="collection_menu_delete">Ta bort samling</string>
+    <string name="snackbar_collection_deleted">Samling borttagen</string>
+    <string name="menu_move_to_collection">Flytta till samling…</string>
+    <string name="move_to_collection_title">Flytta anteckning till samling</string>
+    <string name="move_to_standalone">Fristående (ingen samling)</string>
+    <string name="cd_share_collection">Dela samling</string>
+</resources>

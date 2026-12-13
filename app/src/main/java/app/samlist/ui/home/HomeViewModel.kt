@@ -1,0 +1,256 @@
+package app.samlist.ui.home
+
+import androidx.annotation.StringRes
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import app.samlist.R
+import app.samlist.data.model.DriveAccountState
+import app.samlist.data.model.Note
+import app.samlist.data.model.NoteCollection
+import app.samlist.data.model.NoteType
+import app.samlist.data.model.ShareDirection
+import app.samlist.data.repository.NoteRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class HomeTab(@StringRes val labelRes: Int) {
+    SHARED(R.string.tab_shared),
+    PERSONAL(R.string.tab_personal),
+    ALL(R.string.tab_all)
+}
+
+sealed interface HomeEntry {
+    val stableKey: String
+    val isPinned: Boolean
+    val isSharedWithMe: Boolean
+    val sortTimestamp: Long
+
+    data class CollectionEntry(
+        val collection: NoteCollection,
+        val childNotes: List<Note>
+    ) : HomeEntry {
+        override val stableKey: String = "col_${collection.id}"
+        override val isPinned: Boolean = collection.isPinned
+        override val isSharedWithMe: Boolean = collection.shareDirection == ShareDirection.SHARED_WITH_ME
+        override val sortTimestamp: Long = maxOf(
+            collection.updatedAt,
+            childNotes.maxOfOrNull { it.updatedAt } ?: 0L
+        )
+    }
+
+    data class NoteEntry(
+        val note: Note
+    ) : HomeEntry {
+        override val stableKey: String = "note_${note.id}"
+        override val isPinned: Boolean = note.isPinned
+        override val isSharedWithMe: Boolean = note.shareDirection == ShareDirection.SHARED_WITH_ME
+        override val sortTimestamp: Long = note.updatedAt
+    }
+}
+
+data class HomeUiState(
+    val selectedTab: HomeTab = HomeTab.SHARED,
+    val searchQuery: String = "",
+    val isSearchActive: Boolean = false,
+    val entries: List<HomeEntry> = emptyList(),
+    val sharedCount: Int = 0,
+    val personalCount: Int = 0,
+    val driveAccount: DriveAccountState = DriveAccountState()
+)
+
+private data class HomeFilterState(
+    val tab: HomeTab,
+    val query: String,
+    val isSearchActive: Boolean
+)
+
+class HomeViewModel(
+    private val repository: NoteRepository
+) : ViewModel() {
+
+    private val selectedTab = MutableStateFlow(HomeTab.SHARED)
+    private val searchQuery = MutableStateFlow("")
+    private val isSearchActive = MutableStateFlow(false)
+
+    private val filterFlow = combine(selectedTab, searchQuery, isSearchActive) { tab, q, searching ->
+        HomeFilterState(tab, q, searching)
+    }
+
+    val uiState: StateFlow<HomeUiState> = combine(
+        repository.observeAllNotes(),
+        repository.observeAllCollections(),
+        repository.accountState,
+        filterFlow
+    ) { allNotes, allCollections, driveAccount, filter ->
+        val notesByCollection = allNotes
+            .filter { it.collectionId != null }
+            .groupBy { it.collectionId!! }
+
+        val validCollectionIds = allCollections.map { it.id }.toSet()
+        // Standalone notes (plus any note whose parent collection isn't loaded yet)
+        val standaloneNotes = allNotes.filter { it.collectionId == null || it.collectionId !in validCollectionIds }
+
+        val collectionEntries = allCollections.map { col ->
+            HomeEntry.CollectionEntry(
+                collection = col,
+                childNotes = notesByCollection[col.id].orEmpty()
+            )
+        }
+        val standaloneEntries = standaloneNotes.map { HomeEntry.NoteEntry(it) }
+        val allEntries: List<HomeEntry> = collectionEntries + standaloneEntries
+
+        val sharedEntries = allEntries.filter { entry ->
+            when (entry) {
+                is HomeEntry.CollectionEntry -> entry.collection.isShared
+                is HomeEntry.NoteEntry -> entry.note.isShared
+            }
+        }
+        val personalEntries = allEntries.filter { entry ->
+            when (entry) {
+                is HomeEntry.CollectionEntry -> !entry.collection.isShared
+                is HomeEntry.NoteEntry -> !entry.note.isShared
+            }
+        }
+
+        val tabEntries = when (filter.tab) {
+            HomeTab.SHARED -> sharedEntries.sortedWith(
+                compareByDescending<HomeEntry> { it.isPinned }
+                    .thenBy { !it.isSharedWithMe }
+                    .thenByDescending { it.sortTimestamp }
+            )
+            HomeTab.PERSONAL -> personalEntries.sortedWith(
+                compareByDescending<HomeEntry> { it.isPinned }
+                    .thenByDescending { it.sortTimestamp }
+            )
+            HomeTab.ALL -> allEntries.sortedWith(
+                compareByDescending<HomeEntry> { it.isPinned }
+                    .thenByDescending { it.sortTimestamp }
+            )
+        }
+
+        val q = filter.query.trim()
+        val visibleEntries = if (q.isEmpty()) {
+            tabEntries
+        } else {
+            tabEntries.filter { entry ->
+                when (entry) {
+                    is HomeEntry.NoteEntry -> matchesNote(entry.note, q)
+                    is HomeEntry.CollectionEntry -> {
+                        entry.collection.title.contains(q, ignoreCase = true) ||
+                            (entry.collection.ownerName?.contains(q, ignoreCase = true) == true) ||
+                            entry.collection.sharedWith.any { it.contains(q, ignoreCase = true) } ||
+                            entry.childNotes.any { matchesNote(it, q) }
+                    }
+                }
+            }
+        }
+
+        HomeUiState(
+            selectedTab = filter.tab,
+            searchQuery = filter.query,
+            isSearchActive = filter.isSearchActive,
+            entries = visibleEntries,
+            sharedCount = sharedEntries.size,
+            personalCount = personalEntries.size,
+            driveAccount = driveAccount
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = HomeUiState()
+    )
+
+    private fun matchesNote(note: Note, query: String): Boolean {
+        return note.title.contains(query, ignoreCase = true) ||
+            note.rawMarkdown.contains(query, ignoreCase = true) ||
+            (note.ownerName?.contains(query, ignoreCase = true) == true) ||
+            note.sharedWith.any { it.contains(query, ignoreCase = true) }
+    }
+
+    fun selectTab(tab: HomeTab) {
+        selectedTab.value = tab
+    }
+
+    fun setSearchActive(active: Boolean) {
+        isSearchActive.value = active
+        if (!active) searchQuery.value = ""
+    }
+
+    fun updateSearchQuery(query: String) {
+        searchQuery.value = query
+    }
+
+    fun syncNow() {
+        viewModelScope.launch {
+            repository.syncNow()
+        }
+    }
+
+    fun createNote(type: NoteType, onCreated: (String) -> Unit) {
+        viewModelScope.launch {
+            val note = repository.createNote(type = type)
+            onCreated(note.id)
+        }
+    }
+
+    fun createCollection(title: String, onCreated: (String) -> Unit) {
+        viewModelScope.launch {
+            val collection = repository.createCollection(title = title)
+            onCreated(collection.id)
+        }
+    }
+
+    fun togglePin(noteId: String) {
+        viewModelScope.launch {
+            repository.togglePin(noteId)
+        }
+    }
+
+    fun toggleCollectionPin(collectionId: String) {
+        viewModelScope.launch {
+            repository.toggleCollectionPin(collectionId)
+        }
+    }
+
+    fun deleteNote(noteId: String, onDeleted: (Note) -> Unit = {}) {
+        viewModelScope.launch {
+            val deleted = repository.deleteNote(noteId)
+            if (deleted != null) {
+                onDeleted(deleted)
+            }
+        }
+    }
+
+    fun restoreNote(note: Note) {
+        viewModelScope.launch {
+            repository.restoreNote(note)
+        }
+    }
+
+    fun deleteCollection(collectionId: String, onDeleted: (NoteCollection) -> Unit = {}) {
+        viewModelScope.launch {
+            val deleted = repository.deleteCollection(collectionId)
+            if (deleted != null) {
+                onDeleted(deleted)
+            }
+        }
+    }
+
+    fun restoreCollection(collection: NoteCollection) {
+        viewModelScope.launch {
+            repository.restoreCollection(collection)
+        }
+    }
+
+    class Factory(private val repository: NoteRepository) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return HomeViewModel(repository) as T
+        }
+    }
+}

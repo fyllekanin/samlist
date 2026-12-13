@@ -1,0 +1,78 @@
+export type NoteType = 'checklist' | 'bullet' | 'text';
+export type NoteColor = 'default' | 'sage' | 'sand' | 'sky' | 'blossom' | 'lavender';
+export type NoteCategory = 'none' | 'grocery' | 'pharmacy' | 'hardware' | 'home' | 'errand';
+export type ShareDirection = 'personal' | 'shared_by_me' | 'shared_with_me';
+export type GroceryAisle =
+  | 'produce'
+  | 'bakery'
+  | 'dairy'
+  | 'meat_fish'
+  | 'pantry'
+  | 'frozen'
+  | 'drinks'
+  | 'hygiene_home'
+  | 'other';
+
+export interface ListItem {
+  id: string;
+  text: string;
+  isChecked: boolean;
+}
+
+export interface ParsedNoteContent {
+  type: NoteType;
+  color: NoteColor;
+  category: NoteCategory;
+  plainText: string;
+  items: ListItem[];
+  rawMarkdown: string;
+  warnings: string[];
+}
+
+export interface Note {
+  id: string;
+  title: string;
+  type: NoteType;
+  color: NoteColor;
+  category: NoteCategory;
+  collectionId: string | null;
+  rawMarkdown: string;
+  parsed: ParsedNoteContent;
+  isPinned: boolean;
+  shareDirection: ShareDirection;
+  ownerName: string | null;
+  sharedWith: string[];
+  driveFileId: string | null;
+  updatedAt: number;
+}
+
+export interface NoteCollection {
+  id: string;
+  title: string;
+  color: NoteColor;
+  isPinned: boolean;
+  shareDirection: ShareDirection;
+  ownerName: string | null;
+  sharedWith: string[];
+  driveFolderId: string | null;
+  updatedAt: number;
+}
+
+export interface DriveUser {
+  displayName?: string;
+  emailAddress?: string;
+}
+
+export const NOTE_COLORS: NoteColor[] = ['default', 'sage', 'sand', 'sky', 'blossom', 'lavender'];
+export const NOTE_CATEGORIES: NoteCategory[] = ['none', 'grocery', 'pharmacy', 'hardware', 'home', 'errand'];
+export const GROCERY_AISLES: GroceryAisle[] = [
+  'produce',
+  'bakery',
+  'dairy',
+  'meat_fish',
+  'pantry',
+  'frozen',
+  'drinks',
+  'hygiene_home',
+  'other',
+];

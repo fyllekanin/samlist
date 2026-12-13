@@ -1,0 +1,280 @@
+<resources>
+    <string name="app_name">Samlist</string>
+
+    <!-- Tabs & Home -->
+    <string name="tab_shared">Shared</string>
+    <string name="tab_personal">Personal</string>
+    <string name="tab_all">All</string>
+    <string name="action_new">New</string>
+    <string name="action_search">Search</string>
+    <string name="action_close_search">Close search</string>
+    <string name="search_placeholder">Search notes, items, people…</string>
+    <string name="action_sync_drive">Sync with Google Drive</string>
+    <string name="action_language">Language</string>
+
+    <!-- Drive Status & Sync Sheet -->
+    <string name="drive_status_syncing">Syncing…</string>
+    <string name="drive_status_issue">Sync issue</string>
+    <string name="drive_status_connected">Drive</string>
+    <string name="drive_status_connect">Connect Drive</string>
+    <string name="drive_sheet_title">Google Drive Sync</string>
+    <string name="drive_connected_plain">Connected</string>
+    <string name="drive_connected_as">Connected as %1$s</string>
+    <string name="drive_last_synced">Last synced: %1$s</string>
+    <string name="drive_connect_description">Connect your Google account to sync personal and per-file shared Markdown (.md) notes directly with Google Drive — no custom server required.</string>
+    <string name="action_sync_now">Sync now</string>
+    <string name="action_disconnect">Disconnect</string>
+    <string name="action_connect_drive">Connect Google Drive</string>
+
+    <!-- Language Sheet -->
+    <string name="language_sheet_title">App language</string>
+    <string name="language_system">Follow phone language</string>
+    <string name="language_swedish">Svenska</string>
+    <string name="language_english">English</string>
+
+    <!-- Note Types & Create Sheet -->
+    <string name="note_type_checklist">Checklist</string>
+    <string name="note_type_bullet">Bullet list</string>
+    <string name="note_type_text">Plain text</string>
+    <string name="create_sheet_title">Create new note</string>
+    <string name="create_checklist_subtitle">Check off groceries, tasks, or packing items</string>
+    <string name="create_bullet_subtitle">Simple list of ideas, movies, or reminders</string>
+    <string name="create_text_subtitle">Freeform note stored cleanly as Markdown</string>
+    <string name="untitled_note">Untitled %1$s</string>
+
+    <!-- Note Card Preview & Badges -->
+    <string name="empty_checklist">Empty checklist</string>
+    <string name="empty_list">Empty list</string>
+    <string name="empty_note">Empty note</string>
+    <string name="checklist_done_summary">%1$d/%2$d done</string>
+    <string name="checklist_more_and_done">+%1$d more • %2$d/%3$d done</string>
+    <string name="more_items_count">+%1$d more items</string>
+    <string name="corrupted_preview">External file could not be parsed cleanly. Open to inspect safely.</string>
+    <string name="badge_shared_by">Shared by %1$s</string>
+    <string name="badge_shared_with_one">Shared with %1$s</string>
+    <string name="badge_shared_with_more">Shared with %1$s +%2$d</string>
+    <string name="badge_shared_generic">Shared</string>
+    <string name="badge_collaborator_fallback">Collaborator</string>
+    <string name="badge_sync_conflict">Sync conflict</string>
+    <string name="badge_format_warning">Format warning</string>
+    <string name="cd_pending_sync">Pending sync</string>
+    <string name="cd_pinned">Pinned</string>
+
+    <!-- Swipe & Snackbar -->
+    <string name="swipe_pin">Pin</string>
+    <string name="swipe_unpin">Unpin</string>
+    <string name="swipe_delete">Delete</string>
+    <string name="snackbar_note_deleted">Note deleted</string>
+    <string name="snackbar_note_pinned">Pinned to top</string>
+    <string name="snackbar_note_unpinned">Unpinned</string>
+    <string name="action_undo">Undo</string>
+
+    <!-- Relative Timestamps -->
+    <string name="time_just_now">Just now</string>
+    <string name="time_minutes_ago">%1$d min ago</string>
+    <string name="time_hours_ago">%1$dh ago</string>
+    <string name="time_yesterday">Yesterday</string>
+    <string name="time_days_ago">%1$dd ago</string>
+
+    <!-- Empty States -->
+    <string name="empty_search_title">No matching notes</string>
+    <string name="empty_search_body">Try another keyword or clear search.</string>
+    <string name="empty_shared_title">No shared notes yet</string>
+    <string name="empty_shared_body">Notes shared with you or by you will appear right here.</string>
+    <string name="empty_personal_title">No personal notes yet</string>
+    <string name="empty_all_title">No notes yet</string>
+    <string name="empty_create_body">Tap + New to create a checklist, bullet list, or text note.</string>
+
+    <!-- Editor -->
+    <string name="cd_back">Back</string>
+    <string name="editor_raw_title">Raw .md</string>
+    <string name="cd_pin">Pin</string>
+    <string name="cd_unpin">Unpin</string>
+    <string name="cd_share_note">Share note</string>
+    <string name="cd_color_picker">Card color</string>
+    <string name="cd_toggle_raw">Toggle raw Markdown</string>
+    <string name="cd_more_options">More options</string>
+    <string name="menu_convert_to">Convert to %1$s</string>
+    <string name="menu_delete_note">Delete note</string>
+    <string name="editor_title_placeholder">Title</string>
+    <string name="editor_text_placeholder">Start writing…</string>
+    <string name="editor_add_bullet">Add bullet item…</string>
+    <string name="editor_add_checklist">Add checklist item…</string>
+    <string name="action_add">Add</string>
+    <string name="checked_section_header">Checked (%1$d)</string>
+    <string name="action_clear_checked">Clear checked</string>
+    <string name="cd_remove_item">Remove item</string>
+    <string name="cd_move_up">Move up</string>
+    <string name="cd_move_down">Move down</string>
+    <string name="editor_raw_hint">Editing raw .md file directly. Switch back to validate how Samlist handles manual edits.</string>
+    <string name="editor_corrupted_readonly">This file is locked in safe read-only mode to prevent data loss. Tap \"Inspect Raw .md\" above to review it.</string>
+
+    <!-- Color Picker -->
+    <string name="color_sheet_title">Note color</string>
+    <string name="color_default">Default</string>
+    <string name="color_sage">Sage</string>
+    <string name="color_sand">Sand</string>
+    <string name="color_sky">Sky</string>
+    <string name="color_blossom">Blossom</string>
+    <string name="color_lavender">Lavender</string>
+
+    <!-- Conflicts & Manual Edit Banners -->
+    <string name="conflict_banner_title">Sync conflict detected</string>
+    <string name="conflict_banner_body">This note was edited both on this device and in Google Drive. Neither change was lost.</string>
+    <string name="action_merge_both">Merge Both</string>
+    <string name="action_compare">Compare</string>
+    <string name="conflict_dialog_title">Resolve sync conflict</string>
+    <string name="conflict_local_label">Your local version:</string>
+    <string name="conflict_remote_label">Google Drive version:</string>
+    <string name="action_keep_mine">Keep Mine</string>
+    <string name="action_keep_drive">Keep Drive</string>
+    <string name="manual_edit_corrupted_title">Corrupted external file detected</string>
+    <string name="manual_edit_warning_title">External manual edit detected</string>
+    <string name="action_inspect_raw">Inspect Raw .md</string>
+    <string name="action_clean_save">Clean &amp; Save</string>
+    <string name="action_as_text">As Text</string>
+
+    <!-- Share Bottom Sheet -->
+    <string name="share_sheet_title">Share this note</string>
+    <string name="share_owned_by">Owned by %1$s and shared with you.</string>
+    <string name="share_another_person">another person</string>
+    <string name="share_drive_not_connected">Connect Google Drive from the home screen to share live with other Google accounts. Emails added here are saved locally and will share automatically once connected.</string>
+    <string name="share_email_placeholder">person@gmail.com</string>
+    <string name="action_share">Share</string>
+    <string name="share_only_you">Only you have access to this note.</string>
+    <string name="share_people_with_access">People with access</string>
+    <string name="cd_remove_collaborator">Remove collaborator</string>
+    <string name="share_feedback_shared_drive">Shared with %1$s via Google Drive.</string>
+    <string name="share_feedback_shared_local">Added %1$s locally (will share when Drive is connected).</string>
+    <string name="share_feedback_share_failed">Saved locally, but Drive share failed: %1$s</string>
+    <string name="share_feedback_removed">Removed %1$s.</string>
+    <string name="share_feedback_remove_failed">Removed locally, but Drive update failed: %1$s</string>
+
+    <!-- Categories -->
+    <string name="category_none">None</string>
+    <string name="category_grocery">Grocery store</string>
+    <string name="category_pharmacy">Pharmacy</string>
+    <string name="category_hardware">Hardware store</string>
+    <string name="category_home">Home</string>
+    <string name="category_errand">Errand</string>
+
+    <!-- Reminders & Store Alerts -->
+    <string name="cd_reminder_button">Reminder &amp; store alert</string>
+    <string name="action_saved_stores">Saved stores</string>
+    <string name="reminder_sheet_title">Reminders &amp; Store Alert</string>
+    <string name="reminder_category_label">List category</string>
+    <string name="reminder_store_toggle_title">Notify when arriving at store</string>
+    <string name="reminder_store_toggle_subtitle">Alerts you when you enter a saved %1$s (only if items remain).</string>
+    <string name="reminder_store_pick_category_hint">Pick a category above (like Grocery store) to enable arrival alerts.</string>
+    <string name="reminder_manage_stores_button">Manage saved stores (%1$d)</string>
+    <string name="reminder_time_section_title">Time reminder</string>
+    <string name="reminder_preset_1h">In 1 hour</string>
+    <string name="reminder_preset_tonight">Tonight 18:00</string>
+    <string name="reminder_preset_tomorrow">Tomorrow 09:00</string>
+    <string name="reminder_pick_custom">Pick date &amp; time…</string>
+    <string name="reminder_scheduled_for">Scheduled: %1$s</string>
+    <string name="reminder_clear">Clear reminder</string>
+    <string name="reminder_active_chip">Store alert on</string>
+
+    <!-- Saved Stores Sheet -->
+    <string name="stores_sheet_title">Store Arrival Alerts</string>
+    <string name="stores_sheet_subtitle">Save your usual stores so Samlist reminds you when you walk in with items left on a matching list.</string>
+    <string name="stores_find_nearby">Find nearby stores</string>
+    <string name="stores_searching">Searching OpenStreetMap…</string>
+    <string name="stores_save_here">Save here</string>
+    <string name="stores_nearby_results">Nearby places found</string>
+    <string name="stores_add_all">Add all</string>
+    <string name="stores_none_found">No matching stores found within 3 km. Try \"Save here\" instead.</string>
+    <string name="stores_saved_section">Your saved places (%1$d)</string>
+    <string name="stores_empty">No saved places yet. Tap \"Find nearby stores\" to auto-discover ICA, Coop, Willys, Lidl, and more!</string>
+    <string name="stores_permission_needed">Location permission is needed to find nearby stores and detect arrivals.</string>
+    <string name="stores_background_permission_hint">Tip: Allow \"All the time\" location access so Samlist can notify you even when closed.</string>
+    <string name="stores_grant_background">Enable background detection</string>
+    <string name="stores_test_alert">Test alert</string>
+    <string name="stores_test_sent">Sent a test store notification!</string>
+    <string name="stores_test_no_lists">No active list matches this category yet. Open a list, tap the bell icon, and tag it as %1$s.</string>
+    <string name="stores_distance_m">%1$d m away</string>
+    <string name="stores_distance_km">%1$.1f km away</string>
+    <string name="stores_save_here_dialog_title">Save current location</string>
+    <string name="stores_name_placeholder">Store name (e.g. ICA Maxi)</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+
+    <!-- Notification Channels & Copy -->
+    <string name="notif_channel_reminders_name">Note reminders</string>
+    <string name="notif_channel_reminders_desc">Scheduled reminders for your Samlist notes and lists</string>
+    <string name="notif_channel_stores_name">Store arrival alerts</string>
+    <string name="notif_channel_stores_desc">Reminds you of matching lists when you arrive at a saved store</string>
+    <string name="notif_reminder_title">Reminder: %1$s</string>
+    <string name="notif_store_title">Don\'t forget %1$s!</string>
+    <string name="notif_store_title_at_place">At %1$s? Don\'t forget %2$s</string>
+    <string name="notif_items_left">%1$d left: %2$s</string>
+    <string name="notif_open_list_fallback">Tap to open your list in Samlist.</string>
+
+    <!-- Smart Store Guards (Active Hours, Exclude, Specific Store) -->
+    <string name="stores_active_hours_title">Active hours</string>
+    <string name="stores_active_hours_range">%1$s – %2$s</string>
+    <string name="stores_active_hours_hint">Quiet outside these hours (e.g. 5 AM shifts). Driving past is automatically ignored (2 min dwell + speed check).</string>
+    <string name="stores_excluded_badge">Excluded (muted)</string>
+    <string name="cd_exclude_store">Exclude store (e.g. workplace)</string>
+    <string name="cd_unexclude_store">Re-enable store</string>
+    <string name="reminder_target_store_label">Match store</string>
+    <string name="reminder_target_any_store">Any %1$s</string>
+
+    <!-- Smart Grocery Mode (Aisles, Quantity/Brand, Favorites & Recurring) -->
+    <string name="aisle_produce">Produce</string>
+    <string name="aisle_bakery">Bakery</string>
+    <string name="aisle_dairy">Dairy &amp; Chilled</string>
+    <string name="aisle_meat_fish">Meat &amp; Fish</string>
+    <string name="aisle_pantry">Pantry</string>
+    <string name="aisle_frozen">Frozen</string>
+    <string name="aisle_drinks">Drinks</string>
+    <string name="aisle_hygiene_home">Hygiene &amp; Home</string>
+    <string name="aisle_other">Other</string>
+
+    <string name="grocery_group_by_aisle">Group by aisle</string>
+    <string name="grocery_quick_add_toggle">Favorites &amp; Due</string>
+    <string name="grocery_running_low_label">Running low?</string>
+    <string name="grocery_favorites_label">Favorites</string>
+    <string name="grocery_suggestions_label">Suggestions</string>
+    <string name="grocery_add_placeholder">Add item (e.g. 2 liter milk)…</string>
+    <string name="cd_edit_item_details">Edit quantity, brand, aisle &amp; recurrence</string>
+    <string name="grocery_item_sheet_title">Item details</string>
+    <string name="grocery_item_name_label">Item name</string>
+    <string name="grocery_quantity_label">Quantity &amp; unit</string>
+    <string name="grocery_quantity_placeholder">e.g. 2 liter, 800 g, 3 paket</string>
+    <string name="grocery_comment_label">Brand or comment</string>
+    <string name="grocery_comment_placeholder">e.g. Organic, Arla, not too ripe</string>
+    <string name="grocery_aisle_label">Store aisle</string>
+    <string name="grocery_favorite_toggle">Favorite item</string>
+    <string name="grocery_favorite_subtitle">Pin to quick-add strip on grocery lists</string>
+    <string name="grocery_recurrence_label">Recurring restock</string>
+    <string name="grocery_recurrence_none">Off</string>
+    <string name="grocery_recurrence_weekly">Weekly</string>
+    <string name="grocery_recurrence_biweekly">Every 2 weeks</string>
+    <string name="grocery_recurrence_monthly">Monthly</string>
+
+    <!-- Collections -->
+    <string name="create_collection_title">Collection</string>
+    <string name="create_collection_subtitle">Group multiple lists (e.g. Skiing 2026) and share them all at once</string>
+    <string name="collection_create_dialog_title">New collection</string>
+    <string name="collection_name_placeholder">Collection name (e.g. Skiing 2026)</string>
+    <string name="collection_rename_dialog_title">Rename collection</string>
+    <string name="collection_lists_count_one">1 list</string>
+    <string name="collection_lists_count_many">%1$d lists</string>
+    <string name="collection_empty_card">No lists yet</string>
+    <string name="collection_empty_screen_title">This collection is empty</string>
+    <string name="collection_empty_screen_body">Tap + New list to add checklists, bullet lists, or notes inside this collection.</string>
+    <string name="action_new_list">New list</string>
+    <string name="collection_share_sheet_title">Share entire collection</string>
+    <string name="collection_share_banner">All lists inside this collection are automatically shared with everyone who has access.</string>
+    <string name="collection_share_drive_not_connected">Connect Google Drive on the home screen to share this collection folder live. Emails added here will share automatically once connected.</string>
+    <string name="collection_only_you">Only you have access to this collection.</string>
+    <string name="collection_menu_rename">Rename collection</string>
+    <string name="collection_menu_delete">Delete collection</string>
+    <string name="snackbar_collection_deleted">Collection deleted</string>
+    <string name="menu_move_to_collection">Move to collection…</string>
+    <string name="move_to_collection_title">Move note to collection</string>
+    <string name="move_to_standalone">Standalone (no collection)</string>
+    <string name="cd_share_collection">Share collection</string>
+</resources>

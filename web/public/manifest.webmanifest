@@ -1,0 +1,17 @@
+{
+  "name": "Samlist",
+  "short_name": "Samlist",
+  "description": "Shared lists, collections & smart groceries backed by Google Drive.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F6FAF8",
+  "theme_color": "#2E6B5E",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

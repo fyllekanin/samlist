@@ -1,0 +1,164 @@
+import {
+  ListItem,
+  NOTE_CATEGORIES,
+  NOTE_COLORS,
+  NoteCategory,
+  NoteColor,
+  NoteType,
+  ParsedNoteContent,
+} from './types';
+
+const HEADER_REGEX = /^\s*<!--\s*samlist:(.+?)\s*-->\s*$/;
+const ATTR_REGEX = /([a-zA-Z_-]+)=([a-zA-Z0-9_-]+)/g;
+const CHECKLIST_REGEX = /^\s*(?:[-*+•]\s*)?\[([ xX✓✔]?)]\s*(.*)$/;
+const BULLET_REGEX = /^\s*[-*+•]\s+(.*)$/;
+
+function makeId(): string {
+  return typeof crypto !== 'undefined' && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+export function serializeMarkdown(
+  type: NoteType,
+  opts: {
+    plainText?: string;
+    items?: ListItem[];
+    color?: NoteColor;
+    category?: NoteCategory;
+  } = {}
+): string {
+  const color = opts.color ?? 'default';
+  const category = opts.category ?? 'none';
+  const attrs = [`type=${type}`];
+  if (color !== 'default') attrs.push(`color=${color}`);
+  if (category !== 'none') attrs.push(`category=${category}`);
+  const header = `<!-- samlist:${attrs.join(' ')} -->`;
+
+  let body = '';
+  if (type === 'text') {
+    body = (opts.plainText ?? '').replace(/\r\n/g, '\n').trimEnd();
+  } else if (type === 'bullet') {
+    body = (opts.items ?? [])
+      .filter((i) => i.text.trim().length > 0)
+      .map((i) => `- ${i.text.replace(/\r?\n/g, ' ').trim()}`)
+      .join('\n');
+  } else {
+    body = (opts.items ?? [])
+      .filter((i) => i.text.trim().length > 0)
+      .map((i) => `- [${i.isChecked ? 'x' : ' '}] ${i.text.replace(/\r?\n/g, ' ').trim()}`)
+      .join('\n');
+  }
+
+  return body.length === 0 ? `${header}\n` : `${header}\n${body}\n`;
+}
+
+export function parseMarkdown(
+  rawMarkdown: string,
+  fallbackType: NoteType = 'text'
+): ParsedNoteContent {
+  const normalized = rawMarkdown.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const lines = normalized.split('\n');
+  const warnings: string[] = [];
+
+  let explicitType: NoteType | null = null;
+  let color: NoteColor = 'default';
+  let category: NoteCategory = 'none';
+  let bodyStart = 0;
+
+  const firstNonBlank = lines.findIndex((l) => l.trim().length > 0);
+  if (firstNonBlank >= 0) {
+    const match = HEADER_REGEX.exec(lines[firstNonBlank]);
+    if (match) {
+      const attrs: Record<string, string> = {};
+      for (const m of match[1].matchAll(ATTR_REGEX)) {
+        attrs[m[1].toLowerCase()] = m[2].toLowerCase();
+      }
+      if (attrs.type === 'checklist' || attrs.type === 'bullet' || attrs.type === 'text') {
+        explicitType = attrs.type;
+      }
+      if (attrs.color && NOTE_COLORS.includes(attrs.color as NoteColor)) {
+        color = attrs.color as NoteColor;
+      }
+      if (attrs.category && NOTE_CATEGORIES.includes(attrs.category as NoteCategory)) {
+        category = attrs.category as NoteCategory;
+      }
+      bodyStart = firstNonBlank + 1;
+    }
+  }
+
+  const bodyLines = lines.slice(bodyStart);
+  while (bodyLines.length > 0 && bodyLines[bodyLines.length - 1] === '') {
+    bodyLines.pop();
+  }
+
+  const resolvedType = explicitType ?? inferType(bodyLines, fallbackType);
+
+  if (resolvedType === 'text') {
+    return {
+      type: 'text',
+      color,
+      category,
+      plainText: bodyLines.join('\n'),
+      items: [],
+      rawMarkdown,
+      warnings,
+    };
+  }
+
+  const items: ListItem[] = [];
+  if (resolvedType === 'checklist') {
+    bodyLines.forEach((line, idx) => {
+      if (!line.trim()) return;
+      const m = CHECKLIST_REGEX.exec(line);
+      if (m) {
+        const mark = m[1];
+        const isChecked = mark === 'x' || mark === 'X' || mark === '✓' || mark === '✔';
+        const text = m[2].trim();
+        if (text) items.push({ id: makeId(), text, isChecked });
+      } else {
+        const bm = BULLET_REGEX.exec(line);
+        const text = (bm ? bm[1] : line).trim();
+        if (text) items.push({ id: makeId(), text, isChecked: false });
+        warnings.push(`Line ${bodyStart + idx + 1} was kept safely as an unchecked item.`);
+      }
+    });
+  } else {
+    bodyLines.forEach((line, idx) => {
+      if (!line.trim()) return;
+      const bm = BULLET_REGEX.exec(line);
+      const cm = CHECKLIST_REGEX.exec(line);
+      if (cm) {
+        const text = cm[2].trim();
+        if (text) items.push({ id: makeId(), text, isChecked: false });
+        warnings.push(`Line ${bodyStart + idx + 1} looked like a checklist item and was preserved.`);
+      } else if (bm) {
+        const text = bm[1].trim();
+        if (text) items.push({ id: makeId(), text, isChecked: false });
+      } else {
+        items.push({ id: makeId(), text: line.trim(), isChecked: false });
+        warnings.push(`Line ${bodyStart + idx + 1} was preserved safely.`);
+      }
+    });
+  }
+
+  return {
+    type: resolvedType,
+    color,
+    category,
+    plainText: bodyLines.join('\n'),
+    items,
+    rawMarkdown,
+    warnings,
+  };
+}
+
+function inferType(bodyLines: string[], fallback: NoteType): NoteType {
+  const nonBlank = bodyLines.filter((l) => l.trim().length > 0);
+  if (nonBlank.length === 0) return fallback;
+  const checkCount = nonBlank.filter((l) => CHECKLIST_REGEX.test(l)).length;
+  if (checkCount > 0 && checkCount * 2 >= nonBlank.length) return 'checklist';
+  const bulletCount = nonBlank.filter((l) => BULLET_REGEX.test(l) && !CHECKLIST_REGEX.test(l)).length;
+  if (bulletCount > 0 && bulletCount * 2 >= nonBlank.length) return 'bullet';
+  return 'text';
+}

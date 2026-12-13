@@ -1,0 +1,402 @@
+package app.samlist.data.remote
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+class DriveApiException(val statusCode: Int, message: String) : IOException(message)
+
+/**
+ * Lightweight OkHttp client for Google Drive REST API v3.
+ * Stores each Samlist note as an individual `.md` file tagged with `properties.samlist_app = "true"`
+ * so both personal and individually shared files are discovered cleanly without folders.
+ */
+class DriveRestClient(
+    private val httpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .build()
+) : DriveRemoteClient {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+    }
+
+    override suspend fun getAboutUser(accessToken: String): DriveUserDto? = withContext(Dispatchers.IO) {
+        val url = "$DRIVE_BASE_URL/about".toHttpUrl().newBuilder()
+            .addQueryParameter("fields", "user(displayName,emailAddress)")
+            .build()
+        val body = executeForString(
+            Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $accessToken")
+                .get()
+                .build()
+        )
+        json.decodeFromString<DriveAboutResponse>(body).user
+    }
+
+    override suspend fun listSamlistFiles(accessToken: String): List<DriveFileDto> = withContext(Dispatchers.IO) {
+        listFilesByQuery(
+            accessToken = accessToken,
+            query = "properties has { key='$PROP_APP_KEY' and value='$PROP_APP_VALUE' } and trashed = false"
+        )
+    }
+
+    override suspend fun listSamlistCollections(accessToken: String): List<DriveFileDto> = withContext(Dispatchers.IO) {
+        listFilesByQuery(
+            accessToken = accessToken,
+            query = "mimeType = '$FOLDER_MIME_TYPE' and properties has { key='$PROP_COLLECTION_KEY' and value='$PROP_APP_VALUE' } and trashed = false"
+        )
+    }
+
+    private fun listFilesByQuery(accessToken: String, query: String): List<DriveFileDto> {
+        val results = mutableListOf<DriveFileDto>()
+        var pageToken: String? = null
+
+        do {
+            val urlBuilder = "$DRIVE_BASE_URL/files".toHttpUrl().newBuilder()
+                .addQueryParameter("q", query)
+                .addQueryParameter("spaces", "drive")
+                .addQueryParameter("pageSize", "100")
+                .addQueryParameter("fields", "nextPageToken,files($FILE_FIELDS)")
+
+            if (!pageToken.isNullOrBlank()) {
+                urlBuilder.addQueryParameter("pageToken", pageToken)
+            }
+
+            val body = executeForString(
+                Request.Builder()
+                    .url(urlBuilder.build())
+                    .header("Authorization", "Bearer $accessToken")
+                    .get()
+                    .build()
+            )
+            val page = json.decodeFromString<DriveFilesListResponse>(body)
+            results += page.files
+            pageToken = page.nextPageToken
+        } while (!pageToken.isNullOrBlank())
+
+        return results
+    }
+
+    override suspend fun createCollectionFolder(
+        accessToken: String,
+        collectionId: String,
+        title: String,
+        colorKey: String
+    ): DriveFileDto = withContext(Dispatchers.IO) {
+        val metadata = DriveFileMetadataRequest(
+            name = title.trim().ifBlank { "Untitled Collection" },
+            mimeType = FOLDER_MIME_TYPE,
+            properties = mapOf(
+                PROP_COLLECTION_KEY to PROP_APP_VALUE,
+                PROP_COLLECTION_ID_KEY to collectionId,
+                PROP_COLOR_KEY to colorKey
+            )
+        )
+        val url = "$DRIVE_BASE_URL/files".toHttpUrl().newBuilder()
+            .addQueryParameter("fields", FILE_FIELDS)
+            .build()
+        val responseBody = executeForString(
+            Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $accessToken")
+                .post(json.encodeToString(metadata).toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+        )
+        json.decodeFromString<DriveFileDto>(responseBody)
+    }
+
+    override suspend fun updateCollectionFolder(
+        accessToken: String,
+        folderId: String,
+        title: String,
+        colorKey: String
+    ): DriveFileDto = withContext(Dispatchers.IO) {
+        val metadata = DriveFileMetadataRequest(
+            name = title.trim().ifBlank { "Untitled Collection" },
+            properties = mapOf(
+                PROP_COLOR_KEY to colorKey
+            )
+        )
+        val url = "$DRIVE_BASE_URL/files/$folderId".toHttpUrl().newBuilder()
+            .addQueryParameter("fields", FILE_FIELDS)
+            .build()
+        val responseBody = executeForString(
+            Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $accessToken")
+                .patch(json.encodeToString(metadata).toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+        )
+        json.decodeFromString<DriveFileDto>(responseBody)
+    }
+
+    override suspend fun getFileMetadata(accessToken: String, fileId: String): DriveFileDto? =
+        withContext(Dispatchers.IO) {
+            val url = "$DRIVE_BASE_URL/files/$fileId".toHttpUrl().newBuilder()
+                .addQueryParameter("fields", FILE_FIELDS)
+                .build()
+            try {
+                val body = executeForString(
+                    Request.Builder()
+                        .url(url)
+                        .header("Authorization", "Bearer $accessToken")
+                        .get()
+                        .build()
+                )
+                json.decodeFromString<DriveFileDto>(body)
+            } catch (e: DriveApiException) {
+                if (e.statusCode == 404) null else throw e
+            }
+        }
+
+    override suspend fun downloadFileContent(accessToken: String, fileId: String): String =
+        withContext(Dispatchers.IO) {
+            val url = "$DRIVE_BASE_URL/files/$fileId".toHttpUrl().newBuilder()
+                .addQueryParameter("alt", "media")
+                .build()
+            executeForString(
+                Request.Builder()
+                    .url(url)
+                    .header("Authorization", "Bearer $accessToken")
+                    .get()
+                    .build()
+            )
+        }
+
+    override suspend fun createMarkdownFile(
+        accessToken: String,
+        noteId: String,
+        title: String,
+        rawMarkdown: String,
+        parentFolderId: String?,
+        collectionId: String?
+    ): DriveFileDto = withContext(Dispatchers.IO) {
+        val props = buildMap {
+            put(PROP_APP_KEY, PROP_APP_VALUE)
+            put(PROP_NOTE_ID_KEY, noteId)
+            if (!collectionId.isNullOrBlank()) {
+                put(PROP_COLLECTION_ID_KEY, collectionId)
+            }
+        }
+        val metadata = DriveFileMetadataRequest(
+            name = toMarkdownFilename(title),
+            mimeType = "text/markdown",
+            parents = parentFolderId?.takeIf { it.isNotBlank() }?.let { listOf(it) },
+            properties = props
+        )
+        val url = "$DRIVE_UPLOAD_URL/files".toHttpUrl().newBuilder()
+            .addQueryParameter("uploadType", "multipart")
+            .addQueryParameter("fields", FILE_FIELDS)
+            .build()
+
+        val body = buildMultipartRelatedBody(
+            metadataJson = json.encodeToString(metadata),
+            markdownContent = rawMarkdown
+        )
+        val responseBody = executeForString(
+            Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $accessToken")
+                .post(body)
+                .build()
+        )
+        json.decodeFromString<DriveFileDto>(responseBody)
+    }
+
+    override suspend fun moveFileParents(
+        accessToken: String,
+        fileId: String,
+        addParentId: String?,
+        removeParentId: String?
+    ) = withContext(Dispatchers.IO) {
+        if (addParentId.isNullOrBlank() && removeParentId.isNullOrBlank()) return@withContext
+        val urlBuilder = "$DRIVE_BASE_URL/files/$fileId".toHttpUrl().newBuilder()
+            .addQueryParameter("fields", "id,parents")
+        if (!addParentId.isNullOrBlank()) {
+            urlBuilder.addQueryParameter("addParents", addParentId)
+        }
+        if (!removeParentId.isNullOrBlank()) {
+            urlBuilder.addQueryParameter("removeParents", removeParentId)
+        }
+        executeForString(
+            Request.Builder()
+                .url(urlBuilder.build())
+                .header("Authorization", "Bearer $accessToken")
+                .patch("{}".toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+        )
+        Unit
+    }
+
+    override suspend fun updateMarkdownFile(
+        accessToken: String,
+        fileId: String,
+        title: String,
+        rawMarkdown: String
+    ): DriveFileDto = withContext(Dispatchers.IO) {
+        val metadata = DriveFileMetadataRequest(
+            name = toMarkdownFilename(title),
+            mimeType = "text/markdown"
+        )
+        val url = "$DRIVE_UPLOAD_URL/files/$fileId".toHttpUrl().newBuilder()
+            .addQueryParameter("uploadType", "multipart")
+            .addQueryParameter("fields", FILE_FIELDS)
+            .build()
+
+        val body = buildMultipartRelatedBody(
+            metadataJson = json.encodeToString(metadata),
+            markdownContent = rawMarkdown
+        )
+        val responseBody = executeForString(
+            Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $accessToken")
+                .patch(body)
+                .build()
+        )
+        json.decodeFromString<DriveFileDto>(responseBody)
+    }
+
+    override suspend fun shareFileWithEmail(accessToken: String, fileId: String, email: String) =
+        withContext(Dispatchers.IO) {
+            val url = "$DRIVE_BASE_URL/files/$fileId/permissions".toHttpUrl().newBuilder()
+                .addQueryParameter("sendNotificationEmail", "true")
+                .build()
+            val payload = json.encodeToString(
+                DriveCreatePermissionRequest(
+                    type = "user",
+                    role = "writer",
+                    emailAddress = email.trim()
+                )
+            )
+            executeForString(
+                Request.Builder()
+                    .url(url)
+                    .header("Authorization", "Bearer $accessToken")
+                    .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+                    .build()
+            )
+            Unit
+        }
+
+    override suspend fun revokeEmailAccess(accessToken: String, fileId: String, email: String) =
+        withContext(Dispatchers.IO) {
+            val listUrl = "$DRIVE_BASE_URL/files/$fileId/permissions".toHttpUrl().newBuilder()
+                .addQueryParameter("fields", "permissions(id,emailAddress,role)")
+                .build()
+            val listBody = executeForString(
+                Request.Builder()
+                    .url(listUrl)
+                    .header("Authorization", "Bearer $accessToken")
+                    .get()
+                    .build()
+            )
+            val permissions = json.decodeFromString<DrivePermissionsListResponse>(listBody).permissions
+            val targetPermission = permissions.firstOrNull {
+                it.emailAddress.equals(email.trim(), ignoreCase = true) && it.role != "owner"
+            } ?: return@withContext
+
+            val permId = targetPermission.id ?: return@withContext
+            val deleteUrl = "$DRIVE_BASE_URL/files/$fileId/permissions/$permId".toHttpUrl()
+            executeForString(
+                Request.Builder()
+                    .url(deleteUrl)
+                    .header("Authorization", "Bearer $accessToken")
+                    .delete()
+                    .build()
+            )
+            Unit
+        }
+
+    override suspend fun trashFile(accessToken: String, fileId: String) = withContext(Dispatchers.IO) {
+        val url = "$DRIVE_BASE_URL/files/$fileId".toHttpUrl()
+        val payload = json.encodeToString(DriveFileMetadataRequest(trashed = true))
+        try {
+            executeForString(
+                Request.Builder()
+                    .url(url)
+                    .header("Authorization", "Bearer $accessToken")
+                    .patch(payload.toRequestBody(JSON_MEDIA_TYPE))
+                    .build()
+            )
+        } catch (e: DriveApiException) {
+            // Already deleted or inaccessible remotely
+            if (e.statusCode != 404) throw e
+        }
+        Unit
+    }
+
+    private fun buildMultipartRelatedBody(
+        metadataJson: String,
+        markdownContent: String
+    ): okhttp3.RequestBody {
+        val boundary = "samlist_boundary_${UUID.randomUUID()}"
+        val payload = buildString {
+            append("--").append(boundary).append("\r\n")
+            append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
+            append(metadataJson).append("\r\n")
+            append("--").append(boundary).append("\r\n")
+            append("Content-Type: text/markdown; charset=UTF-8\r\n\r\n")
+            append(markdownContent).append("\r\n")
+            append("--").append(boundary).append("--")
+        }
+        return payload.toRequestBody("multipart/related; boundary=$boundary".toMediaType())
+    }
+
+    private fun executeForString(request: Request): String {
+        httpClient.newCall(request).execute().use { response ->
+            val responseText = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw DriveApiException(
+                    statusCode = response.code,
+                    message = "Google Drive HTTP ${response.code}: ${responseText.take(240)}"
+                )
+            }
+            return responseText
+        }
+    }
+
+    companion object {
+        const val PROP_APP_KEY = "samlist_app"
+        const val PROP_APP_VALUE = "true"
+        const val PROP_NOTE_ID_KEY = "samlist_note_id"
+        const val PROP_COLLECTION_KEY = "samlist_collection"
+        const val PROP_COLLECTION_ID_KEY = "samlist_collection_id"
+        const val PROP_COLOR_KEY = "samlist_color"
+        const val FOLDER_MIME_TYPE = "application/vnd.google-apps.folder"
+
+        private const val DRIVE_BASE_URL = "https://www.googleapis.com/drive/v3"
+        private const val DRIVE_UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3"
+        private const val FILE_FIELDS =
+            "id,name,mimeType,modifiedTime,md5Checksum,ownedByMe,shared,trashed,parents,owners(displayName,emailAddress),permissions(id,emailAddress,displayName,role,type),properties"
+
+        private val JSON_MEDIA_TYPE = "application/json; charset=UTF-8".toMediaType()
+
+        fun toMarkdownFilename(title: String): String {
+            val cleaned = title
+                .trim()
+                .replace(Regex("""[/\\:*?"<>|]"""), "-")
+                .ifBlank { "Untitled Note" }
+            return if (cleaned.endsWith(".md", ignoreCase = true)) cleaned else "$cleaned.md"
+        }
+
+        fun stripMarkdownExtension(filename: String): String {
+            return filename.removeSuffix(".md").removeSuffix(".MD").trim()
+        }
+    }
+}

@@ -1,0 +1,312 @@
+import { parseMarkdown } from './markdown';
+import { DriveUser, Note, NoteCollection, NoteColor, ShareDirection } from './types';
+
+const DRIVE_BASE = 'https://www.googleapis.com/drive/v3';
+const DRIVE_UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
+const FILE_FIELDS =
+  'id,name,mimeType,modifiedTime,md5Checksum,ownedByMe,shared,trashed,parents,owners(displayName,emailAddress),permissions(id,emailAddress,displayName,role,type),properties';
+
+interface DrivePermissionDto {
+  id?: string;
+  type?: string;
+  role?: string;
+  emailAddress?: string;
+}
+
+interface DriveFileDto {
+  id: string;
+  name: string;
+  mimeType?: string;
+  modifiedTime?: string;
+  ownedByMe?: boolean;
+  shared?: boolean;
+  parents?: string[];
+  owners?: DriveUser[];
+  permissions?: DrivePermissionDto[];
+  properties?: Record<string, string>;
+}
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        oauth2?: {
+          initTokenClient: (config: {
+            client_id: string;
+            scope: string;
+            callback: (response: { access_token?: string; error?: string }) => void;
+          }) => { requestAccessToken: (opts?: { prompt?: string }) => void };
+        };
+      };
+    };
+  }
+}
+
+export function requestGoogleAccessToken(clientId: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const oauth2 = window.google?.accounts?.oauth2;
+    if (!oauth2) {
+      reject(new Error('Google Identity Services script did not load yet. Please try again.'));
+      return;
+    }
+    const client = oauth2.initTokenClient({
+      client_id: clientId,
+      scope: DRIVE_SCOPE,
+      callback: (resp) => {
+        if (resp.error || !resp.access_token) {
+          reject(new Error(resp.error ?? 'Google sign-in was cancelled.'));
+        } else {
+          resolve(resp.access_token);
+        }
+      },
+    });
+    client.requestAccessToken({ prompt: '' });
+  });
+}
+
+async function driveFetch(token: string, url: string, init?: RequestInit): Promise<Response> {
+  const res = await fetch(url, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(init?.headers ?? {}),
+    },
+  });
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '');
+    throw new Error(`Google Drive HTTP ${res.status}: ${txt.slice(0, 180)}`);
+  }
+  return res;
+}
+
+export async function fetchDriveUser(token: string): Promise<DriveUser | null> {
+  const res = await driveFetch(token, `${DRIVE_BASE}/about?fields=user(displayName,emailAddress)`);
+  const data = (await res.json()) as { user?: DriveUser };
+  return data.user ?? null;
+}
+
+function extractShareInfo(
+  dto: DriveFileDto,
+  currentUserEmail?: string
+): { shareDirection: ShareDirection; ownerName: string | null; sharedWith: string[] } {
+  const owner = dto.owners?.[0];
+  const ownerName = dto.ownedByMe
+    ? 'You'
+    : owner?.displayName || owner?.emailAddress || null;
+  const me = currentUserEmail?.trim().toLowerCase();
+  const ownerEmail = owner?.emailAddress?.trim().toLowerCase();
+
+  const others = (dto.permissions ?? [])
+    .filter((p) => p.type === 'user' && p.emailAddress)
+    .map((p) => p.emailAddress!.trim().toLowerCase())
+    .filter((e) => e !== me && e !== ownerEmail);
+
+  const uniqueOthers = Array.from(new Set(others));
+  const shareDirection: ShareDirection = !dto.ownedByMe
+    ? 'shared_with_me'
+    : uniqueOthers.length > 0 || dto.shared
+      ? 'shared_by_me'
+      : 'personal';
+
+  const sharedWith =
+    shareDirection === 'shared_with_me'
+      ? Array.from(new Set([ownerEmail, ...uniqueOthers].filter(Boolean) as string[]))
+      : uniqueOthers;
+
+  return { shareDirection, ownerName, sharedWith };
+}
+
+export async function fetchAllSamlistData(
+  token: string,
+  currentUserEmail?: string
+): Promise<{ collections: NoteCollection[]; notes: Note[] }> {
+  const colQuery = encodeURIComponent(
+    `mimeType = '${FOLDER_MIME}' and properties has { key='samlist_collection' and value='true' } and trashed = false`
+  );
+  const fileQuery = encodeURIComponent(
+    `properties has { key='samlist_app' and value='true' } and trashed = false`
+  );
+
+  const [colRes, fileRes] = await Promise.all([
+    driveFetch(token, `${DRIVE_BASE}/files?q=${colQuery}&spaces=drive&pageSize=100&fields=files(${FILE_FIELDS})`),
+    driveFetch(token, `${DRIVE_BASE}/files?q=${fileQuery}&spaces=drive&pageSize=100&fields=files(${FILE_FIELDS})`),
+  ]);
+
+  const colDtos = ((await colRes.json()) as { files?: DriveFileDto[] }).files ?? [];
+  const fileDtos = ((await fileRes.json()) as { files?: DriveFileDto[] }).files ?? [];
+
+  const collections: NoteCollection[] = colDtos.map((dto) => {
+    const share = extractShareInfo(dto, currentUserEmail);
+    const id = dto.properties?.samlist_collection_id || dto.id;
+    const color = (dto.properties?.samlist_color as NoteColor) || 'default';
+    return {
+      id,
+      title: dto.name || 'Untitled Collection',
+      color,
+      isPinned: false,
+      shareDirection: share.shareDirection,
+      ownerName: share.ownerName,
+      sharedWith: share.sharedWith,
+      driveFolderId: dto.id,
+      updatedAt: dto.modifiedTime ? Date.parse(dto.modifiedTime) : Date.now(),
+    };
+  });
+
+  const colIdByFolderId = new Map<string, string>();
+  collections.forEach((c) => {
+    if (c.driveFolderId) colIdByFolderId.set(c.driveFolderId, c.id);
+  });
+
+  const notes: Note[] = await Promise.all(
+    fileDtos.map(async (dto) => {
+      const contentRes = await driveFetch(token, `${DRIVE_BASE}/files/${dto.id}?alt=media`);
+      const rawMarkdown = await contentRes.text();
+      const parsed = parseMarkdown(rawMarkdown);
+      const share = extractShareInfo(dto, currentUserEmail);
+      const parentColId =
+        dto.parents?.map((p) => colIdByFolderId.get(p)).find(Boolean) ??
+        dto.properties?.samlist_collection_id ??
+        null;
+
+      return {
+        id: dto.properties?.samlist_note_id || dto.id,
+        title: dto.name.replace(/\.md$/i, '').trim(),
+        type: parsed.type,
+        color: parsed.color,
+        category: parsed.category,
+        collectionId: parentColId,
+        rawMarkdown,
+        parsed,
+        isPinned: false,
+        shareDirection: share.shareDirection,
+        ownerName: share.ownerName,
+        sharedWith: share.sharedWith,
+        driveFileId: dto.id,
+        updatedAt: dto.modifiedTime ? Date.parse(dto.modifiedTime) : Date.now(),
+      };
+    })
+  );
+
+  return { collections, notes };
+}
+
+function toFilename(title: string): string {
+  const clean = title.trim().replace(/[/\\:*?"<>|]/g, '-') || 'Untitled Note';
+  return clean.toLowerCase().endsWith('.md') ? clean : `${clean}.md`;
+}
+
+function buildMultipart(metadata: Record<string, unknown>, markdown: string): { body: string; contentType: string } {
+  const boundary = `samlist_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  const body =
+    `--${boundary}\r\n` +
+    `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+    `${JSON.stringify(metadata)}\r\n` +
+    `--${boundary}\r\n` +
+    `Content-Type: text/markdown; charset=UTF-8\r\n\r\n` +
+    `${markdown}\r\n` +
+    `--${boundary}--`;
+  return { body, contentType: `multipart/related; boundary=${boundary}` };
+}
+
+export async function saveNoteToDrive(
+  token: string,
+  note: Note,
+  parentFolderId?: string | null
+): Promise<string> {
+  if (note.driveFileId) {
+    const mp = buildMultipart({ name: toFilename(note.title), mimeType: 'text/markdown' }, note.rawMarkdown);
+    await driveFetch(token, `${DRIVE_UPLOAD}/files/${note.driveFileId}?uploadType=multipart&fields=id`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': mp.contentType },
+      body: mp.body,
+    });
+    return note.driveFileId;
+  }
+
+  const properties: Record<string, string> = {
+    samlist_app: 'true',
+    samlist_note_id: note.id,
+  };
+  if (note.collectionId) properties.samlist_collection_id = note.collectionId;
+
+  const metadata: Record<string, unknown> = {
+    name: toFilename(note.title),
+    mimeType: 'text/markdown',
+    properties,
+  };
+  if (parentFolderId) metadata.parents = [parentFolderId];
+
+  const mp = buildMultipart(metadata, note.rawMarkdown);
+  const res = await driveFetch(token, `${DRIVE_UPLOAD}/files?uploadType=multipart&fields=id`, {
+    method: 'POST',
+    headers: { 'Content-Type': mp.contentType },
+    body: mp.body,
+  });
+  const created = (await res.json()) as { id: string };
+  return created.id;
+}
+
+export async function saveCollectionToDrive(token: string, collection: NoteCollection): Promise<string> {
+  if (collection.driveFolderId) {
+    await driveFetch(token, `${DRIVE_BASE}/files/${collection.driveFolderId}?fields=id`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+      body: JSON.stringify({
+        name: collection.title.trim() || 'Untitled Collection',
+        properties: { samlist_color: collection.color },
+      }),
+    });
+    return collection.driveFolderId;
+  }
+
+  const res = await driveFetch(token, `${DRIVE_BASE}/files?fields=id`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+    body: JSON.stringify({
+      name: collection.title.trim() || 'Untitled Collection',
+      mimeType: FOLDER_MIME,
+      properties: {
+        samlist_collection: 'true',
+        samlist_collection_id: collection.id,
+        samlist_color: collection.color,
+      },
+    }),
+  });
+  const created = (await res.json()) as { id: string };
+  return created.id;
+}
+
+export async function shareDriveItem(token: string, fileOrFolderId: string, email: string): Promise<void> {
+  const clean = email.trim().toLowerCase();
+  if (!clean || clean.endsWith('@example.com') || clean.endsWith('@example.org')) return;
+  await driveFetch(token, `${DRIVE_BASE}/files/${fileOrFolderId}/permissions?sendNotificationEmail=true`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+    body: JSON.stringify({ type: 'user', role: 'writer', emailAddress: clean }),
+  });
+}
+
+export async function revokeDriveItemShare(token: string, fileOrFolderId: string, email: string): Promise<void> {
+  const listRes = await driveFetch(
+    token,
+    `${DRIVE_BASE}/files/${fileOrFolderId}/permissions?fields=permissions(id,emailAddress,role)`
+  );
+  const perms = ((await listRes.json()) as { permissions?: DrivePermissionDto[] }).permissions ?? [];
+  const target = perms.find(
+    (p) => p.emailAddress?.toLowerCase() === email.trim().toLowerCase() && p.role !== 'owner'
+  );
+  if (!target?.id) return;
+  await driveFetch(token, `${DRIVE_BASE}/files/${fileOrFolderId}/permissions/${target.id}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function trashDriveItem(token: string, fileOrFolderId: string): Promise<void> {
+  await driveFetch(token, `${DRIVE_BASE}/files/${fileOrFolderId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+    body: JSON.stringify({ trashed: true }),
+  });
+}

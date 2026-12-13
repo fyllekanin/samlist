@@ -1,0 +1,33 @@
+# Android / Gradle
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+captures/
+.cxx/
+.externalNativeBuild/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+.DS_Store
+
+# Signing & Secrets
+*.jks
+*.keystore
+google-services.json
+oauth_secrets.properties
+
+# Web App
+web/node_modules/
+web/dist/
+web/.env
+web/.env.local
+*.tsbuildinfo

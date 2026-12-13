@@ -1,0 +1,1994 @@
+package app.samlist.ui.editor
+
+import android.Manifest
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.CollectionsBookmark
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.SyncProblem
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.samlist.R
+import app.samlist.data.grocery.GroceryAisleClassifier
+import app.samlist.data.grocery.GroceryItemFormatter
+import app.samlist.data.local.GroceryHistoryItem
+import app.samlist.data.location.NearbyStoreFinder
+import app.samlist.data.location.StoreGeofenceManager
+import app.samlist.data.model.ListItem
+import app.samlist.data.model.NoteCategory
+import app.samlist.data.model.NoteColor
+import app.samlist.data.model.NoteType
+import app.samlist.data.model.SavedPlace
+import app.samlist.data.model.ShareDirection
+import app.samlist.data.reminder.NotificationHelper
+import app.samlist.data.repository.NoteRepository
+import app.samlist.ui.common.cardContainerColor
+import app.samlist.ui.common.formatReminderTime
+import app.samlist.ui.common.icon
+import app.samlist.ui.common.labelRes
+import app.samlist.ui.common.swatchColor
+import app.samlist.ui.places.SavedStoresBottomSheet
+import java.util.Calendar
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditorScreen(
+    viewModel: EditorViewModel,
+    repository: NoteRepository,
+    geofenceManager: StoreGeofenceManager,
+    nearbyStoreFinder: NearbyStoreFinder,
+    onNavigateBack: () -> Unit
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val haptic = LocalHapticFeedback.current
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var showShareSheet by remember { mutableStateOf(false) }
+    var showColorSheet by remember { mutableStateOf(false) }
+    var showReminderSheet by remember { mutableStateOf(false) }
+    var showStoresSheet by remember { mutableStateOf(false) }
+    var showMoveCollectionSheet by remember { mutableStateOf(false) }
+    var showConflictDialog by remember { mutableStateOf(false) }
+    var editingGroceryItemId by remember { mutableStateOf<String?>(null) }
+
+    val screenBg by animateColorAsState(
+        targetValue = uiState.color.cardContainerColor(),
+        animationSpec = tween(280),
+        label = "editor_bg_color"
+    )
+
+    DisposableEffect(Unit) {
+        onDispose {
+            viewModel.flushSave()
+        }
+    }
+
+    Scaffold(
+        containerColor = screenBg,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = screenBg
+                ),
+                navigationIcon = {
+                    IconButton(onClick = {
+                        viewModel.flushSave()
+                        onNavigateBack()
+                    }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.cd_back)
+                        )
+                    }
+                },
+                title = {
+                    Text(
+                        text = if (uiState.isRawMode) {
+                            stringResource(R.string.editor_raw_title)
+                        } else {
+                            stringResource(uiState.type.labelRes())
+                        },
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                },
+                actions = {
+                    IconButton(onClick = { showReminderSheet = true }) {
+                        Icon(
+                            imageVector = if (uiState.hasAnyAlertActive) {
+                                Icons.Default.NotificationsActive
+                            } else {
+                                Icons.Default.NotificationsNone
+                            },
+                            contentDescription = stringResource(R.string.cd_reminder_button),
+                            tint = if (uiState.hasAnyAlertActive) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                    }
+                    IconButton(onClick = { showColorSheet = true }) {
+                        Icon(
+                            imageVector = Icons.Default.Palette,
+                            contentDescription = stringResource(R.string.cd_color_picker)
+                        )
+                    }
+                    IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.togglePin()
+                    }) {
+                        Icon(
+                            imageVector = if (uiState.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                            contentDescription = stringResource(
+                                if (uiState.isPinned) R.string.cd_unpin else R.string.cd_pin
+                            )
+                        )
+                    }
+                    IconButton(onClick = { showShareSheet = true }) {
+                        Icon(
+                            imageVector = Icons.Default.PersonAdd,
+                            contentDescription = stringResource(R.string.cd_share_note)
+                        )
+                    }
+                    IconButton(onClick = viewModel::toggleRawMode) {
+                        Icon(
+                            imageVector = Icons.Default.Code,
+                            contentDescription = stringResource(R.string.cd_toggle_raw),
+                            tint = if (uiState.isRawMode) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                    }
+                    IconButton(onClick = { showMoreMenu = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.cd_more_options))
+                    }
+                    DropdownMenu(
+                        expanded = showMoreMenu,
+                        onDismissRequest = { showMoreMenu = false }
+                    ) {
+                        NoteType.entries
+                            .filter { it != uiState.type }
+                            .forEach { targetType ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            stringResource(
+                                                R.string.menu_convert_to,
+                                                stringResource(targetType.labelRes())
+                                            )
+                                        )
+                                    },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        viewModel.convertToType(targetType)
+                                    }
+                                )
+                            }
+                        if (uiState.availableCollections.isNotEmpty() || uiState.collectionId != null) {
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.menu_move_to_collection)) },
+                                leadingIcon = {
+                                    Icon(Icons.Default.CollectionsBookmark, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showMoveCollectionSheet = true
+                                }
+                            )
+                        }
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.menu_delete_note),
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                viewModel.deleteNote(onNavigateBack)
+                            }
+                        )
+                    }
+                }
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 16.dp)
+        ) {
+            AnimatedVisibility(visible = uiState.hasConflict) {
+                Column {
+                    SyncConflictBanner(
+                        onCompare = { showConflictDialog = true },
+                        onMergeBoth = viewModel::resolveConflictMergeBoth
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+            }
+
+            AnimatedVisibility(visible = uiState.formatWarnings.isNotEmpty() || uiState.isCorrupted) {
+                Column {
+                    ManualEditWarningBanner(
+                        warnings = uiState.formatWarnings,
+                        isCorrupted = uiState.isCorrupted,
+                        isRawMode = uiState.isRawMode,
+                        onInspectRaw = { if (!uiState.isRawMode) viewModel.toggleRawMode() },
+                        onNormalize = viewModel::normalizeFormattedNote,
+                        onConvertToText = { viewModel.convertToType(NoteType.TEXT) }
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+            }
+
+            BasicTextField(
+                value = uiState.title,
+                onValueChange = viewModel::updateTitle,
+                enabled = !uiState.isCorrupted,
+                textStyle = MaterialTheme.typography.headlineSmall.copy(
+                    color = MaterialTheme.colorScheme.onSurface
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                singleLine = true,
+                decorationBox = { inner ->
+                    if (uiState.title.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.editor_title_placeholder),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        )
+                    }
+                    inner()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp)
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+            Spacer(modifier = Modifier.height(8.dp))
+
+            when {
+                uiState.isRawMode -> {
+                    RawMarkdownEditor(
+                        rawMarkdown = uiState.rawMarkdown,
+                        onRawChanged = viewModel::updateRawMarkdown,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                uiState.isCorrupted -> {
+                    Text(
+                        text = stringResource(R.string.editor_corrupted_readonly),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
+                }
+
+                uiState.type == NoteType.TEXT -> {
+                    PlainTextEditor(
+                        text = uiState.plainText,
+                        onTextChanged = viewModel::updatePlainText,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                uiState.type == NoteType.BULLET_LIST -> {
+                    BulletListEditor(
+                        items = uiState.items,
+                        onAddItem = { text ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.addListItem(text)
+                        },
+                        onUpdateItem = viewModel::updateListItemText,
+                        onMoveUp = { id ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.moveItemUp(id)
+                        },
+                        onMoveDown = { id ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.moveItemDown(id)
+                        },
+                        onRemoveItem = viewModel::removeListItem,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                uiState.type == NoteType.CHECKLIST -> {
+                    ChecklistEditor(
+                        items = uiState.items,
+                        isGroceryMode = uiState.isGroceryMode,
+                        groupByAisle = uiState.groupByAisle,
+                        groceryHistory = uiState.groceryHistory,
+                        onToggleGroupByAisle = viewModel::toggleGroupByAisle,
+                        onAddFromHistory = { historyItem ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.addGroceryFromHistory(historyItem)
+                        },
+                        onEditGroceryItem = { itemId -> editingGroceryItemId = itemId },
+                        onAddItem = { text ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.addListItem(text)
+                        },
+                        onUpdateItem = viewModel::updateListItemText,
+                        onToggleItem = { id ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.toggleChecklistItem(id)
+                        },
+                        onMoveUp = { id ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.moveItemUp(id)
+                        },
+                        onMoveDown = { id ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.moveItemDown(id)
+                        },
+                        onRemoveItem = viewModel::removeListItem,
+                        onClearChecked = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.clearCheckedItems()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+
+    val editingGroceryItem = editingGroceryItemId?.let { id ->
+        uiState.items.firstOrNull { it.id == id }
+    }
+    if (editingGroceryItem != null) {
+        val norm = GroceryItemFormatter.normalizeName(editingGroceryItem.text)
+        val matchingHistory = uiState.groceryHistory.firstOrNull { it.normalizedName == norm }
+        GroceryItemDetailBottomSheet(
+            item = editingGroceryItem,
+            historyItem = matchingHistory,
+            onSave = { name, quantity, note, customAisle, isFavorite, recurrenceDays ->
+                viewModel.updateGroceryItemDetails(
+                    itemId = editingGroceryItem.id,
+                    name = name,
+                    quantity = quantity,
+                    note = note,
+                    customAisle = customAisle,
+                    isFavorite = isFavorite,
+                    recurrenceDays = recurrenceDays
+                )
+            },
+            onDismiss = { editingGroceryItemId = null }
+        )
+    }
+
+    if (showReminderSheet) {
+        ReminderAndCategoryBottomSheet(
+            category = uiState.category,
+            locationAlertEnabled = uiState.locationAlertEnabled,
+            targetPlaceId = uiState.targetPlaceId,
+            reminderAt = uiState.reminderAt,
+            savedPlaces = uiState.savedPlaces,
+            onSelectCategory = viewModel::updateCategory,
+            onToggleLocationAlert = viewModel::toggleLocationAlert,
+            onSelectTargetPlace = viewModel::updateTargetPlace,
+            onSetReminder = viewModel::setReminder,
+            onClearReminder = viewModel::clearReminder,
+            onManageStores = {
+                showReminderSheet = false
+                showStoresSheet = true
+            },
+            onDismiss = { showReminderSheet = false }
+        )
+    }
+
+    if (showStoresSheet) {
+        SavedStoresBottomSheet(
+            repository = repository,
+            geofenceManager = geofenceManager,
+            nearbyStoreFinder = nearbyStoreFinder,
+            initialCategory = uiState.category,
+            onDismiss = { showStoresSheet = false }
+        )
+    }
+
+    if (showMoveCollectionSheet) {
+        ModalBottomSheet(onDismissRequest = { showMoveCollectionSheet = false }) {
+            Column(modifier = Modifier.padding(bottom = 28.dp)) {
+                Text(
+                    text = stringResource(R.string.move_to_collection_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.move_to_standalone)) },
+                    trailingContent = {
+                        if (uiState.collectionId == null) {
+                            Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        }
+                    },
+                    modifier = Modifier.clickable {
+                        showMoveCollectionSheet = false
+                        viewModel.moveToCollection(null)
+                    }
+                )
+                uiState.availableCollections.forEach { col ->
+                    ListItem(
+                        headlineContent = { Text(col.title) },
+                        leadingContent = {
+                            Icon(Icons.Default.CollectionsBookmark, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        },
+                        trailingContent = {
+                            if (uiState.collectionId == col.id) {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            }
+                        },
+                        modifier = Modifier.clickable {
+                            showMoveCollectionSheet = false
+                            viewModel.moveToCollection(col.id)
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showColorSheet) {
+        ColorPickerBottomSheet(
+            selectedColor = uiState.color,
+            onSelectColor = { color ->
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                viewModel.updateColor(color)
+                showColorSheet = false
+            },
+            onDismiss = { showColorSheet = false }
+        )
+    }
+
+    if (showConflictDialog && uiState.conflictRemoteMarkdown != null) {
+        ConflictResolutionDialog(
+            localMarkdown = uiState.rawMarkdown,
+            remoteMarkdown = uiState.conflictRemoteMarkdown!!,
+            onMergeBoth = {
+                showConflictDialog = false
+                viewModel.resolveConflictMergeBoth()
+            },
+            onKeepMine = {
+                showConflictDialog = false
+                viewModel.resolveConflictKeepMine()
+            },
+            onKeepRemote = {
+                showConflictDialog = false
+                viewModel.resolveConflictKeepRemote()
+            },
+            onDismiss = { showConflictDialog = false }
+        )
+    }
+
+    if (showShareSheet) {
+        ShareNoteBottomSheet(
+            shareDirection = uiState.shareDirection,
+            ownerName = uiState.ownerName,
+            sharedWith = uiState.sharedWith,
+            isDriveConnected = uiState.isDriveConnected,
+            feedback = uiState.shareFeedback,
+            onAddEmail = viewModel::addCollaborator,
+            onRemoveEmail = viewModel::removeCollaborator,
+            onDismiss = {
+                viewModel.clearShareFeedback()
+                showShareSheet = false
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReminderAndCategoryBottomSheet(
+    category: NoteCategory,
+    locationAlertEnabled: Boolean,
+    targetPlaceId: String?,
+    reminderAt: Long?,
+    savedPlaces: List<SavedPlace>,
+    onSelectCategory: (NoteCategory) -> Unit,
+    onToggleLocationAlert: (Boolean) -> Unit,
+    onSelectTargetPlace: (String?) -> Unit,
+    onSetReminder: (Long) -> Unit,
+    onClearReminder: () -> Unit,
+    onManageStores: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var pendingAfterNotifPerm by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        pendingAfterNotifPerm?.invoke()
+        pendingAfterNotifPerm = null
+    }
+
+    fun ensureNotificationPerm(action: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !NotificationHelper.hasNotificationPermission(context)
+        ) {
+            pendingAfterNotifPerm = action
+            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            action()
+        }
+    }
+
+    fun openCustomDateTimePicker() {
+        val now = Calendar.getInstance()
+        DatePickerDialog(
+            context,
+            { _, year, month, day ->
+                TimePickerDialog(
+                    context,
+                    { _, hour, minute ->
+                        val chosen = Calendar.getInstance().apply {
+                            set(Calendar.YEAR, year)
+                            set(Calendar.MONTH, month)
+                            set(Calendar.DAY_OF_MONTH, day)
+                            set(Calendar.HOUR_OF_DAY, hour)
+                            set(Calendar.MINUTE, minute)
+                            set(Calendar.SECOND, 0)
+                        }
+                        if (chosen.timeInMillis > System.currentTimeMillis()) {
+                            ensureNotificationPerm { onSetReminder(chosen.timeInMillis) }
+                        }
+                    },
+                    now.get(Calendar.HOUR_OF_DAY),
+                    now.get(Calendar.MINUTE),
+                    true
+                ).show()
+            },
+            now.get(Calendar.YEAR),
+            now.get(Calendar.MONTH),
+            now.get(Calendar.DAY_OF_MONTH)
+        ).show()
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.reminder_sheet_title),
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            Text(
+                text = stringResource(R.string.reminder_category_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                NoteCategory.entries.forEach { option ->
+                    FilterChip(
+                        selected = category == option,
+                        onClick = {
+                            ensureNotificationPerm { onSelectCategory(option) }
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = option.icon(),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text(stringResource(option.labelRes())) }
+                    )
+                }
+            }
+
+            if (category != NoteCategory.NONE) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.reminder_store_toggle_title),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.reminder_store_toggle_subtitle,
+                                stringResource(category.labelRes()).lowercase()
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Switch(
+                        checked = locationAlertEnabled,
+                        onCheckedChange = { checked ->
+                            ensureNotificationPerm { onToggleLocationAlert(checked) }
+                        }
+                    )
+                }
+
+                val candidatePlaces = savedPlaces.filter { !it.isExcluded && it.category == category }
+                if (locationAlertEnabled && candidatePlaces.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.reminder_target_store_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = targetPlaceId == null,
+                            onClick = { onSelectTargetPlace(null) },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        R.string.reminder_target_any_store,
+                                        stringResource(category.labelRes()).lowercase()
+                                    )
+                                )
+                            }
+                        )
+                        candidatePlaces.forEach { place ->
+                            FilterChip(
+                                selected = targetPlaceId == place.id,
+                                onClick = { onSelectTargetPlace(place.id) },
+                                label = { Text(place.name) }
+                            )
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onManageStores,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Storefront, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.reminder_manage_stores_button, savedPlaces.count { !it.isExcluded }))
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.reminder_store_pick_category_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            HorizontalDivider()
+
+            Text(
+                text = stringResource(R.string.reminder_time_section_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (reminderAt != null && reminderAt > System.currentTimeMillis()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.reminder_scheduled_for, formatReminderTime(reminderAt)),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                        TextButton(onClick = onClearReminder) {
+                            Text(stringResource(R.string.reminder_clear))
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        val trigger = System.currentTimeMillis() + 60L * 60L * 1000L
+                        ensureNotificationPerm { onSetReminder(trigger) }
+                    }
+                ) {
+                    Text(stringResource(R.string.reminder_preset_1h))
+                }
+                OutlinedButton(
+                    onClick = {
+                        val cal = Calendar.getInstance().apply {
+                            set(Calendar.HOUR_OF_DAY, 18)
+                            set(Calendar.MINUTE, 0)
+                            set(Calendar.SECOND, 0)
+                            if (timeInMillis <= System.currentTimeMillis()) {
+                                add(Calendar.DAY_OF_YEAR, 1)
+                            }
+                        }
+                        ensureNotificationPerm { onSetReminder(cal.timeInMillis) }
+                    }
+                ) {
+                    Text(stringResource(R.string.reminder_preset_tonight))
+                }
+                OutlinedButton(
+                    onClick = {
+                        val cal = Calendar.getInstance().apply {
+                            add(Calendar.DAY_OF_YEAR, 1)
+                            set(Calendar.HOUR_OF_DAY, 9)
+                            set(Calendar.MINUTE, 0)
+                            set(Calendar.SECOND, 0)
+                        }
+                        ensureNotificationPerm { onSetReminder(cal.timeInMillis) }
+                    }
+                ) {
+                    Text(stringResource(R.string.reminder_preset_tomorrow))
+                }
+            }
+
+            Button(
+                onClick = { openCustomDateTimePicker() },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.reminder_pick_custom))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ColorPickerBottomSheet(
+    selectedColor: NoteColor,
+    onSelectColor: (NoteColor) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.color_sheet_title),
+                style = MaterialTheme.typography.titleMedium
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                NoteColor.entries.forEach { option ->
+                    val selected = option == selectedColor
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.clickable { onSelectColor(option) }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(option.swatchColor())
+                                .border(
+                                    border = BorderStroke(
+                                        width = if (selected) 2.5.dp else 1.dp,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                        }
+                                    ),
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = stringResource(option.labelRes()),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SyncConflictBanner(
+    onCompare: () -> Unit,
+    onMergeBoth: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.SyncProblem,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.conflict_banner_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.conflict_banner_body),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onMergeBoth) {
+                    Text(stringResource(R.string.action_merge_both))
+                }
+                OutlinedButton(onClick = onCompare) {
+                    Text(stringResource(R.string.action_compare))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConflictResolutionDialog(
+    localMarkdown: String,
+    remoteMarkdown: String,
+    onMergeBoth: () -> Unit,
+    onKeepMine: () -> Unit,
+    onKeepRemote: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.conflict_dialog_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(stringResource(R.string.conflict_local_label), style = MaterialTheme.typography.labelMedium)
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = localMarkdown.trim(),
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+                Text(stringResource(R.string.conflict_remote_label), style = MaterialTheme.typography.labelMedium)
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = remoteMarkdown.trim(),
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onMergeBoth) {
+                Text(stringResource(R.string.action_merge_both))
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onKeepMine) {
+                    Text(stringResource(R.string.action_keep_mine))
+                }
+                TextButton(onClick = onKeepRemote) {
+                    Text(stringResource(R.string.action_keep_drive))
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun ManualEditWarningBanner(
+    warnings: List<String>,
+    isCorrupted: Boolean,
+    isRawMode: Boolean,
+    onInspectRaw: () -> Unit,
+    onNormalize: () -> Unit,
+    onConvertToText: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Warning,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(
+                        if (isCorrupted) R.string.manual_edit_corrupted_title else R.string.manual_edit_warning_title
+                    ),
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            warnings.forEach { warning ->
+                Text(
+                    text = "• $warning",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!isRawMode) {
+                    OutlinedButton(onClick = onInspectRaw) {
+                        Text(stringResource(R.string.action_inspect_raw))
+                    }
+                }
+                if (!isCorrupted) {
+                    Button(onClick = onNormalize) {
+                        Text(stringResource(R.string.action_clean_save))
+                    }
+                    TextButton(onClick = onConvertToText) {
+                        Text(stringResource(R.string.action_as_text))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlainTextEditor(
+    text: String,
+    onTextChanged: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BasicTextField(
+        value = text,
+        onValueChange = onTextChanged,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(
+            color = MaterialTheme.colorScheme.onSurface
+        ),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        decorationBox = { inner ->
+            if (text.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.editor_text_placeholder),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                )
+            }
+            inner()
+        },
+        modifier = modifier
+            .fillMaxSize()
+            .padding(vertical = 8.dp)
+    )
+}
+
+@Composable
+private fun RawMarkdownEditor(
+    rawMarkdown: String,
+    onRawChanged: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxSize()) {
+        Text(
+            text = stringResource(R.string.editor_raw_hint),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+        OutlinedTextField(
+            value = rawMarkdown,
+            onValueChange = onRawChanged,
+            textStyle = TextStyle(
+                fontFamily = FontFamily.Monospace,
+                fontSize = MaterialTheme.typography.bodyMedium.fontSize,
+                color = MaterialTheme.colorScheme.onSurface
+            ),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = 16.dp)
+        )
+    }
+}
+
+@Composable
+private fun BulletListEditor(
+    items: List<ListItem>,
+    onAddItem: (String) -> Unit,
+    onUpdateItem: (String, String) -> Unit,
+    onMoveUp: (String) -> Unit,
+    onMoveDown: (String) -> Unit,
+    onRemoveItem: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var draft by remember { mutableStateOf("") }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 80.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateItem(
+                        placementSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "•",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 10.dp)
+                )
+                BasicTextField(
+                    value = item.text,
+                    onValueChange = { onUpdateItem(item.id, it) },
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = 10.dp)
+                )
+                if (items.size > 1) {
+                    ReorderButtons(
+                        canMoveUp = index > 0,
+                        canMoveDown = index < items.lastIndex,
+                        onMoveUp = { onMoveUp(item.id) },
+                        onMoveDown = { onMoveDown(item.id) }
+                    )
+                }
+                IconButton(
+                    onClick = { onRemoveItem(item.id) },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.cd_remove_item),
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        item(key = "add_bullet_row") {
+            AddListItemRow(
+                value = draft,
+                placeholder = stringResource(R.string.editor_add_bullet),
+                onValueChange = { draft = it },
+                onSubmit = {
+                    onAddItem(draft)
+                    draft = ""
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChecklistEditor(
+    items: List<ListItem>,
+    isGroceryMode: Boolean,
+    groupByAisle: Boolean,
+    groceryHistory: List<GroceryHistoryItem>,
+    onToggleGroupByAisle: () -> Unit,
+    onAddFromHistory: (GroceryHistoryItem) -> Unit,
+    onEditGroceryItem: (String) -> Unit,
+    onAddItem: (String) -> Unit,
+    onUpdateItem: (String, String) -> Unit,
+    onToggleItem: (String) -> Unit,
+    onMoveUp: (String) -> Unit,
+    onMoveDown: (String) -> Unit,
+    onRemoveItem: (String) -> Unit,
+    onClearChecked: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var draft by remember { mutableStateOf("") }
+    var checkedExpanded by remember { mutableStateOf(true) }
+    val unchecked = items.filterNot { it.isChecked }
+    val checked = items.filter { it.isChecked }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (checkedExpanded) 0f else -90f,
+        label = "checked_chevron"
+    )
+
+    val historyByNorm = remember(groceryHistory) {
+        groceryHistory.associateBy { it.normalizedName }
+    }
+    val activeUncheckedNorms = remember(unchecked) {
+        unchecked.map { GroceryItemFormatter.normalizeName(it.text) }.toSet()
+    }
+    val nowMs = remember(groceryHistory, items.size) { System.currentTimeMillis() }
+
+    val dueItems = remember(groceryHistory, activeUncheckedNorms, nowMs) {
+        groceryHistory.filter {
+            it.normalizedName !in activeUncheckedNorms &&
+                (it.isDueForRestock(nowMs) || it.isAutoSuggestedRunningLow(nowMs))
+        }.take(6)
+    }
+    val favoriteItems = remember(groceryHistory, activeUncheckedNorms, dueItems) {
+        val dueNorms = dueItems.map { it.normalizedName }.toSet()
+        groceryHistory.filter {
+            it.isFavorite &&
+                it.normalizedName !in activeUncheckedNorms &&
+                it.normalizedName !in dueNorms
+        }.take(8)
+    }
+    val autocompleteMatches = remember(draft, groceryHistory, activeUncheckedNorms) {
+        val q = draft.trim().lowercase()
+        if (!isGroceryMode || q.length < 2) {
+            emptyList()
+        } else {
+            groceryHistory.filter {
+                it.normalizedName !in activeUncheckedNorms &&
+                    (it.displayName.lowercase().contains(q) || it.normalizedName.contains(q))
+            }.take(5)
+        }
+    }
+
+    val groupedUnchecked = remember(unchecked, historyByNorm, isGroceryMode, groupByAisle) {
+        if (!isGroceryMode || !groupByAisle) {
+            emptyList()
+        } else {
+            unchecked.groupBy { item ->
+                val norm = GroceryItemFormatter.normalizeName(item.text)
+                val customAisle = historyByNorm[norm]?.customAisle
+                GroceryAisleClassifier.classify(
+                    GroceryItemFormatter.parseExisting(item.text).name,
+                    customAisle
+                )
+            }.entries.sortedBy { it.key.sortOrder }
+        }
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 80.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        if (isGroceryMode) {
+            item(key = "grocery_smart_bar") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = groupByAisle,
+                            onClick = onToggleGroupByAisle,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.ViewAgenda,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text(stringResource(R.string.grocery_group_by_aisle)) }
+                        )
+                    }
+
+                    if (dueItems.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.grocery_running_low_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            dueItems.forEach { due ->
+                                SuggestionChip(
+                                    onClick = { onAddFromHistory(due) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = Icons.Default.Repeat,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            if (due.defaultQuantity != null) {
+                                                "${due.displayName} · ${due.defaultQuantity}"
+                                            } else {
+                                                due.displayName
+                                            }
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (favoriteItems.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.grocery_favorites_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            favoriteItems.forEach { fav ->
+                                SuggestionChip(
+                                    onClick = { onAddFromHistory(fav) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Star,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            if (fav.defaultQuantity != null) {
+                                                "${fav.displayName} · ${fav.defaultQuantity}"
+                                            } else {
+                                                fav.displayName
+                                            }
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (isGroceryMode && groupByAisle) {
+            groupedUnchecked.forEach { (aisle, aisleItems) ->
+                item(key = "aisle_header_${aisle.key}") {
+                    Text(
+                        text = "${stringResource(aisle.labelRes())} (${aisleItems.size})",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp, start = 4.dp)
+                    )
+                }
+                itemsIndexed(aisleItems, key = { _, item -> item.id }) { _, item ->
+                    val norm = GroceryItemFormatter.normalizeName(item.text)
+                    val hist = historyByNorm[norm]
+                    ChecklistRow(
+                        item = item,
+                        isGroceryMode = true,
+                        isFavorite = hist?.isFavorite == true,
+                        showReorder = false,
+                        canMoveUp = false,
+                        canMoveDown = false,
+                        onToggle = { onToggleItem(item.id) },
+                        onUpdateText = { onUpdateItem(item.id, it) },
+                        onEditDetails = { onEditGroceryItem(item.id) },
+                        onMoveUp = {},
+                        onMoveDown = {},
+                        onRemove = { onRemoveItem(item.id) },
+                        modifier = Modifier.animateItem(
+                            placementSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        )
+                    )
+                }
+            }
+        } else {
+            itemsIndexed(unchecked, key = { _, item -> item.id }) { index, item ->
+                val norm = GroceryItemFormatter.normalizeName(item.text)
+                val hist = historyByNorm[norm]
+                ChecklistRow(
+                    item = item,
+                    isGroceryMode = isGroceryMode,
+                    isFavorite = hist?.isFavorite == true,
+                    showReorder = unchecked.size > 1,
+                    canMoveUp = index > 0,
+                    canMoveDown = index < unchecked.lastIndex,
+                    onToggle = { onToggleItem(item.id) },
+                    onUpdateText = { onUpdateItem(item.id, it) },
+                    onEditDetails = { onEditGroceryItem(item.id) },
+                    onMoveUp = { onMoveUp(item.id) },
+                    onMoveDown = { onMoveDown(item.id) },
+                    onRemove = { onRemoveItem(item.id) },
+                    modifier = Modifier.animateItem(
+                        placementSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    )
+                )
+            }
+        }
+
+        item(key = "add_checklist_row") {
+            Column {
+                AddListItemRow(
+                    value = draft,
+                    placeholder = stringResource(
+                        if (isGroceryMode) R.string.grocery_add_placeholder else R.string.editor_add_checklist
+                    ),
+                    onValueChange = { draft = it },
+                    onSubmit = {
+                        onAddItem(draft)
+                        draft = ""
+                    }
+                )
+                if (autocompleteMatches.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(start = 40.dp, top = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        autocompleteMatches.forEach { suggestion ->
+                            SuggestionChip(
+                                onClick = {
+                                    onAddFromHistory(suggestion)
+                                    draft = ""
+                                },
+                                label = {
+                                    Text(
+                                        if (suggestion.defaultQuantity != null) {
+                                            "${suggestion.displayName} · ${suggestion.defaultQuantity}"
+                                        } else {
+                                            suggestion.displayName
+                                        }
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (checked.isNotEmpty()) {
+            item(key = "checked_header") {
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { checkedExpanded = !checkedExpanded }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.ExpandMore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .rotate(chevronRotation)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.checked_section_header, checked.size),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = onClearChecked) {
+                        Text(stringResource(R.string.action_clear_checked))
+                    }
+                }
+            }
+
+            if (checkedExpanded) {
+                itemsIndexed(checked, key = { _, item -> item.id }) { _, item ->
+                    AnimatedVisibility(
+                        visible = true,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        ChecklistRow(
+                            item = item,
+                            isGroceryMode = isGroceryMode,
+                            isFavorite = false,
+                            showReorder = false,
+                            canMoveUp = false,
+                            canMoveDown = false,
+                            onToggle = { onToggleItem(item.id) },
+                            onUpdateText = { onUpdateItem(item.id, it) },
+                            onEditDetails = { onEditGroceryItem(item.id) },
+                            onMoveUp = {},
+                            onMoveDown = {},
+                            onRemove = { onRemoveItem(item.id) },
+                            modifier = Modifier.animateItem(
+                                placementSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChecklistRow(
+    item: ListItem,
+    isGroceryMode: Boolean,
+    isFavorite: Boolean,
+    showReorder: Boolean,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onToggle: () -> Unit,
+    onUpdateText: (String) -> Unit,
+    onEditDetails: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val parsed = remember(item.text, isGroceryMode) {
+        if (isGroceryMode) GroceryItemFormatter.parseExisting(item.text) else null
+    }
+    val hasStructuredBadges = parsed != null && (!parsed.quantity.isNullOrBlank() || !parsed.note.isNullOrBlank())
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(
+            checked = item.isChecked,
+            onCheckedChange = { onToggle() }
+        )
+        if (isGroceryMode && hasStructuredBadges && parsed != null) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onEditDetails)
+                    .padding(vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = parsed.name,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            textDecoration = if (item.isChecked) TextDecoration.LineThrough else TextDecoration.None
+                        ),
+                        color = if (item.isChecked) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                    if (isFavorite && !item.isChecked) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    parsed.quantity?.let { qty ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = qty,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    parsed.note?.let { brandNote ->
+                        Text(
+                            text = brandNote,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else {
+            BasicTextField(
+                value = item.text,
+                onValueChange = onUpdateText,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = if (item.isChecked) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    textDecoration = if (item.isChecked) {
+                        TextDecoration.LineThrough
+                    } else {
+                        TextDecoration.None
+                    }
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 8.dp)
+            )
+            if (isFavorite && !item.isChecked) {
+                Icon(
+                    imageVector = Icons.Filled.Star,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+
+        if (isGroceryMode && !item.isChecked) {
+            IconButton(
+                onClick = onEditDetails,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Tune,
+                    contentDescription = stringResource(R.string.cd_edit_item_details),
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (showReorder) {
+            ReorderButtons(
+                canMoveUp = canMoveUp,
+                canMoveDown = canMoveDown,
+                onMoveUp = onMoveUp,
+                onMoveDown = onMoveDown
+            )
+        }
+        IconButton(
+            onClick = onRemove,
+            modifier = Modifier.size(34.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = stringResource(R.string.cd_remove_item),
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReorderButtons(
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(
+            onClick = onMoveUp,
+            enabled = canMoveUp,
+            modifier = Modifier.size(28.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowUp,
+                contentDescription = stringResource(R.string.cd_move_up),
+                modifier = Modifier.size(18.dp),
+                tint = if (canMoveUp) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+                }
+            )
+        }
+        IconButton(
+            onClick = onMoveDown,
+            enabled = canMoveDown,
+            modifier = Modifier.size(28.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowDown,
+                contentDescription = stringResource(R.string.cd_move_down),
+                modifier = Modifier.size(18.dp),
+                tint = if (canMoveDown) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun AddListItemRow(
+    value: String,
+    placeholder: String,
+    onValueChange: (String) -> Unit,
+    onSubmit: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Default.Add,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 12.dp)
+        )
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                color = MaterialTheme.colorScheme.onSurface
+            ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(
+                onNext = { if (value.isNotBlank()) onSubmit() },
+                onDone = { if (value.isNotBlank()) onSubmit() }
+            ),
+            decorationBox = { inner ->
+                if (value.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                    )
+                }
+                inner()
+            },
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 10.dp)
+        )
+        if (value.isNotBlank()) {
+            TextButton(onClick = onSubmit) {
+                Text(stringResource(R.string.action_add))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShareNoteBottomSheet(
+    shareDirection: ShareDirection,
+    ownerName: String?,
+    sharedWith: List<String>,
+    isDriveConnected: Boolean,
+    feedback: ShareFeedback?,
+    onAddEmail: (String) -> Unit,
+    onRemoveEmail: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var emailInput by remember { mutableStateOf("") }
+
+    val feedbackMessage = when (feedback) {
+        is ShareFeedback.SharedViaDrive -> stringResource(R.string.share_feedback_shared_drive, feedback.email)
+        is ShareFeedback.SharedLocally -> stringResource(R.string.share_feedback_shared_local, feedback.email)
+        is ShareFeedback.ShareFailed -> stringResource(R.string.share_feedback_share_failed, feedback.reason)
+        is ShareFeedback.Removed -> stringResource(R.string.share_feedback_removed, feedback.email)
+        is ShareFeedback.RemoveFailed -> stringResource(R.string.share_feedback_remove_failed, feedback.reason)
+        null -> null
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.share_sheet_title),
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            if (shareDirection == ShareDirection.SHARED_WITH_ME) {
+                Text(
+                    text = stringResource(
+                        R.string.share_owned_by,
+                        ownerName ?: stringResource(R.string.share_another_person)
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            if (!isDriveConnected) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(R.string.share_drive_not_connected),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            feedbackMessage?.let { msg ->
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = emailInput,
+                    onValueChange = { emailInput = it },
+                    placeholder = { Text(stringResource(R.string.share_email_placeholder)) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = {
+                        onAddEmail(emailInput)
+                        emailInput = ""
+                    },
+                    enabled = emailInput.contains("@") && emailInput.trim().length > 3
+                ) {
+                    Text(stringResource(R.string.action_share))
+                }
+            }
+
+            if (sharedWith.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.share_only_you),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.share_people_with_access),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                sharedWith.forEach { email ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(text = email, style = MaterialTheme.typography.bodyMedium)
+                        IconButton(onClick = { onRemoveEmail(email) }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.cd_remove_collaborator),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,137 @@
+package app.samlist.ui.navigation
+
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import app.samlist.data.location.NearbyStoreFinder
+import app.samlist.data.location.StoreGeofenceManager
+import app.samlist.data.repository.NoteRepository
+import app.samlist.ui.collection.CollectionDetailScreen
+import app.samlist.ui.collection.CollectionDetailViewModel
+import app.samlist.ui.editor.EditorScreen
+import app.samlist.ui.editor.EditorViewModel
+import app.samlist.ui.home.HomeScreen
+import app.samlist.ui.home.HomeViewModel
+
+private const val ROUTE_HOME = "home"
+private const val ROUTE_COLLECTION = "collection/{collectionId}"
+private const val ROUTE_EDITOR = "editor/{noteId}"
+private const val TRANSITION_MS = 260
+
+@Composable
+fun SamlistNavHost(
+    repository: NoteRepository,
+    geofenceManager: StoreGeofenceManager,
+    nearbyStoreFinder: NearbyStoreFinder,
+    deepLinkNoteId: String?,
+    onConsumeDeepLink: () -> Unit,
+    onConnectGoogleDrive: () -> Unit,
+    onDisconnectGoogleDrive: () -> Unit
+) {
+    val navController = rememberNavController()
+
+    LaunchedEffect(deepLinkNoteId) {
+        if (!deepLinkNoteId.isNullOrBlank()) {
+            navController.navigate("editor/$deepLinkNoteId") {
+                launchSingleTop = true
+            }
+            onConsumeDeepLink()
+        }
+    }
+
+    NavHost(
+        navController = navController,
+        startDestination = ROUTE_HOME
+    ) {
+        composable(
+            route = ROUTE_HOME,
+            exitTransition = { fadeOut(animationSpec = tween(TRANSITION_MS)) },
+            popEnterTransition = { fadeIn(animationSpec = tween(TRANSITION_MS)) }
+        ) {
+            val homeViewModel: HomeViewModel = viewModel(
+                factory = HomeViewModel.Factory(repository)
+            )
+            HomeScreen(
+                viewModel = homeViewModel,
+                repository = repository,
+                geofenceManager = geofenceManager,
+                nearbyStoreFinder = nearbyStoreFinder,
+                onOpenNote = { noteId ->
+                    navController.navigate("editor/$noteId")
+                },
+                onOpenCollection = { collectionId ->
+                    navController.navigate("collection/$collectionId")
+                },
+                onConnectGoogleDrive = onConnectGoogleDrive,
+                onDisconnectGoogleDrive = onDisconnectGoogleDrive
+            )
+        }
+
+        composable(
+            route = ROUTE_COLLECTION,
+            arguments = listOf(navArgument("collectionId") { type = NavType.StringType }),
+            enterTransition = {
+                slideIntoContainer(
+                    towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                    animationSpec = tween(TRANSITION_MS)
+                ) + fadeIn(animationSpec = tween(TRANSITION_MS))
+            },
+            popExitTransition = {
+                slideOutOfContainer(
+                    towards = AnimatedContentTransitionScope.SlideDirection.End,
+                    animationSpec = tween(TRANSITION_MS)
+                ) + fadeOut(animationSpec = tween(TRANSITION_MS))
+            }
+        ) { backStackEntry ->
+            val collectionId = backStackEntry.arguments?.getString("collectionId") ?: return@composable
+            val collectionViewModel: CollectionDetailViewModel = viewModel(
+                factory = CollectionDetailViewModel.Factory(collectionId, repository)
+            )
+            CollectionDetailScreen(
+                viewModel = collectionViewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onOpenNote = { noteId ->
+                    navController.navigate("editor/$noteId")
+                }
+            )
+        }
+
+        composable(
+            route = ROUTE_EDITOR,
+            arguments = listOf(navArgument("noteId") { type = NavType.StringType }),
+            enterTransition = {
+                slideIntoContainer(
+                    towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                    animationSpec = tween(TRANSITION_MS)
+                ) + fadeIn(animationSpec = tween(TRANSITION_MS))
+            },
+            popExitTransition = {
+                slideOutOfContainer(
+                    towards = AnimatedContentTransitionScope.SlideDirection.End,
+                    animationSpec = tween(TRANSITION_MS)
+                ) + fadeOut(animationSpec = tween(TRANSITION_MS))
+            }
+        ) { backStackEntry ->
+            val noteId = backStackEntry.arguments?.getString("noteId") ?: return@composable
+            val editorViewModel: EditorViewModel = viewModel(
+                factory = EditorViewModel.Factory(noteId, repository)
+            )
+            EditorScreen(
+                viewModel = editorViewModel,
+                repository = repository,
+                geofenceManager = geofenceManager,
+                nearbyStoreFinder = nearbyStoreFinder,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+    }
+}

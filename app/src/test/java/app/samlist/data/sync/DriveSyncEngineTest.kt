@@ -1,0 +1,400 @@
+package app.samlist.data.sync
+
+import app.samlist.data.local.CollectionDao
+import app.samlist.data.local.CollectionEntity
+import app.samlist.data.local.NoteDao
+import app.samlist.data.local.NoteEntity
+import app.samlist.data.model.DriveAccountState
+import app.samlist.data.model.NoteType
+import app.samlist.data.model.ShareDirection
+import app.samlist.data.model.SyncStatus
+import app.samlist.data.remote.DriveFileDto
+import app.samlist.data.remote.DrivePermissionDto
+import app.samlist.data.remote.DriveRemoteClient
+import app.samlist.data.remote.DriveRestClient
+import app.samlist.data.remote.DriveTokenProvider
+import app.samlist.data.remote.DriveUserDto
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DriveSyncEngineTest {
+
+    private class InMemoryNoteDao : NoteDao {
+        private val store = MutableStateFlow<Map<String, NoteEntity>>(emptyMap())
+
+        override fun observeAllNotes(): Flow<List<NoteEntity>> =
+            store.map { it.values.filterNot { n -> n.isDeletedLocally } }
+
+        override fun observeNotesInCollection(collectionId: String): Flow<List<NoteEntity>> =
+            store.map { it.values.filter { n -> !n.isDeletedLocally && n.collectionId == collectionId } }
+
+        override fun observeNoteById(id: String): Flow<NoteEntity?> =
+            store.map { it[id] }
+
+        override suspend fun getNoteById(id: String): NoteEntity? = store.value[id]
+
+        override suspend fun getNoteByDriveFileId(driveFileId: String): NoteEntity? =
+            store.value.values.firstOrNull { it.driveFileId == driveFileId }
+
+        override suspend fun getAllNotesSnapshot(): List<NoteEntity> = store.value.values.toList()
+
+        override suspend fun getNotesWithUpcomingReminders(nowMs: Long): List<NoteEntity> =
+            store.value.values.filter { !it.isDeletedLocally && (it.reminderAt ?: 0L) > nowMs }
+
+        override suspend fun getNotesForLocationAlert(categoryKey: String): List<NoteEntity> =
+            store.value.values.filter { !it.isDeletedLocally && it.categoryKey == categoryKey && it.locationAlertEnabled }
+
+        override suspend fun count(): Int = store.value.values.count { !it.isDeletedLocally }
+
+        override suspend fun upsert(note: NoteEntity) {
+            store.value = store.value + (note.id to note)
+        }
+
+        override suspend fun upsertAll(notes: List<NoteEntity>) {
+            store.value = store.value + notes.associateBy { it.id }
+        }
+
+        override suspend fun deleteById(id: String) {
+            store.value = store.value - id
+        }
+    }
+
+    private class InMemoryCollectionDao : CollectionDao {
+        private val store = MutableStateFlow<Map<String, CollectionEntity>>(emptyMap())
+
+        override fun observeAll(): Flow<List<CollectionEntity>> =
+            store.map { it.values.filterNot { c -> c.isDeletedLocally } }
+
+        override fun observeById(id: String): Flow<CollectionEntity?> = store.map { it[id] }
+        override suspend fun getById(id: String): CollectionEntity? = store.value[id]
+        override suspend fun getByDriveFolderId(driveFolderId: String): CollectionEntity? =
+            store.value.values.firstOrNull { it.driveFolderId == driveFolderId }
+        override suspend fun getAllSnapshot(): List<CollectionEntity> = store.value.values.toList()
+        override suspend fun upsert(collection: CollectionEntity) {
+            store.value = store.value + (collection.id to collection)
+        }
+        override suspend fun deleteById(id: String) {
+            store.value = store.value - id
+        }
+    }
+
+    private class FakeTokenProvider : DriveTokenProvider {
+        private val state = MutableStateFlow(DriveAccountState(isConnected = true, email = "me@gmail.com"))
+        override val accountState: StateFlow<DriveAccountState> = state
+        override suspend fun getSilentAccessToken(): String = "fake-token"
+        override fun updateAccountIdentity(email: String?, displayName: String?) {
+            state.value = state.value.copy(email = email, displayName = displayName)
+        }
+        override fun markSyncStarted() {
+            state.value = state.value.copy(isSyncing = true, lastError = null)
+        }
+        override fun markSyncSucceeded(timestampMs: Long) {
+            state.value = state.value.copy(isSyncing = false, lastSyncedAt = timestampMs, lastError = null)
+        }
+        override fun markSyncFailed(errorMessage: String) {
+            state.value = state.value.copy(isSyncing = false, lastError = errorMessage)
+        }
+    }
+
+    private class FakeDriveRemoteClient : DriveRemoteClient {
+        val files = linkedMapOf<String, Pair<DriveFileDto, String>>()
+        val folders = linkedMapOf<String, DriveFileDto>()
+        val sharedCalls = mutableListOf<Pair<String, String>>()
+        val trashedIds = mutableListOf<String>()
+        private var nextId = 1
+
+        override suspend fun getAboutUser(accessToken: String): DriveUserDto =
+            DriveUserDto(displayName = "Eric", emailAddress = "me@gmail.com")
+
+        override suspend fun listSamlistFiles(accessToken: String): List<DriveFileDto> =
+            files.values.map { it.first }.filterNot { it.trashed }
+
+        override suspend fun listSamlistCollections(accessToken: String): List<DriveFileDto> =
+            folders.values.filterNot { it.trashed }
+
+        override suspend fun createCollectionFolder(
+            accessToken: String,
+            collectionId: String,
+            title: String,
+            colorKey: String
+        ): DriveFileDto {
+            val id = "folder-${nextId++}"
+            val dto = DriveFileDto(
+                id = id,
+                name = title,
+                mimeType = DriveRestClient.FOLDER_MIME_TYPE,
+                modifiedTime = "2026-12-13T09:00:00Z",
+                ownedByMe = true,
+                properties = mapOf(
+                    DriveRestClient.PROP_COLLECTION_KEY to DriveRestClient.PROP_APP_VALUE,
+                    DriveRestClient.PROP_COLLECTION_ID_KEY to collectionId,
+                    DriveRestClient.PROP_COLOR_KEY to colorKey
+                )
+            )
+            folders[id] = dto
+            return dto
+        }
+
+        override suspend fun updateCollectionFolder(
+            accessToken: String,
+            folderId: String,
+            title: String,
+            colorKey: String
+        ): DriveFileDto {
+            val existing = folders[folderId] ?: error("Missing folder $folderId")
+            val updated = existing.copy(name = title)
+            folders[folderId] = updated
+            return updated
+        }
+
+        override suspend fun getFileMetadata(accessToken: String, fileId: String): DriveFileDto? =
+            files[fileId]?.first
+
+        override suspend fun downloadFileContent(accessToken: String, fileId: String): String =
+            files[fileId]?.second ?: error("Missing file $fileId")
+
+        override suspend fun createMarkdownFile(
+            accessToken: String,
+            noteId: String,
+            title: String,
+            rawMarkdown: String,
+            parentFolderId: String?,
+            collectionId: String?
+        ): DriveFileDto {
+            val id = "drive-${nextId++}"
+            val props = buildMap {
+                put(DriveRestClient.PROP_APP_KEY, DriveRestClient.PROP_APP_VALUE)
+                put(DriveRestClient.PROP_NOTE_ID_KEY, noteId)
+                if (collectionId != null) put(DriveRestClient.PROP_COLLECTION_ID_KEY, collectionId)
+            }
+            val dto = DriveFileDto(
+                id = id,
+                name = DriveRestClient.toMarkdownFilename(title),
+                modifiedTime = "2026-12-12T16:00:00Z",
+                md5Checksum = "md5-${rawMarkdown.hashCode()}",
+                ownedByMe = true,
+                parents = listOfNotNull(parentFolderId),
+                properties = props
+            )
+            files[id] = dto to rawMarkdown
+            return dto
+        }
+
+        override suspend fun updateMarkdownFile(
+            accessToken: String,
+            fileId: String,
+            title: String,
+            rawMarkdown: String
+        ): DriveFileDto {
+            val existing = files[fileId]?.first ?: error("Not found $fileId")
+            val updated = existing.copy(
+                name = DriveRestClient.toMarkdownFilename(title),
+                modifiedTime = "2026-12-12T16:05:00Z",
+                md5Checksum = "md5-${rawMarkdown.hashCode()}"
+            )
+            files[fileId] = updated to rawMarkdown
+            return updated
+        }
+
+        override suspend fun shareFileWithEmail(accessToken: String, fileId: String, email: String) {
+            sharedCalls += fileId to email
+        }
+
+        override suspend fun revokeEmailAccess(accessToken: String, fileId: String, email: String) = Unit
+
+        override suspend fun trashFile(accessToken: String, fileId: String) {
+            trashedIds += fileId
+            files[fileId]?.let { (dto, body) ->
+                files[fileId] = dto.copy(trashed = true) to body
+            }
+        }
+    }
+
+    @Test
+    fun `pull sync imports file shared by partner as SHARED_WITH_ME`() = runTest {
+        val dao = InMemoryNoteDao()
+        val remote = FakeDriveRemoteClient()
+        val partnerFile = DriveFileDto(
+            id = "drive-partner-1",
+            name = "Groceries.md",
+            modifiedTime = "2026-12-12T15:00:00Z",
+            md5Checksum = "md5-partner",
+            ownedByMe = false,
+            shared = true,
+            owners = listOf(DriveUserDto(displayName = "Partner", emailAddress = "partner@gmail.com")),
+            permissions = listOf(
+                DrivePermissionDto(id = "p1", type = "user", role = "owner", emailAddress = "partner@gmail.com"),
+                DrivePermissionDto(id = "p2", type = "user", role = "writer", emailAddress = "me@gmail.com")
+            ),
+            properties = mapOf(DriveRestClient.PROP_APP_KEY to DriveRestClient.PROP_APP_VALUE)
+        )
+        remote.files[partnerFile.id] = partnerFile to "<!-- samlist:type=checklist -->\n- [ ] Milk\n- [x] Bread\n"
+
+        val engine = DriveSyncEngine(dao, remote, FakeTokenProvider())
+        val result = engine.syncAll()
+
+        assertTrue(result.isSuccess)
+        val local = dao.getNoteByDriveFileId("drive-partner-1")
+        assertNotNull(local)
+        val domain = local!!.toDomain()
+        assertEquals("Groceries", domain.title)
+        assertEquals(ShareDirection.SHARED_WITH_ME, domain.shareDirection)
+        assertEquals("Partner", domain.ownerName)
+        assertEquals(NoteType.CHECKLIST, domain.type)
+        assertEquals(2, domain.parsedContent.items.size)
+        assertEquals(SyncStatus.SYNCED, domain.syncStatus)
+    }
+
+    @Test
+    fun `push sync uploads new local note and shares with pending collaborators`() = runTest {
+        val dao = InMemoryNoteDao()
+        val remote = FakeDriveRemoteClient()
+        dao.upsert(
+            NoteEntity(
+                id = "note-local-1",
+                title = "Holiday Packing",
+                type = NoteType.BULLET_LIST.name,
+                rawMarkdown = "<!-- samlist:type=bullet -->\n- Passport\n- Charger\n",
+                shareDirection = ShareDirection.SHARED_BY_ME.name,
+                sharedWithCsv = "partner@gmail.com",
+                syncStatus = SyncStatus.LOCAL_ONLY.name,
+                createdAt = 1000L,
+                updatedAt = 1000L
+            )
+        )
+
+        val engine = DriveSyncEngine(dao, remote, FakeTokenProvider())
+        val result = engine.syncAll()
+
+        assertTrue(result.isSuccess)
+        val synced = dao.getNoteById("note-local-1")!!
+        assertNotNull(synced.driveFileId)
+        assertEquals(SyncStatus.SYNCED.name, synced.syncStatus)
+        assertEquals(listOf(synced.driveFileId!! to "partner@gmail.com"), remote.sharedCalls)
+    }
+
+    @Test
+    fun `simultaneous local and remote edit triggers CONFLICT preserving both versions`() = runTest {
+        val dao = InMemoryNoteDao()
+        val remote = FakeDriveRemoteClient()
+        val fileId = "drive-shared-1"
+        val remoteMd = "<!-- samlist:type=checklist -->\n- [ ] Milk\n- [ ] Coffee\n"
+        val localMd = "<!-- samlist:type=checklist -->\n- [x] Milk\n- [ ] Apples\n"
+
+        remote.files[fileId] = DriveFileDto(
+            id = fileId,
+            name = "Groceries.md",
+            modifiedTime = "2026-12-12T16:10:00Z",
+            md5Checksum = "md5-new-remote",
+            ownedByMe = true,
+            properties = mapOf(
+                DriveRestClient.PROP_APP_KEY to DriveRestClient.PROP_APP_VALUE,
+                DriveRestClient.PROP_NOTE_ID_KEY to "note-1"
+            )
+        ) to remoteMd
+
+        dao.upsert(
+            NoteEntity(
+                id = "note-1",
+                title = "Groceries",
+                type = NoteType.CHECKLIST.name,
+                rawMarkdown = localMd,
+                driveFileId = fileId,
+                driveMd5Checksum = "md5-old-base",
+                syncStatus = SyncStatus.PENDING_UPLOAD.name,
+                createdAt = 1000L,
+                updatedAt = 2000L
+            )
+        )
+
+        val engine = DriveSyncEngine(dao, remote, FakeTokenProvider())
+        val result = engine.syncAll()
+
+        assertTrue(result.isSuccess)
+        val after = dao.getNoteById("note-1")!!
+        assertEquals(SyncStatus.CONFLICT.name, after.syncStatus)
+        assertEquals(localMd, after.rawMarkdown)
+        assertEquals(remoteMd, after.conflictRemoteMarkdown)
+    }
+
+    @Test
+    fun `push sync skips placeholder example dot com emails so Drive never sends bounced invites`() = runTest {
+        val dao = InMemoryNoteDao()
+        val remote = FakeDriveRemoteClient()
+        dao.upsert(
+            NoteEntity(
+                id = "note-demo-1",
+                title = "Demo",
+                type = NoteType.TEXT.name,
+                rawMarkdown = "<!-- samlist:type=text -->\nHello\n",
+                shareDirection = ShareDirection.SHARED_BY_ME.name,
+                sharedWithCsv = "partner@example.com,real.friend@gmail.com",
+                syncStatus = SyncStatus.LOCAL_ONLY.name,
+                createdAt = 1000L,
+                updatedAt = 1000L
+            )
+        )
+
+        val engine = DriveSyncEngine(dao, remote, FakeTokenProvider())
+        val result = engine.syncAll()
+
+        assertTrue(result.isSuccess)
+        val synced = dao.getNoteById("note-demo-1")!!
+        assertEquals(listOf(synced.driveFileId!! to "real.friend@gmail.com"), remote.sharedCalls)
+    }
+
+    @Test
+    fun `collection sync creates Drive folder first, shares folder, and places child notes inside folder`() = runTest {
+        val noteDao = InMemoryNoteDao()
+        val colDao = InMemoryCollectionDao()
+        val remote = FakeDriveRemoteClient()
+
+        colDao.upsert(
+            CollectionEntity(
+                id = "col-ski-2026",
+                title = "Skiing 2026",
+                shareDirection = ShareDirection.SHARED_BY_ME.name,
+                sharedWithCsv = "friend1@gmail.com,friend2@gmail.com",
+                syncStatus = SyncStatus.LOCAL_ONLY.name,
+                createdAt = 1000L,
+                updatedAt = 1000L
+            )
+        )
+        noteDao.upsert(
+            NoteEntity(
+                id = "note-ski-gear",
+                title = "Gemensam packning",
+                type = NoteType.CHECKLIST.name,
+                collectionId = "col-ski-2026",
+                rawMarkdown = "<!-- samlist:type=checklist -->\n- [ ] Skidor\n",
+                syncStatus = SyncStatus.LOCAL_ONLY.name,
+                createdAt = 1001L,
+                updatedAt = 1001L
+            )
+        )
+
+        val engine = DriveSyncEngine(noteDao, remote, FakeTokenProvider(), colDao)
+        val result = engine.syncAll()
+
+        assertTrue(result.isSuccess)
+        val syncedCol = colDao.getById("col-ski-2026")!!
+        val folderId = syncedCol.driveFolderId!!
+        val syncedNote = noteDao.getNoteById("note-ski-gear")!!
+        val remoteFile = remote.files[syncedNote.driveFileId!!]!!.first
+
+        // Child file uploaded directly into the collection's Drive folder
+        assertEquals(listOf(folderId), remoteFile.parents)
+        // Folder itself was shared once with each collaborator
+        assertEquals(
+            listOf(folderId to "friend1@gmail.com", folderId to "friend2@gmail.com"),
+            remote.sharedCalls
+        )
+    }
+}
