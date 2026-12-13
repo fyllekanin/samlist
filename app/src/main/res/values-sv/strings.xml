@@ -311,4 +311,29 @@
     <string name="onboarding_drive_title">Synka &amp; dela med Google Drive</string>
     <string name="onboarding_drive_body">Anslut ditt Google-konto så säkerhetskopieras och delas dina listor direkt med din partner.</string>
     <string name="onboarding_drive_connect">Anslut Google Drive</string>
+
+    <!-- QoL: Paste, Duplicate, Share Text, Undo, Offline, Theme, Share-to-Samlist -->
+    <string name="menu_share_as_text">Dela som text</string>
+    <string name="menu_duplicate_note">Duplicera lista</string>
+    <string name="duplicate_suffix">kopia</string>
+    <string name="snackbar_already_on_list">”%1$s” finns redan på listan</string>
+    <string name="snackbar_items_pasted">Lade till %1$d rader</string>
+    <string name="snackbar_item_removed">Rad borttagen</string>
+    <string name="snackbar_checked_cleared">Rensade %1$d avbockade</string>
+    <string name="snackbar_unchecked_readded">Flyttade tillbaka ”%1$s”</string>
+    <string name="offline_pill_label">Offline · sparat lokalt</string>
+    <string name="theme_sheet_title">Utseende</string>
+    <string name="theme_system">Följ systemet</string>
+    <string name="theme_light">Ljust</string>
+    <string name="theme_dark">Mörkt</string>
+    <string name="action_appearance">Utseende &amp; språk</string>
+    <string name="receive_share_title">Lägg till i Samlist</string>
+    <string name="receive_share_subtitle_one">1 rad redo att läggas till</string>
+    <string name="receive_share_subtitle_many">%1$d rader redo att läggas till</string>
+    <string name="receive_share_new_checklist">Skapa ny checklista</string>
+    <string name="receive_share_new_text">Skapa ren textanteckning</string>
+    <string name="receive_share_add_to_existing">Eller lägg till i befintlig lista</string>
+    <string name="widget_description">Visar din fästa lista eller inköpslista direkt på hemskärmen</string>
+    <string name="widget_empty">Tryck för att öppna Samlist</string>
+    <string name="widget_all_done">Allt klart!</string>
 </resources>

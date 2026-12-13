@@ -44,18 +44,22 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CollectionsBookmark
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -65,6 +69,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -109,8 +114,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samlist.R
+import app.samlist.SharedIncomingText
 import app.samlist.data.location.NearbyStoreFinder
 import app.samlist.data.location.StoreGeofenceManager
+import app.samlist.data.markdown.ListInputParser
 import app.samlist.data.model.DriveAccountState
 import app.samlist.data.model.Note
 import app.samlist.data.model.NoteCategory
@@ -122,6 +129,8 @@ import app.samlist.data.repository.NoteRepository
 import app.samlist.data.update.AppUpdateChecker
 import app.samlist.data.update.AppUpdateInfo
 import app.samlist.ui.common.AppLanguage
+import app.samlist.ui.common.AppThemeMode
+import app.samlist.ui.common.ThemePreferences
 import app.samlist.ui.common.cardContainerColor
 import app.samlist.ui.common.formatRelativeTimestamp
 import app.samlist.ui.common.formatReminderTime
@@ -139,6 +148,10 @@ fun HomeScreen(
     repository: NoteRepository,
     geofenceManager: StoreGeofenceManager,
     nearbyStoreFinder: NearbyStoreFinder,
+    themePreferences: ThemePreferences,
+    isOnline: Boolean,
+    pendingSharedText: SharedIncomingText?,
+    onConsumeSharedText: () -> Unit,
     onOpenNote: (String) -> Unit,
     onOpenCollection: (String) -> Unit,
     onConnectGoogleDrive: () -> Unit,
@@ -222,7 +235,7 @@ fun HomeScreen(
                         IconButton(onClick = { showLanguageSheet = true }) {
                             Icon(
                                 imageVector = Icons.Default.Language,
-                                contentDescription = stringResource(R.string.action_language)
+                                contentDescription = stringResource(R.string.action_appearance)
                             )
                         }
                     }
@@ -293,6 +306,36 @@ fun HomeScreen(
             )
         }
     ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            if (!isOnline) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.WifiOff,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.offline_pill_label),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
+            }
         PullToRefreshBox(
             isRefreshing = isManualRefreshing,
             onRefresh = {
@@ -303,9 +346,7 @@ fun HomeScreen(
                     showDriveSheet = true
                 }
             },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
+            modifier = Modifier.weight(1f).fillMaxWidth()
         ) {
             AnimatedContent(
                 targetState = uiState.selectedTab,
@@ -522,6 +563,7 @@ fun HomeScreen(
                 }
             }
         }
+        }
     }
 
     if (showCreateSheet) {
@@ -639,8 +681,36 @@ fun HomeScreen(
     }
 
     if (showLanguageSheet) {
-        LanguageBottomSheet(
+        val currentThemeMode by themePreferences.themeMode.collectAsStateWithLifecycle()
+        AppearanceAndLanguageBottomSheet(
+            currentThemeMode = currentThemeMode,
+            onSelectTheme = { themePreferences.setThemeMode(it) },
             onDismiss = { showLanguageSheet = false }
+        )
+    }
+
+    if (pendingSharedText != null) {
+        ReceiveSharedTextBottomSheet(
+            shared = pendingSharedText,
+            existingNotes = uiState.allNotes,
+            onAddToExisting = { noteId ->
+                val raw = pendingSharedText.text
+                onConsumeSharedText()
+                viewModel.appendSharedTextToNote(noteId, raw, onOpenNote)
+            },
+            onCreateChecklist = {
+                val subject = pendingSharedText.subject
+                val raw = pendingSharedText.text
+                onConsumeSharedText()
+                viewModel.createNoteFromSharedText(NoteType.CHECKLIST, subject, raw, onOpenNote)
+            },
+            onCreateTextNote = {
+                val subject = pendingSharedText.subject
+                val raw = pendingSharedText.text
+                onConsumeSharedText()
+                viewModel.createNoteFromSharedText(NoteType.TEXT, subject, raw, onOpenNote)
+            },
+            onDismiss = onConsumeSharedText
         )
     }
 
@@ -1044,21 +1114,56 @@ private fun CollectionShareBadge(collection: NoteCollection) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun LanguageBottomSheet(
+private fun AppearanceAndLanguageBottomSheet(
+    currentThemeMode: AppThemeMode,
+    onSelectTheme: (AppThemeMode) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val current = remember { AppLanguage.current() }
+    val currentLanguage = remember { AppLanguage.current() }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.padding(bottom = 28.dp)) {
             Text(
+                text = stringResource(R.string.theme_sheet_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+            )
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AppThemeMode.entries.forEach { mode ->
+                    val icon = when (mode) {
+                        AppThemeMode.SYSTEM -> Icons.Default.SettingsBrightness
+                        AppThemeMode.LIGHT -> Icons.Default.LightMode
+                        AppThemeMode.DARK -> Icons.Default.DarkMode
+                    }
+                    FilterChip(
+                        selected = mode == currentThemeMode,
+                        onClick = { onSelectTheme(mode) },
+                        label = { Text(stringResource(mode.labelRes())) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    )
+                }
+            }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+            Text(
                 text = stringResource(R.string.language_sheet_title),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
             )
             AppLanguage.entries.forEach { option ->
-                val isSelected = option == current
+                val isSelected = option == currentLanguage
                 ListItem(
                     headlineContent = {
                         Text(
@@ -1080,6 +1185,107 @@ private fun LanguageBottomSheet(
                         AppLanguage.apply(option)
                     }
                 )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReceiveSharedTextBottomSheet(
+    shared: SharedIncomingText,
+    existingNotes: List<Note>,
+    onAddToExisting: (String) -> Unit,
+    onCreateChecklist: () -> Unit,
+    onCreateTextNote: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val parsedItems = remember(shared.text) { ListInputParser.splitPastedItems(shared.text) }
+    val itemCount = parsedItems.size.coerceAtLeast(1)
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.padding(bottom = 28.dp)) {
+            Text(
+                text = stringResource(R.string.receive_share_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+            )
+            Text(
+                text = if (itemCount == 1) {
+                    stringResource(R.string.receive_share_subtitle_one)
+                } else {
+                    stringResource(R.string.receive_share_subtitle_many, itemCount)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    text = shared.text.take(220),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+            CreateTypeOption(
+                icon = Icons.Default.Checklist,
+                title = stringResource(R.string.receive_share_new_checklist),
+                subtitle = shared.subject ?: parsedItems.firstOrNull().orEmpty(),
+                onClick = onCreateChecklist
+            )
+            CreateTypeOption(
+                icon = Icons.AutoMirrored.Filled.Notes,
+                title = stringResource(R.string.receive_share_new_text),
+                subtitle = stringResource(R.string.create_text_subtitle),
+                onClick = onCreateTextNote
+            )
+            if (existingNotes.isNotEmpty()) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                Text(
+                    text = stringResource(R.string.receive_share_add_to_existing),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                )
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp)
+                ) {
+                    items(existingNotes, key = { it.id }) { note ->
+                        ListItem(
+                            headlineContent = {
+                                Text(
+                                    text = note.title.ifBlank { stringResource(R.string.untitled_note) },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            supportingContent = {
+                                Text(stringResource(note.type.labelRes()))
+                            },
+                            leadingContent = {
+                                Icon(
+                                    imageVector = when (note.type) {
+                                        NoteType.CHECKLIST -> Icons.Default.Checklist
+                                        NoteType.BULLET_LIST -> Icons.AutoMirrored.Filled.FormatListBulleted
+                                        NoteType.TEXT -> Icons.AutoMirrored.Filled.Notes
+                                    },
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            modifier = Modifier.clickable { onAddToExisting(note.id) }
+                        )
+                    }
+                }
             }
         }
     }

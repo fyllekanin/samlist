@@ -1,7 +1,7 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { ENV } from '../config/env.generated';
 import { DriveUser, HomeTab, Note, NoteCollection, NoteColor, NoteType } from '../models/samlist.models';
-import { makeId, parseMarkdown, serializeMarkdown } from '../utils/markdown.util';
+import { formatShareableText, makeId, parseMarkdown, serializeMarkdown } from '../utils/markdown.util';
 import { DriveApiService, DriveAuthExpiredError } from './drive-api.service';
 import { I18nService } from './i18n.service';
 import { IncomingLiveOp, LiveOp, LiveSyncService } from './live-sync.service';
@@ -47,6 +47,7 @@ export class SamlistStoreService {
   readonly syncing = signal(false);
   readonly syncError = signal<string | null>(null);
   readonly syncNotice = signal<string | null>(null);
+  readonly isOnline = signal<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
   readonly importFlowRequested = signal(
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('import') === '1'
   );
@@ -140,6 +141,18 @@ export class SamlistStoreService {
 
   constructor() {
     this.restoreSavedSession();
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => {
+        this.isOnline.set(true);
+        if (this.accessToken()) {
+          void this.flushPendingNoteSave().then(() => this.refreshDrive());
+        }
+      });
+      window.addEventListener('offline', () => {
+        this.isOnline.set(false);
+      });
+    }
 
     effect(() => {
       if (this.accessToken()) {
@@ -900,6 +913,63 @@ export class SamlistStoreService {
   exportNoteMarkdown(note: Note): void {
     const filename = `${(note.title || 'samlist-note').replace(/[/\\:*?"<>|]/g, '-')}.md`;
     this.triggerDownload(filename, note.rawMarkdown);
+  }
+
+  async copyNoteAsText(note: Note): Promise<boolean> {
+    const formatted = formatShareableText(note);
+    if (!formatted) return false;
+    try {
+      await navigator.clipboard.writeText(formatted);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async duplicateNote(source: Note): Promise<void> {
+    const suffix = this.i18n.t().duplicateSuffix;
+    const baseTitle = source.title.trim();
+    const newTitle = baseTitle ? `${baseTitle} (${suffix})` : suffix;
+    const uncheckedItems = source.parsed.items.map((it) => ({
+      ...it,
+      id: makeId(),
+      isChecked: false,
+    }));
+    const raw = serializeMarkdown(source.type, {
+      plainText: source.parsed.plainText,
+      items: uncheckedItems,
+      color: source.color,
+      category: source.category,
+    });
+    const clone: Note = {
+      id: makeId(),
+      title: newTitle,
+      type: source.type,
+      color: source.color,
+      category: source.category,
+      collectionId: source.collectionId,
+      rawMarkdown: raw,
+      parsed: parseMarkdown(raw, source.type),
+      isPinned: false,
+      shareDirection: 'personal',
+      ownerName: 'You',
+      sharedWith: [],
+      driveFileId: null,
+      updatedAt: Date.now(),
+    };
+    this.notes.update((prev) => [clone, ...prev]);
+    this.editingNoteId.set(clone.id);
+
+    const token = this.accessToken();
+    if (token) {
+      try {
+        const parentCol = this.collections().find((c) => c.id === clone.collectionId) ?? null;
+        const driveId = await this.drive.saveNote(token, clone, parentCol?.driveFolderId);
+        this.notes.update((prev) => prev.map((n) => (n.id === clone.id ? { ...n, driveFileId: driveId } : n)));
+      } catch (err) {
+        this.handleDriveError(err, 'Upload failed.');
+      }
+    }
   }
 
   exportAllMarkdown(): void {

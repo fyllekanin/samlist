@@ -2,6 +2,7 @@ import {
   ListItem,
   NOTE_CATEGORIES,
   NOTE_COLORS,
+  Note,
   NoteCategory,
   NoteColor,
   NoteType,
@@ -161,4 +162,39 @@ function inferType(bodyLines: string[], fallback: NoteType): NoteType {
   const bulletCount = nonBlank.filter((l) => BULLET_REGEX.test(l) && !CHECKLIST_REGEX.test(l)).length;
   if (bulletCount > 0 && bulletCount * 2 >= nonBlank.length) return 'bullet';
   return 'text';
+}
+
+const LEADING_DECORATION_REGEX = /^\s*(?:[-*+•▪◦–—]\s*(?:\[[ xX✓✔]?]\s*)?|\d+[.)]\s+|\[[ xX✓✔]?]\s*|[☐☑✓✔]\s*)/;
+
+export function splitPastedLines(raw: string): string[] {
+  return raw
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(LEADING_DECORATION_REGEX, '').trim())
+    .filter((line) => line.length > 0);
+}
+
+export function formatShareableText(note: Note): string {
+  const parts: string[] = [];
+  const title = note.title.trim();
+  if (title) parts.push(title);
+
+  if (note.type === 'checklist') {
+    const unchecked = note.parsed.items.filter((i) => !i.isChecked);
+    const checked = note.parsed.items.filter((i) => i.isChecked);
+    const lines = [
+      ...unchecked.map((i) => `☐ ${i.text}`),
+      ...checked.map((i) => `☑ ${i.text}`),
+    ];
+    if (lines.length > 0) parts.push(lines.join('\n'));
+  } else if (note.type === 'bullet') {
+    const lines = note.parsed.items.map((i) => `• ${i.text}`);
+    if (lines.length > 0) parts.push(lines.join('\n'));
+  } else {
+    const text = note.parsed.plainText.trim();
+    if (text) parts.push(text);
+  }
+
+  return parts.join('\n\n').trim();
 }

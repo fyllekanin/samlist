@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import app.samlist.R
+import app.samlist.data.markdown.ListInputParser
 import app.samlist.data.model.DriveAccountState
 import app.samlist.data.model.Note
 import app.samlist.data.model.NoteCollection
@@ -60,6 +61,7 @@ data class HomeUiState(
     val entries: List<HomeEntry> = emptyList(),
     val sharedCount: Int = 0,
     val personalCount: Int = 0,
+    val allNotes: List<Note> = emptyList(),
     val driveAccount: DriveAccountState = DriveAccountState()
 )
 
@@ -157,6 +159,9 @@ class HomeViewModel(
             entries = visibleEntries,
             sharedCount = sharedEntries.size,
             personalCount = personalEntries.size,
+            allNotes = allNotes.sortedWith(
+                compareByDescending<Note> { it.isPinned }.thenByDescending { it.updatedAt }
+            ),
             driveAccount = driveAccount
         )
     }.stateIn(
@@ -194,6 +199,33 @@ class HomeViewModel(
     fun createNote(type: NoteType, onCreated: (String) -> Unit) {
         viewModelScope.launch {
             val note = repository.createNote(type = type)
+            onCreated(note.id)
+        }
+    }
+
+    fun appendSharedTextToNote(noteId: String, rawText: String, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            val lines = ListInputParser.splitPastedItems(rawText)
+            repository.appendItemsToNote(noteId, if (lines.isNotEmpty()) lines else listOf(rawText.trim()))
+            onDone(noteId)
+        }
+    }
+
+    fun createNoteFromSharedText(
+        type: NoteType,
+        subject: String?,
+        rawText: String,
+        onCreated: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val title = subject?.trim().orEmpty()
+            val note = repository.createNote(type = type, title = title)
+            val lines = if (type == NoteType.TEXT) {
+                listOf(rawText.trim())
+            } else {
+                ListInputParser.splitPastedItems(rawText).ifEmpty { listOf(rawText.trim()) }
+            }
+            repository.appendItemsToNote(note.id, lines)
             onCreated(note.id)
         }
     }

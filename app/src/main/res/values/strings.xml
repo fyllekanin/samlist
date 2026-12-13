@@ -311,4 +311,29 @@
     <string name="onboarding_drive_title">Sync &amp; share with Google Drive</string>
     <string name="onboarding_drive_body">Connect your Google account so your lists stay backed up and shared live with your partner.</string>
     <string name="onboarding_drive_connect">Connect Google Drive</string>
+
+    <!-- QoL: Paste, Duplicate, Share Text, Undo, Offline, Theme, Share-to-Samlist -->
+    <string name="menu_share_as_text">Share as text</string>
+    <string name="menu_duplicate_note">Duplicate list</string>
+    <string name="duplicate_suffix">copy</string>
+    <string name="snackbar_already_on_list">“%1$s” is already on the list</string>
+    <string name="snackbar_items_pasted">Added %1$d items</string>
+    <string name="snackbar_item_removed">Item removed</string>
+    <string name="snackbar_checked_cleared">Cleared %1$d checked items</string>
+    <string name="snackbar_unchecked_readded">Moved “%1$s” back to list</string>
+    <string name="offline_pill_label">Offline · saved locally</string>
+    <string name="theme_sheet_title">Appearance</string>
+    <string name="theme_system">System default</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="action_appearance">Appearance &amp; language</string>
+    <string name="receive_share_title">Add to Samlist</string>
+    <string name="receive_share_subtitle_one">1 item ready to add</string>
+    <string name="receive_share_subtitle_many">%1$d items ready to add</string>
+    <string name="receive_share_new_checklist">Create new checklist</string>
+    <string name="receive_share_new_text">Create plain text note</string>
+    <string name="receive_share_add_to_existing">Or add to an existing list</string>
+    <string name="widget_description">Shows your pinned or grocery list at a glance</string>
+    <string name="widget_empty">Tap to open Samlist</string>
+    <string name="widget_all_done">All done!</string>
 </resources>

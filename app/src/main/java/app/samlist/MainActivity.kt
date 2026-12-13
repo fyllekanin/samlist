@@ -2,37 +2,77 @@ package app.samlist
 
 import android.content.Intent
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samlist.data.reminder.NotificationHelper
 import app.samlist.data.remote.DriveAuthStep
 import app.samlist.data.sync.DriveSyncScheduler
+import app.samlist.ui.common.AppThemeMode
 import app.samlist.ui.navigation.SamlistNavHost
 import app.samlist.ui.theme.SamlistTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
+data class SharedIncomingText(
+    val subject: String?,
+    val text: String
+)
+
 class MainActivity : AppCompatActivity() {
 
     private val pendingOpenNoteId = MutableStateFlow<String?>(null)
+    private val pendingSharedText = MutableStateFlow<SharedIncomingText?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        captureDeepLink(intent)
+        captureIncomingIntent(intent)
 
         val app = application as SamlistApplication
 
         setContent {
             val scope = rememberCoroutineScope()
             val deepLinkNoteId by pendingOpenNoteId.collectAsStateWithLifecycle()
+            val sharedIncoming by pendingSharedText.collectAsStateWithLifecycle()
+            val themeMode by app.themePreferences.themeMode.collectAsStateWithLifecycle()
+            val isOnline by app.connectivityMonitor.isOnline.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            val darkTheme = when (themeMode) {
+                AppThemeMode.SYSTEM -> systemDark
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.DARK -> true
+            }
+
+            LaunchedEffect(darkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (darkTheme) {
+                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(
+                            android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT
+                        )
+                    },
+                    navigationBarStyle = if (darkTheme) {
+                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(
+                            android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT
+                        )
+                    }
+                )
+            }
 
             val consentLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.StartIntentSenderForResult()
@@ -49,13 +89,17 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            SamlistTheme {
+            SamlistTheme(darkTheme = darkTheme) {
                 SamlistNavHost(
                     repository = app.noteRepository,
                     geofenceManager = app.storeGeofenceManager,
                     nearbyStoreFinder = app.nearbyStoreFinder,
+                    themePreferences = app.themePreferences,
+                    isOnline = isOnline,
                     deepLinkNoteId = deepLinkNoteId,
                     onConsumeDeepLink = { pendingOpenNoteId.value = null },
+                    pendingSharedText = sharedIncoming,
+                    onConsumeSharedText = { pendingSharedText.value = null },
                     onConnectGoogleDrive = {
                         scope.launch {
                             when (val step = app.driveAuthManager.requestAuthorization()) {
@@ -83,13 +127,21 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        captureDeepLink(intent)
+        captureIncomingIntent(intent)
     }
 
-    private fun captureDeepLink(intent: Intent?) {
-        val noteId = intent?.getStringExtra(NotificationHelper.EXTRA_NOTE_ID)
+    private fun captureIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        val noteId = intent.getStringExtra(NotificationHelper.EXTRA_NOTE_ID)
         if (!noteId.isNullOrBlank()) {
             pendingOpenNoteId.value = noteId
+        }
+        if (intent.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
+            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
+            if (!sharedText.isNullOrEmpty()) {
+                val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim()?.takeIf { it.isNotEmpty() }
+                pendingSharedText.value = SharedIncomingText(subject = subject, text = sharedText)
+            }
         }
     }
 }

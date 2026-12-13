@@ -6,6 +6,7 @@ import { ShareModalComponent } from './components/share-modal/share-modal.compon
 import { NoteType } from './models/samlist.models';
 import { I18nService } from './services/i18n.service';
 import { SamlistStoreService } from './services/samlist-store.service';
+import { ThemeService } from './services/theme.service';
 
 @Component({
   selector: 'sl-root',
@@ -39,6 +40,11 @@ import { SamlistStoreService } from './services/samlist-store.service';
           }
 
           <div class="topbar-actions">
+            @if (!store.isOnline()) {
+              <span class="pill pill-neutral" [title]="i18n.t().offlineLabel">
+                📡 {{ i18n.t().offlineLabel }}
+              </span>
+            }
             @if (store.isConnected()) {
               <button
                 type="button"
@@ -62,6 +68,15 @@ import { SamlistStoreService } from './services/samlist-store.service';
                 ☁ {{ i18n.t().connectDrive }}
               </button>
             }
+
+            <button
+              type="button"
+              class="btn btn-icon"
+              (click)="theme.cycle()"
+              [title]="i18n.t().themeLabel(theme.mode())"
+            >
+              {{ theme.icon() }}
+            </button>
 
             <button
               type="button"
@@ -150,12 +165,15 @@ import { SamlistStoreService } from './services/samlist-store.service';
           [activePeers]="store.liveSync.peers()"
           [peerDrafts]="store.peerDrafts()"
           [liveConflict]="store.liveRowConflict()"
+          [isOnline]="store.isOnline()"
           (save)="store.saveNote($event.note, $event.immediate)"
           (liveOp)="store.sendLiveOp($event)"
           (focusChange)="store.setLiveFocus($event.focusIndex, $event.focusLine, $event.blurredIndex)"
           (draftActivity)="store.setLiveDraftActivity($event.text, $event.focused)"
           (resolveConflict)="store.resolveLiveConflict($event)"
           (moveCollection)="store.moveNoteToCollection(note, $event)"
+          (copyAsText)="store.copyNoteAsText(note)"
+          (duplicateNote)="store.duplicateNote(note)"
           (exportNote)="store.exportNoteMarkdown(note)"
           (openShare)="store.sharingNoteId.set(note.id)"
           (deleteNote)="store.deleteNote(note)"
@@ -189,6 +207,7 @@ import { SamlistStoreService } from './services/samlist-store.service';
 export class AppComponent {
   readonly store = inject(SamlistStoreService);
   readonly i18n = inject(I18nService);
+  readonly theme = inject(ThemeService);
   private readonly router = inject(Router);
   readonly showCreateMenu = signal(false);
   readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');

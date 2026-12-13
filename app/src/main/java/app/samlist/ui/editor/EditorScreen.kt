@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.CollectionsBookmark
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -89,6 +90,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -98,6 +103,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -151,10 +157,13 @@ fun EditorScreen(
     repository: NoteRepository,
     geofenceManager: StoreGeofenceManager,
     nearbyStoreFinder: NearbyStoreFinder,
+    isOnline: Boolean = true,
+    onOpenNote: (String) -> Unit = {},
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
+    val snackbarHostState = remember { SnackbarHostState() }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
     var showColorSheet by remember { mutableStateOf(false) }
@@ -172,6 +181,47 @@ fun EditorScreen(
 
     val context = LocalContext.current
 
+    LaunchedEffect(uiState.editorFeedback) {
+        val fb = uiState.editorFeedback ?: return@LaunchedEffect
+        snackbarHostState.currentSnackbarData?.dismiss()
+        when (fb) {
+            is EditorFeedback.AlreadyOnList -> {
+                snackbarHostState.showSnackbar(
+                    message = context.getString(R.string.snackbar_already_on_list, fb.itemText),
+                    duration = SnackbarDuration.Short
+                )
+            }
+            is EditorFeedback.UncheckedReadded -> {
+                snackbarHostState.showSnackbar(
+                    message = context.getString(R.string.snackbar_unchecked_readded, fb.itemText),
+                    duration = SnackbarDuration.Short
+                )
+            }
+            is EditorFeedback.AddedMultiple -> {
+                snackbarHostState.showSnackbar(
+                    message = context.getString(R.string.snackbar_items_pasted, fb.count),
+                    duration = SnackbarDuration.Short
+                )
+            }
+            is EditorFeedback.ItemRemoved -> {
+                val msg = if (fb.isClearedChecked) {
+                    context.getString(R.string.snackbar_checked_cleared, fb.count)
+                } else {
+                    context.getString(R.string.snackbar_item_removed)
+                }
+                val result = snackbarHostState.showSnackbar(
+                    message = msg,
+                    actionLabel = context.getString(R.string.action_undo),
+                    duration = SnackbarDuration.Short
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    viewModel.undoLastItemsRemoval()
+                }
+            }
+        }
+        viewModel.clearEditorFeedback()
+    }
+
     // Keep screen awake automatically while shopping with a Grocery checklist
     DisposableEffect(uiState.isGroceryMode) {
         val window = (context as? Activity)?.window
@@ -186,6 +236,7 @@ fun EditorScreen(
 
     Scaffold(
         containerColor = screenBg,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -366,6 +417,35 @@ fun EditorScreen(
                         }
                         HorizontalDivider()
                         DropdownMenuItem(
+                            text = { Text(stringResource(R.string.menu_share_as_text)) },
+                            leadingIcon = {
+                                Icon(Icons.Default.Share, contentDescription = null)
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                val shareText = viewModel.formatShareableText()
+                                if (shareText.isNotBlank()) {
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, shareText)
+                                    }
+                                    context.startActivity(Intent.createChooser(shareIntent, null))
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.menu_duplicate_note)) },
+                            leadingIcon = {
+                                Icon(Icons.Default.ContentCopy, contentDescription = null)
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                val suffix = context.getString(R.string.duplicate_suffix)
+                                viewModel.duplicateNote(suffix, onOpenNote)
+                            }
+                        )
+                        HorizontalDivider()
+                        DropdownMenuItem(
                             text = {
                                 Text(
                                     text = stringResource(R.string.menu_delete_note),
@@ -395,6 +475,23 @@ fun EditorScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp)
         ) {
+            AnimatedVisibility(visible = !isOnline) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.offline_pill_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
             AnimatedVisibility(
                 visible = uiState.activePeers.isNotEmpty(),
                 enter = expandVertically() + fadeIn(),
@@ -1559,8 +1656,14 @@ private fun BulletListEditor(
                     value = draft,
                     placeholder = stringResource(R.string.editor_add_bullet),
                     onValueChange = {
-                        draft = it
-                        onDraftActivity(it, true)
+                        if (it.contains("\n")) {
+                            onAddItem(it)
+                            draft = ""
+                            onDraftActivity("", true)
+                        } else {
+                            draft = it
+                            onDraftActivity(it, true)
+                        }
                     },
                     onFocusChanged = { focused -> onDraftActivity(if (focused) draft else "", focused) },
                     onSubmit = {
@@ -1844,8 +1947,14 @@ private fun ChecklistEditor(
                         if (isGroceryMode) R.string.grocery_add_placeholder else R.string.editor_add_checklist
                     ),
                     onValueChange = {
-                        draft = it
-                        onDraftActivity(it, true)
+                        if (it.contains("\n")) {
+                            onAddItem(it)
+                            draft = ""
+                            onDraftActivity("", true)
+                        } else {
+                            draft = it
+                            onDraftActivity(it, true)
+                        }
                     },
                     onFocusChanged = { focused -> onDraftActivity(if (focused) draft else "", focused) },
                     onSubmit = {

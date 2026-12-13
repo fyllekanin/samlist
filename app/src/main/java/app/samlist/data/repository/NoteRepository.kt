@@ -44,7 +44,8 @@ class NoteRepository(
     private val collectionDao: CollectionDao? = null,
     private val reminderScheduler: ReminderScheduler = NoOpReminderScheduler,
     private val geofenceController: GeofenceSyncController = NoOpGeofenceSyncController,
-    private val onLocalChangeTriggerSync: () -> Unit = {}
+    private val onLocalChangeTriggerSync: () -> Unit = {},
+    private val onNotesChanged: () -> Unit = {}
 ) {
     val accountState: StateFlow<DriveAccountState>
         get() = driveSyncGateway.accountState
@@ -727,7 +728,113 @@ class NoteRepository(
         triggerBackgroundSyncIfConnected()
     }
 
+    suspend fun duplicateNote(sourceNoteId: String, copySuffix: String): Note? {
+        val source = noteDao.getNoteById(sourceNoteId)?.takeUnless { it.isDeletedLocally }?.toDomain()
+            ?: return null
+        val now = System.currentTimeMillis()
+        val uncheckedItems = source.parsedContent.items.map { it.copy(id = UUID.randomUUID().toString(), isChecked = false) }
+        val newTitle = buildString {
+            append(source.title.trim().ifBlank { "Untitled" })
+            append(" (")
+            append(copySuffix)
+            append(")")
+        }
+        val rawMarkdown = MarkdownNoteParser.serialize(
+            type = source.type,
+            plainText = source.parsedContent.plainText,
+            items = uncheckedItems,
+            color = source.color,
+            category = source.category
+        )
+        val entity = NoteEntity(
+            id = UUID.randomUUID().toString(),
+            title = newTitle,
+            type = source.type.name,
+            rawMarkdown = rawMarkdown,
+            colorKey = source.color.key,
+            categoryKey = source.category.key,
+            collectionId = source.collectionId,
+            locationAlertEnabled = source.locationAlertEnabled,
+            isPinned = false,
+            shareDirection = ShareDirection.PERSONAL.name,
+            ownerName = "You",
+            sharedWithCsv = "",
+            syncStatus = if (driveSyncGateway.isConnected) SyncStatus.PENDING_UPLOAD.name else SyncStatus.LOCAL_ONLY.name,
+            createdAt = now,
+            updatedAt = now
+        )
+        noteDao.upsert(entity)
+        triggerBackgroundSyncIfConnected()
+        return entity.toDomain()
+    }
+
+    suspend fun appendItemsToNote(noteId: String, rawLines: List<String>) {
+        val cleaned = rawLines.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleaned.isEmpty()) return
+        val existing = noteDao.getNoteById(noteId)?.takeUnless { it.isDeletedLocally } ?: return
+        val domain = existing.toDomain()
+        val isGrocery = domain.type == NoteType.CHECKLIST && domain.category == NoteCategory.GROCERY
+
+        val formattedLines = cleaned.map { line ->
+            if (isGrocery) {
+                val parsed = GroceryItemFormatter.parseQuickInput(line)
+                GroceryItemFormatter.format(parsed.name, parsed.quantity, parsed.note)
+            } else {
+                line
+            }
+        }
+
+        if (domain.type == NoteType.TEXT) {
+            val combined = buildString {
+                val prev = domain.parsedContent.plainText.trimEnd()
+                if (prev.isNotEmpty()) append(prev).append("\n\n")
+                append(formattedLines.joinToString("\n"))
+            }
+            saveStructuredNote(
+                noteId = noteId,
+                title = domain.title,
+                type = NoteType.TEXT,
+                color = domain.color,
+                category = domain.category,
+                plainText = combined,
+                items = emptyList()
+            )
+            return
+        }
+
+        val currentItems = domain.parsedContent.items.toMutableList()
+        for (line in formattedLines) {
+            val norm = GroceryItemFormatter.normalizeName(line)
+            val checkedIdx = currentItems.indexOfFirst {
+                it.isChecked && GroceryItemFormatter.normalizeName(it.text) == norm
+            }
+            val alreadyActive = currentItems.any {
+                !it.isChecked && GroceryItemFormatter.normalizeName(it.text) == norm
+            }
+            when {
+                checkedIdx >= 0 -> currentItems[checkedIdx] = currentItems[checkedIdx].copy(text = line, isChecked = false)
+                !alreadyActive -> currentItems += ListItem(text = line, isChecked = false)
+            }
+        }
+        saveStructuredNote(
+            noteId = noteId,
+            title = domain.title,
+            type = domain.type,
+            color = domain.color,
+            category = domain.category,
+            plainText = "",
+            items = currentItems
+        )
+    }
+
+    suspend fun getSnapshotNotes(): List<Note> {
+        return noteDao.getAllNotesSnapshot()
+            .filterNot { it.isDeletedLocally }
+            .map { it.toDomain() }
+    }
+
     private fun triggerBackgroundSyncIfConnected() {
+        onNotesChanged()
         if (driveSyncGateway.isConnected) {
             onLocalChangeTriggerSync()
         }

@@ -46,6 +46,17 @@ export interface Translations {
   convertType: string;
   exportAllMd: string;
   exportNoteMd: string;
+  copyAsText: string;
+  copiedAsText: string;
+  duplicateList: string;
+  duplicateSuffix: string;
+  alreadyOnList: (item: string) => string;
+  uncheckedReadded: (item: string) => string;
+  itemsPasted: (count: number) => string;
+  itemRemoved: string;
+  checkedCleared: (count: number) => string;
+  offlineLabel: string;
+  themeLabel: (mode: 'system' | 'light' | 'dark') => string;
   close: string;
   back: string;
   category: string;
@@ -149,6 +160,17 @@ const DICTIONARY: Record<Lang, Translations> = {
     convertType: 'Type',
     exportAllMd: 'Export backup (.md)',
     exportNoteMd: 'Download .md',
+    copyAsText: 'Copy as text',
+    copiedAsText: 'Copied list as text!',
+    duplicateList: 'Duplicate list',
+    duplicateSuffix: 'copy',
+    alreadyOnList: (item) => `“${item}” is already on the list`,
+    uncheckedReadded: (item) => `Moved “${item}” back to list`,
+    itemsPasted: (count) => `Added ${count} items`,
+    itemRemoved: 'Item removed',
+    checkedCleared: (count) => `Cleared ${count} checked items`,
+    offlineLabel: 'Offline · saved locally',
+    themeLabel: (m) => (m === 'light' ? 'Theme: Light' : m === 'dark' ? 'Theme: Dark' : 'Theme: System'),
     close: 'Close',
     back: 'Back',
     category: 'Category',
@@ -353,6 +375,17 @@ const DICTIONARY: Record<Lang, Translations> = {
     convertType: 'Typ',
     exportAllMd: 'Exportera backup (.md)',
     exportNoteMd: 'Ladda ner .md',
+    copyAsText: 'Kopiera som text',
+    copiedAsText: 'Listan kopierad som text!',
+    duplicateList: 'Duplicera lista',
+    duplicateSuffix: 'kopia',
+    alreadyOnList: (item) => `“${item}” finns redan på listan`,
+    uncheckedReadded: (item) => `Flyttade tillbaka “${item}” till listan`,
+    itemsPasted: (count) => `La till ${count} rader`,
+    itemRemoved: 'Rad borttagen',
+    checkedCleared: (count) => `Rensade ${count} avbockade`,
+    offlineLabel: 'Offline · sparat lokalt',
+    themeLabel: (m) => (m === 'light' ? 'Tema: Ljust' : m === 'dark' ? 'Tema: Mörkt' : 'Tema: System'),
     close: 'Stäng',
     back: 'Tillbaka',
     category: 'Kategori',

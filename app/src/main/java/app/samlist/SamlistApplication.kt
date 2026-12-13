@@ -11,8 +11,11 @@ import app.samlist.data.remote.DriveAuthManager
 import app.samlist.data.remote.DriveRestClient
 import app.samlist.data.remote.DriveSyncGateway
 import app.samlist.data.repository.NoteRepository
+import app.samlist.data.sync.ConnectivityMonitor
 import app.samlist.data.sync.DriveSyncEngine
 import app.samlist.data.sync.DriveSyncScheduler
+import app.samlist.ui.common.ThemePreferences
+import app.samlist.widget.SamlistWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,6 +49,12 @@ class SamlistApplication : Application() {
     lateinit var noteRepository: NoteRepository
         private set
 
+    lateinit var themePreferences: ThemePreferences
+        private set
+
+    lateinit var connectivityMonitor: ConnectivityMonitor
+        private set
+
     override fun onCreate() {
         super.onCreate()
         NotificationHelper.ensureChannels(this)
@@ -61,6 +70,12 @@ class SamlistApplication : Application() {
             tokenProvider = driveAuthManager,
             collectionDao = database.collectionDao()
         )
+        themePreferences = ThemePreferences(this)
+        connectivityMonitor = ConnectivityMonitor(this) {
+            if (driveAuthManager.accountState.value.isConnected) {
+                DriveSyncScheduler.triggerImmediateSync(this)
+            }
+        }
         noteRepository = NoteRepository(
             noteDao = database.noteDao(),
             driveSyncGateway = driveSyncGateway,
@@ -71,6 +86,9 @@ class SamlistApplication : Application() {
             geofenceController = storeGeofenceManager,
             onLocalChangeTriggerSync = {
                 DriveSyncScheduler.triggerImmediateSync(this)
+            },
+            onNotesChanged = {
+                SamlistWidgetProvider.requestRefresh(this)
             }
         )
 

@@ -1,5 +1,6 @@
 :root {
   --primary: #2e6b5e;
+  --on-primary: #ffffff;
   --primary-hover: #24574c;
   --primary-container: #b3f0df;
   --on-primary-container: #00201a;
@@ -24,9 +25,37 @@
   --card-lavender: #f0ebfa;
 }
 
+:root[data-theme='dark'] {
+  --primary: #97d4c3;
+  --on-primary: #00382e;
+  --primary-hover: #addfce;
+  --primary-container: #105144;
+  --on-primary-container: #b3f0df;
+  --secondary-container: #344b44;
+  --on-secondary-container: #cde8de;
+  --tertiary-container: #294a5e;
+  --on-tertiary-container: #c5e7ff;
+  --bg: #0f1513;
+  --surface: #171f1c;
+  --surface-variant: #25302c;
+  --text: #dfe4e1;
+  --text-muted: #9aa7a1;
+  --border: rgba(223, 228, 225, 0.14);
+  --danger: #ffb4ab;
+  --danger-bg: #5c1919;
+
+  --card-default: #171f1c;
+  --card-sage: #1a2b26;
+  --card-sand: #2b261c;
+  --card-sky: #1a2632;
+  --card-blossom: #311f25;
+  --card-lavender: #262033;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --primary: #97d4c3;
+    --on-primary: #00382e;
     --primary-hover: #addfce;
     --primary-container: #105144;
     --on-primary-container: #b3f0df;
@@ -171,14 +200,8 @@ select {
 
 .btn-primary {
   background: var(--primary);
-  color: #ffffff;
+  color: var(--on-primary);
   border-color: transparent;
-}
-
-@media (prefers-color-scheme: dark) {
-  .btn-primary {
-    color: #00382e;
-  }
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -231,17 +254,11 @@ select {
 
 .badge-count {
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
   font-size: 0.72rem;
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 999px;
-}
-
-@media (prefers-color-scheme: dark) {
-  .badge-count {
-    color: #00382e;
-  }
 }
 
 .main-content {
@@ -551,18 +568,12 @@ select {
 
 .peer-row-badge {
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
   font-size: 0.72rem;
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 999px;
   white-space: nowrap;
-}
-
-@media (prefers-color-scheme: dark) {
-  .peer-row-badge {
-    color: #00382e;
-  }
 }
 
 .list-row input[type='checkbox'] {

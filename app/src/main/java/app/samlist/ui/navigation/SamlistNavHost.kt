@@ -12,11 +12,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import app.samlist.SharedIncomingText
 import app.samlist.data.location.NearbyStoreFinder
 import app.samlist.data.location.StoreGeofenceManager
 import app.samlist.data.repository.NoteRepository
 import app.samlist.ui.collection.CollectionDetailScreen
 import app.samlist.ui.collection.CollectionDetailViewModel
+import app.samlist.ui.common.ThemePreferences
 import app.samlist.ui.editor.EditorScreen
 import app.samlist.ui.editor.EditorViewModel
 import app.samlist.ui.home.HomeScreen
@@ -32,8 +34,12 @@ fun SamlistNavHost(
     repository: NoteRepository,
     geofenceManager: StoreGeofenceManager,
     nearbyStoreFinder: NearbyStoreFinder,
+    themePreferences: ThemePreferences,
+    isOnline: Boolean,
     deepLinkNoteId: String?,
     onConsumeDeepLink: () -> Unit,
+    pendingSharedText: SharedIncomingText?,
+    onConsumeSharedText: () -> Unit,
     onConnectGoogleDrive: () -> Unit,
     onDisconnectGoogleDrive: () -> Unit
 ) {
@@ -45,6 +51,12 @@ fun SamlistNavHost(
                 launchSingleTop = true
             }
             onConsumeDeepLink()
+        }
+    }
+
+    LaunchedEffect(pendingSharedText) {
+        if (pendingSharedText != null && navController.currentDestination?.route != ROUTE_HOME) {
+            navController.popBackStack(ROUTE_HOME, inclusive = false)
         }
     }
 
@@ -65,6 +77,10 @@ fun SamlistNavHost(
                 repository = repository,
                 geofenceManager = geofenceManager,
                 nearbyStoreFinder = nearbyStoreFinder,
+                themePreferences = themePreferences,
+                isOnline = isOnline,
+                pendingSharedText = pendingSharedText,
+                onConsumeSharedText = onConsumeSharedText,
                 onOpenNote = { noteId ->
                     navController.navigate("editor/$noteId")
                 },
@@ -130,6 +146,10 @@ fun SamlistNavHost(
                 repository = repository,
                 geofenceManager = geofenceManager,
                 nearbyStoreFinder = nearbyStoreFinder,
+                isOnline = isOnline,
+                onOpenNote = { targetNoteId ->
+                    navController.navigate("editor/$targetNoteId")
+                },
                 onNavigateBack = { navController.popBackStack() }
             )
         }

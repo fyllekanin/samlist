@@ -3,7 +3,6 @@ package app.samlist.ui.common
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
@@ -21,6 +20,7 @@ import app.samlist.data.grocery.GroceryAisle
 import app.samlist.data.model.NoteCategory
 import app.samlist.data.model.NoteColor
 import app.samlist.data.model.NoteType
+import app.samlist.ui.theme.LocalSamlistDarkTheme
 import java.text.DateFormat
 import java.util.Date
 import java.util.concurrent.TimeUnit
@@ -76,7 +76,7 @@ fun GroceryAisle.labelRes(): Int = when (this) {
 
 @Composable
 fun NoteColor.cardContainerColor(): Color {
-    val dark = isSystemInDarkTheme()
+    val dark = LocalSamlistDarkTheme.current
     return when (this) {
         NoteColor.DEFAULT -> MaterialTheme.colorScheme.surface
         NoteColor.SAGE -> if (dark) Color(0xFF1A2B26) else Color(0xFFE7F4EE)
@@ -89,7 +89,7 @@ fun NoteColor.cardContainerColor(): Color {
 
 @Composable
 fun NoteColor.swatchColor(): Color {
-    val dark = isSystemInDarkTheme()
+    val dark = LocalSamlistDarkTheme.current
     return when (this) {
         NoteColor.DEFAULT -> MaterialTheme.colorScheme.surfaceVariant
         NoteColor.SAGE -> if (dark) Color(0xFF3E7A6A) else Color(0xFFA8DFC9)
@@ -118,6 +118,13 @@ fun formatRelativeTimestamp(context: Context, timestampMs: Long, nowMs: Long = S
 
 fun formatReminderTime(timestampMs: Long): String {
     return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(timestampMs))
+}
+
+@StringRes
+fun AppThemeMode.labelRes(): Int = when (this) {
+    AppThemeMode.SYSTEM -> R.string.theme_system
+    AppThemeMode.LIGHT -> R.string.theme_light
+    AppThemeMode.DARK -> R.string.theme_dark
 }
 
 enum class AppLanguage(val tag: String, @StringRes val labelRes: Int) {

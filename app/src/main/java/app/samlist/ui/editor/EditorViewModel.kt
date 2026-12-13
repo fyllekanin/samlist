@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.samlist.data.grocery.GroceryAisle
 import app.samlist.data.grocery.GroceryItemFormatter
 import app.samlist.data.local.GroceryHistoryItem
+import app.samlist.data.markdown.ListInputParser
 import app.samlist.data.markdown.MarkdownNoteParser
 import app.samlist.data.model.ListItem
 import app.samlist.data.model.Note
@@ -35,6 +36,13 @@ sealed interface ShareFeedback {
     data class ShareFailed(val reason: String) : ShareFeedback
     data class Removed(val email: String) : ShareFeedback
     data class RemoveFailed(val reason: String) : ShareFeedback
+}
+
+sealed interface EditorFeedback {
+    data class AlreadyOnList(val itemText: String) : EditorFeedback
+    data class UncheckedReadded(val itemText: String) : EditorFeedback
+    data class AddedMultiple(val count: Int) : EditorFeedback
+    data class ItemRemoved(val count: Int, val isClearedChecked: Boolean) : EditorFeedback
 }
 
 data class LiveRowConflict(
@@ -79,7 +87,8 @@ data class EditorUiState(
     val liveRowConflict: LiveRowConflict? = null,
     val remoteUpdateBannerVisible: Boolean = false,
     val remoteUpdatedBy: String? = null,
-    val shareFeedback: ShareFeedback? = null
+    val shareFeedback: ShareFeedback? = null,
+    val editorFeedback: EditorFeedback? = null
 ) {
     val hasConflict: Boolean
         get() = syncStatus == SyncStatus.CONFLICT && conflictRemoteMarkdown != null
@@ -118,6 +127,7 @@ class EditorViewModel(
     private var activeDriveFileId: String? = null
     private var focusedItemIndex: Int? = null
     private var focusedPlainText: Boolean = false
+    private var lastRemovedItemsSnapshot: List<ListItem>? = null
     private val livePresenceClient = LivePresenceClient()
 
     init {
@@ -741,31 +751,131 @@ class EditorViewModel(
         _uiState.update { it.copy(groupByAisle = !it.groupByAisle) }
     }
 
-    fun addListItem(text: String) {
-        val cleaned = text.trim()
-        if (cleaned.isEmpty()) return
-        val currentState = _uiState.value
-        val formattedText = if (currentState.isGroceryMode) {
-            val parsed = GroceryItemFormatter.parseQuickInput(cleaned)
-            GroceryItemFormatter.format(parsed.name, parsed.quantity, parsed.note)
-        } else {
-            cleaned
-        }
+    fun clearEditorFeedback() {
+        _uiState.update { it.copy(editorFeedback = null) }
+    }
 
+    fun undoLastItemsRemoval() {
+        val snapshot = lastRemovedItemsSnapshot ?: return
+        lastRemovedItemsSnapshot = null
         _uiState.update { state ->
-            val updatedItems = state.items + ListItem(text = formattedText, isChecked = false)
             val raw = MarkdownNoteParser.serialize(
                 type = state.type,
-                items = updatedItems,
+                items = snapshot,
                 color = state.color,
                 category = state.category
             )
-            state.copy(items = updatedItems, rawMarkdown = raw)
+            state.copy(items = snapshot, rawMarkdown = raw, editorFeedback = null)
         }
-        emitLiveOpIfShared(LiveOp(op = "add", text = formattedText, checked = false))
         saveImmediately()
-        if (currentState.isGroceryMode) {
-            viewModelScope.launch { repository.recordGroceryItemAdded(formattedText) }
+    }
+
+    fun formatShareableText(): String {
+        val state = _uiState.value
+        return ListInputParser.formatShareableText(
+            title = state.title,
+            type = state.type,
+            plainText = state.plainText,
+            items = state.items
+        )
+    }
+
+    fun duplicateNote(copySuffix: String, onCreated: (String) -> Unit) {
+        viewModelScope.launch {
+            flushSave()
+            val copy = repository.duplicateNote(noteId, copySuffix)
+            if (copy != null) {
+                onCreated(copy.id)
+            }
+        }
+    }
+
+    fun addListItem(text: String) {
+        val lines = ListInputParser.splitPastedItems(text)
+        if (lines.isEmpty()) return
+        val currentState = _uiState.value
+        val isChecklist = currentState.type == NoteType.CHECKLIST
+
+        val formattedLines = lines.map { line ->
+            if (currentState.isGroceryMode) {
+                val parsed = GroceryItemFormatter.parseQuickInput(line)
+                GroceryItemFormatter.format(parsed.name, parsed.quantity, parsed.note)
+            } else {
+                line
+            }
+        }
+
+        val addedForHistory = mutableListOf<String>()
+        val opsToEmit = mutableListOf<LiveOp>()
+        var feedback: EditorFeedback? = null
+        var addedCount = 0
+        var mutated = false
+
+        _uiState.update { state ->
+            val working = state.items.toMutableList()
+            for (formatted in formattedLines) {
+                if (isChecklist) {
+                    val normTarget = GroceryItemFormatter.normalizeName(formatted)
+                    val activeDup = working.any {
+                        !it.isChecked && GroceryItemFormatter.normalizeName(it.text) == normTarget
+                    }
+                    if (activeDup) {
+                        if (formattedLines.size == 1) {
+                            feedback = EditorFeedback.AlreadyOnList(formatted)
+                        }
+                        continue
+                    }
+                    val checkedIdx = working.indexOfFirst {
+                        it.isChecked && GroceryItemFormatter.normalizeName(it.text) == normTarget
+                    }
+                    if (checkedIdx >= 0) {
+                        val oldText = working[checkedIdx].text
+                        working[checkedIdx] = working[checkedIdx].copy(text = formatted, isChecked = false)
+                        opsToEmit += LiveOp(op = "toggle", index = checkedIdx, text = oldText, checked = false)
+                        if (oldText != formatted) {
+                            opsToEmit += LiveOp(op = "edit", index = checkedIdx, text = formatted)
+                        }
+                        if (formattedLines.size == 1) {
+                            feedback = EditorFeedback.UncheckedReadded(formatted)
+                        }
+                        addedForHistory += formatted
+                        addedCount++
+                        mutated = true
+                        continue
+                    }
+                }
+                working += ListItem(text = formatted, isChecked = false)
+                opsToEmit += LiveOp(op = "add", text = formatted, checked = false)
+                addedForHistory += formatted
+                addedCount++
+                mutated = true
+            }
+
+            if (formattedLines.size > 1 && addedCount > 0) {
+                feedback = EditorFeedback.AddedMultiple(addedCount)
+            }
+
+            if (!mutated) {
+                state.copy(editorFeedback = feedback ?: state.editorFeedback)
+            } else {
+                val raw = MarkdownNoteParser.serialize(
+                    type = state.type,
+                    items = working,
+                    color = state.color,
+                    category = state.category
+                )
+                state.copy(items = working, rawMarkdown = raw, editorFeedback = feedback)
+            }
+        }
+
+        if (mutated) {
+            opsToEmit.forEach { emitLiveOpIfShared(it) }
+            saveImmediately()
+            if (currentState.isGroceryMode) {
+                viewModelScope.launch {
+                    addedForHistory.forEach { repository.recordGroceryItemAdded(it) }
+                }
+            }
         }
     }
 
@@ -966,6 +1076,7 @@ class EditorViewModel(
         var removedIndex = -1
         var removedText: String? = null
         _uiState.update { state ->
+            lastRemovedItemsSnapshot = state.items
             removedIndex = state.items.indexOfFirst { it.id == itemId }
             removedText = state.items.getOrNull(removedIndex)?.text
             val updatedItems = state.items.filterNot { it.id == itemId }
@@ -975,7 +1086,11 @@ class EditorViewModel(
                 color = state.color,
                 category = state.category
             )
-            state.copy(items = updatedItems, rawMarkdown = raw)
+            state.copy(
+                items = updatedItems,
+                rawMarkdown = raw,
+                editorFeedback = EditorFeedback.ItemRemoved(count = 1, isClearedChecked = false)
+            )
         }
         if (removedIndex >= 0) {
             emitLiveOpIfShared(LiveOp(op = "delete", index = removedIndex, text = removedText))
@@ -984,7 +1099,11 @@ class EditorViewModel(
     }
 
     fun clearCheckedItems() {
+        var clearedCount = 0
         _uiState.update { state ->
+            clearedCount = state.items.count { it.isChecked }
+            if (clearedCount == 0) return@update state
+            lastRemovedItemsSnapshot = state.items
             val remaining = state.items.filterNot { it.isChecked }
             val raw = MarkdownNoteParser.serialize(
                 type = state.type,
@@ -992,10 +1111,16 @@ class EditorViewModel(
                 color = state.color,
                 category = state.category
             )
-            state.copy(items = remaining, rawMarkdown = raw)
+            state.copy(
+                items = remaining,
+                rawMarkdown = raw,
+                editorFeedback = EditorFeedback.ItemRemoved(count = clearedCount, isClearedChecked = true)
+            )
         }
-        emitLiveOpIfShared(LiveOp(op = "clear_checked"))
-        saveImmediately()
+        if (clearedCount > 0) {
+            emitLiveOpIfShared(LiveOp(op = "clear_checked"))
+            saveImmediately()
+        }
     }
 
     fun uncheckAllItems() {

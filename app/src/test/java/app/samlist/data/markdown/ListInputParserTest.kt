@@ -1,0 +1,46 @@
+package app.samlist.data.markdown
+
+import app.samlist.data.model.ListItem
+import app.samlist.data.model.NoteType
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ListInputParserTest {
+
+    @Test
+    fun `splits multi-line recipe text and strips bullets, checkboxes, and numbering`() {
+        val pasted = """
+            - 500 g nötfärs
+            • 2 dl grädde
+            1. 1 gul lök
+            - [ ] Krossade tomater
+            ☐ Salt & peppar
+            
+            * Pasta
+        """.trimIndent()
+
+        val result = ListInputParser.splitPastedItems(pasted)
+        assertEquals(
+            listOf("500 g nötfärs", "2 dl grädde", "1 gul lök", "Krossade tomater", "Salt & peppar", "Pasta"),
+            result
+        )
+    }
+
+    @Test
+    fun `formats checklist as clean shareable text with unchecked items first`() {
+        val formatted = ListInputParser.formatShareableText(
+            title = "Inköpslista",
+            type = NoteType.CHECKLIST,
+            plainText = "",
+            items = listOf(
+                ListItem(text = "Ägg — 12 st", isChecked = true),
+                ListItem(text = "Mjölk — 2 liter", isChecked = false),
+                ListItem(text = "Bröd", isChecked = false)
+            )
+        )
+        assertEquals(
+            "Inköpslista\n☐ Mjölk — 2 liter\n☐ Bröd\n☑ Ägg — 12 st",
+            formatted
+        )
+    }
+}

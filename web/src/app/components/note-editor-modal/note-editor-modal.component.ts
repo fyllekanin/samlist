@@ -21,7 +21,7 @@ import {
   parseExistingGroceryItem,
   parseQuickGroceryInput,
 } from '../../utils/grocery.util';
-import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.util';
+import { makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../../utils/markdown.util';
 
 @Component({
   selector: 'sl-note-editor-modal',
@@ -55,6 +55,22 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
             <button
               type="button"
               class="btn btn-icon"
+              (click)="onCopyAsText()"
+              [title]="i18n.t().copyAsText"
+            >
+              📋
+            </button>
+            <button
+              type="button"
+              class="btn btn-icon"
+              (click)="duplicateNote.emit()"
+              [title]="i18n.t().duplicateList"
+            >
+              📑
+            </button>
+            <button
+              type="button"
+              class="btn btn-icon"
               (click)="exportNote.emit()"
               [title]="i18n.t().exportNoteMd"
             >
@@ -82,6 +98,26 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
         </div>
 
         <div class="modal-body">
+          @if (!isOnline()) {
+            <div class="pill pill-neutral" style="align-self: flex-start;">
+              📡 {{ i18n.t().offlineLabel }}
+            </div>
+          }
+          @if (editorToast(); as toast) {
+            <div class="info-banner" style="padding: 8px 12px; margin-bottom: 4px; font-size: 0.86rem;">
+              <span>{{ toast.message }}</span>
+              @if (toast.canUndo) {
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  style="padding: 3px 10px; font-size: 0.8rem;"
+                  (click)="undoItemsChange()"
+                >
+                  {{ i18n.t().undo }}
+                </button>
+              }
+            </div>
+          }
           @if (liveConflict(); as conflict) {
             <div class="info-banner info-banner-error" style="flex-direction: column; align-items: stretch; margin-bottom: 4px;">
               <strong>
@@ -284,6 +320,7 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
                   name="draftItem"
                   [ngModel]="draftItem()"
                   (ngModelChange)="onDraftItemChange($event)"
+                  (paste)="onDraftPaste($event)"
                   (focus)="onDraftFocus(true)"
                   (blur)="onDraftFocus(false)"
                   [placeholder]="isGroceryMode() ? i18n.t().addGroceryPlaceholder : i18n.t().addItemPlaceholder"
@@ -344,6 +381,7 @@ export class NoteEditorModalComponent {
   readonly activePeers = input<LivePeer[]>([]);
   readonly peerDrafts = input<Record<string, string>>({});
   readonly liveConflict = input<LiveRowConflict | null>(null);
+  readonly isOnline = input(true);
 
   readonly peerDraftEntries = computed(() =>
     Object.entries(this.peerDrafts())
@@ -362,6 +400,8 @@ export class NoteEditorModalComponent {
   readonly draftActivity = output<{ text: string; focused: boolean }>();
   readonly resolveConflict = output<'mine' | 'theirs' | 'both'>();
   readonly moveCollection = output<string | null>();
+  readonly copyAsText = output<void>();
+  readonly duplicateNote = output<void>();
   readonly exportNote = output<void>();
   readonly openShare = output<void>();
   readonly deleteNote = output<void>();
@@ -371,6 +411,10 @@ export class NoteEditorModalComponent {
   private textOpTimer: ReturnType<typeof setTimeout> | null = null;
   private editOpTimer: ReturnType<typeof setTimeout> | null = null;
   private draftOpTimer: ReturnType<typeof setTimeout> | null = null;
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  private undoItemsSnapshot: ListItem[] | null = null;
+
+  readonly editorToast = signal<{ message: string; canUndo: boolean } | null>(null);
 
   readonly allColors = NOTE_COLORS;
   readonly allCategories = NOTE_CATEGORIES;
@@ -581,22 +625,96 @@ export class NoteEditorModalComponent {
     this.draftActivity.emit({ text: focused ? this.draftItem() : '', focused });
   }
 
+  onCopyAsText(): void {
+    this.copyAsText.emit();
+    this.showToast(this.i18n.t().copiedAsText, false);
+  }
+
+  onDraftPaste(event: ClipboardEvent): void {
+    const pasted = event.clipboardData?.getData('text/plain') ?? '';
+    if (!pasted.includes('\n') && !pasted.includes('\r')) return;
+    const lines = splitPastedLines(pasted);
+    if (lines.length <= 1) return;
+    event.preventDefault();
+    this.addLines(lines);
+  }
+
   addItem(): void {
-    const cleaned = this.draftItem().trim();
-    if (!cleaned) return;
+    const raw = this.draftItem();
+    const lines = splitPastedLines(raw);
+    if (lines.length === 0) return;
+    this.addLines(lines);
+  }
+
+  private addLines(lines: string[]): void {
     if (this.draftOpTimer) clearTimeout(this.draftOpTimer);
-    const finalText = this.isGroceryMode()
-      ? (() => {
-          const parsed = parseQuickGroceryInput(cleaned);
-          return formatGroceryItem(parsed.name, parsed.quantity, parsed.note);
-        })()
-      : cleaned;
-    const next = [...this.items(), { id: makeId(), text: finalText, isChecked: false }];
-    this.items.set(next);
+    const current = [...this.items()];
+    const formatted = lines.map((line) =>
+      this.isGroceryMode()
+        ? (() => {
+            const parsed = parseQuickGroceryInput(line);
+            return formatGroceryItem(parsed.name, parsed.quantity, parsed.note);
+          })()
+        : line
+    );
+
+    const normalizeKey = (t: string) => parseExistingGroceryItem(t).name.trim().toLowerCase();
+    let addedCount = 0;
+    let uncheckedName: string | null = null;
+    let duplicateName: string | null = null;
+
+    for (const itemText of formatted) {
+      const key = normalizeKey(itemText);
+      const checkedIdx = current.findIndex((it) => it.isChecked && normalizeKey(it.text) === key);
+      const activeExists = current.some((it) => !it.isChecked && normalizeKey(it.text) === key);
+
+      if (checkedIdx >= 0) {
+        current[checkedIdx] = { ...current[checkedIdx], text: itemText, isChecked: false };
+        this.liveOp.emit({ op: 'toggle', index: checkedIdx, text: itemText, checked: false });
+        uncheckedName = itemText;
+        addedCount++;
+      } else if (activeExists) {
+        duplicateName = itemText;
+      } else {
+        current.push({ id: makeId(), text: itemText, isChecked: false });
+        this.liveOp.emit({ op: 'add', text: itemText, checked: false });
+        addedCount++;
+      }
+    }
+
     this.draftItem.set('');
     this.draftActivity.emit({ text: '', focused: true });
-    this.liveOp.emit({ op: 'add', text: finalText, checked: false });
-    this.emitCommit({ items: next }, true);
+
+    if (addedCount > 0) {
+      this.items.set(current);
+      this.emitCommit({ items: current }, true);
+      if (lines.length > 1) {
+        this.showToast(this.i18n.t().itemsPasted(addedCount), false);
+      } else if (uncheckedName) {
+        this.showToast(this.i18n.t().uncheckedReadded(uncheckedName), false);
+      }
+    } else if (duplicateName) {
+      this.showToast(this.i18n.t().alreadyOnList(duplicateName), false);
+    }
+  }
+
+  private showToast(message: string, canUndo: boolean): void {
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.editorToast.set({ message, canUndo });
+    this.toastTimer = setTimeout(() => {
+      this.editorToast.set(null);
+      this.undoItemsSnapshot = null;
+    }, 5000);
+  }
+
+  undoItemsChange(): void {
+    const snap = this.undoItemsSnapshot;
+    if (!snap) return;
+    this.undoItemsSnapshot = null;
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.editorToast.set(null);
+    this.items.set(snap);
+    this.emitCommit({ items: snap }, true);
   }
 
   toggleItem(id: string): void {
@@ -622,21 +740,29 @@ export class NoteEditorModalComponent {
   }
 
   removeItem(id: string): void {
-    const idx = this.items().findIndex((i) => i.id === id);
-    const target = idx >= 0 ? this.items()[idx] : null;
-    const next = this.items().filter((i) => i.id !== id);
+    const prev = [...this.items()];
+    const idx = prev.findIndex((i) => i.id === id);
+    const target = idx >= 0 ? prev[idx] : null;
+    const next = prev.filter((i) => i.id !== id);
+    this.undoItemsSnapshot = prev;
     this.items.set(next);
     if (target) {
       this.liveOp.emit({ op: 'delete', index: idx, text: target.text });
     }
     this.emitCommit({ items: next }, true);
+    this.showToast(this.i18n.t().itemRemoved, true);
   }
 
   clearChecked(): void {
-    const next = this.items().filter((i) => !i.isChecked);
+    const prev = [...this.items()];
+    const removedCount = prev.filter((i) => i.isChecked).length;
+    if (removedCount === 0) return;
+    const next = prev.filter((i) => !i.isChecked);
+    this.undoItemsSnapshot = prev;
     this.items.set(next);
     this.liveOp.emit({ op: 'clear_checked' });
     this.emitCommit({ items: next }, true);
+    this.showToast(this.i18n.t().checkedCleared(removedCount), true);
   }
 
   uncheckAll(): void {
