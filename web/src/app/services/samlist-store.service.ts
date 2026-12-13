@@ -8,6 +8,7 @@ import { I18nService } from './i18n.service';
 const STORAGE_NOTES = 'samlist_web_notes_v1';
 const STORAGE_COLLECTIONS = 'samlist_web_collections_v1';
 const STORAGE_CLIENT_ID = 'samlist_google_client_id';
+const STORAGE_API_KEY = 'samlist_google_api_key';
 
 @Injectable({ providedIn: 'root' })
 export class SamlistStoreService {
@@ -24,6 +25,10 @@ export class SamlistStoreService {
   readonly demoMode = signal(false);
   readonly syncing = signal(false);
   readonly syncError = signal<string | null>(null);
+  readonly syncNotice = signal<string | null>(null);
+  readonly importFlowRequested = signal(
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('import') === '1'
+  );
   readonly remoteUpdateVersion = signal(0);
   readonly liveUpdatedNoteId = signal<string | null>(null);
 
@@ -36,6 +41,7 @@ export class SamlistStoreService {
   readonly showWorkspace = computed(() => this.isConnected() || this.demoMode());
 
   private lastLocalSaveAt = 0;
+  private activeClientId = '';
   private liveBadgeTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly activeCollection = computed(() => {
@@ -136,8 +142,10 @@ export class SamlistStoreService {
       localStorage.setItem(STORAGE_CLIENT_ID, clientId);
     }
 
+    this.activeClientId = clientId;
     try {
       this.syncing.set(true);
+      this.syncNotice.set(null);
       const token = await this.drive.requestAccessToken(clientId);
       this.accessToken.set(token);
       const user = await this.drive.fetchUser(token);
@@ -202,6 +210,49 @@ export class SamlistStoreService {
       }
     } catch {
       // Silent background poll should never disturb editing on transient network hiccups
+    }
+  }
+
+  async importSharedFromDrive(): Promise<void> {
+    this.syncError.set(null);
+    this.syncNotice.set(null);
+
+    if (!this.accessToken()) {
+      await this.connectDrive();
+    }
+    const token = this.accessToken();
+    if (!token) return;
+
+    let apiKey = ENV.googleApiKey.trim() || localStorage.getItem(STORAGE_API_KEY)?.trim() || '';
+    if (!apiKey) {
+      const entered = window.prompt(this.i18n.t().apiKeyPrompt);
+      if (!entered?.trim()) return;
+      apiKey = entered.trim();
+      localStorage.setItem(STORAGE_API_KEY, apiKey);
+    }
+
+    const clientId =
+      this.activeClientId || ENV.googleClientId.trim() || localStorage.getItem(STORAGE_CLIENT_ID)?.trim() || '';
+
+    try {
+      const picked = await this.drive.openSharedPicker(
+        token,
+        clientId,
+        apiKey,
+        this.i18n.t().importSharedPickerTitle
+      );
+      if (picked.length === 0) return;
+
+      this.syncing.set(true);
+      await Promise.all(picked.map((item) => this.drive.ensurePickedItemTagged(token, item)));
+      await this.refreshDrive();
+      this.tab.set('shared');
+      this.importFlowRequested.set(false);
+      this.syncNotice.set(this.i18n.t().importSharedDone(picked.length));
+    } catch (err) {
+      this.syncError.set(err instanceof Error ? err.message : 'Google Picker failed.');
+    } finally {
+      this.syncing.set(false);
     }
   }
 

@@ -1,5 +1,7 @@
 package app.samlist.ui.home
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -299,6 +301,14 @@ fun HomeScreen(
                     EmptyState(
                         tab = currentTab,
                         isSearching = uiState.searchQuery.isNotBlank(),
+                        showImportShared = currentTab == HomeTab.SHARED &&
+                            uiState.driveAccount.isConnected &&
+                            uiState.searchQuery.isBlank(),
+                        onImportShared = {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://samlist.app/?import=1"))
+                            )
+                        },
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
@@ -307,6 +317,20 @@ fun HomeScreen(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        if (currentTab == HomeTab.SHARED &&
+                            uiState.driveAccount.isConnected &&
+                            uiState.searchQuery.isBlank()
+                        ) {
+                            item(key = "import_shared_banner") {
+                                ImportSharedBannerCard(
+                                    onImportShared = {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse("https://samlist.app/?import=1"))
+                                        )
+                                    }
+                                )
+                            }
+                        }
                         items(uiState.entries, key = { it.stableKey }) { entry ->
                             when (entry) {
                                 is HomeEntry.CollectionEntry -> {
@@ -1555,9 +1579,47 @@ private fun CreateTypeOption(
 }
 
 @Composable
+private fun ImportSharedBannerCard(
+    onImportShared: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.import_shared_title),
+                style = MaterialTheme.typography.titleSmall
+            )
+            Text(
+                text = stringResource(R.string.import_shared_body),
+                style = MaterialTheme.typography.bodySmall
+            )
+            OutlinedButton(onClick = onImportShared) {
+                Icon(
+                    imageVector = Icons.Default.FolderOpen,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.import_shared_button))
+            }
+        }
+    }
+}
+
+@Composable
 private fun EmptyState(
     tab: HomeTab,
     isSearching: Boolean,
+    showImportShared: Boolean = false,
+    onImportShared: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -1588,6 +1650,10 @@ private fun EmptyState(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (showImportShared) {
+                Spacer(modifier = Modifier.height(16.dp))
+                ImportSharedBannerCard(onImportShared = onImportShared)
+            }
         }
     }
 }

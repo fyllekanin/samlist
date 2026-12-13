@@ -287,4 +287,9 @@
     <!-- Live sync indicator -->
     <string name="editor_live_updated_from_drive">Updated from Drive</string>
     <string name="editor_live_sync_active">Live sync</string>
+
+    <!-- drive.file Shared Import -->
+    <string name="import_shared_title">Import shared list from Drive</string>
+    <string name="import_shared_body">Pick a list shared with you once on samlist.app, then pull to refresh here — it will stay synced automatically.</string>
+    <string name="import_shared_button">Import from Drive</string>
 </resources>

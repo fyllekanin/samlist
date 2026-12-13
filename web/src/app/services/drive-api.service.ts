@@ -4,7 +4,7 @@ import { parseMarkdown } from '../utils/markdown.util';
 
 const DRIVE_BASE = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
-const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const FILE_FIELDS =
   'id,name,mimeType,modifiedTime,md5Checksum,ownedByMe,shared,trashed,parents,owners(displayName,emailAddress),permissions(id,emailAddress,displayName,role,type),properties';
@@ -29,7 +29,30 @@ interface DriveFileDto {
   properties?: Record<string, string>;
 }
 
-interface GoogleIdentityGlobal {
+export interface PickedDriveItem {
+  id: string;
+  name: string;
+  mimeType: string;
+}
+
+interface GooglePickerView {
+  setOwnedByMe: (owned: boolean) => GooglePickerView;
+  setIncludeFolders: (include: boolean) => GooglePickerView;
+  setSelectFolderEnabled: (enabled: boolean) => GooglePickerView;
+}
+
+interface GooglePickerBuilder {
+  addView: (view: GooglePickerView) => GooglePickerBuilder;
+  enableFeature: (feature: string) => GooglePickerBuilder;
+  setOAuthToken: (token: string) => GooglePickerBuilder;
+  setDeveloperKey: (key: string) => GooglePickerBuilder;
+  setAppId: (appId: string) => GooglePickerBuilder;
+  setTitle: (title: string) => GooglePickerBuilder;
+  setCallback: (cb: (data: Record<string, unknown>) => void) => GooglePickerBuilder;
+  build: () => { setVisible: (visible: boolean) => void };
+}
+
+interface GoogleGlobal {
   accounts?: {
     oauth2?: {
       initTokenClient: (config: {
@@ -39,13 +62,26 @@ interface GoogleIdentityGlobal {
       }) => { requestAccessToken: (opts?: { prompt?: string }) => void };
     };
   };
+  picker?: {
+    Action: { PICKED: string; CANCEL: string };
+    Feature: { MULTISELECT_ENABLED: string };
+    Response: { ACTION: string; DOCUMENTS: string };
+    Document: { ID: string; NAME: string; MIME_TYPE: string };
+    ViewId: { DOCS: string };
+    DocsView: new (viewId: string) => GooglePickerView;
+    PickerBuilder: new () => GooglePickerBuilder;
+  };
+}
+
+interface GapiGlobal {
+  load: (module: string, callback: () => void) => void;
 }
 
 @Injectable({ providedIn: 'root' })
 export class DriveApiService {
   requestAccessToken(clientId: string): Promise<string> {
     return new Promise((resolve, reject) => {
-      const googleGlobal = (window as unknown as { google?: GoogleIdentityGlobal }).google;
+      const googleGlobal = (window as unknown as { google?: GoogleGlobal }).google;
       const oauth2 = googleGlobal?.accounts?.oauth2;
       if (!oauth2) {
         reject(new Error('Google Identity Services script did not load yet. Please try again.'));
@@ -64,6 +100,101 @@ export class DriveApiService {
       });
       client.requestAccessToken({ prompt: '' });
     });
+  }
+
+  async openSharedPicker(
+    accessToken: string,
+    clientId: string,
+    apiKey: string,
+    pickerTitle: string
+  ): Promise<PickedDriveItem[]> {
+    const gapi = (window as unknown as { gapi?: GapiGlobal }).gapi;
+    if (!gapi) {
+      throw new Error('Google Picker script did not load yet. Please refresh and try again.');
+    }
+
+    await new Promise<void>((resolve) => gapi.load('picker', () => resolve()));
+
+    const pickerApi = (window as unknown as { google?: GoogleGlobal }).google?.picker;
+    if (!pickerApi) {
+      throw new Error('Google Picker API failed to initialize.');
+    }
+
+    const appId = clientId.split('-')[0] || '';
+    const sharedView = new pickerApi.DocsView(pickerApi.ViewId.DOCS)
+      .setOwnedByMe(false)
+      .setIncludeFolders(true)
+      .setSelectFolderEnabled(true);
+
+    const myDriveView = new pickerApi.DocsView(pickerApi.ViewId.DOCS)
+      .setIncludeFolders(true)
+      .setSelectFolderEnabled(true);
+
+    return new Promise<PickedDriveItem[]>((resolve) => {
+      const builder = new pickerApi.PickerBuilder()
+        .setTitle(pickerTitle)
+        .addView(sharedView)
+        .addView(myDriveView)
+        .enableFeature(pickerApi.Feature.MULTISELECT_ENABLED)
+        .setOAuthToken(accessToken)
+        .setDeveloperKey(apiKey)
+        .setCallback((data) => {
+          const action = data[pickerApi.Response.ACTION];
+          if (action === pickerApi.Action.PICKED) {
+            const docs = (data[pickerApi.Response.DOCUMENTS] as Record<string, string>[] | undefined) ?? [];
+            resolve(
+              docs.map((d) => ({
+                id: d[pickerApi.Document.ID],
+                name: d[pickerApi.Document.NAME] ?? 'Untitled',
+                mimeType: d[pickerApi.Document.MIME_TYPE] ?? '',
+              }))
+            );
+          } else if (action === pickerApi.Action.CANCEL) {
+            resolve([]);
+          }
+        });
+
+      if (appId) {
+        builder.setAppId(appId);
+      }
+
+      builder.build().setVisible(true);
+    });
+  }
+
+  async ensurePickedItemTagged(token: string, item: PickedDriveItem): Promise<void> {
+    try {
+      const res = await this.driveFetch(token, `${DRIVE_BASE}/files/${item.id}?fields=id,mimeType,properties`);
+      const dto = (await res.json()) as DriveFileDto;
+      const props = dto.properties ?? {};
+      const isFolder = dto.mimeType === FOLDER_MIME;
+
+      if (isFolder && props['samlist_collection'] !== 'true') {
+        await this.driveFetch(token, `${DRIVE_BASE}/files/${item.id}?fields=id`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+          body: JSON.stringify({
+            properties: {
+              samlist_collection: 'true',
+              samlist_collection_id: props['samlist_collection_id'] || item.id,
+            },
+          }),
+        });
+      } else if (!isFolder && props['samlist_app'] !== 'true') {
+        await this.driveFetch(token, `${DRIVE_BASE}/files/${item.id}?fields=id`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+          body: JSON.stringify({
+            properties: {
+              samlist_app: 'true',
+              samlist_note_id: props['samlist_note_id'] || item.id,
+            },
+          }),
+        });
+      }
+    } catch {
+      // Read-only or already-tagged shared items still sync via fetchAllData
+    }
   }
 
   async fetchUser(token: string): Promise<DriveUser | null> {

@@ -287,4 +287,9 @@
     <!-- Live sync indicator -->
     <string name="editor_live_updated_from_drive">Uppdaterad från Drive</string>
     <string name="editor_live_sync_active">Livesynk</string>
+
+    <!-- drive.file Shared Import -->
+    <string name="import_shared_title">Hämta delad lista från Drive</string>
+    <string name="import_shared_body">Välj en delad lista en gång på samlist.app och dra nedåt här för att synka — sen hålls den uppdaterad automatiskt.</string>
+    <string name="import_shared_button">Hämta från Drive</string>
 </resources>

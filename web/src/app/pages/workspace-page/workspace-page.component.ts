@@ -18,6 +18,23 @@ import { SamlistStoreService } from '../../services/samlist-store.service';
           </div>
         }
 
+        @if (store.importFlowRequested()) {
+          <div class="info-banner">
+            <div>
+              <strong>{{ i18n.t().importFromAndroidBannerTitle }}</strong>
+              <div style="font-size: 0.9rem; opacity: 0.92;">{{ i18n.t().importFromAndroidBannerBody }}</div>
+            </div>
+            <button
+              type="button"
+              class="btn btn-primary"
+              [disabled]="store.syncing()"
+              (click)="store.importSharedFromDrive()"
+            >
+              📥 {{ i18n.t().importSharedBtn }}
+            </button>
+          </div>
+        }
+
         <div class="landing-wrap">
           <section class="landing-hero">
             <span class="pill pill-primary">{{ i18n.t().landingEyebrow }}</span>
@@ -94,6 +111,30 @@ import { SamlistStoreService } from '../../services/samlist-store.service';
         @if (store.syncError(); as err) {
           <div class="info-banner info-banner-error">
             <span>{{ err }}</span>
+          </div>
+        }
+
+        @if (store.syncNotice(); as notice) {
+          <div class="info-banner">
+            <span>✓ {{ notice }}</span>
+            <button type="button" class="btn btn-ghost" (click)="store.syncNotice.set(null)">✕</button>
+          </div>
+        }
+
+        @if (store.isConnected() && !store.activeCollection() && (store.tab() === 'shared' || store.importFlowRequested())) {
+          <div class="info-banner">
+            <div>
+              <strong>{{ i18n.t().importSharedBtn }}</strong>
+              <div style="font-size: 0.88rem; opacity: 0.9;">{{ i18n.t().importSharedHint }}</div>
+            </div>
+            <button
+              type="button"
+              class="btn btn-primary"
+              [disabled]="store.syncing()"
+              (click)="store.importSharedFromDrive()"
+            >
+              📥 {{ i18n.t().importSharedBtn }}
+            </button>
           </div>
         }
 

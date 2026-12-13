@@ -50,6 +50,13 @@ export interface Translations {
   driveBannerTitle: string;
   driveBannerBody: string;
   clientIdPrompt: string;
+  apiKeyPrompt: string;
+  importSharedBtn: string;
+  importSharedPickerTitle: string;
+  importSharedHint: string;
+  importSharedDone: (count: number) => string;
+  importFromAndroidBannerTitle: string;
+  importFromAndroidBannerBody: string;
   liveUpdatedBadge: string;
   footerPrivacy: string;
   footerTerms: string;
@@ -124,6 +131,18 @@ const DICTIONARY: Record<Lang, Translations> = {
     driveBannerTitle: 'Local demo mode',
     driveBannerBody: 'Sign in with Google Drive to sync all your lists & collections between Samlist Web and Android.',
     clientIdPrompt: 'Enter your Google Web OAuth Client ID (from Google Cloud Console):',
+    apiKeyPrompt: 'Enter your Google Picker API Key (from Google Cloud Console → Credentials):',
+    importSharedBtn: 'Import shared from Drive',
+    importSharedPickerTitle: 'Select shared Samlist files or folders',
+    importSharedHint:
+      'For privacy, Samlist only accesses lists you create or explicitly pick. Pick a list shared with you once and it stays synced on both Web and Android.',
+    importSharedDone: (n) =>
+      n === 1
+        ? '1 shared item connected! It will now sync automatically on both Web and Android.'
+        : `${n} shared items connected! They will now sync automatically on both Web and Android.`,
+    importFromAndroidBannerTitle: 'Import shared lists for Web & Android',
+    importFromAndroidBannerBody:
+      'Connect Google Drive and pick any list or folder shared with you. Once picked, tap Sync back in the Android app and it will appear automatically!',
     liveUpdatedBadge: 'Updated from Drive',
     footerPrivacy: 'Privacy Policy',
     footerTerms: 'Terms of Service',
@@ -158,7 +177,7 @@ const DICTIONARY: Record<Lang, Translations> = {
     ],
     landingDriveTitle: 'Why does Samlist request Google Drive access?',
     landingDriveBody:
-      'Because Samlist has no backend server, your browser and Android app talk directly to Google Drive to create, read, update, and share your Samlist Markdown files and collection folders. Your data never passes through any Samlist server.',
+      'Because Samlist has no backend server, your browser and Android app talk directly to Google Drive using the privacy-focused drive.file scope — Samlist can only access the lists you create in Samlist or explicitly pick, never the rest of your Google Drive.',
     landingPrivacyLink: 'Read our Privacy Policy',
     privacyTitle: 'Privacy Policy',
     privacyUpdated: 'Last updated: December 2026',
@@ -293,6 +312,18 @@ const DICTIONARY: Record<Lang, Translations> = {
     driveBannerTitle: 'Lokalt demoläge',
     driveBannerBody: 'Logga in med Google Drive för att synka dina listor och samlingar mellan webben och Android.',
     clientIdPrompt: 'Ange ditt Google Web OAuth Client ID (från Google Cloud Console):',
+    apiKeyPrompt: 'Ange din Google Picker API-nyckel (från Google Cloud Console → Credentials):',
+    importSharedBtn: 'Hämta delad från Drive',
+    importSharedPickerTitle: 'Välj delade Samlist-filer eller mappar',
+    importSharedHint:
+      'För din integritet kommer Samlist bara åt listor du skapar eller väljer själv. Välj en lista som delats med dig en gång så synkas den automatiskt på både webben och Android.',
+    importSharedDone: (n) =>
+      n === 1
+        ? '1 delat objekt anslutet! Det synkas nu automatiskt på både webben och Android.'
+        : `${n} delade objekt anslutna! De synkas nu automatiskt på både webben och Android.`,
+    importFromAndroidBannerTitle: 'Hämta delade listor för webben & Android',
+    importFromAndroidBannerBody:
+      'Anslut Google Drive och välj listan eller mappen som delats med dig. Tryck sedan på Synka i Android-appen så dyker den upp automatiskt!',
     liveUpdatedBadge: 'Uppdaterad från Drive',
     footerPrivacy: 'Integritetspolicy',
     footerTerms: 'Användarvillkor',
@@ -327,7 +358,7 @@ const DICTIONARY: Record<Lang, Translations> = {
     ],
     landingDriveTitle: 'Varför ber Samlist om åtkomst till Google Drive?',
     landingDriveBody:
-      'Eftersom Samlist saknar egen server pratar webbläsaren och Android-appen direkt med Google Drive för att skapa, läsa, uppdatera och dela dina Markdown-filer och samlingsmappar. Din data passerar aldrig någon Samlist-server.',
+      'Eftersom Samlist saknar egen server pratar webbläsaren och Android-appen direkt med Google Drive via det integritetsvänliga behörighetsområdet drive.file — Samlist kommer bara åt listor du skapar i Samlist eller uttryckligen väljer själv, aldrig resten av din Google Drive.',
     landingPrivacyLink: 'Läs vår integritetspolicy',
     privacyTitle: 'Integritetspolicy',
     privacyUpdated: 'Senast uppdaterad: december 2026',

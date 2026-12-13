@@ -32,8 +32,8 @@ interface DriveTokenProvider {
  * Manages serverless Google Drive OAuth2 authorization on Android via Google Play Services
  * [Identity.getAuthorizationClient].
  *
- * Uses the full `drive` scope so per-file sharing (including files other people created and
- * shared with you) works seamlessly for private/testing-mode Google Cloud setups.
+ * Uses the non-sensitive `drive.file` scope so Samlist only accesses files/folders created by
+ * Samlist or explicitly picked by the user via Google Picker (privacy-first, no CASA audit needed).
  */
 class DriveAuthManager(
     context: Context
@@ -179,7 +179,7 @@ class DriveAuthManager(
     }
 
     companion object {
-        const val DRIVE_SCOPE = "https://www.googleapis.com/auth/drive"
+        const val DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file"
         private const val PREFS_NAME = "samlist_drive_auth"
         private const val KEY_CONNECTED = "is_connected"
         private const val KEY_EMAIL = "email"

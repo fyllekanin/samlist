@@ -11,9 +11,15 @@ const clientId = (
   ''
 ).trim();
 
+const apiKey = (
+  process.env.GOOGLE_API_KEY ||
+  process.env.NG_APP_GOOGLE_API_KEY ||
+  ''
+).trim();
+
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(
   outPath,
-  `// Auto-generated before build by scripts/write-env.mjs\nexport const ENV = {\n  googleClientId: ${JSON.stringify(clientId)},\n} as const;\n`,
+  `// Auto-generated before build by scripts/write-env.mjs\nexport const ENV = {\n  googleClientId: ${JSON.stringify(clientId)},\n  googleApiKey: ${JSON.stringify(apiKey)},\n} as const;\n`,
   'utf8'
 );
