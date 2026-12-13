@@ -153,6 +153,13 @@ fun HomeScreen(
     var showDriveSheet by remember { mutableStateOf(false) }
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showStoresSheet by remember { mutableStateOf(false) }
+    var isManualRefreshing by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(uiState.driveAccount.isSyncing) {
+        if (!uiState.driveAccount.isSyncing) {
+            isManualRefreshing = false
+        }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -278,9 +285,10 @@ fun HomeScreen(
         }
     ) { innerPadding ->
         PullToRefreshBox(
-            isRefreshing = uiState.driveAccount.isSyncing,
+            isRefreshing = isManualRefreshing,
             onRefresh = {
                 if (uiState.driveAccount.isConnected) {
+                    isManualRefreshing = true
                     viewModel.syncNow()
                 } else {
                     showDriveSheet = true
@@ -317,20 +325,6 @@ fun HomeScreen(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (currentTab == HomeTab.SHARED &&
-                            uiState.driveAccount.isConnected &&
-                            uiState.searchQuery.isBlank()
-                        ) {
-                            item(key = "import_shared_banner") {
-                                ImportSharedBannerCard(
-                                    onImportShared = {
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse("https://samlist.app/?import=1"))
-                                        )
-                                    }
-                                )
-                            }
-                        }
                         items(uiState.entries, key = { it.stableKey }) { entry ->
                             when (entry) {
                                 is HomeEntry.CollectionEntry -> {
@@ -473,6 +467,19 @@ fun HomeScreen(
                         showCreateCollectionDialog = true
                     }
                 )
+                if (uiState.driveAccount.isConnected) {
+                    CreateTypeOption(
+                        icon = Icons.Default.FolderOpen,
+                        title = stringResource(R.string.import_shared_title),
+                        subtitle = stringResource(R.string.import_shared_body),
+                        onClick = {
+                            showCreateSheet = false
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://samlist.app/?import=1"))
+                            )
+                        }
+                    )
+                }
             }
         }
     }
@@ -1579,42 +1586,6 @@ private fun CreateTypeOption(
 }
 
 @Composable
-private fun ImportSharedBannerCard(
-    onImportShared: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        shape = RoundedCornerShape(14.dp),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.import_shared_title),
-                style = MaterialTheme.typography.titleSmall
-            )
-            Text(
-                text = stringResource(R.string.import_shared_body),
-                style = MaterialTheme.typography.bodySmall
-            )
-            OutlinedButton(onClick = onImportShared) {
-                Icon(
-                    imageVector = Icons.Default.FolderOpen,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(R.string.import_shared_button))
-            }
-        }
-    }
-}
-
-@Composable
 private fun EmptyState(
     tab: HomeTab,
     isSearching: Boolean,
@@ -1652,7 +1623,15 @@ private fun EmptyState(
             )
             if (showImportShared) {
                 Spacer(modifier = Modifier.height(16.dp))
-                ImportSharedBannerCard(onImportShared = onImportShared)
+                OutlinedButton(onClick = onImportShared) {
+                    Icon(
+                        imageVector = Icons.Default.FolderOpen,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.import_shared_button))
+                }
             }
         }
     }

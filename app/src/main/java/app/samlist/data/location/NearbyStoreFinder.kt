@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -20,7 +21,8 @@ import kotlin.math.sqrt
 
 @Serializable
 private data class OverpassResponse(
-    val elements: List<OverpassElement> = emptyList()
+    val elements: List<OverpassElement> = emptyList(),
+    val remark: String? = null
 )
 
 @Serializable
@@ -37,15 +39,23 @@ private data class OverpassCenter(
     val lon: Double
 )
 
+@Serializable
+private data class NominatimPlace(
+    val lat: String? = null,
+    val lon: String? = null,
+    val name: String? = null,
+    val display_name: String? = null
+)
+
 /**
  * Discovers real nearby grocery stores, pharmacies, and hardware stores (ICA, Coop, Willys,
- * Lidl, Hemköp, Apoteket, Clas Ohlson, etc.) using the free OpenStreetMap Overpass API —
- * zero API keys or billing required.
+ * Lidl, Hemköp, Apoteket, Clas Ohlson, etc.) using free OpenStreetMap Overpass mirrors
+ * with a Nominatim bounded-box fallback — zero API keys or billing required.
  */
 class NearbyStoreFinder(
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
         .build()
 ) {
     private val json = Json { ignoreUnknownKeys = true }
@@ -57,8 +67,8 @@ class NearbyStoreFinder(
         radiusMeters: Int = 3000
     ): Result<List<DiscoveredStore>> = withContext(Dispatchers.IO) {
         val query = buildOverpassQuery(latitude, longitude, category, radiusMeters)
-        var lastError: Throwable? = null
 
+        // 1. Try fast global Overpass mirrors with strict JSON validation
         for (endpoint in OVERPASS_ENDPOINTS) {
             try {
                 val body = FormBody.Builder()
@@ -66,7 +76,8 @@ class NearbyStoreFinder(
                     .build()
                 val request = Request.Builder()
                     .url(endpoint)
-                    .header("User-Agent", "SamlistAndroidApp/0.4 (personal notes & store alerts)")
+                    .header("Accept", "application/json")
+                    .header("User-Agent", USER_AGENT)
                     .post(body)
                     .build()
 
@@ -78,12 +89,24 @@ class NearbyStoreFinder(
                     val parsed = parseOverpassJson(raw, latitude, longitude, category)
                     return@withContext Result.success(parsed)
                 }
-            } catch (e: Exception) {
-                lastError = e
+            } catch (_: Exception) {
+                // Try the next Overpass mirror cleanly
             }
         }
 
-        Result.failure(lastError ?: IOException("Could not reach OpenStreetMap Overpass API"))
+        // 2. Fallback to OpenStreetMap Nominatim bounded search if all Overpass mirrors are busy
+        try {
+            val nominatimStores = searchNominatimFallback(latitude, longitude, category, radiusMeters)
+            return@withContext Result.success(nominatimStores)
+        } catch (_: Exception) {
+            // Fall through to clean user-facing error
+        }
+
+        Result.failure(
+            IOException(
+                "OpenStreetMap is temporarily busy. Please try again in a moment, or tap 'Save here' while at the store."
+            )
+        )
     }
 
     internal fun parseOverpassJson(
@@ -92,7 +115,15 @@ class NearbyStoreFinder(
         originLon: Double,
         category: NoteCategory
     ): List<DiscoveredStore> {
-        val response = json.decodeFromString<OverpassResponse>(rawJson)
+        val trimmed = rawJson.trimStart()
+        if (!trimmed.startsWith("{")) {
+            throw IOException("Overpass returned non-JSON response")
+        }
+        val response = json.decodeFromString<OverpassResponse>(trimmed)
+        if (response.elements.isEmpty() && !response.remark.isNullOrBlank()) {
+            throw IOException("Overpass server error: ${response.remark}")
+        }
+
         val rawStores = response.elements.mapNotNull { element ->
             val lat = element.lat ?: element.center?.lat ?: return@mapNotNull null
             val lon = element.lon ?: element.center?.lon ?: return@mapNotNull null
@@ -108,11 +139,88 @@ class NearbyStoreFinder(
                 longitude = lon,
                 distanceMeters = dist
             )
-        }.sortedBy { it.distanceMeters }
+        }
+        return sortAndDeduplicate(rawStores)
+    }
 
-        // Deduplicate entries that represent the same physical store (same name within 120m)
+    internal fun parseNominatimJson(
+        rawJson: String,
+        originLat: Double,
+        originLon: Double,
+        category: NoteCategory,
+        maxRadiusMeters: Int
+    ): List<DiscoveredStore> {
+        val trimmed = rawJson.trimStart()
+        if (!trimmed.startsWith("[")) {
+            throw IOException("Nominatim returned non-JSON response")
+        }
+        val places = json.decodeFromString<List<NominatimPlace>>(trimmed)
+        val rawStores = places.mapNotNull { place ->
+            val lat = place.lat?.toDoubleOrNull() ?: return@mapNotNull null
+            val lon = place.lon?.toDoubleOrNull() ?: return@mapNotNull null
+            val name = place.name?.trim()?.takeIf { it.isNotEmpty() }
+                ?: place.display_name?.substringBefore(",")?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return@mapNotNull null
+            val dist = haversineMeters(originLat, originLon, lat, lon)
+            if (dist > maxRadiusMeters + 500) return@mapNotNull null
+            DiscoveredStore(
+                name = name,
+                category = category,
+                latitude = lat,
+                longitude = lon,
+                distanceMeters = dist
+            )
+        }
+        return sortAndDeduplicate(rawStores)
+    }
+
+    private fun searchNominatimFallback(
+        latitude: Double,
+        longitude: Double,
+        category: NoteCategory,
+        radiusMeters: Int
+    ): List<DiscoveredStore> {
+        val latDelta = radiusMeters / 111_320.0
+        val lonDelta = radiusMeters / (111_320.0 * cos(Math.toRadians(latitude)).coerceAtLeast(0.1))
+        val west = String.format(Locale.US, "%.5f", longitude - lonDelta)
+        val east = String.format(Locale.US, "%.5f", longitude + lonDelta)
+        val north = String.format(Locale.US, "%.5f", latitude + latDelta)
+        val south = String.format(Locale.US, "%.5f", latitude - latDelta)
+        val queryTerm = when (category) {
+            NoteCategory.GROCERY -> "supermarket"
+            NoteCategory.PHARMACY -> "pharmacy"
+            NoteCategory.HARDWARE -> "hardware"
+            else -> "supermarket"
+        }
+
+        val url = NOMINATIM_ENDPOINT.toHttpUrl().newBuilder()
+            .addQueryParameter("format", "jsonv2")
+            .addQueryParameter("q", queryTerm)
+            .addQueryParameter("bounded", "1")
+            .addQueryParameter("viewbox", "$west,$north,$east,$south")
+            .addQueryParameter("limit", "25")
+            .build()
+
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", USER_AGENT)
+            .get()
+            .build()
+
+        httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("Nominatim HTTP ${response.code}")
+            }
+            val raw = response.body?.string().orEmpty()
+            return parseNominatimJson(raw, latitude, longitude, category, radiusMeters)
+        }
+    }
+
+    private fun sortAndDeduplicate(rawStores: List<DiscoveredStore>): List<DiscoveredStore> {
+        val sorted = rawStores.sortedBy { it.distanceMeters }
         val deduplicated = mutableListOf<DiscoveredStore>()
-        for (candidate in rawStores) {
+        for (candidate in sorted) {
             val isDuplicate = deduplicated.any { existing ->
                 existing.name.equals(candidate.name, ignoreCase = true) &&
                     haversineMeters(existing.latitude, existing.longitude, candidate.latitude, candidate.longitude) < 120
@@ -124,34 +232,49 @@ class NearbyStoreFinder(
         return deduplicated.take(25)
     }
 
-    private fun buildOverpassQuery(
+    internal fun buildOverpassQuery(
         lat: Double,
         lon: Double,
         category: NoteCategory,
         radiusMeters: Int
     ): String {
-        val filter = when (category) {
-            NoteCategory.GROCERY -> """["shop"~"^(supermarket|grocery|convenience|greengrocer)$"]"""
-            NoteCategory.PHARMACY -> """["amenity"="pharmacy"]"""
-            NoteCategory.HARDWARE -> """["shop"~"^(doityourself|hardware|garden_centre|trade)$"]"""
-            else -> """["shop"~"^(supermarket|grocery|convenience)$"]"""
+        val exactFilters = when (category) {
+            NoteCategory.GROCERY -> listOf(
+                """["shop"="supermarket"]""",
+                """["shop"="grocery"]""",
+                """["shop"="convenience"]"""
+            )
+            NoteCategory.PHARMACY -> listOf(
+                """["amenity"="pharmacy"]"""
+            )
+            NoteCategory.HARDWARE -> listOf(
+                """["shop"="doityourself"]""",
+                """["shop"="hardware"]""",
+                """["shop"="garden_centre"]"""
+            )
+            else -> listOf(
+                """["shop"="supermarket"]""",
+                """["shop"="convenience"]"""
+            )
         }
         val latStr = String.format(Locale.US, "%.6f", lat)
         val lonStr = String.format(Locale.US, "%.6f", lon)
-        return """
-            [out:json][timeout:18];
-            (
-              node$filter(around:$radiusMeters,$latStr,$lonStr);
-              way$filter(around:$radiusMeters,$latStr,$lonStr);
-            );
-            out center 40;
-        """.trimIndent()
+        val clauses = exactFilters.joinToString("\n") { filter ->
+            "  node$filter(around:$radiusMeters,$latStr,$lonStr);\n" +
+                "  way$filter(around:$radiusMeters,$latStr,$lonStr);"
+        }
+        return "[out:json][timeout:10];\n(\n$clauses\n);\nout center 40;"
     }
 
     companion object {
+        private const val USER_AGENT = "SamlistAndroidApp/0.7 (https://samlist.app)"
+        private const val NOMINATIM_ENDPOINT = "https://nominatim.openstreetmap.org/search"
+
         private val OVERPASS_ENDPOINTS = listOf(
+            "https://overpass.openstreetmap.fr/api/interpreter",
+            "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
             "https://overpass-api.de/api/interpreter",
-            "https://overpass.kumi.systems/api/interpreter"
+            "https://overpass.private.coffee/api/interpreter"
         )
 
         fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Int {

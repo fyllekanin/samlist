@@ -92,6 +92,7 @@ class EditorViewModel(
     private var saveJob: Job? = null
     private var liveBannerJob: Job? = null
     private var lastLocalEditAtMs: Long = 0L
+    private var hasPendingChanges: Boolean = false
 
     init {
         viewModelScope.launch {
@@ -710,7 +711,8 @@ class EditorViewModel(
     fun flushSave() {
         saveJob?.cancel()
         val state = _uiState.value
-        if (!state.isLoaded || state.isCorrupted) return
+        if (!hasPendingChanges || !state.isLoaded || state.isCorrupted) return
+        hasPendingChanges = false
         viewModelScope.launch {
             if (state.isRawMode) {
                 persistRaw()
@@ -722,6 +724,7 @@ class EditorViewModel(
 
     private fun scheduleSave() {
         lastLocalEditAtMs = System.currentTimeMillis()
+        hasPendingChanges = true
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(300)
@@ -731,6 +734,7 @@ class EditorViewModel(
 
     private fun saveImmediately() {
         lastLocalEditAtMs = System.currentTimeMillis()
+        hasPendingChanges = true
         saveJob?.cancel()
         viewModelScope.launch {
             persistStructured()
@@ -739,6 +743,7 @@ class EditorViewModel(
 
     private fun saveRawImmediately() {
         lastLocalEditAtMs = System.currentTimeMillis()
+        hasPendingChanges = true
         saveJob?.cancel()
         viewModelScope.launch {
             persistRaw()
@@ -748,6 +753,7 @@ class EditorViewModel(
     private suspend fun persistStructured() {
         val state = _uiState.value
         if (!state.isLoaded || state.isCorrupted) return
+        hasPendingChanges = false
         repository.saveStructuredNote(
             noteId = noteId,
             title = state.title,
@@ -762,6 +768,7 @@ class EditorViewModel(
     private suspend fun persistRaw() {
         val state = _uiState.value
         if (!state.isLoaded) return
+        hasPendingChanges = false
         repository.saveRawMarkdown(
             noteId = noteId,
             title = state.title,

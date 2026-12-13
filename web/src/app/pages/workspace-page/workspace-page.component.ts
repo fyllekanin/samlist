@@ -113,6 +113,17 @@ import { SamlistStoreService } from '../../services/samlist-store.service';
           >
             📂 {{ i18n.t().tabAll }}
           </button>
+          @if (store.isConnected()) {
+            <button
+              type="button"
+              class="btn"
+              style="margin-left: auto; padding: 6px 12px; font-size: 0.84rem;"
+              [disabled]="store.syncing()"
+              (click)="store.importSharedFromDrive()"
+            >
+              📥 {{ i18n.t().importSharedBtn }}
+            </button>
+          }
         </nav>
       }
 
@@ -130,11 +141,11 @@ import { SamlistStoreService } from '../../services/samlist-store.service';
           </div>
         }
 
-        @if (store.isConnected() && !store.activeCollection() && (store.tab() === 'shared' || store.importFlowRequested())) {
+        @if (store.isConnected() && !store.activeCollection() && store.importFlowRequested()) {
           <div class="info-banner">
             <div>
-              <strong>{{ i18n.t().importSharedBtn }}</strong>
-              <div style="font-size: 0.88rem; opacity: 0.9;">{{ i18n.t().importSharedHint }}</div>
+              <strong>{{ i18n.t().importFromAndroidBannerTitle }}</strong>
+              <div style="font-size: 0.88rem; opacity: 0.9;">{{ i18n.t().importFromAndroidBannerBody }}</div>
             </div>
             <button
               type="button"
@@ -197,7 +208,21 @@ import { SamlistStoreService } from '../../services/samlist-store.service';
           @if (store.visibleCollections().length === 0 && store.visibleStandaloneNotes().length === 0) {
             <div class="empty-box">
               @switch (store.tab()) {
-                @case ('shared') { {{ i18n.t().emptyShared }} }
+                @case ('shared') {
+                  <div>{{ i18n.t().emptyShared }}</div>
+                  @if (store.isConnected()) {
+                    <div style="margin-top: 14px;">
+                      <button
+                        type="button"
+                        class="btn btn-primary"
+                        [disabled]="store.syncing()"
+                        (click)="store.importSharedFromDrive()"
+                      >
+                        📥 {{ i18n.t().importSharedBtn }}
+                      </button>
+                    </div>
+                  }
+                }
                 @case ('personal') { {{ i18n.t().emptyPersonal }} }
                 @default { {{ i18n.t().emptyAll }} }
               }
