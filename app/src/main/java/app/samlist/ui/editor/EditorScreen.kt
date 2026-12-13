@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewAgenda
@@ -185,14 +186,34 @@ fun EditorScreen(
                     }
                 },
                 title = {
-                    Text(
-                        text = if (uiState.isRawMode) {
-                            stringResource(R.string.editor_raw_title)
-                        } else {
-                            stringResource(uiState.type.labelRes())
-                        },
-                        style = MaterialTheme.typography.titleMedium
-                    )
+                    Column {
+                        Text(
+                            text = if (uiState.isRawMode) {
+                                stringResource(R.string.editor_raw_title)
+                            } else {
+                                stringResource(uiState.type.labelRes())
+                            },
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        if (uiState.liveSyncActive) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary)
+                                )
+                                Text(
+                                    text = stringResource(R.string.editor_live_sync_active),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
                 },
                 actions = {
                     IconButton(onClick = { showReminderSheet = true }) {
@@ -313,6 +334,37 @@ fun EditorScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp)
         ) {
+            AnimatedVisibility(
+                visible = uiState.remoteUpdateBannerVisible,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Sync,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.editor_live_updated_from_drive),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
+            }
+
             AnimatedVisibility(visible = uiState.hasConflict) {
                 Column {
                     SyncConflictBanner(

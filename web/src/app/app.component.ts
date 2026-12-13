@@ -1,7 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CollectionCardComponent } from './components/collection-card/collection-card.component';
-import { NoteCardComponent } from './components/note-card/note-card.component';
+import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { NoteEditorModalComponent } from './components/note-editor-modal/note-editor-modal.component';
 import { ShareModalComponent } from './components/share-modal/share-modal.component';
 import { NoteType } from './models/samlist.models';
@@ -13,8 +12,8 @@ import { SamlistStoreService } from './services/samlist-store.service';
   standalone: true,
   imports: [
     FormsModule,
-    NoteCardComponent,
-    CollectionCardComponent,
+    RouterOutlet,
+    RouterLink,
     NoteEditorModalComponent,
     ShareModalComponent,
   ],
@@ -22,12 +21,12 @@ import { SamlistStoreService } from './services/samlist-store.service';
     <div class="app-shell">
       <header class="topbar">
         <div class="topbar-inner">
-          <div class="brand" (click)="store.activeCollectionId.set(null)">
+          <div class="brand" (click)="goHome()">
             <img src="/icon.svg" alt="Samlist" />
             <span>{{ i18n.t().appName }}</span>
           </div>
 
-          @if (!store.activeCollection()) {
+          @if (isHomeRoute() && store.showWorkspace() && !store.activeCollection()) {
             <div class="search-wrap">
               <span style="opacity: 0.6;">🔍</span>
               <input
@@ -57,7 +56,7 @@ import { SamlistStoreService } from './services/samlist-store.service';
                 type="button"
                 class="btn btn-primary"
                 [disabled]="store.syncing()"
-                (click)="store.connectDrive()"
+                (click)="connectAndGoHome()"
               >
                 ☁ {{ i18n.t().connectDrive }}
               </button>
@@ -72,155 +71,30 @@ import { SamlistStoreService } from './services/samlist-store.service';
               🌐 <strong style="font-size: 0.78rem;">{{ i18n.lang().toUpperCase() }}</strong>
             </button>
 
-            <button type="button" class="btn btn-primary" (click)="showCreateMenu.set(true)">
-              + {{ store.activeCollection() ? i18n.t().newList : i18n.t().newBtn }}
-            </button>
+            @if (isHomeRoute() && store.showWorkspace()) {
+              <button type="button" class="btn btn-primary" (click)="showCreateMenu.set(true)">
+                + {{ store.activeCollection() ? i18n.t().newList : i18n.t().newBtn }}
+              </button>
+            }
           </div>
         </div>
       </header>
 
-      @if (!store.activeCollection()) {
-        <nav class="desktop-tabs">
-          <button
-            type="button"
-            class="tab-pill"
-            [class.active]="store.tab() === 'shared'"
-            (click)="store.tab.set('shared')"
-          >
-            👥 {{ i18n.t().tabShared }}
-            @if (store.sharedCount() > 0) {
-              <span class="badge-count">{{ store.sharedCount() }}</span>
-            }
-          </button>
-          <button
-            type="button"
-            class="tab-pill"
-            [class.active]="store.tab() === 'personal'"
-            (click)="store.tab.set('personal')"
-          >
-            👤 {{ i18n.t().tabPersonal }}
-          </button>
-          <button
-            type="button"
-            class="tab-pill"
-            [class.active]="store.tab() === 'all'"
-            (click)="store.tab.set('all')"
-          >
-            📂 {{ i18n.t().tabAll }}
-          </button>
-        </nav>
-      }
+      <router-outlet />
 
-      <main class="main-content">
-        @if (store.syncError(); as err) {
-          <div class="info-banner info-banner-error">
-            <span>{{ err }}</span>
+      <footer
+        class="site-footer"
+        [class.site-footer-has-mobile-nav]="isHomeRoute() && store.showWorkspace() && !store.activeCollection()"
+      >
+        <div class="site-footer-inner">
+          <span>{{ i18n.t().footerServerless }}</span>
+          <div class="footer-links">
+            <a routerLink="/privacy">{{ i18n.t().footerPrivacy }}</a>
+            <a routerLink="/terms">{{ i18n.t().footerTerms }}</a>
+            <a href="https://github.com/fyllekanin/samlist" target="_blank" rel="noopener noreferrer">GitHub</a>
           </div>
-        }
-
-        @if (!store.isConnected() && !store.activeCollection()) {
-          <div class="info-banner">
-            <div>
-              <strong>{{ i18n.t().driveBannerTitle }}</strong>
-              <div style="font-size: 0.88rem; opacity: 0.9;">{{ i18n.t().driveBannerBody }}</div>
-            </div>
-            <button type="button" class="btn btn-primary" (click)="store.connectDrive()">
-              {{ i18n.t().connectDrive }}
-            </button>
-          </div>
-        }
-
-        @if (store.activeCollection(); as col) {
-          <div>
-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px; flex-wrap: wrap;">
-              <button type="button" class="btn" (click)="store.activeCollectionId.set(null)">
-                ← {{ i18n.t().back }}
-              </button>
-              <h2 style="margin: 0; flex: 1;">{{ col.title }}</h2>
-              <button type="button" class="btn btn-primary" (click)="store.sharingCollectionId.set(col.id)">
-                👥 {{ i18n.t().share }}
-              </button>
-              <button type="button" class="btn btn-danger" (click)="store.deleteCollection(col)">
-                🗑
-              </button>
-            </div>
-
-            @if (store.collectionNotes().length === 0) {
-              <div class="empty-box">{{ i18n.t().emptyCollection }}</div>
-            } @else {
-              <div class="cards-grid">
-                @for (note of store.collectionNotes(); track note.id) {
-                  <sl-note-card
-                    [note]="note"
-                    (open)="store.editingNoteId.set(note.id)"
-                    (togglePin)="store.toggleNotePin(note)"
-                  />
-                }
-              </div>
-            }
-          </div>
-        } @else {
-          @if (store.visibleCollections().length === 0 && store.visibleStandaloneNotes().length === 0) {
-            <div class="empty-box">
-              @switch (store.tab()) {
-                @case ('shared') { {{ i18n.t().emptyShared }} }
-                @case ('personal') { {{ i18n.t().emptyPersonal }} }
-                @default { {{ i18n.t().emptyAll }} }
-              }
-            </div>
-          } @else {
-            <div class="cards-grid">
-              @for (col of store.visibleCollections(); track col.id) {
-                <sl-collection-card
-                  [collection]="col"
-                  [childNotes]="store.notesForCollection(col.id)"
-                  (open)="store.activeCollectionId.set(col.id)"
-                  (togglePin)="store.toggleCollectionPin(col)"
-                />
-              }
-              @for (note of store.visibleStandaloneNotes(); track note.id) {
-                <sl-note-card
-                  [note]="note"
-                  (open)="store.editingNoteId.set(note.id)"
-                  (togglePin)="store.toggleNotePin(note)"
-                />
-              }
-            </div>
-          }
-        }
-      </main>
-
-      @if (!store.activeCollection()) {
-        <nav class="mobile-bottom-nav">
-          <button
-            type="button"
-            class="mobile-nav-btn"
-            [class.active]="store.tab() === 'shared'"
-            (click)="store.tab.set('shared')"
-          >
-            <span>👥</span>
-            <span>{{ i18n.t().tabShared }}</span>
-          </button>
-          <button
-            type="button"
-            class="mobile-nav-btn"
-            [class.active]="store.tab() === 'personal'"
-            (click)="store.tab.set('personal')"
-          >
-            <span>👤</span>
-            <span>{{ i18n.t().tabPersonal }}</span>
-          </button>
-          <button
-            type="button"
-            class="mobile-nav-btn"
-            [class.active]="store.tab() === 'all'"
-            (click)="store.tab.set('all')"
-          >
-            <span>📂</span>
-            <span>{{ i18n.t().tabAll }}</span>
-          </button>
-        </nav>
-      }
+        </div>
+      </footer>
 
       @if (showCreateMenu()) {
         <div class="modal-backdrop" (click)="showCreateMenu.set(false)">
@@ -251,6 +125,8 @@ import { SamlistStoreService } from './services/samlist-store.service';
       @if (store.editingNote(); as note) {
         <sl-note-editor-modal
           [note]="note"
+          [remoteUpdateVersion]="store.remoteUpdateVersion()"
+          [showLiveUpdatedBadge]="store.liveUpdatedNoteId() === note.id"
           (save)="store.saveNote($event)"
           (openShare)="store.sharingNoteId.set(note.id)"
           (deleteNote)="store.deleteNote(note)"
@@ -284,7 +160,24 @@ import { SamlistStoreService } from './services/samlist-store.service';
 export class AppComponent {
   readonly store = inject(SamlistStoreService);
   readonly i18n = inject(I18nService);
+  private readonly router = inject(Router);
   readonly showCreateMenu = signal(false);
+
+  isHomeRoute(): boolean {
+    return this.router.url === '/' || this.router.url === '';
+  }
+
+  goHome(): void {
+    this.store.activeCollectionId.set(null);
+    void this.router.navigateByUrl('/');
+  }
+
+  connectAndGoHome(): void {
+    if (!this.isHomeRoute()) {
+      void this.router.navigateByUrl('/');
+    }
+    void this.store.connectDrive();
+  }
 
   onCreateNote(type: NoteType): void {
     this.showCreateMenu.set(false);

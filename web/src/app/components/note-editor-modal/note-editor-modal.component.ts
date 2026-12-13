@@ -30,6 +30,9 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
           <span class="pill pill-neutral">
             {{ rawMode() ? i18n.t().rawMd : i18n.t().types[note().type] }}
           </span>
+          @if (showLiveUpdatedBadge()) {
+            <span class="pill pill-primary">↻ {{ i18n.t().liveUpdatedBadge }}</span>
+          }
           <div style="margin-left: auto; display: flex; gap: 6px;">
             <button type="button" class="btn btn-icon" (click)="openShare.emit()" [title]="i18n.t().share">
               👥
@@ -210,6 +213,8 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
 export class NoteEditorModalComponent {
   readonly i18n = inject(I18nService);
   readonly note = input.required<Note>();
+  readonly remoteUpdateVersion = input(0);
+  readonly showLiveUpdatedBadge = input(false);
 
   readonly save = output<Note>();
   readonly openShare = output<void>();
@@ -231,6 +236,7 @@ export class NoteEditorModalComponent {
   readonly editingItemId = signal<string | null>(null);
 
   private loadedNoteId: string | null = null;
+  private appliedRemoteVersion = -1;
 
   readonly isGroceryMode = computed(() => this.note().type === 'checklist' && this.category() === 'grocery');
   readonly uncheckedItems = computed(() => this.items().filter((i) => !i.isChecked));
@@ -248,15 +254,20 @@ export class NoteEditorModalComponent {
   constructor() {
     effect(() => {
       const n = this.note();
-      if (this.loadedNoteId !== n.id) {
+      const version = this.remoteUpdateVersion();
+      if (this.loadedNoteId !== n.id || this.appliedRemoteVersion !== version) {
+        const isDifferentNote = this.loadedNoteId !== n.id;
         this.loadedNoteId = n.id;
+        this.appliedRemoteVersion = version;
         this.title.set(n.title);
         this.color.set(n.color);
         this.category.set(n.category);
         this.plainText.set(n.parsed.plainText);
         this.items.set(n.parsed.items);
         this.rawDraft.set(n.rawMarkdown);
-        this.groupByAisle.set(n.category === 'grocery');
+        if (isDifferentNote) {
+          this.groupByAisle.set(n.category === 'grocery');
+        }
       }
     });
   }

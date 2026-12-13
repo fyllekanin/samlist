@@ -100,6 +100,7 @@ fun SavedStoresBottomSheet(
     var discoveredStores by remember { mutableStateOf<List<DiscoveredStore>>(emptyList()) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var pendingSaveHereCoords by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var showBgLocationDisclosure by remember { mutableStateOf(false) }
 
     val bgLocationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -388,7 +389,7 @@ fun SavedStoresBottomSheet(
                         )
                         TextButton(
                             onClick = {
-                                bgLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                                showBgLocationDisclosure = true
                             }
                         ) {
                             Text(stringResource(R.string.stores_grant_background))
@@ -623,6 +624,41 @@ fun SavedStoresBottomSheet(
             }
             Spacer(modifier = Modifier.height(8.dp))
         }
+    }
+
+    if (showBgLocationDisclosure && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        AlertDialog(
+            onDismissRequest = { showBgLocationDisclosure = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.MyLocation,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = { Text(stringResource(R.string.bg_location_disclosure_title)) },
+            text = {
+                Text(
+                    text = stringResource(R.string.bg_location_disclosure_body),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showBgLocationDisclosure = false
+                        bgLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    }
+                ) {
+                    Text(stringResource(R.string.bg_location_disclosure_accept))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBgLocationDisclosure = false }) {
+                    Text(stringResource(R.string.bg_location_disclosure_decline))
+                }
+            }
+        )
     }
 
     pendingSaveHereCoords?.let { (lat, lon) ->

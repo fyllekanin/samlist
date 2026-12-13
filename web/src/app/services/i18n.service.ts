@@ -50,6 +50,25 @@ export interface Translations {
   driveBannerTitle: string;
   driveBannerBody: string;
   clientIdPrompt: string;
+  liveUpdatedBadge: string;
+  footerPrivacy: string;
+  footerTerms: string;
+  footerServerless: string;
+  landingEyebrow: string;
+  landingTitle: string;
+  landingSubtitle: string;
+  landingTryDemo: string;
+  landingBackToOverview: string;
+  landingFeatures: { icon: string; title: string; body: string }[];
+  landingDriveTitle: string;
+  landingDriveBody: string;
+  landingPrivacyLink: string;
+  privacyTitle: string;
+  privacyUpdated: string;
+  privacySections: { heading: string; body: string }[];
+  termsTitle: string;
+  termsUpdated: string;
+  termsSections: { heading: string; body: string }[];
   colors: Record<NoteColor, string>;
   categories: Record<NoteCategory, string>;
   aisles: Record<GroceryAisle, string>;
@@ -105,6 +124,94 @@ const DICTIONARY: Record<Lang, Translations> = {
     driveBannerTitle: 'Local demo mode',
     driveBannerBody: 'Sign in with Google Drive to sync all your lists & collections between Samlist Web and Android.',
     clientIdPrompt: 'Enter your Google Web OAuth Client ID (from Google Cloud Console):',
+    liveUpdatedBadge: 'Updated from Drive',
+    footerPrivacy: 'Privacy Policy',
+    footerTerms: 'Terms of Service',
+    footerServerless: '100% serverless · Stored in your Google Drive',
+    landingEyebrow: 'Serverless shared lists & notes',
+    landingTitle: 'Shared lists, collections & smart groceries — in your own Google Drive.',
+    landingSubtitle:
+      'Samlist keeps your checklists, bullet lists, and shared collections synced between Web and Android as human-readable Markdown (.md) files. No custom servers, no lock-in.',
+    landingTryDemo: 'Try local demo',
+    landingBackToOverview: 'About Samlist',
+    landingFeatures: [
+      {
+        icon: '👥',
+        title: 'Crystal-clear sharing',
+        body: 'Dedicated Shared, Personal, and All tabs with unmistakable badges showing who shared each list.',
+      },
+      {
+        icon: '📁',
+        title: 'Shared Collections',
+        body: 'Group related lists (e.g. Skiing 2026) into a Google Drive folder and share the whole trip in one tap.',
+      },
+      {
+        icon: '🛒',
+        title: 'Smart Grocery Mode',
+        body: 'Automatic Swedish & English supermarket aisles plus natural quantity & brand parsing like "2 liter milk".',
+      },
+      {
+        icon: '🔒',
+        title: 'Your data stays yours',
+        body: 'Zero developer servers or tracking. Every list is a plain .md file living directly inside your own Google Drive.',
+      },
+    ],
+    landingDriveTitle: 'Why does Samlist request Google Drive access?',
+    landingDriveBody:
+      'Because Samlist has no backend server, your browser and Android app talk directly to Google Drive to create, read, update, and share your Samlist Markdown files and collection folders. Your data never passes through any Samlist server.',
+    landingPrivacyLink: 'Read our Privacy Policy',
+    privacyTitle: 'Privacy Policy',
+    privacyUpdated: 'Last updated: December 2026',
+    privacySections: [
+      {
+        heading: '1. Serverless by Design (No Developer Backend)',
+        body: 'Samlist ("we", "the app") is a purely client-side application for Web (samlist.app) and Android (app.samlist). We do not operate a backend server, database, analytics tracker, or ad network, and we never collect, store, sell, or share your personal data or list contents.',
+      },
+      {
+        heading: '2. Google Drive Data Usage & Limited Use Compliance',
+        body: 'When you sign in with Google, Samlist connects directly from your device to the Google Drive API solely to create, read, update, organize, and share your Samlist Markdown (.md) notes and collection folders. Samlist’s use and transfer of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements. OAuth access tokens remain strictly in your browser session or on your Android device and are never transmitted to any third party.',
+      },
+      {
+        heading: '3. Local Device Storage',
+        body: 'To support fast offline editing, Samlist caches your lists locally on your device (Room database on Android; browser localStorage in local demo mode on Web). Clearing app data or disconnecting your account removes local session state.',
+      },
+      {
+        heading: '4. Optional Location & Store Alerts (Android Only)',
+        body: 'The Android app offers optional store arrival reminders using Android geofencing and OpenStreetMap store lookups. If you explicitly opt in and grant foreground or background location permission, geofencing runs strictly on your device to notify you when you arrive at a tagged store. Your GPS location is never stored on any developer server or shared with third parties.',
+      },
+      {
+        heading: '5. Revoking Access & Deletion',
+        body: 'You can disconnect Google Drive inside Samlist at any time, delete any Samlist .md files directly in Google Drive, and revoke Samlist’s Google account permissions at https://myaccount.google.com/permissions.',
+      },
+      {
+        heading: '6. Open Source & Contact',
+        body: 'Samlist is open source under the MIT License at https://github.com/fyllekanin/samlist. For privacy questions or requests, please open an issue on the GitHub repository or contact the developer listed on the Google Play / OAuth consent screen.',
+      },
+    ],
+    termsTitle: 'Terms of Service',
+    termsUpdated: 'Last updated: December 2026',
+    termsSections: [
+      {
+        heading: '1. Using Samlist',
+        body: 'Samlist is provided free of charge under the MIT License for personal and everyday list-making across Web (samlist.app) and Android.',
+      },
+      {
+        heading: '2. Your Data & Google Drive',
+        body: 'You retain 100% ownership and control over every file and folder you create or share with Samlist. Because Samlist stores files directly in your Google Drive, your usage of Google Drive is also subject to Google’s Terms of Service.',
+      },
+      {
+        heading: '3. Shared Lists & Collaborators',
+        body: 'When you share a list or collection with another email address, Samlist applies standard Google Drive sharing permissions on your behalf. You are responsible for managing who you grant access to.',
+      },
+      {
+        heading: '4. No Warranty',
+        body: 'Samlist is provided "as is", without warranty of any kind. While we build offline caching and conflict-merging safeguards, we recommend keeping Google Drive’s built-in version history/trash in mind for critical data.',
+      },
+      {
+        heading: '5. Changes',
+        body: 'We may update these terms as Samlist evolves. Continued use of Samlist after updates constitutes acceptance of the revised terms.',
+      },
+    ],
     colors: {
       default: 'Default',
       sage: 'Sage',
@@ -186,6 +293,94 @@ const DICTIONARY: Record<Lang, Translations> = {
     driveBannerTitle: 'Lokalt demoläge',
     driveBannerBody: 'Logga in med Google Drive för att synka dina listor och samlingar mellan webben och Android.',
     clientIdPrompt: 'Ange ditt Google Web OAuth Client ID (från Google Cloud Console):',
+    liveUpdatedBadge: 'Uppdaterad från Drive',
+    footerPrivacy: 'Integritetspolicy',
+    footerTerms: 'Användarvillkor',
+    footerServerless: '100 % serverlös · Lagras i din Google Drive',
+    landingEyebrow: 'Serverlösa delade listor & anteckningar',
+    landingTitle: 'Delade listor, samlingar & smarta inköp — direkt i din egen Google Drive.',
+    landingSubtitle:
+      'Samlist synkar checklistor, punktlistor och delade samlingar mellan webben och Android som vanliga läsbara Markdown-filer (.md). Inga egna servrar, ingen inlåsning.',
+    landingTryDemo: 'Testa lokalt demoläge',
+    landingBackToOverview: 'Om Samlist',
+    landingFeatures: [
+      {
+        icon: '👥',
+        title: 'Tydlig delning',
+        body: 'Egna flikar för Delade, Personliga och Alla med tydliga etiketter som visar vem som delat varje lista.',
+      },
+      {
+        icon: '📁',
+        title: 'Delade samlingar',
+        body: 'Samla flera listor (t.ex. Skidresa 2026) i en Google Drive-mapp och dela hela resan på en gång.',
+      },
+      {
+        icon: '🛒',
+        title: 'Smart inköpsläge',
+        body: 'Automatisk sortering efter butiksavdelning samt mängd och märke direkt från text som "2 liter mjölk".',
+      },
+      {
+        icon: '🔒',
+        title: 'Din data stannar hos dig',
+        body: 'Inga utvecklarservrar eller spårning. Varje lista är en vanlig .md-fil i din egen Google Drive.',
+      },
+    ],
+    landingDriveTitle: 'Varför ber Samlist om åtkomst till Google Drive?',
+    landingDriveBody:
+      'Eftersom Samlist saknar egen server pratar webbläsaren och Android-appen direkt med Google Drive för att skapa, läsa, uppdatera och dela dina Markdown-filer och samlingsmappar. Din data passerar aldrig någon Samlist-server.',
+    landingPrivacyLink: 'Läs vår integritetspolicy',
+    privacyTitle: 'Integritetspolicy',
+    privacyUpdated: 'Senast uppdaterad: december 2026',
+    privacySections: [
+      {
+        heading: '1. Serverlös arkitektur (ingen utvecklarserver)',
+        body: 'Samlist är en ren klientapplikation för webb (samlist.app) och Android (app.samlist). Vi driver ingen egen server, databas, spårning eller annonsering och samlar aldrig in, lagrar eller säljer dina personuppgifter eller listor.',
+      },
+      {
+        heading: '2. Användning av Google Drive-data (Limited Use)',
+        body: 'När du loggar in med Google ansluter Samlist direkt från din enhet till Google Drive API enbart för att skapa, läsa, uppdatera, organisera och dela dina Samlist Markdown-filer (.md) och samlingsmappar. Samlists användning av information från Google API:er följer Google API Services User Data Policy, inklusive kraven på Limited Use. OAuth-token stannar i din webbläsarsession eller på din Android-enhet och skickas aldrig till tredje part.',
+      },
+      {
+        heading: '3. Lokal lagring på enheten',
+        body: 'För snabb offline-redigering lagrar Samlist dina listor lokalt på enheten (Room-databas på Android; webbläsarens localStorage i lokalt demoläge på webben). Du kan rensa detta när som helst genom att koppla från kontot eller rensa appdata.',
+      },
+      {
+        heading: '4. Valfria plats- och butikspåminnelser (endast Android)',
+        body: 'Android-appen erbjuder valfria butikspåminnelser via Androids geofencing och butikssökning via OpenStreetMap. Om du aktivt slår på funktionen och ger platsbehörighet i förgrunden eller bakgrunden sker geofencing helt lokalt på din enhet för att påminna dig när du kommer till en taggad butik. Din GPS-position lagras aldrig på någon server och delas aldrig med tredje part.',
+      },
+      {
+        heading: '5. Återkalla åtkomst och radera data',
+        body: 'Du kan koppla från Google Drive i Samlist när som helst, ta bort .md-filer direkt i Google Drive och återkalla Samlists behörighet på https://myaccount.google.com/permissions.',
+      },
+      {
+        heading: '6. Öppen källkod & kontakt',
+        body: 'Samlist är öppen källkod under MIT-licensen på https://github.com/fyllekanin/samlist. Vid frågor kring integritet, öppna gärna ett ärende på GitHub eller kontakta utvecklaren som anges på Google Play / OAuth-skärmen.',
+      },
+    ],
+    termsTitle: 'Användarvillkor',
+    termsUpdated: 'Senast uppdaterad: december 2026',
+    termsSections: [
+      {
+        heading: '1. Användning av Samlist',
+        body: 'Samlist tillhandahålls kostnadsfritt under MIT-licensen för personliga och delade listor på webben (samlist.app) och Android.',
+      },
+      {
+        heading: '2. Din data och Google Drive',
+        body: 'Du behåller 100 % äganderätt och kontroll över alla filer och mappar du skapar eller delar med Samlist. Eftersom filer sparas direkt i din Google Drive omfattas din Drive-användning även av Googles användarvillkor.',
+      },
+      {
+        heading: '3. Delade listor och samarbetspartners',
+        body: 'När du delar en lista eller samling med en e-postadress sätter Samlist vanliga delningsbehörigheter i Google Drive på ditt uppdrag. Du ansvarar själv för vilka personer du ger åtkomst.',
+      },
+      {
+        heading: '4. Ingen garanti',
+        body: 'Samlist tillhandahålls i befintligt skick utan garantier. Även om vi bygger offline-stöd och konflikthantering rekommenderar vi att tänka på Google Drives inbyggda versionshistorik för viktig data.',
+      },
+      {
+        heading: '5. Ändringar',
+        body: 'Vi kan uppdatera dessa villkor i takt med att Samlist utvecklas. Fortsatt användning efter uppdateringar innebär att du godkänner de uppdaterade villkoren.',
+      },
+    ],
     colors: {
       default: 'Standard',
       sage: 'Salvia',

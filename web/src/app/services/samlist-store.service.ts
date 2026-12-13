@@ -21,8 +21,11 @@ export class SamlistStoreService {
 
   readonly accessToken = signal<string | null>(null);
   readonly driveUser = signal<DriveUser | null>(null);
+  readonly demoMode = signal(false);
   readonly syncing = signal(false);
   readonly syncError = signal<string | null>(null);
+  readonly remoteUpdateVersion = signal(0);
+  readonly liveUpdatedNoteId = signal<string | null>(null);
 
   readonly activeCollectionId = signal<string | null>(null);
   readonly editingNoteId = signal<string | null>(null);
@@ -30,6 +33,10 @@ export class SamlistStoreService {
   readonly sharingCollectionId = signal<string | null>(null);
 
   readonly isConnected = computed(() => this.accessToken() !== null);
+  readonly showWorkspace = computed(() => this.isConnected() || this.demoMode());
+
+  private lastLocalSaveAt = 0;
+  private liveBadgeTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly activeCollection = computed(() => {
     const id = this.activeCollectionId();
@@ -101,6 +108,18 @@ export class SamlistStoreService {
         localStorage.setItem(STORAGE_COLLECTIONS, JSON.stringify(this.collections()));
       }
     });
+
+    // Gentle live sync poll every 20s while connected and editing a note
+    effect((onCleanup) => {
+      const token = this.accessToken();
+      const openNoteId = this.editingNoteId();
+      if (!token || !openNoteId) return;
+
+      const intervalId = setInterval(() => {
+        void this.pollDriveSilently(openNoteId);
+      }, 20_000);
+      onCleanup(() => clearInterval(intervalId));
+    });
   }
 
   notesForCollection(collectionId: string): Note[] {
@@ -143,6 +162,7 @@ export class SamlistStoreService {
       const remote = await this.drive.fetchAllData(token, this.driveUser()?.emailAddress);
       this.collections.set(remote.collections);
       this.notes.set(remote.notes);
+      this.remoteUpdateVersion.update((v) => v + 1);
     } catch (err) {
       this.syncError.set(err instanceof Error ? err.message : 'Sync failed.');
     } finally {
@@ -150,10 +170,48 @@ export class SamlistStoreService {
     }
   }
 
+  private async pollDriveSilently(openNoteId: string): Promise<void> {
+    const token = this.accessToken();
+    if (!token || this.syncing()) return;
+    // Skip poll if the user just edited locally in the last 4 seconds
+    if (Date.now() - this.lastLocalSaveAt < 4000) return;
+
+    try {
+      const beforeNote = this.notes().find((n) => n.id === openNoteId);
+      const remote = await this.drive.fetchAllData(token, this.driveUser()?.emailAddress);
+      // Re-check local edit timestamp after network round-trip
+      if (Date.now() - this.lastLocalSaveAt < 4000) return;
+
+      const afterNote = remote.notes.find((n) => n.id === openNoteId);
+      const openNoteChanged =
+        Boolean(beforeNote && afterNote) &&
+        (beforeNote!.rawMarkdown !== afterNote!.rawMarkdown || beforeNote!.title !== afterNote!.title);
+
+      this.collections.set(remote.collections);
+      this.notes.set(remote.notes);
+
+      if (openNoteChanged) {
+        this.remoteUpdateVersion.update((v) => v + 1);
+        this.liveUpdatedNoteId.set(openNoteId);
+        if (this.liveBadgeTimer) clearTimeout(this.liveBadgeTimer);
+        this.liveBadgeTimer = setTimeout(() => {
+          if (this.liveUpdatedNoteId() === openNoteId) {
+            this.liveUpdatedNoteId.set(null);
+          }
+        }, 4500);
+      }
+    } catch {
+      // Silent background poll should never disturb editing on transient network hiccups
+    }
+  }
+
   disconnectDrive(): void {
     this.accessToken.set(null);
     this.driveUser.set(null);
+    this.demoMode.set(false);
     this.syncError.set(null);
+    this.editingNoteId.set(null);
+    this.activeCollectionId.set(null);
   }
 
   async createNote(type: NoteType, collectionId: string | null = this.activeCollectionId()): Promise<void> {
@@ -218,6 +276,7 @@ export class SamlistStoreService {
   }
 
   async saveNote(updated: Note): Promise<void> {
+    this.lastLocalSaveAt = Date.now();
     this.notes.update((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
     const token = this.accessToken();
     if (token) {

@@ -277,4 +277,14 @@
     <string name="move_to_collection_title">Flytta anteckning till samling</string>
     <string name="move_to_standalone">Fristående (ingen samling)</string>
     <string name="cd_share_collection">Dela samling</string>
+
+    <!-- Background Location Prominent Disclosure (Google Play Policy) -->
+    <string name="bg_location_disclosure_title">Platsdata i bakgrunden för butikspåminnelser</string>
+    <string name="bg_location_disclosure_body">Samlist använder platsdata för att visa butikspåminnelser när du kommer till en taggad butik, även när appen är stängd eller inte används.\n\nDin plats behandlas 100 % lokalt på enheten via Androids geofencing och skickas aldrig till någon server eller tredje part. Du kan stänga av detta när som helst i systeminställningarna.</string>
+    <string name="bg_location_disclosure_accept">Fortsätt</string>
+    <string name="bg_location_disclosure_decline">Inte nu</string>
+
+    <!-- Live sync indicator -->
+    <string name="editor_live_updated_from_drive">Uppdaterad från Drive</string>
+    <string name="editor_live_sync_active">Livesynk</string>
 </resources>

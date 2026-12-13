@@ -277,4 +277,14 @@
     <string name="move_to_collection_title">Move note to collection</string>
     <string name="move_to_standalone">Standalone (no collection)</string>
     <string name="cd_share_collection">Share collection</string>
+
+    <!-- Background Location Prominent Disclosure (Google Play Policy) -->
+    <string name="bg_location_disclosure_title">Background location for store alerts</string>
+    <string name="bg_location_disclosure_body">Samlist accesses location data to trigger Store Arrival Alerts when you enter a tagged store, even when the app is closed or not in use.\n\nYour location is processed 100% on your device using Android geofencing and is never sent to any server or shared with third parties. You can disable this anytime in system settings.</string>
+    <string name="bg_location_disclosure_accept">Continue</string>
+    <string name="bg_location_disclosure_decline">Not now</string>
+
+    <!-- Live sync indicator -->
+    <string name="editor_live_updated_from_drive">Updated from Drive</string>
+    <string name="editor_live_sync_active">Live sync</string>
 </resources>

@@ -61,6 +61,8 @@ data class EditorUiState(
     val groceryHistory: List<GroceryHistoryItem> = emptyList(),
     val groupByAisle: Boolean = true,
     val isDriveConnected: Boolean = false,
+    val liveSyncActive: Boolean = false,
+    val remoteUpdateBannerVisible: Boolean = false,
     val shareFeedback: ShareFeedback? = null
 ) {
     val hasConflict: Boolean
@@ -88,6 +90,8 @@ class EditorViewModel(
     val uiState: StateFlow<EditorUiState> = _uiState.asStateFlow()
 
     private var saveJob: Job? = null
+    private var liveBannerJob: Job? = null
+    private var lastLocalEditAtMs: Long = 0L
 
     init {
         viewModelScope.launch {
@@ -108,6 +112,52 @@ class EditorViewModel(
             repository.observeAllCollections().collect { collections ->
                 _uiState.update { it.copy(availableCollections = collections) }
             }
+        }
+        startLiveSyncPolling()
+    }
+
+    private fun startLiveSyncPolling() {
+        viewModelScope.launch {
+            while (true) {
+                delay(LIVE_SYNC_INTERVAL_MS)
+                val connected = repository.isDriveConnected
+                val current = _uiState.value
+                val isShared = current.shareDirection != ShareDirection.PERSONAL || current.sharedWith.isNotEmpty()
+                _uiState.update { it.copy(liveSyncActive = connected && isShared) }
+                if (!connected || !current.isLoaded || current.hasConflict) continue
+                if (saveJob?.isActive == true) continue
+                if (System.currentTimeMillis() - lastLocalEditAtMs < LIVE_SYNC_EDIT_COOLDOWN_MS) continue
+
+                val beforeRaw = current.rawMarkdown
+                val beforeTitle = current.title
+                val beforeStatus = current.syncStatus
+                val beforeShared = current.sharedWith
+
+                val result = repository.syncNow()
+                if (result.isFailure) continue
+                // Guard again in case the user typed while Drive sync was in flight
+                if (saveJob?.isActive == true) continue
+                if (System.currentTimeMillis() - lastLocalEditAtMs < LIVE_SYNC_EDIT_COOLDOWN_MS) continue
+
+                val latest = repository.getNote(noteId) ?: continue
+                val contentChanged = latest.rawMarkdown != beforeRaw || latest.title != beforeTitle
+                val metaChanged = latest.syncStatus != beforeStatus || latest.sharedWith != beforeShared
+                if (contentChanged || metaChanged) {
+                    applyLoadedNote(latest)
+                    if (contentChanged && latest.syncStatus != SyncStatus.CONFLICT) {
+                        showRemoteUpdatedBanner()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showRemoteUpdatedBanner() {
+        liveBannerJob?.cancel()
+        _uiState.update { it.copy(remoteUpdateBannerVisible = true) }
+        liveBannerJob = viewModelScope.launch {
+            delay(4_000L)
+            _uiState.update { it.copy(remoteUpdateBannerVisible = false) }
         }
     }
 
@@ -134,7 +184,9 @@ class EditorViewModel(
                 reminderAt = note.reminderAt,
                 locationAlertEnabled = note.locationAlertEnabled,
                 targetPlaceId = note.targetPlaceId,
-                isDriveConnected = repository.isDriveConnected
+                isDriveConnected = repository.isDriveConnected,
+                liveSyncActive = repository.isDriveConnected &&
+                    (note.shareDirection != ShareDirection.PERSONAL || note.sharedWith.isNotEmpty())
             )
         }
     }
@@ -669,6 +721,7 @@ class EditorViewModel(
     }
 
     private fun scheduleSave() {
+        lastLocalEditAtMs = System.currentTimeMillis()
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(300)
@@ -677,6 +730,7 @@ class EditorViewModel(
     }
 
     private fun saveImmediately() {
+        lastLocalEditAtMs = System.currentTimeMillis()
         saveJob?.cancel()
         viewModelScope.launch {
             persistStructured()
@@ -684,6 +738,7 @@ class EditorViewModel(
     }
 
     private fun saveRawImmediately() {
+        lastLocalEditAtMs = System.currentTimeMillis()
         saveJob?.cancel()
         viewModelScope.launch {
             persistRaw()
@@ -712,6 +767,11 @@ class EditorViewModel(
             title = state.title,
             rawMarkdown = state.rawMarkdown
         )
+    }
+
+    companion object {
+        private const val LIVE_SYNC_INTERVAL_MS = 20_000L
+        private const val LIVE_SYNC_EDIT_COOLDOWN_MS = 4_000L
     }
 
     class Factory(
