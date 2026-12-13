@@ -66,7 +66,8 @@ body {
 
 button,
 input,
-textarea {
+textarea,
+select {
   font: inherit;
   color: inherit;
 }
@@ -155,12 +156,17 @@ textarea {
   transition: transform 0.12s ease, background 0.15s ease;
 }
 
-.btn:hover {
+.btn:hover:not(:disabled) {
   background: var(--surface-variant);
 }
 
-.btn:active {
+.btn:active:not(:disabled) {
   transform: scale(0.98);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .btn-primary {
@@ -175,7 +181,7 @@ textarea {
   }
 }
 
-.btn-primary:hover {
+.btn-primary:hover:not(:disabled) {
   background: var(--primary-hover);
 }
 
@@ -186,6 +192,12 @@ textarea {
 .btn-icon {
   padding: 8px;
   border-radius: 10px;
+}
+
+.btn-ghost {
+  border: none;
+  background: transparent;
+  padding: 5px;
 }
 
 .desktop-tabs {
@@ -251,6 +263,11 @@ textarea {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.info-banner-error {
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 .cards-grid {
@@ -391,7 +408,6 @@ textarea {
   font-size: 0.84rem;
 }
 
-/* Mobile bottom navigation */
 .mobile-bottom-nav {
   display: none;
 }
@@ -432,7 +448,6 @@ textarea {
   }
 }
 
-/* Modal / Dialog */
 .modal-backdrop {
   position: fixed;
   inset: 0;

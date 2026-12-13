@@ -39,12 +39,14 @@ Because **Samlist** has **no backend server**, both the Android app (`app.samlis
 2. Application type: **Web application**.
 3. Under **Authorized JavaScript origins**, add:
    - `https://samlist.app` (your production domain)
-   - `http://localhost:5173` (for local Vite development)
+   - `http://localhost:4200` (for local Angular dev server)
 4. Click **Create** and copy the **Client ID** (ends in `.apps.googleusercontent.com`).
-5. Deploy `web/` on **Cloudflare Pages**:
-   - Connect your GitHub repository (`fyllekanin/samlist`).
+5. Deploy `web/` on **Cloudflare Pages** (or any static host):
+   - Connect your GitHub repository.
    - **Root directory:** `web`
    - **Build command:** `npm run build`
-   - **Build output directory:** `dist`
-   - **Environment variable:** `VITE_GOOGLE_CLIENT_ID = <your-web-client-id>`
-   - Attach your custom domain (`samlist.app`) in Cloudflare Pages → Custom domains!
+   - **Build output directory:** `dist/samlist-web/browser`
+   - **Environment variables:**
+     - `GOOGLE_CLIENT_ID = <your-web-client-id>`
+     - `NODE_VERSION = 24.24.0` *(also specified in `web/.nvmrc`)*
+   - Attach your custom domain (e.g. `samlist.app`) in Cloudflare Pages → Custom domains!

@@ -6,14 +6,14 @@ import {
   NoteColor,
   NoteType,
   ParsedNoteContent,
-} from './types';
+} from '../models/samlist.models';
 
 const HEADER_REGEX = /^\s*<!--\s*samlist:(.+?)\s*-->\s*$/;
 const ATTR_REGEX = /([a-zA-Z_-]+)=([a-zA-Z0-9_-]+)/g;
 const CHECKLIST_REGEX = /^\s*(?:[-*+•]\s*)?\[([ xX✓✔]?)]\s*(.*)$/;
 const BULLET_REGEX = /^\s*[-*+•]\s+(.*)$/;
 
-function makeId(): string {
+export function makeId(): string {
   return typeof crypto !== 'undefined' && crypto.randomUUID
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -74,14 +74,14 @@ export function parseMarkdown(
       for (const m of match[1].matchAll(ATTR_REGEX)) {
         attrs[m[1].toLowerCase()] = m[2].toLowerCase();
       }
-      if (attrs.type === 'checklist' || attrs.type === 'bullet' || attrs.type === 'text') {
-        explicitType = attrs.type;
+      if (attrs['type'] === 'checklist' || attrs['type'] === 'bullet' || attrs['type'] === 'text') {
+        explicitType = attrs['type'];
       }
-      if (attrs.color && NOTE_COLORS.includes(attrs.color as NoteColor)) {
-        color = attrs.color as NoteColor;
+      if (attrs['color'] && NOTE_COLORS.includes(attrs['color'] as NoteColor)) {
+        color = attrs['color'] as NoteColor;
       }
-      if (attrs.category && NOTE_CATEGORIES.includes(attrs.category as NoteCategory)) {
-        category = attrs.category as NoteCategory;
+      if (attrs['category'] && NOTE_CATEGORIES.includes(attrs['category'] as NoteCategory)) {
+        category = attrs['category'] as NoteCategory;
       }
       bodyStart = firstNonBlank + 1;
     }

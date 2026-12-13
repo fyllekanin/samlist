@@ -1,4 +1,4 @@
-import { GroceryAisle } from './types';
+import { GroceryAisle } from '../models/samlist.models';
 
 export interface GroceryItemDetails {
   name: string;

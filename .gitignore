@@ -28,6 +28,7 @@ oauth_secrets.properties
 # Web App
 web/node_modules/
 web/dist/
+web/.angular/
 web/.env
 web/.env.local
 *.tsbuildinfo

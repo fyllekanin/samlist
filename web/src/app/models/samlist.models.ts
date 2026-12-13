@@ -2,6 +2,7 @@ export type NoteType = 'checklist' | 'bullet' | 'text';
 export type NoteColor = 'default' | 'sage' | 'sand' | 'sky' | 'blossom' | 'lavender';
 export type NoteCategory = 'none' | 'grocery' | 'pharmacy' | 'hardware' | 'home' | 'errand';
 export type ShareDirection = 'personal' | 'shared_by_me' | 'shared_with_me';
+export type HomeTab = 'shared' | 'personal' | 'all';
 export type GroceryAisle =
   | 'produce'
   | 'bakery'

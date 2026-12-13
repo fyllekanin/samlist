@@ -1,14 +1,62 @@
-import { GroceryAisle, NoteCategory, NoteColor, NoteType } from './lib/types';
+import { Injectable, computed, effect, signal } from '@angular/core';
+import { GroceryAisle, NoteCategory, NoteColor, NoteType } from '../models/samlist.models';
 
 export type Lang = 'sv' | 'en';
 
-export function detectInitialLang(): Lang {
-  const saved = localStorage.getItem('samlist_lang');
-  if (saved === 'sv' || saved === 'en') return saved;
-  return navigator.language.toLowerCase().startsWith('sv') ? 'sv' : 'en';
+export interface Translations {
+  appName: string;
+  tabShared: string;
+  tabPersonal: string;
+  tabAll: string;
+  searchPlaceholder: string;
+  connectDrive: string;
+  syncNow: string;
+  disconnect: string;
+  newBtn: string;
+  newList: string;
+  newCollection: string;
+  checklist: string;
+  bullet: string;
+  text: string;
+  titlePlaceholder: string;
+  textPlaceholder: string;
+  addItemPlaceholder: string;
+  addGroceryPlaceholder: string;
+  add: string;
+  checkedHeader: string;
+  clearChecked: string;
+  groupByAisle: string;
+  rawMd: string;
+  share: string;
+  shareNoteTitle: string;
+  shareCollectionTitle: string;
+  shareCollectionHint: string;
+  emailPlaceholder: string;
+  onlyYou: string;
+  delete: string;
+  close: string;
+  back: string;
+  category: string;
+  collectionPrompt: string;
+  emptyShared: string;
+  emptyPersonal: string;
+  emptyAll: string;
+  emptyCollection: string;
+  listsCountOne: string;
+  listsCountMany: (n: number) => string;
+  doneSummary: (done: number, total: number) => string;
+  sharedBy: (name: string) => string;
+  sharedWith: (emails: string[]) => string;
+  driveBannerTitle: string;
+  driveBannerBody: string;
+  clientIdPrompt: string;
+  colors: Record<NoteColor, string>;
+  categories: Record<NoteCategory, string>;
+  aisles: Record<GroceryAisle, string>;
+  types: Record<NoteType, string>;
 }
 
-export const STRINGS = {
+const DICTIONARY: Record<Lang, Translations> = {
   en: {
     appName: 'Samlist',
     tabShared: 'Shared',
@@ -16,7 +64,6 @@ export const STRINGS = {
     tabAll: 'All',
     searchPlaceholder: 'Search lists, items, people…',
     connectDrive: 'Connect Drive',
-    connected: 'Drive',
     syncNow: 'Sync',
     disconnect: 'Disconnect',
     newBtn: 'New',
@@ -42,10 +89,7 @@ export const STRINGS = {
     onlyYou: 'Only you have access.',
     delete: 'Delete',
     close: 'Close',
-    save: 'Save',
-    cancel: 'Cancel',
     back: 'Back',
-    color: 'Color',
     category: 'Category',
     collectionPrompt: 'Collection name (e.g. Skiing 2026)',
     emptyShared: 'No shared lists or collections yet.',
@@ -53,10 +97,10 @@ export const STRINGS = {
     emptyAll: 'No lists yet. Tap + New to create one!',
     emptyCollection: 'This collection is empty. Tap + New list to add one!',
     listsCountOne: '1 list',
-    listsCountMany: (n: number) => `${n} lists`,
-    doneSummary: (done: number, total: number) => `${done}/${total} done`,
-    sharedBy: (name: string) => `Shared by ${name}`,
-    sharedWith: (emails: string[]) =>
+    listsCountMany: (n) => `${n} lists`,
+    doneSummary: (done, total) => `${done}/${total} done`,
+    sharedBy: (name) => `Shared by ${name}`,
+    sharedWith: (emails) =>
       emails.length === 1 ? `Shared with ${emails[0]}` : `Shared with ${emails[0]} +${emails.length - 1}`,
     driveBannerTitle: 'Local demo mode',
     driveBannerBody: 'Sign in with Google Drive to sync all your lists & collections between Samlist Web and Android.',
@@ -68,7 +112,7 @@ export const STRINGS = {
       sky: 'Sky',
       blossom: 'Blossom',
       lavender: 'Lavender',
-    } as Record<NoteColor, string>,
+    },
     categories: {
       none: 'None',
       grocery: 'Grocery store',
@@ -76,7 +120,7 @@ export const STRINGS = {
       hardware: 'Hardware store',
       home: 'Home',
       errand: 'Errand',
-    } as Record<NoteCategory, string>,
+    },
     aisles: {
       produce: 'Produce',
       bakery: 'Bakery',
@@ -87,12 +131,12 @@ export const STRINGS = {
       drinks: 'Drinks',
       hygiene_home: 'Hygiene & Home',
       other: 'Other',
-    } as Record<GroceryAisle, string>,
+    },
     types: {
       checklist: 'Checklist',
       bullet: 'Bullet list',
       text: 'Plain text',
-    } as Record<NoteType, string>,
+    },
   },
   sv: {
     appName: 'Samlist',
@@ -101,7 +145,6 @@ export const STRINGS = {
     tabAll: 'Alla',
     searchPlaceholder: 'Sök listor, varor, personer…',
     connectDrive: 'Anslut Drive',
-    connected: 'Drive',
     syncNow: 'Synka',
     disconnect: 'Koppla från',
     newBtn: 'Ny',
@@ -127,10 +170,7 @@ export const STRINGS = {
     onlyYou: 'Bara du har åtkomst.',
     delete: 'Ta bort',
     close: 'Stäng',
-    save: 'Spara',
-    cancel: 'Avbryt',
     back: 'Tillbaka',
-    color: 'Färg',
     category: 'Kategori',
     collectionPrompt: 'Namn på samling (t.ex. Skidresa 2026)',
     emptyShared: 'Inga delade listor eller samlingar än.',
@@ -138,10 +178,10 @@ export const STRINGS = {
     emptyAll: 'Inga listor än. Tryck på + Ny för att skapa en!',
     emptyCollection: 'Samlingen är tom. Tryck på + Ny lista för att lägga till en!',
     listsCountOne: '1 lista',
-    listsCountMany: (n: number) => `${n} listor`,
-    doneSummary: (done: number, total: number) => `${done}/${total} klara`,
-    sharedBy: (name: string) => `Delad av ${name}`,
-    sharedWith: (emails: string[]) =>
+    listsCountMany: (n) => `${n} listor`,
+    doneSummary: (done, total) => `${done}/${total} klara`,
+    sharedBy: (name) => `Delad av ${name}`,
+    sharedWith: (emails) =>
       emails.length === 1 ? `Delad med ${emails[0]}` : `Delad med ${emails[0]} +${emails.length - 1}`,
     driveBannerTitle: 'Lokalt demoläge',
     driveBannerBody: 'Logga in med Google Drive för att synka dina listor och samlingar mellan webben och Android.',
@@ -153,7 +193,7 @@ export const STRINGS = {
       sky: 'Himmel',
       blossom: 'Ros',
       lavender: 'Lavendel',
-    } as Record<NoteColor, string>,
+    },
     categories: {
       none: 'Ingen',
       grocery: 'Matbutik',
@@ -161,7 +201,7 @@ export const STRINGS = {
       hardware: 'Byggvaruhus',
       home: 'Hemma',
       errand: 'Ärende',
-    } as Record<NoteCategory, string>,
+    },
     aisles: {
       produce: 'Frukt & grönt',
       bakery: 'Bröd & bageri',
@@ -172,11 +212,33 @@ export const STRINGS = {
       drinks: 'Dryck',
       hygiene_home: 'Hygien & hem',
       other: 'Övrigt',
-    } as Record<GroceryAisle, string>,
+    },
     types: {
       checklist: 'Checklista',
       bullet: 'Punktlista',
       text: 'Ren text',
-    } as Record<NoteType, string>,
+    },
   },
-} as const;
+};
+
+@Injectable({ providedIn: 'root' })
+export class I18nService {
+  readonly lang = signal<Lang>(this.detectInitialLang());
+  readonly t = computed(() => DICTIONARY[this.lang()]);
+
+  constructor() {
+    effect(() => {
+      localStorage.setItem('samlist_lang', this.lang());
+    });
+  }
+
+  toggleLang(): void {
+    this.lang.update((l) => (l === 'sv' ? 'en' : 'sv'));
+  }
+
+  private detectInitialLang(): Lang {
+    const saved = localStorage.getItem('samlist_lang');
+    if (saved === 'sv' || saved === 'en') return saved;
+    return navigator.language.toLowerCase().startsWith('sv') ? 'sv' : 'en';
+  }
+}

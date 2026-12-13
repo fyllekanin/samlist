@@ -1,0 +1,447 @@
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { ENV } from '../config/env.generated';
+import { DriveUser, HomeTab, Note, NoteCollection, NoteType } from '../models/samlist.models';
+import { makeId, parseMarkdown, serializeMarkdown } from '../utils/markdown.util';
+import { DriveApiService } from './drive-api.service';
+import { I18nService } from './i18n.service';
+
+const STORAGE_NOTES = 'samlist_web_notes_v1';
+const STORAGE_COLLECTIONS = 'samlist_web_collections_v1';
+const STORAGE_CLIENT_ID = 'samlist_google_client_id';
+
+@Injectable({ providedIn: 'root' })
+export class SamlistStoreService {
+  private readonly drive = inject(DriveApiService);
+  private readonly i18n = inject(I18nService);
+
+  readonly tab = signal<HomeTab>('all');
+  readonly search = signal('');
+  readonly notes = signal<Note[]>(this.loadInitialNotes());
+  readonly collections = signal<NoteCollection[]>(this.loadInitialCollections());
+
+  readonly accessToken = signal<string | null>(null);
+  readonly driveUser = signal<DriveUser | null>(null);
+  readonly syncing = signal(false);
+  readonly syncError = signal<string | null>(null);
+
+  readonly activeCollectionId = signal<string | null>(null);
+  readonly editingNoteId = signal<string | null>(null);
+  readonly sharingNoteId = signal<string | null>(null);
+  readonly sharingCollectionId = signal<string | null>(null);
+
+  readonly isConnected = computed(() => this.accessToken() !== null);
+
+  readonly activeCollection = computed(() => {
+    const id = this.activeCollectionId();
+    return id ? (this.collections().find((c) => c.id === id) ?? null) : null;
+  });
+
+  readonly editingNote = computed(() => {
+    const id = this.editingNoteId();
+    return id ? (this.notes().find((n) => n.id === id) ?? null) : null;
+  });
+
+  readonly sharingNote = computed(() => {
+    const id = this.sharingNoteId();
+    return id ? (this.notes().find((n) => n.id === id) ?? null) : null;
+  });
+
+  readonly sharingCollection = computed(() => {
+    const id = this.sharingCollectionId();
+    return id ? (this.collections().find((c) => c.id === id) ?? null) : null;
+  });
+
+  readonly collectionNotes = computed(() => {
+    const colId = this.activeCollectionId();
+    if (!colId) return [];
+    return this.notes()
+      .filter((n) => n.collectionId === colId)
+      .sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || b.updatedAt - a.updatedAt);
+  });
+
+  readonly sharedCount = computed(() => {
+    const cols = this.collections();
+    const validColIds = new Set(cols.map((c) => c.id));
+    const standalone = this.notes().filter((n) => !n.collectionId || !validColIds.has(n.collectionId));
+    return (
+      cols.filter((c) => c.shareDirection !== 'personal' || c.sharedWith.length > 0).length +
+      standalone.filter((n) => n.shareDirection !== 'personal' || n.sharedWith.length > 0).length
+    );
+  });
+
+  readonly visibleCollections = computed(() => {
+    const q = this.search().trim().toLowerCase();
+    const currentTab = this.tab();
+    const allNotes = this.notes();
+    return this.collections()
+      .filter((c) => this.matchesTab(currentTab, c.shareDirection, c.sharedWith))
+      .filter((c) => {
+        if (!q) return true;
+        const children = allNotes.filter((n) => n.collectionId === c.id);
+        return c.title.toLowerCase().includes(q) || children.some((n) => this.matchesNoteQuery(n, q));
+      })
+      .sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || b.updatedAt - a.updatedAt);
+  });
+
+  readonly visibleStandaloneNotes = computed(() => {
+    const q = this.search().trim().toLowerCase();
+    const currentTab = this.tab();
+    const validColIds = new Set(this.collections().map((c) => c.id));
+    return this.notes()
+      .filter((n) => !n.collectionId || !validColIds.has(n.collectionId))
+      .filter((n) => this.matchesTab(currentTab, n.shareDirection, n.sharedWith))
+      .filter((n) => this.matchesNoteQuery(n, q))
+      .sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || b.updatedAt - a.updatedAt);
+  });
+
+  constructor() {
+    effect(() => {
+      if (!this.accessToken()) {
+        localStorage.setItem(STORAGE_NOTES, JSON.stringify(this.notes()));
+        localStorage.setItem(STORAGE_COLLECTIONS, JSON.stringify(this.collections()));
+      }
+    });
+  }
+
+  notesForCollection(collectionId: string): Note[] {
+    return this.notes().filter((n) => n.collectionId === collectionId);
+  }
+
+  async connectDrive(): Promise<void> {
+    this.syncError.set(null);
+    let clientId = ENV.googleClientId.trim() || localStorage.getItem(STORAGE_CLIENT_ID)?.trim() || '';
+    if (!clientId) {
+      const entered = window.prompt(this.i18n.t().clientIdPrompt);
+      if (!entered?.trim()) return;
+      clientId = entered.trim();
+      localStorage.setItem(STORAGE_CLIENT_ID, clientId);
+    }
+
+    try {
+      this.syncing.set(true);
+      const token = await this.drive.requestAccessToken(clientId);
+      this.accessToken.set(token);
+      const user = await this.drive.fetchUser(token);
+      this.driveUser.set(user);
+      const remote = await this.drive.fetchAllData(token, user?.emailAddress);
+      this.collections.set(remote.collections);
+      this.notes.set(remote.notes);
+      this.tab.set(remote.notes.some((n) => n.shareDirection !== 'personal') ? 'shared' : 'all');
+    } catch (err) {
+      this.syncError.set(err instanceof Error ? err.message : 'Google Drive sign-in failed.');
+    } finally {
+      this.syncing.set(false);
+    }
+  }
+
+  async refreshDrive(): Promise<void> {
+    const token = this.accessToken();
+    if (!token) return;
+    this.syncing.set(true);
+    this.syncError.set(null);
+    try {
+      const remote = await this.drive.fetchAllData(token, this.driveUser()?.emailAddress);
+      this.collections.set(remote.collections);
+      this.notes.set(remote.notes);
+    } catch (err) {
+      this.syncError.set(err instanceof Error ? err.message : 'Sync failed.');
+    } finally {
+      this.syncing.set(false);
+    }
+  }
+
+  disconnectDrive(): void {
+    this.accessToken.set(null);
+    this.driveUser.set(null);
+    this.syncError.set(null);
+  }
+
+  async createNote(type: NoteType, collectionId: string | null = this.activeCollectionId()): Promise<void> {
+    const parentCol = this.collections().find((c) => c.id === collectionId) ?? null;
+    const raw = serializeMarkdown(type);
+    const newNote: Note = {
+      id: makeId(),
+      title: '',
+      type,
+      color: 'default',
+      category: 'none',
+      collectionId,
+      rawMarkdown: raw,
+      parsed: parseMarkdown(raw, type),
+      isPinned: false,
+      shareDirection: parentCol?.shareDirection ?? 'personal',
+      ownerName: parentCol?.ownerName ?? 'You',
+      sharedWith: parentCol?.sharedWith ?? [],
+      driveFileId: null,
+      updatedAt: Date.now(),
+    };
+    this.notes.update((prev) => [newNote, ...prev]);
+    this.editingNoteId.set(newNote.id);
+
+    const token = this.accessToken();
+    if (token) {
+      try {
+        const driveId = await this.drive.saveNote(token, newNote, parentCol?.driveFolderId);
+        this.notes.update((prev) => prev.map((n) => (n.id === newNote.id ? { ...n, driveFileId: driveId } : n)));
+      } catch (err) {
+        this.syncError.set(err instanceof Error ? err.message : 'Upload failed.');
+      }
+    }
+  }
+
+  async createCollection(title: string): Promise<void> {
+    const cleanTitle = title.trim();
+    if (!cleanTitle) return;
+    const col: NoteCollection = {
+      id: makeId(),
+      title: cleanTitle,
+      color: 'default',
+      isPinned: false,
+      shareDirection: 'personal',
+      ownerName: 'You',
+      sharedWith: [],
+      driveFolderId: null,
+      updatedAt: Date.now(),
+    };
+    this.collections.update((prev) => [col, ...prev]);
+    this.activeCollectionId.set(col.id);
+
+    const token = this.accessToken();
+    if (token) {
+      try {
+        const folderId = await this.drive.saveCollection(token, col);
+        this.collections.update((prev) => prev.map((c) => (c.id === col.id ? { ...c, driveFolderId: folderId } : c)));
+      } catch (err) {
+        this.syncError.set(err instanceof Error ? err.message : 'Folder creation failed.');
+      }
+    }
+  }
+
+  async saveNote(updated: Note): Promise<void> {
+    this.notes.update((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
+    const token = this.accessToken();
+    if (token) {
+      try {
+        const parentCol = this.collections().find((c) => c.id === updated.collectionId);
+        const driveId = await this.drive.saveNote(token, updated, parentCol?.driveFolderId);
+        if (!updated.driveFileId) {
+          this.notes.update((prev) => prev.map((n) => (n.id === updated.id ? { ...n, driveFileId: driveId } : n)));
+        }
+      } catch (err) {
+        this.syncError.set(err instanceof Error ? err.message : 'Save failed.');
+      }
+    }
+  }
+
+  toggleNotePin(note: Note): void {
+    void this.saveNote({ ...note, isPinned: !note.isPinned });
+  }
+
+  toggleCollectionPin(col: NoteCollection): void {
+    this.collections.update((prev) => prev.map((c) => (c.id === col.id ? { ...c, isPinned: !c.isPinned } : c)));
+  }
+
+  async deleteNote(note: Note): Promise<void> {
+    this.editingNoteId.set(null);
+    this.notes.update((prev) => prev.filter((n) => n.id !== note.id));
+    const token = this.accessToken();
+    if (token && note.driveFileId) {
+      await this.drive.trashItem(token, note.driveFileId).catch(() => {});
+    }
+  }
+
+  async deleteCollection(col: NoteCollection): Promise<void> {
+    this.activeCollectionId.set(null);
+    this.collections.update((prev) => prev.filter((c) => c.id !== col.id));
+    this.notes.update((prev) => prev.map((n) => (n.collectionId === col.id ? { ...n, collectionId: null } : n)));
+    const token = this.accessToken();
+    if (token && col.driveFolderId) {
+      await this.drive.trashItem(token, col.driveFolderId).catch(() => {});
+    }
+  }
+
+  async shareNoteWithEmail(note: Note, email: string): Promise<void> {
+    const nextShared = Array.from(new Set([...note.sharedWith, email]));
+    const updated: Note = {
+      ...note,
+      shareDirection: note.shareDirection === 'shared_with_me' ? 'shared_with_me' : 'shared_by_me',
+      sharedWith: nextShared,
+    };
+    this.notes.update((prev) => prev.map((n) => (n.id === note.id ? updated : n)));
+    const token = this.accessToken();
+    if (token) {
+      const fileId = note.driveFileId ?? (await this.drive.saveNote(token, updated));
+      await this.drive.shareItem(token, fileId, email);
+    }
+  }
+
+  async revokeNoteShare(note: Note, email: string): Promise<void> {
+    const remaining = note.sharedWith.filter((e) => e !== email);
+    this.notes.update((prev) =>
+      prev.map((n) =>
+        n.id === note.id
+          ? {
+              ...n,
+              sharedWith: remaining,
+              shareDirection:
+                n.shareDirection === 'shared_with_me'
+                  ? 'shared_with_me'
+                  : remaining.length > 0
+                    ? 'shared_by_me'
+                    : 'personal',
+            }
+          : n
+      )
+    );
+    const token = this.accessToken();
+    if (token && note.driveFileId) {
+      await this.drive.revokeShare(token, note.driveFileId, email);
+    }
+  }
+
+  async shareCollectionWithEmail(col: NoteCollection, email: string): Promise<void> {
+    const nextShared = Array.from(new Set([...col.sharedWith, email]));
+    const updated: NoteCollection = {
+      ...col,
+      shareDirection: col.shareDirection === 'shared_with_me' ? 'shared_with_me' : 'shared_by_me',
+      sharedWith: nextShared,
+    };
+    this.collections.update((prev) => prev.map((c) => (c.id === col.id ? updated : c)));
+    const token = this.accessToken();
+    if (token) {
+      const folderId = col.driveFolderId ?? (await this.drive.saveCollection(token, updated));
+      await this.drive.shareItem(token, folderId, email);
+    }
+  }
+
+  async revokeCollectionShare(col: NoteCollection, email: string): Promise<void> {
+    const remaining = col.sharedWith.filter((e) => e !== email);
+    this.collections.update((prev) =>
+      prev.map((c) =>
+        c.id === col.id
+          ? {
+              ...c,
+              sharedWith: remaining,
+              shareDirection:
+                c.shareDirection === 'shared_with_me'
+                  ? 'shared_with_me'
+                  : remaining.length > 0
+                    ? 'shared_by_me'
+                    : 'personal',
+            }
+          : c
+      )
+    );
+    const token = this.accessToken();
+    if (token && col.driveFolderId) {
+      await this.drive.revokeShare(token, col.driveFolderId, email);
+    }
+  }
+
+  private matchesTab(tab: HomeTab, dir: string, emails: string[]): boolean {
+    const isShared = dir !== 'personal' || emails.length > 0;
+    if (tab === 'shared') return isShared;
+    if (tab === 'personal') return !isShared;
+    return true;
+  }
+
+  private matchesNoteQuery(note: Note, query: string): boolean {
+    if (!query) return true;
+    return (
+      note.title.toLowerCase().includes(query) ||
+      note.rawMarkdown.toLowerCase().includes(query) ||
+      note.sharedWith.some((e) => e.toLowerCase().includes(query))
+    );
+  }
+
+  private loadInitialCollections(): NoteCollection[] {
+    try {
+      const saved = localStorage.getItem(STORAGE_COLLECTIONS);
+      if (saved) return JSON.parse(saved) as NoteCollection[];
+    } catch {
+      /* ignore */
+    }
+    return this.createDemoSeed().collections;
+  }
+
+  private loadInitialNotes(): Note[] {
+    try {
+      const saved = localStorage.getItem(STORAGE_NOTES);
+      if (saved) return JSON.parse(saved) as Note[];
+    } catch {
+      /* ignore */
+    }
+    return this.createDemoSeed().notes;
+  }
+
+  private createDemoSeed(): { collections: NoteCollection[]; notes: Note[] } {
+    const now = Date.now();
+    const skiId = 'demo-collection-ski-2026';
+    const groceryMd = serializeMarkdown('checklist', {
+      color: 'sage',
+      category: 'grocery',
+      items: [
+        { id: makeId(), text: 'Mjölk — 2 liter (Arla)', isChecked: false },
+        { id: makeId(), text: 'Nötfärs — 800 g (Ekologisk)', isChecked: false },
+        { id: makeId(), text: 'Avokado — 3 st', isChecked: false },
+        { id: makeId(), text: 'Ägg — 12 st', isChecked: true },
+      ],
+    });
+    const skiGearMd = serializeMarkdown('checklist', {
+      color: 'sky',
+      items: [
+        { id: makeId(), text: 'Skidor & pjäxor', isChecked: false },
+        { id: makeId(), text: 'Underställ', isChecked: true },
+      ],
+    });
+    return {
+      collections: [
+        {
+          id: skiId,
+          title: 'Skidresa 2026',
+          color: 'sky',
+          isPinned: false,
+          shareDirection: 'personal',
+          ownerName: 'You',
+          sharedWith: [],
+          driveFolderId: null,
+          updatedAt: now - 1000 * 60 * 15,
+        },
+      ],
+      notes: [
+        {
+          id: 'demo-note-groceries',
+          title: 'Inköpslista',
+          type: 'checklist',
+          color: 'sage',
+          category: 'grocery',
+          collectionId: null,
+          rawMarkdown: groceryMd,
+          parsed: parseMarkdown(groceryMd),
+          isPinned: true,
+          shareDirection: 'personal',
+          ownerName: 'You',
+          sharedWith: [],
+          driveFileId: null,
+          updatedAt: now - 1000 * 60 * 5,
+        },
+        {
+          id: 'demo-note-ski-gear',
+          title: 'Gemensam packning',
+          type: 'checklist',
+          color: 'sky',
+          category: 'none',
+          collectionId: skiId,
+          rawMarkdown: skiGearMd,
+          parsed: parseMarkdown(skiGearMd),
+          isPinned: false,
+          shareDirection: 'personal',
+          ownerName: 'You',
+          sharedWith: [],
+          driveFileId: null,
+          updatedAt: now - 1000 * 60 * 10,
+        },
+      ],
+    };
+  }
+}

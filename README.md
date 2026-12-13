@@ -1,6 +1,6 @@
 # Samlist
 
-**Samlist** (*Samla + Lista*) is a serverless, offline-first shared lists & notes app for **Android** and **Web** backed by human-readable **Markdown (`.md`)** files on **Google Drive**.
+**Samlist** (*Samla + Lista*) is a serverless, offline-first shared lists & notes app for **Android** and **Web** ([samlist.app](https://samlist.app)), backed by human-readable **Markdown (`.md`)** files on **Google Drive**.
 
 No custom backend servers, no subscriptions, and your lists stay 100% yours in your own Google Drive.
 
@@ -23,7 +23,7 @@ No custom backend servers, no subscriptions, and your lists stay 100% yours in y
   - Defensive `.md` parser handles manual external edits gracefully without data loss or crashes.
   - Checksum-based conflict detection with **Merge Both**, **Keep Mine**, and **Keep Drive** resolution.
 - **Bilingual (`sv` & `en`):** Full **Swedish** and **English** support out of the box with an in-app language switcher.
-- **Works Everywhere:** Native Kotlin + Jetpack Compose Android app (`app/`) **and** a responsive Web App (`web/`) deployable for free on **Cloudflare Pages** (`samlist.app`) for phones, tablets, and desktops.
+- **Works Everywhere:** Native Kotlin + Jetpack Compose Android app (`app/`) **and** a responsive Angular 22 Web App (`web/`) for phones, tablets, and desktops.
 
 ---
 
@@ -32,7 +32,7 @@ No custom backend servers, no subscriptions, and your lists stay 100% yours in y
 ```mermaid
 flowchart LR
     Android["Android App (Kotlin + Compose + Room)"] --> Drive["Google Drive REST API v3 (.md files + folders)"]
-    Web["Web App (React + Vite on Cloudflare Pages)"] --> Drive
+    Web["Web App (Angular 22)"] --> Drive
 ```
 
 Every note is stored as a standard `.md` file with an optional metadata comment:
@@ -49,8 +49,8 @@ Every note is stored as a standard `.md` file with an optional metadata comment:
 ## Project Structure
 
 - [`app/`](app/) — Native Android app (Kotlin, Jetpack Compose, Material 3, Room, WorkManager, Play Services Auth & Location)
-- [`web/`](web/) — Responsive Web App (React, TypeScript, Vite) for mobile & desktop browsers, ready for Cloudflare Pages
-- [`docs/GOOGLE_DRIVE_SETUP.md`](docs/GOOGLE_DRIVE_SETUP.md) — Step-by-step Google Cloud OAuth & Cloudflare Pages setup guide
+- [`web/`](web/) — Responsive Web App (Angular 22, TypeScript, Signals) for mobile & desktop browsers
+- [`docs/GOOGLE_DRIVE_SETUP.md`](docs/GOOGLE_DRIVE_SETUP.md) — Self-hosting & Google Cloud OAuth setup guide
 
 ---
 
@@ -68,16 +68,16 @@ Requires JDK 17 and Android SDK (API 35).
 ```
 
 ### Web App
-Requires Node.js 20+.
+Requires Node.js 22.22.3+ or 24.15+ (see [`web/.nvmrc`](web/.nvmrc)).
 
 ```bash
 cd web
 npm install
-npm run dev      # Local dev server
-npm run build    # Production bundle in web/dist/
+npm start        # Local Angular dev server (http://localhost:4200)
+npm run build    # Production bundle in web/dist/samlist-web/browser/
 ```
 
-See [`docs/GOOGLE_DRIVE_SETUP.md`](docs/GOOGLE_DRIVE_SETUP.md) for configuring Google Drive OAuth for Android and `samlist.app` on Cloudflare Pages.
+Want to run your own instance or develop with Google Drive sync? See [`docs/GOOGLE_DRIVE_SETUP.md`](docs/GOOGLE_DRIVE_SETUP.md).
 
 ---
 

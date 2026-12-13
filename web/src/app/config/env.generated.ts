@@ -1,0 +1,4 @@
+// Auto-generated before build by scripts/write-env.mjs
+export const ENV = {
+  googleClientId: "",
+} as const;
