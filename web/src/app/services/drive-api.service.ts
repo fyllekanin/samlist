@@ -29,6 +29,18 @@ interface DriveFileDto {
   properties?: Record<string, string>;
 }
 
+export class DriveAuthExpiredError extends Error {
+  constructor() {
+    super('Google Drive session expired. Click Connect Drive to reconnect.');
+    this.name = 'DriveAuthExpiredError';
+  }
+}
+
+export interface TokenResponse {
+  accessToken: string;
+  expiresIn: number;
+}
+
 export interface PickedDriveItem {
   id: string;
   name: string;
@@ -58,8 +70,10 @@ interface GoogleGlobal {
       initTokenClient: (config: {
         client_id: string;
         scope: string;
-        callback: (response: { access_token?: string; error?: string }) => void;
+        hint?: string;
+        callback: (response: { access_token?: string; expires_in?: number | string; error?: string }) => void;
       }) => { requestAccessToken: (opts?: { prompt?: string }) => void };
+      revoke?: (token: string, done?: () => void) => void;
     };
   };
   picker?: {
@@ -79,7 +93,7 @@ interface GapiGlobal {
 
 @Injectable({ providedIn: 'root' })
 export class DriveApiService {
-  requestAccessToken(clientId: string): Promise<string> {
+  requestAccessToken(clientId: string, hintEmail?: string): Promise<TokenResponse> {
     return new Promise((resolve, reject) => {
       const googleGlobal = (window as unknown as { google?: GoogleGlobal }).google;
       const oauth2 = googleGlobal?.accounts?.oauth2;
@@ -90,16 +104,26 @@ export class DriveApiService {
       const client = oauth2.initTokenClient({
         client_id: clientId,
         scope: DRIVE_SCOPE,
+        ...(hintEmail ? { hint: hintEmail } : {}),
         callback: (resp) => {
           if (resp.error || !resp.access_token) {
             reject(new Error(resp.error ?? 'Google sign-in was cancelled.'));
           } else {
-            resolve(resp.access_token);
+            const parsedExpiry = Number(resp.expires_in);
+            resolve({
+              accessToken: resp.access_token,
+              expiresIn: Number.isFinite(parsedExpiry) && parsedExpiry > 0 ? parsedExpiry : 3600,
+            });
           }
         },
       });
       client.requestAccessToken({ prompt: '' });
     });
+  }
+
+  revokeAccessToken(token: string): void {
+    const googleGlobal = (window as unknown as { google?: GoogleGlobal }).google;
+    googleGlobal?.accounts?.oauth2?.revoke?.(token, () => {});
   }
 
   async openSharedPicker(
@@ -382,6 +406,9 @@ export class DriveApiService {
         ...(init?.headers ?? {}),
       },
     });
+    if (res.status === 401) {
+      throw new DriveAuthExpiredError();
+    }
     if (!res.ok) {
       const txt = await res.text().catch(() => '');
       throw new Error(`Google Drive HTTP ${res.status}: ${txt.slice(0, 180)}`);

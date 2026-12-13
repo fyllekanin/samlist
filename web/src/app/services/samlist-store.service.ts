@@ -2,13 +2,24 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { ENV } from '../config/env.generated';
 import { DriveUser, HomeTab, Note, NoteCollection, NoteType } from '../models/samlist.models';
 import { makeId, parseMarkdown, serializeMarkdown } from '../utils/markdown.util';
-import { DriveApiService } from './drive-api.service';
+import { DriveApiService, DriveAuthExpiredError } from './drive-api.service';
 import { I18nService } from './i18n.service';
 
 const STORAGE_NOTES = 'samlist_web_notes_v1';
 const STORAGE_COLLECTIONS = 'samlist_web_collections_v1';
+const STORAGE_DRIVE_CACHE_NOTES = 'samlist_drive_cache_notes_v1';
+const STORAGE_DRIVE_CACHE_COLLECTIONS = 'samlist_drive_cache_collections_v1';
+const STORAGE_DRIVE_SESSION = 'samlist_drive_session_v1';
+const STORAGE_LAST_EMAIL = 'samlist_last_email_v1';
 const STORAGE_CLIENT_ID = 'samlist_google_client_id';
 const STORAGE_API_KEY = 'samlist_google_api_key';
+
+interface PersistedDriveSession {
+  accessToken: string;
+  expiresAt: number;
+  user: DriveUser | null;
+  clientId: string;
+}
 
 @Injectable({ providedIn: 'root' })
 export class SamlistStoreService {
@@ -108,8 +119,13 @@ export class SamlistStoreService {
   });
 
   constructor() {
+    this.restoreSavedSession();
+
     effect(() => {
-      if (!this.accessToken()) {
+      if (this.accessToken()) {
+        localStorage.setItem(STORAGE_DRIVE_CACHE_NOTES, JSON.stringify(this.notes()));
+        localStorage.setItem(STORAGE_DRIVE_CACHE_COLLECTIONS, JSON.stringify(this.collections()));
+      } else {
         localStorage.setItem(STORAGE_NOTES, JSON.stringify(this.notes()));
         localStorage.setItem(STORAGE_COLLECTIONS, JSON.stringify(this.collections()));
       }
@@ -128,6 +144,50 @@ export class SamlistStoreService {
     });
   }
 
+  private restoreSavedSession(): void {
+    try {
+      const raw = localStorage.getItem(STORAGE_DRIVE_SESSION);
+      if (!raw) return;
+      const session = JSON.parse(raw) as PersistedDriveSession;
+      if (!session?.accessToken || Date.now() >= session.expiresAt) {
+        localStorage.removeItem(STORAGE_DRIVE_SESSION);
+        return;
+      }
+
+      this.activeClientId = session.clientId || ENV.googleClientId.trim();
+      this.driveUser.set(session.user ?? null);
+
+      const cachedNotes = localStorage.getItem(STORAGE_DRIVE_CACHE_NOTES);
+      const cachedCols = localStorage.getItem(STORAGE_DRIVE_CACHE_COLLECTIONS);
+      if (cachedNotes) this.notes.set(JSON.parse(cachedNotes) as Note[]);
+      if (cachedCols) this.collections.set(JSON.parse(cachedCols) as NoteCollection[]);
+
+      this.accessToken.set(session.accessToken);
+      void this.refreshDrive();
+    } catch {
+      localStorage.removeItem(STORAGE_DRIVE_SESSION);
+    }
+  }
+
+  private saveSession(accessToken: string, expiresInSec: number, user: DriveUser | null, clientId: string): void {
+    const expiresAt = Date.now() + Math.max(60, expiresInSec - 120) * 1000;
+    const payload: PersistedDriveSession = { accessToken, expiresAt, user, clientId };
+    localStorage.setItem(STORAGE_DRIVE_SESSION, JSON.stringify(payload));
+    if (user?.emailAddress) {
+      localStorage.setItem(STORAGE_LAST_EMAIL, user.emailAddress);
+    }
+  }
+
+  private handleDriveError(err: unknown, fallback: string): void {
+    if (err instanceof DriveAuthExpiredError) {
+      localStorage.removeItem(STORAGE_DRIVE_SESSION);
+      this.accessToken.set(null);
+      this.syncError.set(err.message);
+      return;
+    }
+    this.syncError.set(err instanceof Error ? err.message : fallback);
+  }
+
   notesForCollection(collectionId: string): Note[] {
     return this.notes().filter((n) => n.collectionId === collectionId);
   }
@@ -143,19 +203,21 @@ export class SamlistStoreService {
     }
 
     this.activeClientId = clientId;
+    const hintEmail = localStorage.getItem(STORAGE_LAST_EMAIL)?.trim() || undefined;
     try {
       this.syncing.set(true);
       this.syncNotice.set(null);
-      const token = await this.drive.requestAccessToken(clientId);
-      this.accessToken.set(token);
+      const { accessToken: token, expiresIn } = await this.drive.requestAccessToken(clientId, hintEmail);
       const user = await this.drive.fetchUser(token);
       this.driveUser.set(user);
       const remote = await this.drive.fetchAllData(token, user?.emailAddress);
       this.collections.set(remote.collections);
       this.notes.set(remote.notes);
+      this.accessToken.set(token);
+      this.saveSession(token, expiresIn, user, clientId);
       this.tab.set(remote.notes.some((n) => n.shareDirection !== 'personal') ? 'shared' : 'all');
     } catch (err) {
-      this.syncError.set(err instanceof Error ? err.message : 'Google Drive sign-in failed.');
+      this.handleDriveError(err, 'Google Drive sign-in failed.');
     } finally {
       this.syncing.set(false);
     }
@@ -172,7 +234,7 @@ export class SamlistStoreService {
       this.notes.set(remote.notes);
       this.remoteUpdateVersion.update((v) => v + 1);
     } catch (err) {
-      this.syncError.set(err instanceof Error ? err.message : 'Sync failed.');
+      this.handleDriveError(err, 'Sync failed.');
     } finally {
       this.syncing.set(false);
     }
@@ -257,12 +319,22 @@ export class SamlistStoreService {
   }
 
   disconnectDrive(): void {
+    const token = this.accessToken();
+    if (token) {
+      this.drive.revokeAccessToken(token);
+    }
+    localStorage.removeItem(STORAGE_DRIVE_SESSION);
+    localStorage.removeItem(STORAGE_DRIVE_CACHE_NOTES);
+    localStorage.removeItem(STORAGE_DRIVE_CACHE_COLLECTIONS);
     this.accessToken.set(null);
     this.driveUser.set(null);
     this.demoMode.set(false);
     this.syncError.set(null);
+    this.syncNotice.set(null);
     this.editingNoteId.set(null);
     this.activeCollectionId.set(null);
+    this.notes.set(this.loadInitialNotes());
+    this.collections.set(this.loadInitialCollections());
   }
 
   async createNote(type: NoteType, collectionId: string | null = this.activeCollectionId()): Promise<void> {
@@ -293,7 +365,7 @@ export class SamlistStoreService {
         const driveId = await this.drive.saveNote(token, newNote, parentCol?.driveFolderId);
         this.notes.update((prev) => prev.map((n) => (n.id === newNote.id ? { ...n, driveFileId: driveId } : n)));
       } catch (err) {
-        this.syncError.set(err instanceof Error ? err.message : 'Upload failed.');
+        this.handleDriveError(err, 'Upload failed.');
       }
     }
   }
@@ -321,7 +393,7 @@ export class SamlistStoreService {
         const folderId = await this.drive.saveCollection(token, col);
         this.collections.update((prev) => prev.map((c) => (c.id === col.id ? { ...c, driveFolderId: folderId } : c)));
       } catch (err) {
-        this.syncError.set(err instanceof Error ? err.message : 'Folder creation failed.');
+        this.handleDriveError(err, 'Folder creation failed.');
       }
     }
   }
@@ -338,7 +410,7 @@ export class SamlistStoreService {
           this.notes.update((prev) => prev.map((n) => (n.id === updated.id ? { ...n, driveFileId: driveId } : n)));
         }
       } catch (err) {
-        this.syncError.set(err instanceof Error ? err.message : 'Save failed.');
+        this.handleDriveError(err, 'Save failed.');
       }
     }
   }
