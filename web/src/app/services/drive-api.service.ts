@@ -6,6 +6,8 @@ const DRIVE_BASE = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
+const SAMLIST_ROOT_FOLDER_NAME = 'Samlist';
+const PICKER_MIME_TYPES = 'text/markdown,text/plain,application/vnd.google-apps.folder';
 const FILE_FIELDS =
   'id,name,mimeType,modifiedTime,md5Checksum,ownedByMe,shared,trashed,parents,owners(displayName,emailAddress),permissions(id,emailAddress,displayName,role,type),properties';
 
@@ -51,6 +53,7 @@ interface GooglePickerView {
   setOwnedByMe: (owned: boolean) => GooglePickerView;
   setIncludeFolders: (include: boolean) => GooglePickerView;
   setSelectFolderEnabled: (enabled: boolean) => GooglePickerView;
+  setMimeTypes: (mimeTypes: string) => GooglePickerView;
 }
 
 interface GooglePickerBuilder {
@@ -93,6 +96,47 @@ interface GapiGlobal {
 
 @Injectable({ providedIn: 'root' })
 export class DriveApiService {
+  private cachedRootFolderId: string | null = null;
+
+  clearRootFolderCache(): void {
+    this.cachedRootFolderId = null;
+  }
+
+  async getOrCreateSamlistRootFolder(token: string): Promise<string> {
+    if (this.cachedRootFolderId) {
+      try {
+        const res = await this.driveFetch(token, `${DRIVE_BASE}/files/${this.cachedRootFolderId}?fields=id,trashed`);
+        const dto = (await res.json()) as { id?: string; trashed?: boolean };
+        if (dto.id && !dto.trashed) return dto.id;
+      } catch {
+        // Folder missing or trashed — recreate below
+      }
+      this.cachedRootFolderId = null;
+    }
+
+    const q = encodeURIComponent(
+      `mimeType = '${FOLDER_MIME}' and properties has { key='samlist_root' and value='true' } and trashed = false`
+    );
+    const listRes = await this.driveFetch(token, `${DRIVE_BASE}/files?q=${q}&spaces=drive&pageSize=1&fields=files(id)`);
+    const existing = ((await listRes.json()) as { files?: { id: string }[] }).files?.[0];
+    if (existing?.id) {
+      this.cachedRootFolderId = existing.id;
+      return existing.id;
+    }
+
+    const createRes = await this.driveFetch(token, `${DRIVE_BASE}/files?fields=id`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+      body: JSON.stringify({
+        name: SAMLIST_ROOT_FOLDER_NAME,
+        mimeType: FOLDER_MIME,
+        properties: { samlist_root: 'true' },
+      }),
+    });
+    const created = (await createRes.json()) as { id: string };
+    this.cachedRootFolderId = created.id;
+    return created.id;
+  }
   requestAccessToken(clientId: string, hintEmail?: string): Promise<TokenResponse> {
     return new Promise((resolve, reject) => {
       const googleGlobal = (window as unknown as { google?: GoogleGlobal }).google;
@@ -148,11 +192,13 @@ export class DriveApiService {
     const sharedView = new pickerApi.DocsView(pickerApi.ViewId.DOCS)
       .setOwnedByMe(false)
       .setIncludeFolders(true)
-      .setSelectFolderEnabled(true);
+      .setSelectFolderEnabled(true)
+      .setMimeTypes(PICKER_MIME_TYPES);
 
     const myDriveView = new pickerApi.DocsView(pickerApi.ViewId.DOCS)
       .setIncludeFolders(true)
-      .setSelectFolderEnabled(true);
+      .setSelectFolderEnabled(true)
+      .setMimeTypes(PICKER_MIME_TYPES);
 
     return new Promise<PickedDriveItem[]>((resolve) => {
       const builder = new pickerApi.PickerBuilder()
@@ -318,12 +364,13 @@ export class DriveApiService {
     };
     if (note.collectionId) properties['samlist_collection_id'] = note.collectionId;
 
+    const resolvedParent = parentFolderId || (await this.getOrCreateSamlistRootFolder(token));
     const metadata: Record<string, unknown> = {
       name: this.toFilename(note.title),
       mimeType: 'text/markdown',
+      parents: [resolvedParent],
       properties,
     };
-    if (parentFolderId) metadata['parents'] = [parentFolderId];
 
     const mp = this.buildMultipart(metadata, note.rawMarkdown);
     const res = await this.driveFetch(token, `${DRIVE_UPLOAD}/files?uploadType=multipart&fields=id`, {
@@ -348,12 +395,14 @@ export class DriveApiService {
       return collection.driveFolderId;
     }
 
+    const rootFolderId = await this.getOrCreateSamlistRootFolder(token);
     const res = await this.driveFetch(token, `${DRIVE_BASE}/files?fields=id`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json; charset=UTF-8' },
       body: JSON.stringify({
         name: collection.title.trim() || 'Untitled Collection',
         mimeType: FOLDER_MIME,
+        parents: [rootFolderId],
         properties: {
           samlist_collection: 'true',
           samlist_collection_id: collection.id,

@@ -34,6 +34,47 @@ class DriveRestClient(
         explicitNulls = false
     }
 
+    @Volatile
+    private var cachedRootFolderId: String? = null
+
+    override suspend fun getOrCreateSamlistRootFolder(accessToken: String): String = withContext(Dispatchers.IO) {
+        cachedRootFolderId?.let { cached ->
+            val existing = getFileMetadata(accessToken, cached)
+            if (existing != null && !existing.trashed) {
+                return@withContext cached
+            }
+            cachedRootFolderId = null
+        }
+
+        val found = listFilesByQuery(
+            accessToken = accessToken,
+            query = "mimeType = '$FOLDER_MIME_TYPE' and properties has { key='$PROP_ROOT_KEY' and value='$PROP_APP_VALUE' } and trashed = false"
+        ).firstOrNull()
+        if (found != null) {
+            cachedRootFolderId = found.id
+            return@withContext found.id
+        }
+
+        val metadata = DriveFileMetadataRequest(
+            name = SAMLIST_ROOT_FOLDER_NAME,
+            mimeType = FOLDER_MIME_TYPE,
+            properties = mapOf(PROP_ROOT_KEY to PROP_APP_VALUE)
+        )
+        val url = "$DRIVE_BASE_URL/files".toHttpUrl().newBuilder()
+            .addQueryParameter("fields", FILE_FIELDS)
+            .build()
+        val responseBody = executeForString(
+            Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $accessToken")
+                .post(json.encodeToString(metadata).toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+        )
+        val created = json.decodeFromString<DriveFileDto>(responseBody)
+        cachedRootFolderId = created.id
+        created.id
+    }
+
     override suspend fun getAboutUser(accessToken: String): DriveUserDto? = withContext(Dispatchers.IO) {
         val url = "$DRIVE_BASE_URL/about".toHttpUrl().newBuilder()
             .addQueryParameter("fields", "user(displayName,emailAddress)")
@@ -98,9 +139,11 @@ class DriveRestClient(
         title: String,
         colorKey: String
     ): DriveFileDto = withContext(Dispatchers.IO) {
+        val rootFolderId = getOrCreateSamlistRootFolder(accessToken)
         val metadata = DriveFileMetadataRequest(
             name = title.trim().ifBlank { "Untitled Collection" },
             mimeType = FOLDER_MIME_TYPE,
+            parents = listOf(rootFolderId),
             properties = mapOf(
                 PROP_COLLECTION_KEY to PROP_APP_VALUE,
                 PROP_COLLECTION_ID_KEY to collectionId,
@@ -193,10 +236,12 @@ class DriveRestClient(
                 put(PROP_COLLECTION_ID_KEY, collectionId)
             }
         }
+        val resolvedParentId = parentFolderId?.takeIf { it.isNotBlank() }
+            ?: getOrCreateSamlistRootFolder(accessToken)
         val metadata = DriveFileMetadataRequest(
             name = toMarkdownFilename(title),
             mimeType = "text/markdown",
-            parents = parentFolderId?.takeIf { it.isNotBlank() }?.let { listOf(it) },
+            parents = listOf(resolvedParentId),
             properties = props
         )
         val url = "$DRIVE_UPLOAD_URL/files".toHttpUrl().newBuilder()
@@ -372,6 +417,8 @@ class DriveRestClient(
     }
 
     companion object {
+        const val SAMLIST_ROOT_FOLDER_NAME = "Samlist"
+        const val PROP_ROOT_KEY = "samlist_root"
         const val PROP_APP_KEY = "samlist_app"
         const val PROP_APP_VALUE = "true"
         const val PROP_NOTE_ID_KEY = "samlist_note_id"

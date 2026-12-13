@@ -31,6 +31,8 @@ export interface Translations {
   shareNoteTitle: string;
   shareCollectionTitle: string;
   shareCollectionHint: string;
+  copyInviteLink: string;
+  inviteLinkCopied: string;
   emailPlaceholder: string;
   onlyYou: string;
   delete: string;
@@ -111,6 +113,8 @@ const DICTIONARY: Record<Lang, Translations> = {
     shareNoteTitle: 'Share this note',
     shareCollectionTitle: 'Share entire collection',
     shareCollectionHint: 'Every list inside this collection is automatically shared with everyone here.',
+    copyInviteLink: 'Copy import link for partner',
+    inviteLinkCopied: 'Link copied!',
     emailPlaceholder: 'person@gmail.com',
     onlyYou: 'Only you have access.',
     delete: 'Delete',
@@ -292,6 +296,8 @@ const DICTIONARY: Record<Lang, Translations> = {
     shareNoteTitle: 'Dela anteckningen',
     shareCollectionTitle: 'Dela hela samlingen',
     shareCollectionHint: 'Alla listor i den här samlingen delas automatiskt med alla nedan.',
+    copyInviteLink: 'Kopiera importlänk till partner',
+    inviteLinkCopied: 'Länk kopierad!',
     emailPlaceholder: 'person@gmail.com',
     onlyYou: 'Bara du har åtkomst.',
     delete: 'Ta bort',

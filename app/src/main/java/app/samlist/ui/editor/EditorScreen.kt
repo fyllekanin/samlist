@@ -111,6 +111,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samlist.R
@@ -193,7 +194,9 @@ fun EditorScreen(
                             } else {
                                 stringResource(uiState.type.labelRes())
                             },
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (uiState.liveSyncActive) {
                             Row(
@@ -209,13 +212,21 @@ fun EditorScreen(
                                 Text(
                                     text = stringResource(R.string.editor_live_sync_active),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showShareSheet = true }) {
+                        Icon(
+                            imageVector = Icons.Default.PersonAdd,
+                            contentDescription = stringResource(R.string.cd_share_note)
+                        )
+                    }
                     IconButton(onClick = { showReminderSheet = true }) {
                         Icon(
                             imageVector = if (uiState.hasAnyAlertActive) {
@@ -231,40 +242,6 @@ fun EditorScreen(
                             }
                         )
                     }
-                    IconButton(onClick = { showColorSheet = true }) {
-                        Icon(
-                            imageVector = Icons.Default.Palette,
-                            contentDescription = stringResource(R.string.cd_color_picker)
-                        )
-                    }
-                    IconButton(onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.togglePin()
-                    }) {
-                        Icon(
-                            imageVector = if (uiState.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                            contentDescription = stringResource(
-                                if (uiState.isPinned) R.string.cd_unpin else R.string.cd_pin
-                            )
-                        )
-                    }
-                    IconButton(onClick = { showShareSheet = true }) {
-                        Icon(
-                            imageVector = Icons.Default.PersonAdd,
-                            contentDescription = stringResource(R.string.cd_share_note)
-                        )
-                    }
-                    IconButton(onClick = viewModel::toggleRawMode) {
-                        Icon(
-                            imageVector = Icons.Default.Code,
-                            contentDescription = stringResource(R.string.cd_toggle_raw),
-                            tint = if (uiState.isRawMode) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            }
-                        )
-                    }
                     IconButton(onClick = { showMoreMenu = true }) {
                         Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.cd_more_options))
                     }
@@ -272,6 +249,55 @@ fun EditorScreen(
                         expanded = showMoreMenu,
                         onDismissRequest = { showMoreMenu = false }
                     ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(
+                                        if (uiState.isPinned) R.string.cd_unpin else R.string.cd_pin
+                                    )
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (uiState.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                    contentDescription = null
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.togglePin()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.cd_color_picker)) },
+                            leadingIcon = {
+                                Icon(Icons.Default.Palette, contentDescription = null)
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                showColorSheet = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.cd_toggle_raw)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Code,
+                                    contentDescription = null,
+                                    tint = if (uiState.isRawMode) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                viewModel.toggleRawMode()
+                            }
+                        )
+                        HorizontalDivider()
                         NoteType.entries
                             .filter { it != uiState.type }
                             .forEach { targetType ->

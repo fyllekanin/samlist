@@ -71,6 +71,7 @@ data class DriveCreatePermissionRequest(
  */
 interface DriveRemoteClient {
     suspend fun getAboutUser(accessToken: String): DriveUserDto?
+    suspend fun getOrCreateSamlistRootFolder(accessToken: String): String? = null
     suspend fun listSamlistFiles(accessToken: String): List<DriveFileDto>
     suspend fun listSamlistCollections(accessToken: String): List<DriveFileDto> = emptyList()
     suspend fun createCollectionFolder(

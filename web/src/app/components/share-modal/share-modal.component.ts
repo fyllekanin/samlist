@@ -46,6 +46,9 @@ import { I18nService } from '../../services/i18n.service';
                 </div>
               }
             </div>
+            <button type="button" class="btn" style="margin-top: 6px;" (click)="copyInvite()">
+              🔗 {{ copied() ? i18n.t().inviteLinkCopied : i18n.t().copyInviteLink }}
+            </button>
           }
         </div>
       </div>
@@ -63,11 +66,19 @@ export class ShareModalComponent {
   readonly close = output<void>();
 
   readonly email = signal('');
+  readonly copied = signal(false);
 
   submit(): void {
     const clean = this.email().trim().toLowerCase();
     if (!clean.includes('@')) return;
     this.addEmail.emit(clean);
     this.email.set('');
+  }
+
+  copyInvite(): void {
+    const url = 'https://samlist.app/?import=1';
+    void navigator.clipboard?.writeText(url);
+    this.copied.set(true);
+    setTimeout(() => this.copied.set(false), 2500);
   }
 }

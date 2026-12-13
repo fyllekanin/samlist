@@ -386,6 +386,7 @@ class DriveSyncEngine(
         val dao = collectionDao ?: return Result.success(Unit)
         val token = tokenProvider.getSilentAccessToken() ?: return Result.success(Unit)
         return runCatching {
+            val rootFolderId = remoteClient.getOrCreateSamlistRootFolder(token)
             val targetFolderId = targetCollectionId?.let { colId ->
                 val col = dao.getById(colId) ?: return@let null
                 if (col.driveFolderId.isNullOrBlank()) {
@@ -393,14 +394,16 @@ class DriveSyncEngine(
                 } else {
                     col.driveFolderId
                 }
+            } ?: rootFolderId
+            val previousFolderId = previousCollectionId?.let { dao.getById(it)?.driveFolderId } ?: rootFolderId
+            if (targetFolderId != previousFolderId) {
+                remoteClient.moveFileParents(
+                    accessToken = token,
+                    fileId = driveFileId,
+                    addParentId = targetFolderId,
+                    removeParentId = previousFolderId
+                )
             }
-            val previousFolderId = previousCollectionId?.let { dao.getById(it)?.driveFolderId }
-            remoteClient.moveFileParents(
-                accessToken = token,
-                fileId = driveFileId,
-                addParentId = targetFolderId,
-                removeParentId = previousFolderId
-            )
         }
     }
 

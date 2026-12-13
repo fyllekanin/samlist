@@ -323,6 +323,7 @@ export class SamlistStoreService {
     if (token) {
       this.drive.revokeAccessToken(token);
     }
+    this.drive.clearRootFolderCache();
     localStorage.removeItem(STORAGE_DRIVE_SESSION);
     localStorage.removeItem(STORAGE_DRIVE_CACHE_NOTES);
     localStorage.removeItem(STORAGE_DRIVE_CACHE_COLLECTIONS);
