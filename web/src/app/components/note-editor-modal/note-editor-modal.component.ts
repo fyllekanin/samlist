@@ -442,7 +442,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                       class="btn btn-ghost muted"
                       (click)="checkedExpanded.set(!checkedExpanded())"
                     >
-                      {{ checkedExpanded() ? '▾' : '▸' }} {{ i18n.t().checkedHeader }} ({{ checkedItems().length }})
+                      {{ checkedExpanded() || findQuery().trim().length > 0 ? '▾' : '▸' }} {{ i18n.t().checkedHeader }} ({{ checkedItems().length }})
                     </button>
                     <div style="display: flex; gap: 6px;">
                       <button
@@ -463,7 +463,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                       </button>
                     </div>
                   </div>
-                  @if (checkedExpanded()) {
+                  @if (checkedExpanded() || findQuery().trim().length > 0) {
                     @for (item of checkedItems(); track item.id) {
                       <div class="list-row">
                         <input type="checkbox" checked (change)="toggleItem(item.id)" />

@@ -21,6 +21,7 @@ const STORAGE_NOTES = 'samlist_web_notes_v1';
 const STORAGE_COLLECTIONS = 'samlist_web_collections_v1';
 const STORAGE_DRIVE_CACHE_NOTES = 'samlist_drive_cache_notes_v1';
 const STORAGE_DRIVE_CACHE_COLLECTIONS = 'samlist_drive_cache_collections_v1';
+const STORAGE_DIRTY_NOTES = 'samlist_dirty_notes_v1';
 const STORAGE_DRIVE_SESSION = 'samlist_drive_session_v1';
 const STORAGE_LAST_EMAIL = 'samlist_last_email_v1';
 const STORAGE_CLIENT_ID = 'samlist_google_client_id';
@@ -93,6 +94,7 @@ export class SamlistStoreService {
   private undoToastTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingDriveSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingDriveSaveNote: Note | null = null;
+  private readonly dirtyNoteIds = new Set<string>(this.loadDirtyNoteIds());
 
   readonly activeCollection = computed(() => {
     const id = this.activeCollectionId();
@@ -184,7 +186,7 @@ export class SamlistStoreService {
       window.addEventListener('online', () => {
         this.isOnline.set(true);
         if (this.accessToken()) {
-          void this.flushPendingNoteSave().then(() => this.refreshDrive());
+          void this.flushAllDirtyNotes().then(() => this.refreshDrive());
         }
       });
       window.addEventListener('offline', () => {
@@ -349,13 +351,25 @@ export class SamlistStoreService {
 
   async refreshDrive(): Promise<void> {
     const token = this.accessToken();
-    if (!token) return;
+    if (!token || !this.isOnline()) return;
     this.syncing.set(true);
     this.syncError.set(null);
     try {
+      await this.flushAllDirtyNotes();
       const remote = await this.drive.fetchAllData(token, this.driveUser()?.emailAddress);
+      const stillDirty = this.dirtyNoteIds;
+      const localById = new Map(this.notes().map((n) => [n.id, n]));
+      const mergedNotes = remote.notes.map((rn) =>
+        stillDirty.has(rn.id) && localById.has(rn.id) ? localById.get(rn.id)! : rn
+      );
+      for (const dirtyId of stillDirty) {
+        const localOnly = localById.get(dirtyId);
+        if (localOnly && !mergedNotes.some((n) => n.id === dirtyId)) {
+          mergedNotes.unshift(localOnly);
+        }
+      }
       this.collections.set(remote.collections);
-      this.notes.set(remote.notes);
+      this.notes.set(mergedNotes);
       this.remoteUpdateVersion.update((v) => v + 1);
     } catch (err) {
       this.handleDriveError(err, 'Sync failed.');
@@ -445,6 +459,7 @@ export class SamlistStoreService {
       items: nextItems,
       color: note.color,
       category: note.category,
+      isArchived: Boolean(note.parsed.isArchived),
     });
     const updated: Note = {
       ...note,
@@ -785,6 +800,8 @@ export class SamlistStoreService {
     localStorage.removeItem(STORAGE_DRIVE_SESSION);
     localStorage.removeItem(STORAGE_DRIVE_CACHE_NOTES);
     localStorage.removeItem(STORAGE_DRIVE_CACHE_COLLECTIONS);
+    localStorage.removeItem(STORAGE_DIRTY_NOTES);
+    this.dirtyNoteIds.clear();
     this.accessToken.set(null);
     this.driveUser.set(null);
     this.demoMode.set(false);
@@ -820,9 +837,12 @@ export class SamlistStoreService {
 
     const token = this.accessToken();
     if (token) {
+      this.markDirty(newNote.id);
+      if (!this.isOnline()) return;
       try {
         const driveId = await this.drive.saveNote(token, newNote, parentCol?.driveFolderId);
         this.notes.update((prev) => prev.map((n) => (n.id === newNote.id ? { ...n, driveFileId: driveId } : n)));
+        this.clearDirty(newNote.id);
       } catch (err) {
         this.handleDriveError(err, 'Upload failed.');
       }
@@ -869,11 +889,14 @@ export class SamlistStoreService {
 
     if (!this.accessToken()) return;
 
+    this.markDirty(updated.id);
     this.pendingDriveSaveNote = updated;
     if (this.pendingDriveSaveTimer) {
       clearTimeout(this.pendingDriveSaveTimer);
       this.pendingDriveSaveTimer = null;
     }
+
+    if (!this.isOnline()) return;
 
     if (immediate) {
       void this.flushPendingNoteSave();
@@ -895,10 +918,33 @@ export class SamlistStoreService {
     if (!toSave) return;
 
     const token = this.accessToken();
-    if (!token) return;
+    if (!token || !this.isOnline()) return;
 
+    await this.pushSingleNoteToDrive(token, toSave, true);
+  }
+
+  async flushAllDirtyNotes(): Promise<void> {
+    if (this.pendingDriveSaveTimer) {
+      clearTimeout(this.pendingDriveSaveTimer);
+      this.pendingDriveSaveTimer = null;
+    }
+    this.pendingDriveSaveNote = null;
+    const token = this.accessToken();
+    if (!token || !this.isOnline() || this.dirtyNoteIds.size === 0) return;
+
+    const ids = Array.from(this.dirtyNoteIds);
+    for (const id of ids) {
+      const note = this.notes().find((n) => n.id === id);
+      if (!note) {
+        this.clearDirty(id);
+        continue;
+      }
+      await this.pushSingleNoteToDrive(token, note, false);
+    }
+  }
+
+  private async pushSingleNoteToDrive(token: string, toSave: Note, notifyLive: boolean): Promise<void> {
     try {
-      // Pull freshest driveFileId in case note was just created
       const latestLocal = this.notes().find((n) => n.id === toSave.id) ?? toSave;
       const mergedToSave: Note = { ...toSave, driveFileId: toSave.driveFileId ?? latestLocal.driveFileId };
       const parentCol = this.collections().find((c) => c.id === mergedToSave.collectionId);
@@ -906,16 +952,48 @@ export class SamlistStoreService {
       if (!mergedToSave.driveFileId) {
         this.notes.update((prev) => prev.map((n) => (n.id === mergedToSave.id ? { ...n, driveFileId: driveId } : n)));
       }
-      const isShared = mergedToSave.shareDirection !== 'personal' || mergedToSave.sharedWith.length > 0;
-      if (isShared) {
-        const myName =
-          this.driveUser()?.displayName?.trim() ||
-          this.driveUser()?.emailAddress?.split('@')[0]?.trim() ||
-          'Partner';
-        this.liveSync.notifyUpdated(myName);
+      this.clearDirty(mergedToSave.id);
+      if (notifyLive) {
+        const isShared = mergedToSave.shareDirection !== 'personal' || mergedToSave.sharedWith.length > 0;
+        if (isShared) {
+          const myName =
+            this.driveUser()?.displayName?.trim() ||
+            this.driveUser()?.emailAddress?.split('@')[0]?.trim() ||
+            'Partner';
+          this.liveSync.notifyUpdated(myName);
+        }
       }
     } catch (err) {
+      this.markDirty(toSave.id);
       this.handleDriveError(err, 'Save failed.');
+    }
+  }
+
+  private loadDirtyNoteIds(): string[] {
+    try {
+      const raw = localStorage.getItem(STORAGE_DIRTY_NOTES);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private markDirty(noteId: string): void {
+    this.dirtyNoteIds.add(noteId);
+    try {
+      localStorage.setItem(STORAGE_DIRTY_NOTES, JSON.stringify(Array.from(this.dirtyNoteIds)));
+    } catch {
+      // ignore
+    }
+  }
+
+  private clearDirty(noteId: string): void {
+    if (!this.dirtyNoteIds.delete(noteId)) return;
+    try {
+      localStorage.setItem(STORAGE_DIRTY_NOTES, JSON.stringify(Array.from(this.dirtyNoteIds)));
+    } catch {
+      // ignore
     }
   }
 

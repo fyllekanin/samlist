@@ -307,6 +307,14 @@ class LivePresenceClient(
                                 )
                             )
                         }
+                        "resync_needed" -> {
+                            _remoteUpdates.tryEmit(
+                                RemoteUpdateSignal(
+                                    byName = "",
+                                    timestampMs = System.currentTimeMillis()
+                                )
+                            )
+                        }
                     }
                 }
 

@@ -239,6 +239,11 @@ export class LiveSyncService {
           by: msg.by?.trim() || 'Partner',
           ts: msg.ts ?? Date.now(),
         });
+      } else if (msg.type === 'resync_needed') {
+        this.onUpdatedCallback?.({
+          by: '',
+          ts: Date.now(),
+        });
       }
     } catch {
       // Ignore malformed or undecryptable frames

@@ -82,11 +82,16 @@ export default {
 };
 
 export class NoteRoom extends DurableObject<Env> {
-  private seq = 0;
+  private lastSeq = 0;
   private recentOps: BufferedEncryptedOp[] = [];
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+  }
+
+  private nextSeq(): number {
+    this.lastSeq = Math.max(Date.now(), this.lastSeq + 1);
+    return this.lastSeq;
   }
 
   override async fetch(request: Request): Promise<Response> {
@@ -110,29 +115,39 @@ export class NoteRoom extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(meta);
 
-    // Tell the client the latest sequence number so it can request replay on blip reconnects
-    this.safeSend(server, JSON.stringify({ type: 'welcome', seq: this.seq }));
+    const welcomeSeq = Math.max(Date.now(), this.lastSeq);
+    this.lastSeq = welcomeSeq;
+    // Tell the client the latest monotonic timestamp seq so it survives hibernation restarts
+    this.safeSend(server, JSON.stringify({ type: 'welcome', seq: welcomeSeq }));
 
     // Replay missed E2E-encrypted ops if reconnecting after a brief signal drop
-    if (sinceSeq > 0 && this.recentOps.length > 0) {
+    if (sinceSeq > 0) {
       const now = Date.now();
       this.recentOps = this.recentOps.filter((entry) => now - entry.ts <= MAX_BUFFER_AGE_MS);
-      for (const entry of this.recentOps) {
-        if (entry.seq > sinceSeq && entry.clientId !== clientId) {
-          this.safeSend(
-            server,
-            JSON.stringify({
-              type: 'op',
-              seq: entry.seq,
-              by: entry.by,
-              clientId: entry.clientId,
-              iv: entry.iv,
-              ct: entry.ct,
-              ts: entry.ts,
-              replay: true,
-            })
-          );
+      const bufferCoversGap =
+        this.recentOps.length > 0 && this.recentOps[0].seq <= sinceSeq;
+      if (this.recentOps.length > 0) {
+        for (const entry of this.recentOps) {
+          if (entry.seq > sinceSeq && entry.clientId !== clientId) {
+            this.safeSend(
+              server,
+              JSON.stringify({
+                type: 'op',
+                seq: entry.seq,
+                by: entry.by,
+                clientId: entry.clientId,
+                iv: entry.iv,
+                ct: entry.ct,
+                ts: entry.ts,
+                replay: true,
+              })
+            );
+          }
         }
+      }
+      // If the room hibernated or overflowed the 30-op RAM buffer, tell client to pull once from Drive
+      if (!bufferCoversGap && now - sinceSeq > 3_000) {
+        this.safeSend(server, JSON.stringify({ type: 'resync_needed' }));
       }
     }
 
@@ -188,9 +203,9 @@ export class NoteRoom extends DurableObject<Env> {
         if (typeof parsed.iv !== 'string' || typeof parsed.ct !== 'string') return;
         const by = (parsed.by ?? current.name).trim().slice(0, 40) || current.name;
         const ts = Date.now();
-        this.seq += 1;
+        const opSeq = this.nextSeq();
         const entry: BufferedEncryptedOp = {
-          seq: this.seq,
+          seq: opSeq,
           by,
           clientId: current.clientId,
           iv: parsed.iv,

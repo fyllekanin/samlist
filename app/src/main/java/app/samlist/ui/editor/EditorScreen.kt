@@ -1980,7 +1980,7 @@ private fun ChecklistEditor(
     val checked = filteredItems.filter { it.isChecked }
     val allDoneCelebration = items.isNotEmpty() && items.none { !it.isChecked } && q.isEmpty()
     val chevronRotation by animateFloatAsState(
-        targetValue = if (checkedExpanded) 0f else -90f,
+        targetValue = if (checkedExpanded || q.isNotEmpty()) 0f else -90f,
         label = "checked_chevron"
     )
 
@@ -2355,7 +2355,7 @@ private fun ChecklistEditor(
                 }
             }
 
-            if (checkedExpanded) {
+            if (checkedExpanded || q.isNotEmpty()) {
                 itemsIndexed(checked, key = { _, item -> item.id }) { _, item ->
                     AnimatedVisibility(
                         visible = true,

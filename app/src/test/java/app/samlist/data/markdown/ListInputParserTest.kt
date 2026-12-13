@@ -4,6 +4,7 @@ import app.samlist.data.model.ListItem
 import app.samlist.data.model.NoteCategory
 import app.samlist.data.model.NoteColor
 import app.samlist.data.model.NoteType
+import app.samlist.data.sync.NoteConflictMerger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -71,5 +72,28 @@ class ListInputParserTest {
         val parsed = MarkdownNoteParser.parse(raw)
         assertTrue(parsed.isArchived)
         assertEquals(1, parsed.items.size)
+    }
+
+    @Test
+    fun `conflict merger preserves archived flag and color`() {
+        val local = MarkdownNoteParser.serialize(
+            type = NoteType.CHECKLIST,
+            items = listOf(ListItem(text = "Mjölk", isChecked = true)),
+            color = NoteColor.SAGE,
+            category = NoteCategory.GROCERY,
+            isArchived = true
+        )
+        val remote = MarkdownNoteParser.serialize(
+            type = NoteType.CHECKLIST,
+            items = listOf(ListItem(text = "Bröd", isChecked = false)),
+            color = NoteColor.DEFAULT,
+            category = NoteCategory.GROCERY,
+            isArchived = false
+        )
+        val merged = NoteConflictMerger.merge(NoteType.CHECKLIST, local, remote)
+        val parsed = MarkdownNoteParser.parse(merged)
+        assertTrue(parsed.isArchived)
+        assertEquals(NoteColor.SAGE, parsed.color)
+        assertEquals(2, parsed.items.size)
     }
 }

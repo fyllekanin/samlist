@@ -194,7 +194,7 @@ class EditorViewModel(
         }
         viewModelScope.launch {
             livePresenceClient.remoteUpdates.collect { signal ->
-                pullSingleNoteAndRefresh(updatedBy = signal.byName)
+                pullSingleNoteAndRefresh(updatedBy = signal.byName.takeIf { it.isNotBlank() })
             }
         }
         viewModelScope.launch {
@@ -285,7 +285,8 @@ class EditorViewModel(
                     type = NoteType.TEXT,
                     plainText = conflict.remoteText,
                     color = state.color,
-                    category = state.category
+                    category = state.category,
+                    isArchived = state.isArchived
                 )
                 state.copy(plainText = conflict.remoteText, rawMarkdown = raw, liveRowConflict = null)
             } else {
@@ -300,7 +301,8 @@ class EditorViewModel(
                         type = state.type,
                         items = updatedItems,
                         color = state.color,
-                        category = state.category
+                        category = state.category,
+                        isArchived = state.isArchived
                     )
                     state.copy(items = updatedItems, rawMarkdown = raw, liveRowConflict = null)
                 }
@@ -322,7 +324,8 @@ class EditorViewModel(
                     type = NoteType.TEXT,
                     plainText = merged,
                     color = state.color,
-                    category = state.category
+                    category = state.category,
+                    isArchived = state.isArchived
                 )
                 state.copy(plainText = merged, rawMarkdown = raw, liveRowConflict = null)
             }
@@ -340,7 +343,8 @@ class EditorViewModel(
                     type = state.type,
                     items = updatedItems,
                     color = state.color,
-                    category = state.category
+                    category = state.category,
+                    isArchived = state.isArchived
                 )
                 state.copy(items = updatedItems, rawMarkdown = raw, liveRowConflict = null)
             }
@@ -846,7 +850,8 @@ class EditorViewModel(
                 type = NoteType.TEXT,
                 plainText = text,
                 color = state.color,
-                category = state.category
+                category = state.category,
+                isArchived = state.isArchived
             )
             state.copy(plainText = text, rawMarkdown = raw)
         }
@@ -1057,7 +1062,8 @@ class EditorViewModel(
                     type = state.type,
                     items = working,
                     color = state.color,
-                    category = state.category
+                    category = state.category,
+                    isArchived = state.isArchived
                 )
                 state.copy(items = working, rawMarkdown = raw, editorFeedback = feedback)
             }
@@ -1106,7 +1112,8 @@ class EditorViewModel(
                 type = state.type,
                 items = updatedItems,
                 color = state.color,
-                category = state.category
+                category = state.category,
+                isArchived = state.isArchived
             )
             state.copy(items = updatedItems, rawMarkdown = raw)
         }
@@ -1144,7 +1151,8 @@ class EditorViewModel(
                 type = state.type,
                 items = updatedItems,
                 color = state.color,
-                category = state.category
+                category = state.category,
+                isArchived = state.isArchived
             )
             state.copy(items = updatedItems, rawMarkdown = raw)
         }
@@ -1175,7 +1183,8 @@ class EditorViewModel(
                 type = state.type,
                 items = updatedItems,
                 color = state.color,
-                category = state.category
+                category = state.category,
+                isArchived = state.isArchived
             )
             state.copy(items = updatedItems, rawMarkdown = raw)
         }
@@ -1213,7 +1222,8 @@ class EditorViewModel(
                 type = state.type,
                 items = updatedItems,
                 color = state.color,
-                category = state.category
+                category = state.category,
+                isArchived = state.isArchived
             )
             state.copy(items = updatedItems, rawMarkdown = raw)
         }
@@ -1260,7 +1270,8 @@ class EditorViewModel(
                 type = state.type,
                 items = list,
                 color = state.color,
-                category = state.category
+                category = state.category,
+                isArchived = state.isArchived
             )
             state.copy(items = list, rawMarkdown = raw)
         }
@@ -1279,7 +1290,8 @@ class EditorViewModel(
                 type = state.type,
                 items = updatedItems,
                 color = state.color,
-                category = state.category
+                category = state.category,
+                isArchived = state.isArchived
             )
             state.copy(
                 items = updatedItems,
@@ -1304,7 +1316,8 @@ class EditorViewModel(
                 type = state.type,
                 items = remaining,
                 color = state.color,
-                category = state.category
+                category = state.category,
+                isArchived = state.isArchived
             )
             state.copy(
                 items = remaining,
@@ -1325,7 +1338,8 @@ class EditorViewModel(
                 type = state.type,
                 items = unchecked,
                 color = state.color,
-                category = state.category
+                category = state.category,
+                isArchived = state.isArchived
             )
             state.copy(items = unchecked, rawMarkdown = raw)
         }
@@ -1348,6 +1362,7 @@ class EditorViewModel(
                     type = parsed.type,
                     color = parsed.color,
                     category = parsed.category,
+                    isArchived = parsed.isArchived,
                     plainText = parsed.plainText,
                     items = parsed.items,
                     formatWarnings = parsed.formatWarnings,
@@ -1364,7 +1379,8 @@ class EditorViewModel(
                     plainText = current.plainText,
                     items = current.items,
                     color = current.color,
-                    category = current.category
+                    category = current.category,
+                    isArchived = current.isArchived
                 )
             }
             _uiState.update { it.copy(isRawMode = true, rawMarkdown = latestRaw) }
@@ -1387,7 +1403,8 @@ class EditorViewModel(
             plainText = current.plainText,
             items = current.items,
             color = current.color,
-            category = current.category
+            category = current.category,
+            isArchived = current.isArchived
         )
         _uiState.update {
             it.copy(

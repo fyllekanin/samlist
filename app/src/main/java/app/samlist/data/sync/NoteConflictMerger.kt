@@ -21,6 +21,7 @@ object NoteConflictMerger {
         val remoteParsed = MarkdownNoteParser.parse(remoteMarkdown, fallbackType = type)
         val mergedColor = if (localParsed.color != NoteColor.DEFAULT) localParsed.color else remoteParsed.color
         val mergedCategory = if (localParsed.category != NoteCategory.NONE) localParsed.category else remoteParsed.category
+        val mergedArchived = localParsed.isArchived || remoteParsed.isArchived
 
         return when (type) {
             NoteType.CHECKLIST -> {
@@ -45,7 +46,8 @@ object NoteConflictMerger {
                     type = NoteType.CHECKLIST,
                     items = mergedByKey.values.toList(),
                     color = mergedColor,
-                    category = mergedCategory
+                    category = mergedCategory,
+                    isArchived = mergedArchived
                 )
             }
 
@@ -59,7 +61,8 @@ object NoteConflictMerger {
                     type = NoteType.BULLET_LIST,
                     items = mergedByKey.values.toList(),
                     color = mergedColor,
-                    category = mergedCategory
+                    category = mergedCategory,
+                    isArchived = mergedArchived
                 )
             }
 
@@ -76,7 +79,8 @@ object NoteConflictMerger {
                     type = NoteType.TEXT,
                     plainText = combined,
                     color = mergedColor,
-                    category = mergedCategory
+                    category = mergedCategory,
+                    isArchived = mergedArchived
                 )
             }
         }
