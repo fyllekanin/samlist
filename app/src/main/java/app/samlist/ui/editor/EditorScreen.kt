@@ -115,6 +115,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
@@ -638,7 +639,9 @@ fun EditorScreen(
                     BulletListEditor(
                         items = uiState.items,
                         peerByIndex = peerByIndex,
+                        peerDrafts = uiState.peerDrafts,
                         onFocusIndexChanged = viewModel::onItemFocusChanged,
+                        onDraftActivity = viewModel::onDraftItemActivity,
                         onAddItem = { text ->
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.addListItem(text)
@@ -666,7 +669,9 @@ fun EditorScreen(
                     ChecklistEditor(
                         items = uiState.items,
                         peerByIndex = peerByIndex,
+                        peerDrafts = uiState.peerDrafts,
                         onFocusIndexChanged = viewModel::onItemFocusChanged,
+                        onDraftActivity = viewModel::onDraftItemActivity,
                         isGroceryMode = uiState.isGroceryMode,
                         groupByAisle = uiState.groupByAisle,
                         groceryHistory = uiState.groceryHistory,
@@ -1457,7 +1462,9 @@ private fun RawMarkdownEditor(
 private fun BulletListEditor(
     items: List<ListItem>,
     peerByIndex: Map<Int, String>,
+    peerDrafts: Map<String, String>,
     onFocusIndexChanged: (Int, Boolean) -> Unit,
+    onDraftActivity: (String, Boolean) -> Unit,
     onAddItem: (String) -> Unit,
     onUpdateItem: (String, String) -> Unit,
     onMoveUp: (String) -> Unit,
@@ -1544,15 +1551,25 @@ private fun BulletListEditor(
         }
 
         item(key = "add_bullet_row") {
-            AddListItemRow(
-                value = draft,
-                placeholder = stringResource(R.string.editor_add_bullet),
-                onValueChange = { draft = it },
-                onSubmit = {
-                    onAddItem(draft)
-                    draft = ""
+            Column {
+                peerDrafts.forEach { (peerName, draftText) ->
+                    PeerDraftPreviewRow(peerName = peerName, draftText = draftText)
                 }
-            )
+                AddListItemRow(
+                    value = draft,
+                    placeholder = stringResource(R.string.editor_add_bullet),
+                    onValueChange = {
+                        draft = it
+                        onDraftActivity(it, true)
+                    },
+                    onFocusChanged = { focused -> onDraftActivity(if (focused) draft else "", focused) },
+                    onSubmit = {
+                        onAddItem(draft)
+                        draft = ""
+                        onDraftActivity("", true)
+                    }
+                )
+            }
         }
     }
 }
@@ -1561,7 +1578,9 @@ private fun BulletListEditor(
 private fun ChecklistEditor(
     items: List<ListItem>,
     peerByIndex: Map<Int, String>,
+    peerDrafts: Map<String, String>,
     onFocusIndexChanged: (Int, Boolean) -> Unit,
+    onDraftActivity: (String, Boolean) -> Unit,
     isGroceryMode: Boolean,
     groupByAisle: Boolean,
     groceryHistory: List<GroceryHistoryItem>,
@@ -1816,15 +1835,23 @@ private fun ChecklistEditor(
 
         item(key = "add_checklist_row") {
             Column {
+                peerDrafts.forEach { (peerName, draftText) ->
+                    PeerDraftPreviewRow(peerName = peerName, draftText = draftText)
+                }
                 AddListItemRow(
                     value = draft,
                     placeholder = stringResource(
                         if (isGroceryMode) R.string.grocery_add_placeholder else R.string.editor_add_checklist
                     ),
-                    onValueChange = { draft = it },
+                    onValueChange = {
+                        draft = it
+                        onDraftActivity(it, true)
+                    },
+                    onFocusChanged = { focused -> onDraftActivity(if (focused) draft else "", focused) },
                     onSubmit = {
                         onAddItem(draft)
                         draft = ""
+                        onDraftActivity("", true)
                     }
                 )
                 if (autocompleteMatches.isNotEmpty()) {
@@ -2174,10 +2201,49 @@ private fun ReorderButtons(
 }
 
 @Composable
+private fun PeerDraftPreviewRow(
+    peerName: String,
+    draftText: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f))
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(10.dp)
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Default.Add,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = draftText,
+            style = MaterialTheme.typography.bodyLarge.copy(fontStyle = FontStyle.Italic),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        PeerRowBadge(name = peerName)
+    }
+}
+
+@Composable
 private fun AddListItemRow(
     value: String,
     placeholder: String,
     onValueChange: (String) -> Unit,
+    onFocusChanged: (Boolean) -> Unit = {},
     onSubmit: () -> Unit
 ) {
     Row(
@@ -2217,6 +2283,7 @@ private fun AddListItemRow(
             },
             modifier = Modifier
                 .weight(1f)
+                .onFocusChanged { focus -> onFocusChanged(focus.isFocused) }
                 .padding(vertical = 10.dp)
         )
         if (value.isNotBlank()) {

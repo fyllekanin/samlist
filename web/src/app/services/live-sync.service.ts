@@ -14,7 +14,7 @@ export interface RemoteUpdateEvent {
 }
 
 export interface LiveOp {
-  op: 'toggle' | 'edit' | 'add' | 'delete' | 'reorder' | 'clear_checked' | 'uncheck_all' | 'title' | 'text';
+  op: 'toggle' | 'edit' | 'add' | 'draft' | 'delete' | 'reorder' | 'clear_checked' | 'uncheck_all' | 'title' | 'text';
   index?: number;
   from?: number;
   to?: number;

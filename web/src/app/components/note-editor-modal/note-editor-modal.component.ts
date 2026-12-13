@@ -269,13 +269,23 @@ import { makeId, parseMarkdown, serializeMarkdown } from '../../utils/markdown.u
                 }
               }
 
+              @for (entry of peerDraftEntries(); track entry.name) {
+                <div class="list-row list-row-peer-focused" style="margin-top: 4px;">
+                  <span style="color: var(--primary); font-weight: 700;">+</span>
+                  <span class="list-row-input" style="font-style: italic; opacity: 0.85;">{{ entry.text }}</span>
+                  <span class="peer-row-badge">{{ entry.name }}</span>
+                </div>
+              }
+
               <form (ngSubmit)="addItem()" class="list-row" style="margin-top: 8px;">
                 <span style="color: var(--primary); font-weight: 700; font-size: 1.1rem;">+</span>
                 <input
                   class="list-row-input"
                   name="draftItem"
                   [ngModel]="draftItem()"
-                  (ngModelChange)="draftItem.set($event)"
+                  (ngModelChange)="onDraftItemChange($event)"
+                  (focus)="onDraftFocus(true)"
+                  (blur)="onDraftFocus(false)"
                   [placeholder]="isGroceryMode() ? i18n.t().addGroceryPlaceholder : i18n.t().addItemPlaceholder"
                 />
                 @if (draftItem().trim().length > 0) {
@@ -332,7 +342,14 @@ export class NoteEditorModalComponent {
   readonly showLiveUpdatedBadge = input(false);
   readonly updatedBy = input<string | null>(null);
   readonly activePeers = input<LivePeer[]>([]);
+  readonly peerDrafts = input<Record<string, string>>({});
   readonly liveConflict = input<LiveRowConflict | null>(null);
+
+  readonly peerDraftEntries = computed(() =>
+    Object.entries(this.peerDrafts())
+      .filter(([, text]) => text.trim().length > 0)
+      .map(([name, text]) => ({ name, text }))
+  );
 
   readonly primaryPeer = computed<LivePeer | null>(() => {
     const list = this.activePeers();
@@ -342,6 +359,7 @@ export class NoteEditorModalComponent {
   readonly save = output<{ note: Note; immediate: boolean }>();
   readonly liveOp = output<LiveOp>();
   readonly focusChange = output<{ focusIndex: number | null; focusLine: number | null; blurredIndex?: number | null }>();
+  readonly draftActivity = output<{ text: string; focused: boolean }>();
   readonly resolveConflict = output<'mine' | 'theirs' | 'both'>();
   readonly moveCollection = output<string | null>();
   readonly exportNote = output<void>();
@@ -352,6 +370,7 @@ export class NoteEditorModalComponent {
   private titleOpTimer: ReturnType<typeof setTimeout> | null = null;
   private textOpTimer: ReturnType<typeof setTimeout> | null = null;
   private editOpTimer: ReturnType<typeof setTimeout> | null = null;
+  private draftOpTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly allColors = NOTE_COLORS;
   readonly allCategories = NOTE_CATEGORIES;
@@ -545,9 +564,27 @@ export class NoteEditorModalComponent {
     }
   }
 
+  onDraftItemChange(next: string): void {
+    this.draftItem.set(next);
+    if (this.draftOpTimer) clearTimeout(this.draftOpTimer);
+    if (!next.trim()) {
+      this.draftActivity.emit({ text: '', focused: true });
+    } else {
+      this.draftOpTimer = setTimeout(() => {
+        this.draftActivity.emit({ text: next, focused: true });
+      }, 140);
+    }
+  }
+
+  onDraftFocus(focused: boolean): void {
+    if (this.draftOpTimer) clearTimeout(this.draftOpTimer);
+    this.draftActivity.emit({ text: focused ? this.draftItem() : '', focused });
+  }
+
   addItem(): void {
     const cleaned = this.draftItem().trim();
     if (!cleaned) return;
+    if (this.draftOpTimer) clearTimeout(this.draftOpTimer);
     const finalText = this.isGroceryMode()
       ? (() => {
           const parsed = parseQuickGroceryInput(cleaned);
@@ -557,6 +594,7 @@ export class NoteEditorModalComponent {
     const next = [...this.items(), { id: makeId(), text: finalText, isChecked: false }];
     this.items.set(next);
     this.draftItem.set('');
+    this.draftActivity.emit({ text: '', focused: true });
     this.liveOp.emit({ op: 'add', text: finalText, checked: false });
     this.emitCommit({ items: next }, true);
   }

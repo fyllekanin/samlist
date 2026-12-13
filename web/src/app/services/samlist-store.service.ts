@@ -54,6 +54,7 @@ export class SamlistStoreService {
   readonly liveUpdatedNoteId = signal<string | null>(null);
   readonly liveUpdatedBy = signal<string | null>(null);
   readonly liveRowConflict = signal<LiveRowConflict | null>(null);
+  readonly peerDrafts = signal<Record<string, string>>({});
   readonly deletedNoteUndo = signal<Note | null>(null);
 
   readonly activeCollectionId = signal<string | null>(null);
@@ -170,6 +171,7 @@ export class SamlistStoreService {
       const note = this.editingNote();
       const user = this.driveUser();
       this.liveRowConflict.set(null);
+      this.peerDrafts.set({});
       const isShared = Boolean(note && (note.shareDirection !== 'personal' || note.sharedWith.length > 0));
       if (!token || !note?.driveFileId || !isShared) {
         this.liveSync.disconnect();
@@ -181,6 +183,22 @@ export class SamlistStoreService {
       void this.liveSync.connect(note.driveFileId, displayName);
       onCleanup(() => {
         this.liveSync.disconnect();
+      });
+    });
+
+    effect(() => {
+      const activeNames = new Set(this.liveSync.peers().map((p) => p.name));
+      this.peerDrafts.update((curr) => {
+        const next: Record<string, string> = {};
+        let changed = false;
+        for (const [k, v] of Object.entries(curr)) {
+          if (activeNames.has(k)) {
+            next[k] = v;
+          } else {
+            changed = true;
+          }
+        }
+        return changed ? next : curr;
       });
     });
 
@@ -302,6 +320,18 @@ export class SamlistStoreService {
     if (this.accessToken() && isShared && this.liveSync.connected()) {
       void this.liveSync.sendOp(op);
     }
+  }
+
+  setLiveDraftActivity(draftText: string, focused: boolean): void {
+    const note = this.editingNote();
+    if (!note) return;
+    const isShared = note.shareDirection !== 'personal' || note.sharedWith.length > 0;
+    if (!this.accessToken() || !isShared) return;
+
+    this.localFocusIndex = null;
+    this.localFocusPlainText = false;
+    this.liveSync.setPresence(focused || draftText.trim().length > 0, null, null);
+    this.sendLiveOp({ op: 'draft', text: draftText.trim() });
   }
 
   setLiveFocus(focusIndex: number | null, focusLine: number | null, blurredIndex?: number | null): void {
@@ -449,11 +479,30 @@ export class SamlistStoreService {
         }
         break;
       }
+      case 'draft': {
+        const text = op.text?.trim() ?? '';
+        this.peerDrafts.update((curr) => {
+          const next = { ...curr };
+          if (!text) {
+            delete next[incoming.by];
+          } else {
+            next[incoming.by] = text;
+          }
+          return next;
+        });
+        return;
+      }
       case 'add': {
         const cleaned = op.text?.trim();
         if (cleaned) {
           nextItems = [...nextItems, { id: makeId(), text: cleaned, isChecked: Boolean(op.checked) }];
           changed = true;
+          this.peerDrafts.update((curr) => {
+            if (!(incoming.by in curr)) return curr;
+            const next = { ...curr };
+            delete next[incoming.by];
+            return next;
+          });
         }
         break;
       }

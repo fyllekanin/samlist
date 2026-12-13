@@ -75,6 +75,7 @@ data class EditorUiState(
     val isDriveConnected: Boolean = false,
     val liveSyncActive: Boolean = false,
     val activePeers: List<LivePeer> = emptyList(),
+    val peerDrafts: Map<String, String> = emptyMap(),
     val liveRowConflict: LiveRowConflict? = null,
     val remoteUpdateBannerVisible: Boolean = false,
     val remoteUpdatedBy: String? = null,
@@ -109,6 +110,7 @@ class EditorViewModel(
     private var editingIdleJob: Job? = null
     private var liveBannerJob: Job? = null
     private var throttledEditOpJob: Job? = null
+    private var throttledDraftOpJob: Job? = null
     private var throttledTitleOpJob: Job? = null
     private var throttledTextOpJob: Job? = null
     private var lastLocalEditAtMs: Long = 0L
@@ -141,7 +143,13 @@ class EditorViewModel(
         }
         viewModelScope.launch {
             livePresenceClient.peers.collect { peers ->
-                _uiState.update { it.copy(activePeers = peers) }
+                val activeNames = peers.map { it.name }.toSet()
+                _uiState.update { state ->
+                    state.copy(
+                        activePeers = peers,
+                        peerDrafts = state.peerDrafts.filterKeys { it in activeNames }
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -187,6 +195,33 @@ class EditorViewModel(
             focusIndex = null,
             focusLine = lineNumber
         )
+    }
+
+    fun onDraftItemActivity(draftText: String, focused: Boolean) {
+        if (focused) {
+            focusedItemIndex = null
+            focusedPlainText = false
+        }
+        val state = _uiState.value
+        val isShared = state.shareDirection != ShareDirection.PERSONAL || state.sharedWith.isNotEmpty()
+        if (!repository.isDriveConnected || !isShared) return
+
+        livePresenceClient.setPresence(
+            editing = focused || draftText.isNotBlank(),
+            focusIndex = null,
+            focusLine = null
+        )
+
+        throttledDraftOpJob?.cancel()
+        val trimmed = draftText.trim()
+        if (trimmed.isEmpty()) {
+            emitLiveOpIfShared(LiveOp(op = "draft", text = ""))
+        } else {
+            throttledDraftOpJob = viewModelScope.launch {
+                delay(140L)
+                emitLiveOpIfShared(LiveOp(op = "draft", text = trimmed))
+            }
+        }
     }
 
     fun resolveLiveConflictKeepMine() {
@@ -361,6 +396,16 @@ class EditorViewModel(
                     )
                     state.copy(items = updatedItems, rawMarkdown = raw)
                 }
+                "draft" -> {
+                    val draftText = op.text?.trim().orEmpty()
+                    val nextDrafts = state.peerDrafts.toMutableMap()
+                    if (draftText.isEmpty()) {
+                        nextDrafts.remove(incoming.byName)
+                    } else {
+                        nextDrafts[incoming.byName] = draftText
+                    }
+                    state.copy(peerDrafts = nextDrafts)
+                }
                 "add" -> {
                     val newText = op.text?.trim()?.takeIf { it.isNotEmpty() } ?: return@update state
                     val checked = op.checked ?: false
@@ -372,7 +417,11 @@ class EditorViewModel(
                         color = state.color,
                         category = state.category
                     )
-                    state.copy(items = updatedItems, rawMarkdown = raw)
+                    state.copy(
+                        items = updatedItems,
+                        rawMarkdown = raw,
+                        peerDrafts = state.peerDrafts - incoming.byName
+                    )
                 }
                 "delete" -> {
                     val targetIdx = resolveTargetIndex(state.items, op.index, op.text)
