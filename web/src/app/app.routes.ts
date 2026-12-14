@@ -5,6 +5,11 @@ import { WorkspacePageComponent } from './pages/workspace-page/workspace-page.co
 
 export const APP_ROUTES: Routes = [
   { path: '', component: WorkspacePageComponent },
+  {
+    path: 'test',
+    loadComponent: () =>
+      import('./pages/test-redesign-page/test-redesign-page.component').then((m) => m.TestRedesignPageComponent),
+  },
   { path: 'privacy', component: PrivacyPageComponent },
   { path: 'terms', component: TermsPageComponent },
   { path: '**', redirectTo: '' },

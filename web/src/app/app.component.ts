@@ -20,7 +20,8 @@ import { ThemeService } from './services/theme.service';
   ],
   template: `
     <div class="app-shell">
-      <header class="topbar">
+      @if (!isTestRoute()) {
+        <header class="topbar">
         <div class="topbar-inner">
           <div class="brand" (click)="goHome()" [title]="i18n.t().appName">
             <img src="/icon.svg" [alt]="i18n.t().appName" />
@@ -145,9 +146,11 @@ import { ThemeService } from './services/theme.service';
           </div>
         </div>
       </header>
+      }
 
       <router-outlet />
 
+      @if (!isTestRoute()) {
       <footer class="site-footer">
         <div class="site-footer-inner">
           <span>{{ i18n.t().footerServerless }}</span>
@@ -166,6 +169,7 @@ import { ThemeService } from './services/theme.service';
           </div>
         </div>
       </footer>
+      }
 
       @if (showCreateMenu()) {
         <div class="modal-backdrop" (click)="showCreateMenu.set(false)">
@@ -304,6 +308,11 @@ export class AppComponent {
   isHomeRoute(): boolean {
     const path = this.router.url.split(/[?#]/)[0];
     return path === '/' || path === '';
+  }
+
+  isTestRoute(): boolean {
+    const path = this.router.url.split(/[?#]/)[0];
+    return path === '/test';
   }
 
   goHome(): void {
