@@ -84,6 +84,8 @@ export interface Translations {
   sortedAZ: string;
   allDoneTitle: string;
   allDoneSubtitle: string;
+  moreOptions: string;
+  customizeList: string;
   close: string;
   back: string;
   category: string;
@@ -102,6 +104,7 @@ export interface Translations {
   clientIdPrompt: string;
   apiKeyPrompt: string;
   importSharedBtn: string;
+  importSharedShort: string;
   importSharedPickerTitle: string;
   importSharedHint: string;
   importSharedDone: (count: number) => string;
@@ -225,6 +228,8 @@ const DICTIONARY: Record<Lang, Translations> = {
     sortedAZ: 'Sorted alphabetically',
     allDoneTitle: 'All done! 🎉',
     allDoneSubtitle: 'Every item on this list is checked off.',
+    moreOptions: 'More options',
+    customizeList: 'Options',
     close: 'Close',
     back: 'Back',
     category: 'Category',
@@ -244,6 +249,7 @@ const DICTIONARY: Record<Lang, Translations> = {
     clientIdPrompt: 'Enter your Google Web OAuth Client ID (from Google Cloud Console):',
     apiKeyPrompt: 'Enter your Google Picker API Key (from Google Cloud Console → Credentials):',
     importSharedBtn: 'Import shared from Drive',
+    importSharedShort: 'Import',
     importSharedPickerTitle: 'Select shared Samlist files or folders',
     importSharedHint:
       'For privacy, Samlist only accesses lists you create or explicitly pick. Pick a list shared with you once and it stays synced on both Web and Android.',
@@ -467,6 +473,8 @@ const DICTIONARY: Record<Lang, Translations> = {
     sortedAZ: 'Sorterad i bokstavsordning',
     allDoneTitle: 'Allt klart! 🎉',
     allDoneSubtitle: 'Alla punkter på listan är avbockade.',
+    moreOptions: 'Fler alternativ',
+    customizeList: 'Alternativ',
     close: 'Stäng',
     back: 'Tillbaka',
     category: 'Kategori',
@@ -486,6 +494,7 @@ const DICTIONARY: Record<Lang, Translations> = {
     clientIdPrompt: 'Ange ditt Google Web OAuth Client ID (från Google Cloud Console):',
     apiKeyPrompt: 'Ange din Google Picker API-nyckel (från Google Cloud Console → Credentials):',
     importSharedBtn: 'Hämta delad från Drive',
+    importSharedShort: 'Hämta',
     importSharedPickerTitle: 'Välj delade Samlist-filer eller mappar',
     importSharedHint:
       'För din integritet kommer Samlist bara åt listor du skapar eller väljer själv. Välj en lista som delats med dig en gång så synkas den automatiskt på både webben och Android.',

@@ -30,12 +30,12 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
   template: `
     <div class="modal-backdrop" (click)="close.emit()">
       <div class="modal-panel" [class]="'modal-panel card-color-' + color()" (click)="$event.stopPropagation()">
-        <div class="modal-header">
+        <div class="modal-header modal-header-nowrap">
           <span class="pill pill-neutral">
             {{ rawMode() ? i18n.t().rawMd : i18n.t().types[noteType()] }}
           </span>
           @if (primaryPeer(); as peer) {
-            <span [class]="peer.editing ? 'pill pill-tertiary' : 'pill pill-secondary'">
+            <span [class]="peer.editing ? 'pill pill-tertiary' : 'pill pill-secondary'" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
               ●
               @if (peer.focusLine !== null && noteType() === 'text') {
                 {{ i18n.t().peerEditingLine(peer.name, peer.focusLine) }}
@@ -47,11 +47,11 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
             </span>
           }
           @if (showLiveUpdatedBadge()) {
-            <span class="pill pill-primary">
+            <span class="pill pill-primary hide-mobile">
               ↻ {{ updatedBy() ? i18n.t().liveUpdatedBy(updatedBy()!) : i18n.t().liveUpdatedBadge }}
             </span>
           }
-          <div style="margin-left: auto; display: flex; gap: 5px; flex-wrap: wrap;">
+          <div style="margin-left: auto; display: flex; gap: 5px; align-items: center; flex-shrink: 0; position: relative;">
             <button
               type="button"
               class="btn btn-icon"
@@ -61,9 +61,12 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
             >
               🔍
             </button>
+            <button type="button" class="btn btn-icon" (click)="openShare.emit()" [title]="i18n.t().share">
+              👥
+            </button>
             <button
               type="button"
-              class="btn btn-icon"
+              class="btn btn-icon hide-mobile"
               (click)="onCopyAsText()"
               [title]="i18n.t().copyAsText"
             >
@@ -71,44 +74,46 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
             </button>
             <button
               type="button"
-              class="btn btn-icon"
-              (click)="duplicateNote.emit()"
-              [title]="i18n.t().duplicateList"
-            >
-              📑
-            </button>
-            <button
-              type="button"
-              class="btn btn-icon"
-              (click)="toggleArchive.emit()"
-              [title]="note().parsed.isArchived ? i18n.t().unarchive : i18n.t().archive"
-            >
-              📦
-            </button>
-            <button
-              type="button"
-              class="btn btn-icon"
-              (click)="exportNote.emit()"
-              [title]="i18n.t().exportNoteMd"
-            >
-              ⬇
-            </button>
-            <button type="button" class="btn btn-icon" (click)="openShare.emit()" [title]="i18n.t().share">
-              👥
-            </button>
-            <button
-              type="button"
-              class="btn btn-icon"
+              class="btn btn-icon hide-mobile"
               [class.btn-primary]="rawMode()"
               (click)="toggleRawMode()"
               [title]="i18n.t().rawMd"
             >
               &lt;/&gt;
             </button>
-            @if (canEdit()) {
-              <button type="button" class="btn btn-icon btn-danger" (click)="deleteNote.emit()" [title]="i18n.t().delete">
-                🗑
-              </button>
+            <button
+              type="button"
+              class="btn btn-icon"
+              [class.btn-primary]="showMoreMenu()"
+              (click)="showMoreMenu.set(!showMoreMenu())"
+              [title]="i18n.t().moreOptions"
+            >
+              ⋯
+            </button>
+            @if (showMoreMenu()) {
+              <div class="editor-more-menu" (click)="$event.stopPropagation()">
+                <button type="button" class="menu-item" (click)="showMoreMenu.set(false); onCopyAsText()">
+                  📋 {{ i18n.t().copyAsText }}
+                </button>
+                <button type="button" class="menu-item" (click)="showMoreMenu.set(false); duplicateNote.emit()">
+                  📑 {{ i18n.t().duplicateList }}
+                </button>
+                <button type="button" class="menu-item" (click)="showMoreMenu.set(false); toggleArchive.emit()">
+                  📦 {{ note().parsed.isArchived ? i18n.t().unarchive : i18n.t().archive }}
+                </button>
+                <button type="button" class="menu-item" (click)="showMoreMenu.set(false); exportNote.emit()">
+                  ⬇ {{ i18n.t().exportNoteMd }}
+                </button>
+                <button type="button" class="menu-item" (click)="showMoreMenu.set(false); toggleRawMode()">
+                  &lt;/&gt; {{ i18n.t().rawMd }}
+                </button>
+                @if (canEdit()) {
+                  <div class="menu-divider"></div>
+                  <button type="button" class="menu-item menu-item-danger" (click)="showMoreMenu.set(false); deleteNote.emit()">
+                    🗑 {{ i18n.t().delete }}
+                  </button>
+                }
+              </div>
             }
             <button type="button" class="btn btn-icon" (click)="close.emit()" [title]="i18n.t().close">
               ✕
@@ -183,7 +188,38 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
             [placeholder]="i18n.t().titlePlaceholder"
           />
 
-          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+          <div class="editor-quick-bar">
+            @if (isGroceryMode()) {
+              <button
+                type="button"
+                class="btn"
+                [class.btn-primary]="groupByAisle()"
+                style="padding: 5px 10px; font-size: 0.82rem;"
+                (click)="groupByAisle.set(!groupByAisle())"
+              >
+                {{ i18n.t().groupByAisle }}
+              </button>
+              <button
+                type="button"
+                class="btn"
+                style="padding: 5px 10px; font-size: 0.82rem;"
+                (click)="onAtStoreNudge()"
+              >
+                🛒 {{ i18n.t().atStoreBtn }}
+              </button>
+            }
+            <button
+              type="button"
+              class="btn show-mobile-inline"
+              [class.btn-primary]="showOptionsMobile()"
+              style="padding: 5px 10px; font-size: 0.82rem;"
+              (click)="showOptionsMobile.set(!showOptionsMobile())"
+            >
+              ⚙ {{ i18n.t().customizeList }}
+            </button>
+          </div>
+
+          <div class="editor-options-bar" [class.editor-options-open]="showOptionsMobile()">
             @if (canEdit()) {
               <div style="display: flex; gap: 6px; align-items: center;">
                 @for (c of allColors; track c) {
@@ -231,26 +267,6 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                   }
                 </select>
               }
-            }
-
-            @if (isGroceryMode()) {
-              <button
-                type="button"
-                class="btn"
-                [class.btn-primary]="groupByAisle()"
-                style="padding: 5px 10px; font-size: 0.82rem;"
-                (click)="groupByAisle.set(!groupByAisle())"
-              >
-                {{ i18n.t().groupByAisle }}
-              </button>
-              <button
-                type="button"
-                class="btn"
-                style="padding: 5px 10px; font-size: 0.82rem;"
-                (click)="onAtStoreNudge()"
-              >
-                🛒 {{ i18n.t().atStoreBtn }}
-              </button>
             }
 
             @if (canEdit() && noteType() !== 'text' && items().length >= 2) {
@@ -582,6 +598,8 @@ export class NoteEditorModalComponent {
   readonly showFind = signal(false);
   readonly findQuery = signal('');
   readonly editingItemId = signal<string | null>(null);
+  readonly showMoreMenu = signal(false);
+  readonly showOptionsMobile = signal(false);
 
   private loadedNoteId: string | null = null;
   private appliedRemoteVersion = -1;

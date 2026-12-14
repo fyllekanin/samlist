@@ -53,7 +53,13 @@ import { ThemeService } from './services/theme.service';
                 [title]="(store.driveUser()?.emailAddress || '') + ' · ' + i18n.t().syncNow"
                 (click)="store.refreshDrive()"
               >
-                ☁ <span class="hide-mobile">{{ i18n.t().syncNow }}</span>
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                  <path d="M3 3v5h5"/>
+                  <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+                  <path d="M16 16h5v5"/>
+                </svg>
+                <span class="hide-mobile">{{ i18n.t().syncNow }}</span>
               </button>
               <button
                 type="button"
@@ -61,7 +67,11 @@ import { ThemeService } from './services/theme.service';
                 [title]="i18n.t().disconnect"
                 (click)="store.disconnectDrive()"
               >
-                <span class="show-mobile-inline" aria-hidden="true">⎋</span>
+                <svg class="ui-icon show-mobile-inline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                  <polyline points="16 17 21 12 16 7"/>
+                  <line x1="21" y1="12" x2="9" y2="12"/>
+                </svg>
                 <span class="hide-mobile">{{ i18n.t().disconnect }}</span>
               </button>
             } @else {
@@ -71,7 +81,10 @@ import { ThemeService } from './services/theme.service';
                 [disabled]="store.syncing()"
                 (click)="connectAndGoHome()"
               >
-                ☁ {{ i18n.t().connectDrive }}
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
+                </svg>
+                <span>{{ i18n.t().connectDrive }}</span>
               </button>
             }
 
@@ -81,7 +94,22 @@ import { ThemeService } from './services/theme.service';
               (click)="theme.cycle()"
               [title]="i18n.t().themeLabel(theme.mode())"
             >
-              {{ theme.icon() }}
+              @if (theme.mode() === 'light') {
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4"/>
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+                </svg>
+              } @else if (theme.mode() === 'dark') {
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+                </svg>
+              } @else {
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9"/>
+                  <path d="M12 3v18"/>
+                  <path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/>
+                </svg>
+              }
             </button>
 
             <button
@@ -90,7 +118,11 @@ import { ThemeService } from './services/theme.service';
               (click)="i18n.toggleLang()"
               title="Switch language (SV / EN)"
             >
-              <span class="hide-mobile">🌐</span>
+              <svg class="ui-icon hide-mobile" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"/>
+                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/>
+                <path d="M2 12h20"/>
+              </svg>
               <strong style="font-size: 0.78rem;">{{ i18n.lang().toUpperCase() }}</strong>
             </button>
 
