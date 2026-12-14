@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Schedule
@@ -31,6 +33,8 @@ import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -565,37 +569,6 @@ fun SavedStoresBottomSheet(
                             )
                         }
                         if (!place.isExcluded) {
-                            IconButton(
-                                onClick = {
-                                    ensurePermissionsAndRun {
-                                        scope.launch {
-                                            val matching = repository.getActionableNotesForPlace(place)
-                                            if (matching.isEmpty()) {
-                                                statusMessage = context.getString(
-                                                    R.string.stores_test_no_lists,
-                                                    context.getString(place.category.labelRes())
-                                                )
-                                            } else {
-                                                matching.take(2).forEach { note ->
-                                                    NotificationHelper.showStoreArrivalNotification(
-                                                        context = context,
-                                                        placeName = place.name,
-                                                        note = note
-                                                    )
-                                                }
-                                                statusMessage = context.getString(R.string.stores_test_sent)
-                                            }
-                                        }
-                                    }
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.NotificationsActive,
-                                    contentDescription = stringResource(R.string.stores_test_alert),
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
                             Switch(
                                 checked = place.isEnabled,
                                 onCheckedChange = {
@@ -603,33 +576,99 @@ fun SavedStoresBottomSheet(
                                 }
                             )
                         }
-                        IconButton(
-                            onClick = {
-                                scope.launch { repository.togglePlaceExcluded(place.id) }
+                        var storeMenuExpanded by remember(place.id) { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { storeMenuExpanded = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = stringResource(R.string.cd_more_options),
+                                    modifier = Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Block,
-                                contentDescription = stringResource(
-                                    if (place.isExcluded) R.string.cd_unexclude_store else R.string.cd_exclude_store
-                                ),
-                                modifier = Modifier.size(18.dp),
-                                tint = if (place.isExcluded) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                            DropdownMenu(
+                                expanded = storeMenuExpanded,
+                                onDismissRequest = { storeMenuExpanded = false }
+                            ) {
+                                if (!place.isExcluded) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.stores_test_alert)) },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Default.NotificationsActive,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        },
+                                        onClick = {
+                                            storeMenuExpanded = false
+                                            ensurePermissionsAndRun {
+                                                scope.launch {
+                                                    val matching = repository.getActionableNotesForPlace(place)
+                                                    if (matching.isEmpty()) {
+                                                        statusMessage = context.getString(
+                                                            R.string.stores_test_no_lists,
+                                                            context.getString(place.category.labelRes())
+                                                        )
+                                                    } else {
+                                                        matching.take(2).forEach { note ->
+                                                            NotificationHelper.showStoreArrivalNotification(
+                                                                context = context,
+                                                                placeName = place.name,
+                                                                note = note
+                                                            )
+                                                        }
+                                                        statusMessage = context.getString(R.string.stores_test_sent)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    )
                                 }
-                            )
-                        }
-                        IconButton(
-                            onClick = { pendingDeletePlaceId = place.id }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = stringResource(R.string.swipe_delete),
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            stringResource(
+                                                if (place.isExcluded) R.string.cd_unexclude_store else R.string.cd_exclude_store
+                                            )
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.Block,
+                                            contentDescription = null,
+                                            tint = if (place.isExcluded) {
+                                                MaterialTheme.colorScheme.error
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                    },
+                                    onClick = {
+                                        storeMenuExpanded = false
+                                        scope.launch { repository.togglePlaceExcluded(place.id) }
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.swipe_delete),
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    },
+                                    onClick = {
+                                        storeMenuExpanded = false
+                                        pendingDeletePlaceId = place.id
+                                    }
+                                )
+                            }
                         }
                     }
                 }

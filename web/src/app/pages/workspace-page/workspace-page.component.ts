@@ -880,14 +880,21 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                     @if (note.canEdit !== false && note.type !== 'text' && note.parsed.items.length >= 2) {
                       <button type="button" class="nx-mini-pill" (click)="sortAZ(note)">{{ i18n.t().sortAZ }}</button>
                     }
-                    <button type="button" class="nx-mini-pill" (click)="toggleRawMode(note)">{{ i18n.t().rawMd }}</button>
                     <button type="button" class="nx-mini-pill" (click)="duplicateSelectedNote(note)">{{ i18n.t().duplicateList }}</button>
                     <button type="button" class="nx-mini-pill" (click)="copyAsText(note)">{{ i18n.t().copyAsText }}</button>
-                    <button type="button" class="nx-mini-pill" (click)="exportSelectedNote(note)">{{ i18n.t().exportNoteMd }}</button>
                     @if (note.canEdit !== false) {
                       <button type="button" class="nx-mini-pill" (click)="toggleArchiveSelected(note)">
                         {{ note.parsed.isArchived ? i18n.t().unarchive : i18n.t().archive }}
                       </button>
+                    }
+                    <button type="button" class="nx-mini-pill" (click)="showAdvancedSettings.set(!showAdvancedSettings())">
+                      {{ i18n.lang() === 'sv' ? 'Avancerat' : 'Advanced' }} {{ showAdvancedSettings() ? '▾' : '▸' }}
+                    </button>
+                    @if (showAdvancedSettings()) {
+                      <button type="button" class="nx-mini-pill" (click)="toggleRawMode(note)">{{ i18n.t().rawMd }}</button>
+                      <button type="button" class="nx-mini-pill" (click)="exportSelectedNote(note)">{{ i18n.t().exportNoteMd }}</button>
+                    }
+                    @if (note.canEdit !== false) {
                       <button type="button" class="nx-mini-pill nx-danger-pill" (click)="deleteAndReset(note)">
                         {{ i18n.t().delete }}
                       </button>
@@ -1188,6 +1195,35 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
           </svg>
           <span>{{ i18n.t().newBtn }}</span>
         </button>
+      }
+
+      <!-- Collection Create / Rename Modal -->
+      @if (collectionDialog(); as dlg) {
+        <div class="modal-backdrop" (click)="collectionDialog.set(null)">
+          <div class="modal-panel card-color-default" role="dialog" aria-modal="true" [attr.aria-label]="dlg.mode === 'create' ? i18n.t().newCollection : i18n.t().renameCollection" style="max-width: 400px;" (click)="$event.stopPropagation()">
+            <div class="modal-header modal-header-nowrap">
+              <strong style="flex: 1;">{{ dlg.mode === 'create' ? i18n.t().newCollection : i18n.t().renameCollection }}</strong>
+              <button type="button" class="btn btn-icon" [title]="i18n.t().close" [attr.aria-label]="i18n.t().close" (click)="collectionDialog.set(null)">✕</button>
+            </div>
+            <form class="modal-body" (ngSubmit)="submitCollectionDialog()">
+              <input
+                type="text"
+                class="input-field"
+                name="collectionTitle"
+                autofocus
+                [ngModel]="collectionDialogTitle()"
+                (ngModelChange)="collectionDialogTitle.set($event)"
+                [placeholder]="i18n.t().collectionPrompt"
+              />
+              <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px;">
+                <button type="button" class="btn" (click)="collectionDialog.set(null)">{{ i18n.t().close }}</button>
+                <button type="submit" class="btn btn-primary" [disabled]="!collectionDialogTitle().trim()">
+                  {{ dlg.mode === 'create' ? i18n.t().add : (i18n.lang() === 'sv' ? 'Spara' : 'Save') }}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       }
 
       <!-- New Sheet -->
@@ -1572,7 +1608,10 @@ export class WorkspacePageComponent {
   readonly selectedNoteId = signal<string | null>(null);
   readonly mobileEditorOpen = signal(false);
   readonly showDocSettings = signal(false);
+  readonly showAdvancedSettings = signal(false);
   readonly showNewSheet = signal(false);
+  readonly collectionDialog = signal<{ mode: 'create' } | { mode: 'rename'; col: NoteCollection } | null>(null);
+  readonly collectionDialogTitle = signal('');
   readonly showFind = signal(false);
   readonly findQuery = signal('');
   private findMatchCursor = -1;
@@ -1884,9 +1923,24 @@ export class WorkspacePageComponent {
   }
 
   renameCollection(col: NoteCollection): void {
-    const next = window.prompt(this.i18n.t().renameCollection, col.title);
-    if (next?.trim()) {
-      void this.store.renameCollection(col, next);
+    this.collectionDialogTitle.set(col.title);
+    this.collectionDialog.set({ mode: 'rename', col });
+  }
+
+  async submitCollectionDialog(): Promise<void> {
+    const dlg = this.collectionDialog();
+    const title = this.collectionDialogTitle().trim();
+    if (!dlg || !title) return;
+    this.collectionDialog.set(null);
+    this.collectionDialogTitle.set('');
+    if (dlg.mode === 'rename') {
+      await this.store.renameCollection(dlg.col, title);
+    } else {
+      const beforeIds = new Set(this.store.collections().map((c) => c.id));
+      await this.store.createCollection(title);
+      this.store.activeCollectionId.set(null);
+      const created = this.store.collections().find((c) => !beforeIds.has(c.id));
+      if (created) this.selectedCollectionId.set(created.id);
     }
   }
 
@@ -2524,16 +2578,10 @@ export class WorkspacePageComponent {
     }
   }
 
-  async createCollection(): Promise<void> {
+  createCollection(): void {
     this.showNewSheet.set(false);
-    const title = window.prompt(this.i18n.t().collectionPrompt);
-    if (title?.trim()) {
-      const beforeIds = new Set(this.store.collections().map((c) => c.id));
-      await this.store.createCollection(title);
-      this.store.activeCollectionId.set(null);
-      const created = this.store.collections().find((c) => !beforeIds.has(c.id));
-      if (created) this.selectedCollectionId.set(created.id);
-    }
+    this.collectionDialogTitle.set('');
+    this.collectionDialog.set({ mode: 'create' });
   }
 
   deleteAndReset(note: Note): void {

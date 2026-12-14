@@ -1,5 +1,6 @@
 package app.samlist.ui.editor
 
+import kotlinx.coroutines.launch
 import android.Manifest
 import android.app.Activity
 import android.app.DatePickerDialog
@@ -2010,12 +2011,15 @@ private fun BulletListEditor(
     modifier: Modifier = Modifier
 ) {
     var draft by remember { mutableStateOf("") }
+    val bulletListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val bulletScope = androidx.compose.runtime.rememberCoroutineScope()
     val q = filterQuery.trim()
     val visibleItems = remember(items, q) {
         if (q.isEmpty()) items else items.filter { it.text.contains(q, ignoreCase = true) }
     }
 
     LazyColumn(
+        state = bulletListState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 80.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -2123,6 +2127,10 @@ private fun BulletListEditor(
                             onAddItem(draft)
                             draft = ""
                             onDraftActivity("", true)
+                            bulletScope.launch {
+                                val targetIdx = bulletListState.layoutInfo.totalItemsCount - 1
+                                if (targetIdx >= 0) bulletListState.animateScrollToItem(targetIdx)
+                            }
                         }
                     )
                 }
@@ -2159,6 +2167,8 @@ private fun ChecklistEditor(
 ) {
     var draft by remember { mutableStateOf("") }
     var checkedExpanded by remember { mutableStateOf(false) }
+    val checklistState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val checklistScope = androidx.compose.runtime.rememberCoroutineScope()
     val q = filterQuery.trim()
     val filteredItems = remember(items, q) {
         if (q.isEmpty()) items else items.filter { it.text.contains(q, ignoreCase = true) }
@@ -2221,6 +2231,7 @@ private fun ChecklistEditor(
     }
 
     LazyColumn(
+        state = checklistState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 80.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -2474,6 +2485,12 @@ private fun ChecklistEditor(
                             onAddItem(draft)
                             draft = ""
                             onDraftActivity("", true)
+                            checklistScope.launch {
+                                val addIdx = checklistState.layoutInfo.visibleItemsInfo
+                                    .firstOrNull { it.key == "add_checklist_row" }?.index
+                                    ?: (checklistState.layoutInfo.totalItemsCount - 1)
+                                if (addIdx >= 0) checklistState.animateScrollToItem(addIdx)
+                            }
                         }
                     )
                     if (autocompleteMatches.isNotEmpty()) {
