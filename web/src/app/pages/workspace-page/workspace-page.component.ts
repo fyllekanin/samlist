@@ -1292,14 +1292,14 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
       display: flex;
       align-items: center;
       justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 8px 12px;
+      gap: 10px;
       padding: 8px clamp(14px, 2vw, 26px);
       font-size: 0.84rem;
       background: var(--secondary-container);
       color: var(--on-secondary-container);
       border-bottom: 1px solid var(--border);
     }
+    .nx-global-banner > span { flex: 1; min-width: 0; }
 
     .nx-view-switch { display: inline-flex; background: var(--surface-variant); padding: 3px; border-radius: 10px; margin-left: 10px; }
     .nx-seg-btn { display: inline-flex; align-items: center; gap: 6px; border: none; background: transparent; color: var(--text-muted); font-size: 0.82rem; font-weight: 600; padding: 5px 11px; border-radius: 8px; cursor: pointer; }
