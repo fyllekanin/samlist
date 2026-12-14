@@ -4,6 +4,7 @@ import { ShareModalComponent } from './components/share-modal/share-modal.compon
 import { I18nService } from './services/i18n.service';
 import { SamlistStoreService } from './services/samlist-store.service';
 import { ThemeService } from './services/theme.service';
+import { SeoService } from './services/seo.service';
 
 @Component({
   selector: 'sl-root',
@@ -110,6 +111,7 @@ export class AppComponent {
   readonly i18n = inject(I18nService);
   readonly theme = inject(ThemeService);
   private readonly router = inject(Router);
+  private readonly seo = inject(SeoService);
 
   @HostListener('window:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {

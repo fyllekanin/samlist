@@ -1,17 +1,19 @@
 {
-  "name": "Samlist",
+  "name": "Samlist — Shared lists & notes",
   "short_name": "Samlist",
-  "description": "Shared lists, collections & smart groceries backed by Google Drive.",
+  "description": "Shared lists, collections & smart groceries backed by your own Google Drive.",
+  "id": "/",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#F7F8FC",
   "theme_color": "#5A27D6",
+  "lang": "en",
+  "categories": ["productivity", "lifestyle", "shopping"],
   "icons": [
-    {
-      "src": "/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

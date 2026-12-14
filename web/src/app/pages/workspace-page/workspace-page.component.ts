@@ -219,14 +219,14 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               @for (feat of i18n.t().landingFeatures; track feat.title) {
                 <div class="feature-card">
                   <span class="feature-icon">{{ feat.icon }}</span>
-                  <h3>{{ feat.title }}</h3>
+                  <h2>{{ feat.title }}</h2>
                   <p>{{ feat.body }}</p>
                 </div>
               }
             </section>
 
             <section class="drive-why-card">
-              <h3>{{ i18n.t().landingDriveTitle }}</h3>
+              <h2>{{ i18n.t().landingDriveTitle }}</h2>
               <p>{{ i18n.t().landingDriveBody }}</p>
               <div style="margin-top: 4px;">
                 <a routerLink="/privacy" class="inline-link">{{ i18n.t().landingPrivacyLink }} →</a>

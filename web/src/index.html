@@ -3,15 +3,168 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Samlist — Shared lists, groceries &amp; notes in your Google Drive</title>
+    <meta
+      name="description"
+      content="Samlist is a free, ad-free shared list app for Web and Android. Share checklists, grocery lists, notes and whole collections with family and friends — stored as plain Markdown files in your own Google Drive."
+    />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="https://samlist.app/" />
     <meta name="theme-color" content="#5A27D6" />
-    <meta name="description" content="Samlist — Simple, serverless shared lists, collections & notes backed by Markdown on Google Drive." />
+    <meta name="application-name" content="Samlist" />
+    <meta name="apple-mobile-web-app-title" content="Samlist" />
+
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <title>Samlist — Shared Lists &amp; Notes</title>
+
+    <!-- Open Graph / social previews (WhatsApp, Messenger, Slack, LinkedIn, Facebook…) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Samlist" />
+    <meta property="og:url" content="https://samlist.app/" />
+    <meta property="og:title" content="Samlist — Shared lists, groceries & notes in your Google Drive" />
+    <meta
+      property="og:description"
+      content="Free, ad-free shared checklists, grocery lists and notes for Web and Android. Your data lives in your own Google Drive."
+    />
+    <meta property="og:image" content="https://samlist.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Samlist — shared lists, groceries and notes synced in your own Google Drive" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="sv_SE" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Samlist — Shared lists, groceries & notes in your Google Drive" />
+    <meta
+      name="twitter:description"
+      content="Free, ad-free shared checklists, grocery lists and notes for Web and Android. Your data lives in your own Google Drive."
+    />
+    <meta name="twitter:image" content="https://samlist.app/og-image.png" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://samlist.app/#website",
+            "url": "https://samlist.app/",
+            "name": "Samlist",
+            "inLanguage": ["en", "sv"]
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://samlist.app/#app",
+            "name": "Samlist",
+            "url": "https://samlist.app/",
+            "image": "https://samlist.app/og-image.png",
+            "applicationCategory": "ProductivityApplication",
+            "operatingSystem": "Web, Android",
+            "description": "Shared checklists, grocery lists, notes and collections for families and friends, stored as Markdown files in your own Google Drive. Free, no ads, no tracking.",
+            "inLanguage": ["en", "sv"],
+            "isAccessibleForFree": true,
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+            "downloadUrl": "https://github.com/fyllekanin/samlist/releases/latest",
+            "sameAs": ["https://github.com/fyllekanin/samlist"],
+            "featureList": [
+              "Shared checklists and bullet lists",
+              "Smart grocery mode with automatic aisle sorting",
+              "Shared collections of lists",
+              "Real-time live editing indicators",
+              "Store-arrival reminders",
+              "Offline-first, stored in your own Google Drive"
+            ]
+          }
+        ]
+      }
+    </script>
+
+    <script>
+      // Hide the crawlable static landing for returning users / non-home routes so there is no flash
+      // before Angular renders. Search engines (no localStorage) still get the full content.
+      (function () {
+        try {
+          var ls = window.localStorage;
+          var returning =
+            ls.getItem('samlist_drive_session_v1') || ls.getItem('samlist_web_notes_v1') || ls.getItem('samlist_drive_cache_notes_v1');
+          var saved = ls.getItem('samlist_lang');
+          var sv = saved ? saved === 'sv' : (navigator.language || '').toLowerCase().indexOf('sv') === 0;
+          if (returning || sv || location.pathname !== '/') document.documentElement.className += ' sl-hide-static';
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      .sl-hide-static #sl-static { display: none; }
+    </style>
+
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://apis.google.com/js/api.js" async defer></script>
   </head>
   <body>
-    <sl-root></sl-root>
+    <sl-root>
+      <!-- Static, crawlable landing content. Angular replaces this on bootstrap. -->
+      <div id="sl-static" class="app-shell">
+        <main class="main-content" style="flex: 1">
+          <div class="landing-wrap">
+            <section class="landing-hero">
+              <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+                <img src="/icon.svg" alt="Samlist logo" width="48" height="48" />
+                <span class="pill pill-primary">Serverless shared lists &amp; notes</span>
+              </div>
+              <h1>Shared lists, collections &amp; smart groceries — in your own Google Drive.</h1>
+              <p class="landing-subtitle">
+                Samlist keeps your checklists, bullet lists, and shared collections synced between Web and Android as
+                human-readable Markdown (.md) files. No custom servers, no lock-in.
+              </p>
+              <div class="landing-actions">
+                <a class="btn btn-lg" href="https://github.com/fyllekanin/samlist/releases/latest">📱 Download Android (.apk)</a>
+              </div>
+            </section>
+            <section class="feature-grid">
+              <div class="feature-card">
+                <span class="feature-icon">👥</span>
+                <h2>Crystal-clear sharing</h2>
+                <p>All your lists together in one clean view, with clear badges showing who shares each list.</p>
+              </div>
+              <div class="feature-card">
+                <span class="feature-icon">📁</span>
+                <h2>Shared collections</h2>
+                <p>Group related lists (e.g. Skiing 2026) into a Google Drive folder and share the whole trip in one tap.</p>
+              </div>
+              <div class="feature-card">
+                <span class="feature-icon">🛒</span>
+                <h2>Smart grocery mode</h2>
+                <p>Automatic Swedish &amp; English supermarket aisles plus natural quantity &amp; brand parsing like "2 liter milk".</p>
+              </div>
+              <div class="feature-card">
+                <span class="feature-icon">🔒</span>
+                <h2>Your data stays yours</h2>
+                <p>No tracking or ads. Every list is a plain .md file living directly inside your own Google Drive.</p>
+              </div>
+            </section>
+            <section class="drive-why-card">
+              <h2>Why does Samlist request Google Drive access?</h2>
+              <p>
+                Samlist talks directly to Google Drive using the privacy-focused drive.file scope — it can only access the
+                lists you create in Samlist, never the rest of your Google Drive.
+              </p>
+              <a href="/privacy" class="inline-link">Read our Privacy Policy →</a>
+            </section>
+          </div>
+        </main>
+        <footer class="site-footer">
+          <div class="site-footer-inner">
+            <span>Stored in your Google Drive</span>
+            <div class="footer-links">
+              <a href="/privacy">Privacy Policy</a>
+              <a href="/terms">Terms of Service</a>
+              <a href="https://github.com/fyllekanin/samlist">GitHub</a>
+            </div>
+          </div>
+        </footer>
+      </div>
+      <noscript>Samlist needs JavaScript enabled to run.</noscript>
+    </sl-root>
   </body>
 </html>

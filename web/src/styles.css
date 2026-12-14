@@ -906,6 +906,7 @@ select {
   font-size: 1.45rem;
 }
 
+.feature-card h2,
 .feature-card h3 {
   margin: 0;
   font-size: 1rem;
@@ -928,6 +929,7 @@ select {
   gap: 8px;
 }
 
+.drive-why-card h2,
 .drive-why-card h3 {
   margin: 0;
   font-size: 1.02rem;
