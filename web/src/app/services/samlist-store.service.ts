@@ -61,7 +61,6 @@ export class SamlistStoreService {
 
   readonly accessToken = signal<string | null>(null);
   readonly driveUser = signal<DriveUser | null>(null);
-  readonly demoMode = signal(false);
   readonly syncing = signal(false);
   readonly syncError = signal<string | null>(null);
   readonly syncNotice = signal<string | null>(null);
@@ -85,7 +84,7 @@ export class SamlistStoreService {
 
   readonly isConnected = computed(() => this.accessToken() !== null);
   private readonly hasOpenedDriveSession = signal(false);
-  readonly showWorkspace = computed(() => this.isConnected() || this.demoMode() || this.hasOpenedDriveSession());
+  readonly showWorkspace = computed(() => this.isConnected() || this.hasOpenedDriveSession());
 
   private isDriveDataLoaded = false;
   private lastLocalSaveAt = 0;
@@ -1062,7 +1061,6 @@ export class SamlistStoreService {
     this.hasOpenedDriveSession.set(false);
     this.accessToken.set(null);
     this.driveUser.set(null);
-    this.demoMode.set(false);
     this.syncError.set(null);
     this.syncNotice.set(null);
     this.liveWhisper.set(null);
@@ -2100,7 +2098,7 @@ export class SamlistStoreService {
     } catch {
       /* ignore */
     }
-    return this.createDemoSeed().collections;
+    return [];
   }
 
   private loadInitialNotes(): Note[] {
@@ -2113,91 +2111,6 @@ export class SamlistStoreService {
     } catch {
       /* ignore */
     }
-    return this.createDemoSeed().notes;
-  }
-
-  private createDemoSeed(): { collections: NoteCollection[]; notes: Note[] } {
-    const now = Date.now();
-    const sv = this.i18n.lang() === 'sv';
-    const skiId = 'demo-collection-ski-2026';
-    const groceryMd = serializeMarkdown('checklist', {
-      color: 'sage',
-      category: 'grocery',
-      isPinned: true,
-      items: sv
-        ? [
-            { id: makeId(), text: 'Mjölk — 2 liter (Arla)', isChecked: false },
-            { id: makeId(), text: 'Nötfärs — 800 g (Ekologisk)', isChecked: false },
-            { id: makeId(), text: 'Avokado — 3 st', isChecked: false },
-            { id: makeId(), text: 'Ägg — 12 st', isChecked: true },
-          ]
-        : [
-            { id: makeId(), text: 'Milk — 2 liters (Organic)', isChecked: false },
-            { id: makeId(), text: 'Ground beef — 800 g', isChecked: false },
-            { id: makeId(), text: 'Avocados — 3 pcs', isChecked: false },
-            { id: makeId(), text: 'Eggs — 12 pcs', isChecked: true },
-          ],
-    });
-    const skiGearMd = serializeMarkdown('checklist', {
-      color: 'sky',
-      items: sv
-        ? [
-            { id: makeId(), text: 'Skidor & pjäxor', isChecked: false },
-            { id: makeId(), text: 'Underställ', isChecked: true },
-          ]
-        : [
-            { id: makeId(), text: 'Skis & boots', isChecked: false },
-            { id: makeId(), text: 'Base layers', isChecked: true },
-          ],
-    });
-    return {
-      collections: [
-        {
-          id: skiId,
-          title: sv ? 'Skidresa 2026' : 'Ski Trip 2026',
-          color: 'sky',
-          isPinned: false,
-          shareDirection: 'personal',
-          ownerName: 'You',
-          sharedWith: [],
-          driveFolderId: null,
-          updatedAt: now - 1000 * 60 * 15,
-        },
-      ],
-      notes: [
-        {
-          id: 'demo-note-groceries',
-          title: sv ? 'Inköpslista' : 'Groceries',
-          type: 'checklist',
-          color: 'sage',
-          category: 'grocery',
-          collectionId: null,
-          rawMarkdown: groceryMd,
-          parsed: parseMarkdown(groceryMd),
-          isPinned: true,
-          shareDirection: 'personal',
-          ownerName: 'You',
-          sharedWith: [],
-          driveFileId: null,
-          updatedAt: now - 1000 * 60 * 5,
-        },
-        {
-          id: 'demo-note-ski-gear',
-          title: sv ? 'Gemensam packning' : 'Shared Packing',
-          type: 'checklist',
-          color: 'sky',
-          category: 'none',
-          collectionId: skiId,
-          rawMarkdown: skiGearMd,
-          parsed: parseMarkdown(skiGearMd),
-          isPinned: false,
-          shareDirection: 'personal',
-          ownerName: 'You',
-          sharedWith: [],
-          driveFileId: null,
-          updatedAt: now - 1000 * 60 * 10,
-        },
-      ],
-    };
+    return [];
   }
 }

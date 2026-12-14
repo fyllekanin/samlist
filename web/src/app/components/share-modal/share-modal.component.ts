@@ -28,11 +28,6 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
               <span>{{ error() }}</span>
             </div>
           }
-          @if (isDemoMode()) {
-            <div class="info-banner" style="padding: 8px 12px; font-size: 0.84rem;">
-              <span>{{ i18n.lang() === 'sv' ? 'Anslut Google Drive för att dela på riktigt. Adresser som läggs till här sparas bara lokalt.' : 'Connect Google Drive to share live. Emails added here are only saved locally.' }}</span>
-            </div>
-          }
           @if (hint()) {
             <p class="muted" style="margin: 0;">{{ hint() }}</p>
           }
@@ -123,7 +118,6 @@ export class ShareModalComponent {
   readonly sharedWith = input.required<string[]>();
   readonly suggestedEmails = input<string[]>([]);
   readonly readOnly = input(false);
-  readonly isDemoMode = input(false);
   readonly error = input<string | null>(null);
 
   readonly addEmail = output<{ email: string; role: 'writer' | 'reader' }>();

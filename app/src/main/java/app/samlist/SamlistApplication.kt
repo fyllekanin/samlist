@@ -139,11 +139,6 @@ class SamlistApplication : Application() {
         )
 
         appScope.launch {
-            val prefs = getSharedPreferences("samlist_app_prefs", Context.MODE_PRIVATE)
-            if (!prefs.getBoolean("has_seeded_starter_notes", false)) {
-                noteRepository.seedStarterNotesIfEmpty()
-                prefs.edit().putBoolean("has_seeded_starter_notes", true).apply()
-            }
             // Reschedule upcoming alarms after process restart or app update
             val now = System.currentTimeMillis()
             database.noteDao().getNotesWithUpcomingReminders(now).forEach { entity ->

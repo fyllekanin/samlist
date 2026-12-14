@@ -169,17 +169,6 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
           </div>
         </div>
       }
-      @if (store.showWorkspace() && !store.isConnected() && !dismissedDemoNotice()) {
-        <div class="nx-global-banner">
-          <span><strong>{{ i18n.t().driveBannerTitle }}</strong> · {{ i18n.t().driveBannerBody }}</span>
-          <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
-            <button type="button" class="nx-mini-pill" (click)="store.demoMode.set(false)">
-              {{ i18n.t().landingBackToOverview }}
-            </button>
-            <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="dismissedDemoNotice.set(true)">✕</button>
-          </div>
-        </div>
-      }
 
       @if (!store.showWorkspace()) {
         <main class="main-content" style="flex: 1;">
@@ -212,9 +201,6 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                 >
                   📱 {{ i18n.t().landingDownloadAndroid }}
                 </a>
-                <button type="button" class="btn btn-lg" (click)="store.demoMode.set(true)">
-                  ✨ {{ i18n.t().landingTryDemo }}
-                </button>
               </div>
             </section>
 
@@ -1591,7 +1577,6 @@ export class WorkspacePageComponent {
   readonly findQuery = signal('');
   private findMatchCursor = -1;
   readonly archivedOpen = signal(false);
-  readonly dismissedDemoNotice = signal(false);
   readonly groupByAisle = signal(true);
   readonly doneExpanded = signal(false);
   readonly rawMode = signal(false);
