@@ -910,12 +910,18 @@ class NoteRepository(
         return entity.toDomain()
     }
 
-    suspend fun appendItemsToNote(noteId: String, rawLines: List<String>) {
+    data class AppendItemsResult(
+        val addedCount: Int = 0,
+        val reUncheckedName: String? = null,
+        val duplicateName: String? = null
+    )
+
+    suspend fun appendItemsToNote(noteId: String, rawLines: List<String>): AppendItemsResult {
         val cleaned = rawLines.map { it.trim() }.filter { it.isNotEmpty() }
-        if (cleaned.isEmpty()) return
-        val existing = noteDao.getNoteById(noteId)?.takeUnless { it.isDeletedLocally } ?: return
+        if (cleaned.isEmpty()) return AppendItemsResult()
+        val existing = noteDao.getNoteById(noteId)?.takeUnless { it.isDeletedLocally } ?: return AppendItemsResult()
         val domain = existing.toDomain()
-        if (!domain.canEdit || domain.parsedContent.isCorrupted) return
+        if (!domain.canEdit || domain.parsedContent.isCorrupted) return AppendItemsResult()
         val isGrocery = domain.type == NoteType.CHECKLIST && domain.category == NoteCategory.GROCERY
 
         val formattedLines = cleaned.map { line ->
@@ -943,7 +949,7 @@ class NoteRepository(
                 items = emptyList(),
                 isArchived = domain.isArchived
             )
-            return
+            return AppendItemsResult(addedCount = formattedLines.size)
         }
 
         val currentItems = domain.parsedContent.items.toMutableList()
@@ -951,6 +957,8 @@ class NoteRepository(
             if (isGrocery) GroceryItemFormatter.normalizeName(text) else text.trim().lowercase()
         }
         val addedForHistory = mutableListOf<String>()
+        var reUncheckedName: String? = null
+        var duplicateName: String? = null
         for (line in formattedLines) {
             val norm = normKey(line)
             val checkedIdx = currentItems.indexOfFirst { it.isChecked && normKey(it.text) == norm }
@@ -959,26 +967,37 @@ class NoteRepository(
                 checkedIdx >= 0 -> {
                     currentItems[checkedIdx] = currentItems[checkedIdx].copy(text = line, isChecked = false)
                     addedForHistory += line
+                    reUncheckedName = line
                 }
                 !alreadyActive -> {
                     currentItems += ListItem(text = line, isChecked = false)
                     addedForHistory += line
                 }
+                else -> {
+                    duplicateName = line
+                }
             }
         }
-        saveStructuredNote(
-            noteId = noteId,
-            title = domain.title,
-            type = domain.type,
-            color = domain.color,
-            category = domain.category,
-            plainText = "",
-            items = currentItems,
-            isArchived = domain.isArchived
-        )
-        if (isGrocery) {
-            addedForHistory.forEach { recordGroceryItemAdded(it) }
+        if (addedForHistory.isNotEmpty()) {
+            saveStructuredNote(
+                noteId = noteId,
+                title = domain.title,
+                type = domain.type,
+                color = domain.color,
+                category = domain.category,
+                plainText = "",
+                items = currentItems,
+                isArchived = domain.isArchived
+            )
+            if (isGrocery) {
+                addedForHistory.forEach { recordGroceryItemAdded(it) }
+            }
         }
+        return AppendItemsResult(
+            addedCount = addedForHistory.size,
+            reUncheckedName = reUncheckedName,
+            duplicateName = duplicateName
+        )
     }
 
     suspend fun toggleArchive(noteId: String): Boolean {

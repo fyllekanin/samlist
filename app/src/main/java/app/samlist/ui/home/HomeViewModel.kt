@@ -8,6 +8,7 @@ import app.samlist.R
 import app.samlist.data.markdown.ListInputParser
 import app.samlist.data.model.DriveAccountState
 import app.samlist.data.model.Note
+import app.samlist.data.model.NoteCategory
 import app.samlist.data.model.NoteCollection
 import app.samlist.data.model.NoteType
 import app.samlist.data.model.ShareDirection
@@ -64,6 +65,7 @@ data class HomeUiState(
     val sharedCount: Int = 0,
     val personalCount: Int = 0,
     val allNotes: List<Note> = emptyList(),
+    val quickTargetNote: Note? = null,
     val driveAccount: DriveAccountState = DriveAccountState()
 )
 
@@ -170,6 +172,14 @@ class HomeViewModel(
             matchingActive + matchingArchived
         }
 
+        val sortedActiveNotes = activeNotes.sortedWith(
+            compareByDescending<Note> { it.isPinned }.thenByDescending { it.updatedAt }
+        )
+        val editableChecklists = sortedActiveNotes.filter { it.type == NoteType.CHECKLIST && it.canEdit }
+        val quickTarget = editableChecklists.firstOrNull { it.category == NoteCategory.GROCERY && it.isPinned }
+            ?: editableChecklists.firstOrNull { it.category == NoteCategory.GROCERY }
+            ?: editableChecklists.firstOrNull()
+
         HomeUiState(
             selectedTab = filter.tab,
             searchQuery = filter.query,
@@ -179,9 +189,8 @@ class HomeViewModel(
             totalCount = allEntries.size,
             sharedCount = sharedEntries.size,
             personalCount = personalEntries.size,
-            allNotes = activeNotes.sortedWith(
-                compareByDescending<Note> { it.isPinned }.thenByDescending { it.updatedAt }
-            ),
+            allNotes = sortedActiveNotes,
+            quickTargetNote = quickTarget,
             driveAccount = driveAccount
         )
     }.stateIn(
@@ -224,6 +233,20 @@ class HomeViewModel(
         viewModelScope.launch {
             val note = repository.createNote(type = type)
             onCreated(note.id)
+        }
+    }
+
+    fun quickAddToNote(
+        noteId: String,
+        rawText: String,
+        onResult: (NoteRepository.AppendItemsResult) -> Unit
+    ) {
+        val lines = ListInputParser.splitPastedItems(rawText)
+        val toAdd = if (lines.isNotEmpty()) lines else listOf(rawText.trim()).filter { it.isNotEmpty() }
+        if (toAdd.isEmpty()) return
+        viewModelScope.launch {
+            val result = repository.appendItemsToNote(noteId, toAdd)
+            onResult(result)
         }
     }
 

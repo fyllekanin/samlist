@@ -543,9 +543,8 @@ class EditorViewModel(
                     }
                     changed = true
                     val list = state.items.toMutableList()
-                    val temp = list[fromIdx]
-                    list[fromIdx] = list[toIdx]
-                    list[toIdx] = temp
+                    val moved = list.removeAt(fromIdx)
+                    list.add(toIdx, moved)
                     val raw = MarkdownNoteParser.serialize(
                         type = state.type,
                         items = list,
@@ -776,6 +775,7 @@ class EditorViewModel(
     }
 
     fun updateTitle(title: String) {
+        if (!_uiState.value.canEdit) return
         _uiState.update { it.copy(title = title) }
         scheduleSave()
         throttledTitleOpJob?.cancel()
@@ -786,6 +786,7 @@ class EditorViewModel(
     }
 
     fun updateColor(color: NoteColor) {
+        if (!_uiState.value.canEdit) return
         _uiState.update { state ->
             val raw = MarkdownNoteParser.serialize(
                 type = state.type,
@@ -802,6 +803,7 @@ class EditorViewModel(
     }
 
     fun updateCategory(category: NoteCategory) {
+        if (!_uiState.value.canEdit) return
         val enableLocation = category != NoteCategory.NONE
         _uiState.update { state ->
             val raw = MarkdownNoteParser.serialize(
@@ -863,6 +865,7 @@ class EditorViewModel(
     }
 
     fun updatePlainText(text: String) {
+        if (!_uiState.value.canEdit) return
         _uiState.update { state ->
             val raw = MarkdownNoteParser.serialize(
                 type = NoteType.TEXT,
@@ -913,6 +916,7 @@ class EditorViewModel(
     }
 
     fun sortItemsAlphabetically() {
+        if (!_uiState.value.canEdit) return
         var sortedList: List<ListItem>? = null
         _uiState.update { state ->
             if (state.type == NoteType.TEXT || state.items.size < 2) return@update state
@@ -949,7 +953,7 @@ class EditorViewModel(
 
     fun sendAtStoreNudge(): Boolean {
         val state = _uiState.value
-        val hasLivePeers = state.activePeers.isNotEmpty() && livePresenceClient.isConnected.value
+        val hasLivePeers = state.canEdit && state.activePeers.isNotEmpty() && livePresenceClient.isConnected.value
         if (hasLivePeers) {
             emitLiveOpIfShared(LiveOp(op = "nudge", kind = "at_store"))
             _uiState.update { it.copy(editorFeedback = EditorFeedback.NudgeSent) }
@@ -1010,6 +1014,7 @@ class EditorViewModel(
     }
 
     fun addListItem(text: String) {
+        if (!_uiState.value.canEdit) return
         val lines = ListInputParser.splitPastedItems(text)
         if (lines.isEmpty()) return
         val currentState = _uiState.value
@@ -1100,6 +1105,7 @@ class EditorViewModel(
     }
 
     fun addGroceryFromHistory(historyItem: GroceryHistoryItem) {
+        if (!_uiState.value.canEdit) return
         val formatted = GroceryItemFormatter.format(
             name = historyItem.displayName,
             quantity = historyItem.defaultQuantity,
@@ -1159,6 +1165,7 @@ class EditorViewModel(
         isFavorite: Boolean,
         recurrenceDays: Int?
     ) {
+        if (!_uiState.value.canEdit) return
         val formatted = GroceryItemFormatter.format(name, quantity, note)
         var updatedIdx = -1
         _uiState.update { state ->
@@ -1192,6 +1199,7 @@ class EditorViewModel(
     }
 
     fun updateListItemText(itemId: String, newText: String) {
+        if (!_uiState.value.canEdit) return
         var editedIndex = -1
         _uiState.update { state ->
             editedIndex = state.items.indexOfFirst { it.id == itemId }
@@ -1219,6 +1227,7 @@ class EditorViewModel(
     }
 
     fun toggleChecklistItem(itemId: String) {
+        if (!_uiState.value.canEdit) return
         var checkedItemText: String? = null
         var toggledIndex = -1
         var toggledText: String? = null
@@ -1267,6 +1276,7 @@ class EditorViewModel(
     }
 
     private fun moveItem(itemId: String, direction: Int) {
+        if (!_uiState.value.canEdit) return
         var movedFrom = -1
         var movedTo = -1
         _uiState.update { state ->
@@ -1286,8 +1296,8 @@ class EditorViewModel(
 
             movedFrom = index
             movedTo = swapIndex
-            list[index] = list[swapIndex]
-            list[swapIndex] = targetItem
+            val moved = list.removeAt(index)
+            list.add(swapIndex, moved)
             val raw = MarkdownNoteParser.serialize(
                 type = state.type,
                 items = list,
@@ -1304,6 +1314,7 @@ class EditorViewModel(
     }
 
     fun removeListItem(itemId: String) {
+        if (!_uiState.value.canEdit) return
         var removedIndex = -1
         var removedItem: ListItem? = null
         _uiState.update { state ->
@@ -1333,6 +1344,7 @@ class EditorViewModel(
     }
 
     fun clearCheckedItems() {
+        if (!_uiState.value.canEdit) return
         var cleared: List<ListItem> = emptyList()
         _uiState.update { state ->
             val checkedItems = state.items.filter { it.isChecked }
@@ -1360,6 +1372,7 @@ class EditorViewModel(
     }
 
     fun uncheckAllItems() {
+        if (!_uiState.value.canEdit) return
         _uiState.update { state ->
             val unchecked = state.items.map { it.copy(isChecked = false) }
             val raw = MarkdownNoteParser.serialize(

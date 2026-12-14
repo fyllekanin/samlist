@@ -575,11 +575,15 @@ fun EditorScreen(
             )
         }
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .imePadding()
+        ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
                 .padding(horizontal = 16.dp)
         ) {
             AnimatedVisibility(visible = !uiState.canEdit) {
@@ -761,97 +765,6 @@ fun EditorScreen(
                                 }
                             }
                         }
-                    }
-                }
-            }
-
-            AnimatedVisibility(
-                visible = uiState.liveWhisper != null,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
-            ) {
-                val whisper = uiState.liveWhisper
-                if (whisper != null) {
-                    val isNudge = whisper is LiveActivityWhisper.AtStoreNudge
-                    val whisperText = when (whisper) {
-                        is LiveActivityWhisper.Added -> stringResource(R.string.live_activity_added, whisper.byName, whisper.itemText)
-                        is LiveActivityWhisper.Checked -> stringResource(R.string.live_activity_checked, whisper.byName, whisper.itemText)
-                        is LiveActivityWhisper.Unchecked -> stringResource(R.string.live_activity_unchecked, whisper.byName, whisper.itemText)
-                        is LiveActivityWhisper.Deleted -> stringResource(R.string.live_activity_deleted, whisper.byName, whisper.itemText)
-                        is LiveActivityWhisper.Updated -> stringResource(R.string.live_activity_updated, whisper.byName)
-                        is LiveActivityWhisper.AtStoreNudge -> stringResource(R.string.live_nudge_at_store, whisper.byName)
-                    }
-                    Surface(
-                        color = if (isNudge) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = if (isNudge) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isNudge) Icons.Default.ShoppingCart else Icons.Default.Sync,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = whisperText,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (isNudge) {
-                                IconButton(
-                                    onClick = viewModel::dismissLiveWhisper,
-                                    modifier = Modifier.size(24.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = stringResource(R.string.action_close),
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            AnimatedVisibility(
-                visible = uiState.remoteUpdateBannerVisible && uiState.liveWhisper == null,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
-            ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Sync,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = uiState.remoteUpdatedBy?.let { by ->
-                                stringResource(R.string.editor_live_updated_by, by)
-                            } ?: stringResource(R.string.editor_live_updated_from_drive),
-                            style = MaterialTheme.typography.labelMedium
-                        )
                     }
                 }
             }
@@ -1113,6 +1026,69 @@ fun EditorScreen(
                         },
                         modifier = Modifier.weight(1f)
                     )
+                }
+            }
+        }
+
+            // Zero-layout-shift floating Live Whisper / At-The-Store Nudge / Remote Update pill
+            val activeWhisper = uiState.liveWhisper
+            val showFloatingLiveNotice = activeWhisper != null || uiState.remoteUpdateBannerVisible
+            AnimatedVisibility(
+                visible = showFloatingLiveNotice,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                val isNudge = activeWhisper is LiveActivityWhisper.AtStoreNudge
+                val pillText = when (activeWhisper) {
+                    is LiveActivityWhisper.Added -> stringResource(R.string.live_activity_added, activeWhisper.byName, activeWhisper.itemText)
+                    is LiveActivityWhisper.Checked -> stringResource(R.string.live_activity_checked, activeWhisper.byName, activeWhisper.itemText)
+                    is LiveActivityWhisper.Unchecked -> stringResource(R.string.live_activity_unchecked, activeWhisper.byName, activeWhisper.itemText)
+                    is LiveActivityWhisper.Deleted -> stringResource(R.string.live_activity_deleted, activeWhisper.byName, activeWhisper.itemText)
+                    is LiveActivityWhisper.Updated -> stringResource(R.string.live_activity_updated, activeWhisper.byName)
+                    is LiveActivityWhisper.AtStoreNudge -> stringResource(R.string.live_nudge_at_store, activeWhisper.byName)
+                    null -> uiState.remoteUpdatedBy?.let { by ->
+                        stringResource(R.string.editor_live_updated_by, by)
+                    } ?: stringResource(R.string.editor_live_updated_from_drive)
+                }
+                Surface(
+                    color = if (isNudge) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.inverseSurface,
+                    contentColor = if (isNudge) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.inverseOnSurface,
+                    shape = RoundedCornerShape(999.dp),
+                    shadowElevation = 6.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isNudge) Icons.Default.ShoppingCart else Icons.Default.Sync,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = pillText,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (activeWhisper != null) {
+                            IconButton(
+                                onClick = viewModel::dismissLiveWhisper,
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.action_close),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

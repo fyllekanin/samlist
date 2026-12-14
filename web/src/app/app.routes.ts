@@ -1,16 +1,21 @@
 import { Routes } from '@angular/router';
-import { PrivacyPageComponent } from './pages/privacy-page/privacy-page.component';
-import { TermsPageComponent } from './pages/terms-page/terms-page.component';
-import { WorkspacePageComponent } from './pages/workspace-page/workspace-page.component';
 
 export const APP_ROUTES: Routes = [
-  { path: '', component: WorkspacePageComponent },
   {
-    path: 'test',
+    path: '',
     loadComponent: () =>
-      import('./pages/test-redesign-page/test-redesign-page.component').then((m) => m.TestRedesignPageComponent),
+      import('./pages/workspace-page/workspace-page.component').then((m) => m.WorkspacePageComponent),
   },
-  { path: 'privacy', component: PrivacyPageComponent },
-  { path: 'terms', component: TermsPageComponent },
+  { path: 'test', redirectTo: '' },
+  {
+    path: 'privacy',
+    loadComponent: () =>
+      import('./pages/privacy-page/privacy-page.component').then((m) => m.PrivacyPageComponent),
+  },
+  {
+    path: 'terms',
+    loadComponent: () =>
+      import('./pages/terms-page/terms-page.component').then((m) => m.TermsPageComponent),
+  },
   { path: '**', redirectTo: '' },
 ];

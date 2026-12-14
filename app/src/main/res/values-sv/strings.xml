@@ -385,4 +385,10 @@
     <string name="confirm_delete_note_body">Anteckningen tas bort från Samlist och filen på Google Drive flyttas till papperskorgen.</string>
     <string name="confirm_delete_collection_title">Ta bort samlingen?</string>
     <string name="confirm_delete_collection_body">Samlingsmappen tas bort, men alla listor inuti behålls som fristående listor.</string>
+
+    <!-- v2 Compact Home & Quick-Capture -->
+    <string name="quick_capture_placeholder">Snabblägg i %1$s…</string>
+    <string name="snackbar_quick_added">Lade till i %1$s</string>
+    <string name="action_open">Öppna</string>
+    <string name="cd_quick_add">Snabblägg rad</string>
 </resources>

@@ -1,0 +1,380 @@
+package app.samlist.ui
+
+import app.samlist.data.local.CollectionDao
+import app.samlist.data.local.CollectionEntity
+import app.samlist.data.local.NoteDao
+import app.samlist.data.local.NoteEntity
+import app.samlist.data.model.NoteCategory
+import app.samlist.data.model.NoteColor
+import app.samlist.data.model.NoteType
+import app.samlist.data.model.ShareDirection
+import app.samlist.data.remote.LocalOnlyDriveSyncGateway
+import app.samlist.data.repository.NoteRepository
+import app.samlist.ui.editor.EditorFeedback
+import app.samlist.ui.editor.EditorViewModel
+import app.samlist.ui.home.HomeTab
+import app.samlist.ui.home.HomeViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class HomeAndEditorE2ETest {
+
+    private val testDispatcher = StandardTestDispatcher()
+
+    private class FakeNoteDao : NoteDao {
+        private val store = MutableStateFlow<Map<String, NoteEntity>>(emptyMap())
+
+        override fun observeAllNotes(): Flow<List<NoteEntity>> =
+            store.map { map ->
+                map.values
+                    .filterNot { it.isDeletedLocally }
+                    .sortedWith(compareByDescending<NoteEntity> { it.isPinned }.thenByDescending { it.updatedAt })
+            }
+
+        override fun observeNotesInCollection(collectionId: String): Flow<List<NoteEntity>> =
+            store.map { map -> map.values.filter { !it.isDeletedLocally && it.collectionId == collectionId } }
+
+        override fun observeNoteById(id: String): Flow<NoteEntity?> =
+            store.map { it[id]?.takeUnless { n -> n.isDeletedLocally } }
+
+        override suspend fun getNoteById(id: String): NoteEntity? = store.value[id]
+
+        override suspend fun getNoteByDriveFileId(driveFileId: String): NoteEntity? =
+            store.value.values.firstOrNull { it.driveFileId == driveFileId }
+
+        override suspend fun getAllNotesSnapshot(): List<NoteEntity> = store.value.values.toList()
+
+        override suspend fun getNotesWithUpcomingReminders(nowMs: Long): List<NoteEntity> =
+            store.value.values.filter { !it.isDeletedLocally && (it.reminderAt ?: 0L) > nowMs }
+
+        override suspend fun getNotesForLocationAlert(categoryKey: String): List<NoteEntity> =
+            store.value.values.filter { !it.isDeletedLocally && it.categoryKey == categoryKey && it.locationAlertEnabled }
+
+        override suspend fun count(): Int = store.value.values.count { !it.isDeletedLocally }
+
+        override suspend fun upsert(note: NoteEntity) {
+            store.value = store.value + (note.id to note)
+        }
+
+        override suspend fun upsertAll(notes: List<NoteEntity>) {
+            store.value = store.value + notes.associateBy { it.id }
+        }
+
+        override suspend fun deleteById(id: String) {
+            store.value = store.value - id
+        }
+    }
+
+    private class FakeCollectionDao : CollectionDao {
+        private val store = MutableStateFlow<Map<String, CollectionEntity>>(emptyMap())
+
+        override fun observeAll(): Flow<List<CollectionEntity>> =
+            store.map { map ->
+                map.values
+                    .filterNot { it.isDeletedLocally }
+                    .sortedWith(compareByDescending<CollectionEntity> { it.isPinned }.thenByDescending { it.updatedAt })
+            }
+
+        override fun observeById(id: String): Flow<CollectionEntity?> =
+            store.map { it[id]?.takeUnless { c -> c.isDeletedLocally } }
+
+        override suspend fun getById(id: String): CollectionEntity? = store.value[id]
+
+        override suspend fun getByDriveFolderId(driveFolderId: String): CollectionEntity? =
+            store.value.values.firstOrNull { it.driveFolderId == driveFolderId }
+
+        override suspend fun getAllSnapshot(): List<CollectionEntity> = store.value.values.toList()
+
+        override suspend fun upsert(collection: CollectionEntity) {
+            store.value = store.value + (collection.id to collection)
+        }
+
+        override suspend fun deleteById(id: String) {
+            store.value = store.value - id
+        }
+    }
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun TestScope.newRepo(): Pair<NoteRepository, FakeNoteDao> {
+        val noteDao = FakeNoteDao()
+        val colDao = FakeCollectionDao()
+        return NoteRepository(
+            noteDao = noteDao,
+            driveSyncGateway = LocalOnlyDriveSyncGateway(),
+            collectionDao = colDao
+        ) to noteDao
+    }
+
+    @Test
+    fun `HomeViewModel quickTargetNote prioritizes pinned grocery checklist and ignores read-only lists`() = runTest {
+        val (repo, noteDao) = newRepo()
+        val homeVm = HomeViewModel(repo)
+        val collectJob = launch { homeVm.uiState.collect {} }
+
+        val textNote = repo.createNote(type = NoteType.TEXT, title = "Random Note")
+        val regularList = repo.createNote(type = NoteType.CHECKLIST, title = "Home Tasks")
+        val groceryList = repo.createNote(type = NoteType.CHECKLIST, title = "Veckohandling")
+        repo.saveStructuredNote(
+            noteId = groceryList.id,
+            title = "Veckohandling",
+            type = NoteType.CHECKLIST,
+            color = NoteColor.SAGE,
+            category = NoteCategory.GROCERY,
+            plainText = "",
+            items = emptyList()
+        )
+        // Add a pinned read-only grocery list — must NOT be chosen as quickTargetNote
+        val roNote = repo.createNote(type = NoteType.CHECKLIST, title = "Anna's View-Only")
+        val roEntity = noteDao.getNoteById(roNote.id)!!
+        noteDao.upsert(
+            roEntity.copy(
+                categoryKey = NoteCategory.GROCERY.key,
+                isPinned = true,
+                canEdit = false,
+                shareDirection = ShareDirection.SHARED_WITH_ME.name
+            )
+        )
+
+        advanceUntilIdle()
+        val state = homeVm.uiState.value
+        assertEquals(groceryList.id, state.quickTargetNote?.id)
+        assertNotNull(textNote)
+        assertNotNull(regularList)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `HomeViewModel quickAddToNote formats grocery items, dedupes active, re-unchecks done, and supports multi-line paste`() = runTest {
+        val (repo, _) = newRepo()
+        val grocery = repo.createNote(type = NoteType.CHECKLIST, title = "Veckohandling")
+        repo.saveStructuredNote(
+            noteId = grocery.id,
+            title = "Veckohandling",
+            type = NoteType.CHECKLIST,
+            color = NoteColor.SAGE,
+            category = NoteCategory.GROCERY,
+            plainText = "",
+            items = emptyList()
+        )
+        val homeVm = HomeViewModel(repo)
+
+        // 1. Add grocery item with quantity
+        var firstResult: NoteRepository.AppendItemsResult? = null
+        homeVm.quickAddToNote(grocery.id, "2 liter mjölk") { firstResult = it }
+        advanceUntilIdle()
+        assertEquals(1, firstResult?.addedCount)
+        assertNull(firstResult?.duplicateName)
+
+        val afterAdd = repo.getNote(grocery.id)!!
+        assertEquals(1, afterAdd.parsedContent.items.size)
+        assertTrue(afterAdd.parsedContent.items[0].text.contains("2 liter"))
+
+        // 2. Adding duplicate reports duplicateName and does NOT create a second row
+        var dupResult: NoteRepository.AppendItemsResult? = null
+        homeVm.quickAddToNote(grocery.id, "mjölk") { dupResult = it }
+        advanceUntilIdle()
+        assertEquals(0, dupResult?.addedCount)
+        assertNotNull(dupResult?.duplicateName)
+        assertEquals(1, repo.getNote(grocery.id)!!.parsedContent.items.size)
+
+        // 3. Mark item checked, then quick-add again -> re-unchecks cleanly!
+        val checkedItems = repo.getNote(grocery.id)!!.parsedContent.items.map { it.copy(isChecked = true) }
+        repo.saveStructuredNote(
+            noteId = grocery.id,
+            title = "Veckohandling",
+            type = NoteType.CHECKLIST,
+            color = NoteColor.SAGE,
+            category = NoteCategory.GROCERY,
+            plainText = "",
+            items = checkedItems
+        )
+        var reUncheckResult: NoteRepository.AppendItemsResult? = null
+        homeVm.quickAddToNote(grocery.id, "3 liter mjölk") { reUncheckResult = it }
+        advanceUntilIdle()
+        assertEquals(1, reUncheckResult?.addedCount)
+        assertNotNull(reUncheckResult?.reUncheckedName)
+        val afterReUncheck = repo.getNote(grocery.id)!!
+        assertFalse(afterReUncheck.parsedContent.items[0].isChecked)
+        assertTrue(afterReUncheck.parsedContent.items[0].text.contains("3 liter"))
+
+        // 4. Multi-line paste adds all new items at once
+        var pasteResult: NoteRepository.AppendItemsResult? = null
+        homeVm.quickAddToNote(grocery.id, "- Bananer\n- Avokado\n- Bröd") { pasteResult = it }
+        advanceUntilIdle()
+        assertEquals(3, pasteResult?.addedCount)
+        assertEquals(4, repo.getNote(grocery.id)!!.parsedContent.items.size)
+    }
+
+    @Test
+    fun `HomeViewModel filters ALL vs SHARED, searches collections, and deletes with undo restore`() = runTest {
+        val (repo, _) = newRepo()
+        val homeVm = HomeViewModel(repo)
+        val collectJob = launch { homeVm.uiState.collect {} }
+
+        val personal = repo.createNote(type = NoteType.CHECKLIST, title = "Personal Todo")
+        val shared = repo.createNote(type = NoteType.CHECKLIST, title = "Shared Grocery")
+        repo.addCollaborator(shared.id, "anna@gmail.com")
+        val col = repo.createCollection("Skidresa 2026")
+        repo.createNote(type = NoteType.CHECKLIST, title = "Packning", collectionId = col.id)
+
+        advanceUntilIdle()
+        assertEquals(3, homeVm.uiState.value.totalCount)
+        assertEquals(1, homeVm.uiState.value.sharedCount)
+        assertEquals(3, homeVm.uiState.value.entries.size)
+
+        // Filter to SHARED
+        homeVm.selectTab(HomeTab.SHARED)
+        advanceUntilIdle()
+        assertEquals(1, homeVm.uiState.value.entries.size)
+
+        // Back to ALL and search inside collection child note
+        homeVm.selectTab(HomeTab.ALL)
+        homeVm.updateSearchQuery("Packning")
+        advanceUntilIdle()
+        assertEquals(1, homeVm.uiState.value.entries.size)
+
+        // Clear search, delete personal note, then undo restore
+        homeVm.setSearchActive(false)
+        var deletedSnap: app.samlist.data.model.Note? = null
+        homeVm.deleteNote(personal.id) { deletedSnap = it }
+        advanceUntilIdle()
+        assertNotNull(deletedSnap)
+        assertEquals(2, homeVm.uiState.value.totalCount)
+
+        homeVm.restoreNote(deletedSnap!!)
+        advanceUntilIdle()
+        assertEquals(3, homeVm.uiState.value.totalCount)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `EditorViewModel full checklist workflow handles add, duplicate guard, check, clear checked undo, remove undo, sort and archive`() = runTest {
+        val (repo, _) = newRepo()
+        val note = repo.createNote(type = NoteType.CHECKLIST, title = "Veckohandling")
+        val editorVm = EditorViewModel(note.id, repo)
+        try {
+            runCurrent()
+            assertTrue(editorVm.uiState.value.isLoaded)
+
+            // Add 3 items
+            editorVm.addListItem("Äpplen")
+            editorVm.addListItem("Bananer")
+            editorVm.addListItem("Mjölk")
+            runCurrent()
+            assertEquals(listOf("Äpplen", "Bananer", "Mjölk"), editorVm.uiState.value.items.map { it.text })
+
+            // Duplicate item triggers AlreadyOnList feedback without duplicating
+            editorVm.addListItem("bananer")
+            runCurrent()
+            assertTrue(editorVm.uiState.value.editorFeedback is EditorFeedback.AlreadyOnList)
+            assertEquals(3, editorVm.uiState.value.items.size)
+
+            // Check off 'Bananer' and clear checked -> undo restores 'Bananer'
+            val bananerId = editorVm.uiState.value.items[1].id
+            editorVm.toggleChecklistItem(bananerId)
+            runCurrent()
+            assertTrue(editorVm.uiState.value.items.first { it.id == bananerId }.isChecked)
+
+            editorVm.clearCheckedItems()
+            runCurrent()
+            assertEquals(2, editorVm.uiState.value.items.size)
+            assertTrue(editorVm.uiState.value.editorFeedback is EditorFeedback.ItemRemoved)
+
+            editorVm.undoLastItemsRemoval()
+            runCurrent()
+            assertEquals(3, editorVm.uiState.value.items.size)
+
+            // Remove single item -> undo restores it
+            val firstId = editorVm.uiState.value.items[0].id
+            editorVm.removeListItem(firstId)
+            runCurrent()
+            assertEquals(2, editorVm.uiState.value.items.size)
+            editorVm.undoLastItemsRemoval()
+            runCurrent()
+            assertEquals(3, editorVm.uiState.value.items.size)
+
+            // Sort A-Z
+            editorVm.sortItemsAlphabetically()
+            runCurrent()
+            assertTrue(editorVm.uiState.value.editorFeedback is EditorFeedback.SortedAlphabetically)
+
+            // At-the-store nudge returns false when no live peers online (fallback to share sheet)
+            assertFalse(editorVm.sendAtStoreNudge())
+
+            // Archive & unarchive
+            editorVm.toggleArchive()
+            runCurrent()
+            assertTrue(editorVm.uiState.value.isArchived)
+            editorVm.toggleArchive()
+            runCurrent()
+            assertFalse(editorVm.uiState.value.isArchived)
+
+            // Let debounced save flush cleanly
+            advanceTimeBy(1_000L)
+            runCurrent()
+        } finally {
+            editorVm.viewModelScope.cancel()
+        }
+    }
+
+    @Test
+    fun `EditorViewModel blocks all mutations on read-only shared notes`() = runTest {
+        val (repo, noteDao) = newRepo()
+        val note = repo.createNote(type = NoteType.CHECKLIST, title = "Read Only")
+        repo.appendItemsToNote(note.id, listOf("Item 1"))
+        val entity = noteDao.getNoteById(note.id)!!
+        noteDao.upsert(entity.copy(canEdit = false, shareDirection = ShareDirection.SHARED_WITH_ME.name))
+
+        val editorVm = EditorViewModel(note.id, repo)
+        try {
+            runCurrent()
+            assertFalse(editorVm.uiState.value.canEdit)
+
+            editorVm.updateTitle("Hacked")
+            editorVm.addListItem("New Item")
+            editorVm.toggleChecklistItem(editorVm.uiState.value.items.first().id)
+            editorVm.removeListItem(editorVm.uiState.value.items.first().id)
+            runCurrent()
+
+            assertEquals("Read Only", editorVm.uiState.value.title)
+            assertEquals(1, editorVm.uiState.value.items.size)
+            assertFalse(editorVm.uiState.value.items.first().isChecked)
+        } finally {
+            editorVm.viewModelScope.cancel()
+        }
+    }
+}

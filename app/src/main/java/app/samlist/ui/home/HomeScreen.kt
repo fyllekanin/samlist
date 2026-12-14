@@ -23,9 +23,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,7 +36,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.Notes
@@ -111,11 +117,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -138,6 +147,7 @@ import app.samlist.data.update.AppUpdateInfo
 import app.samlist.ui.common.AppLanguage
 import app.samlist.ui.common.AppThemeMode
 import app.samlist.ui.common.ThemePreferences
+import app.samlist.ui.common.accentDotColor
 import app.samlist.ui.common.cardContainerColor
 import app.samlist.ui.common.formatRelativeTimestamp
 import app.samlist.ui.common.formatReminderTime
@@ -326,6 +336,112 @@ fun HomeScreen(
                     }
                 }
             }
+            uiState.quickTargetNote?.let { target ->
+                if (uiState.searchQuery.isBlank()) {
+                    var quickDraft by remember { mutableStateOf("") }
+                    val targetTitle = target.title.ifBlank { stringResource(target.type.labelRes()) }
+                    val submitQuickAdd = {
+                        val trimmed = quickDraft.trim()
+                        if (trimmed.isNotEmpty()) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            quickDraft = ""
+                            viewModel.quickAddToNote(target.id, trimmed) { res ->
+                                scope.launch {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    val msg = when {
+                                        res.addedCount > 1 -> context.getString(R.string.snackbar_items_pasted, res.addedCount)
+                                        res.reUncheckedName != null -> context.getString(R.string.snackbar_unchecked_readded, res.reUncheckedName)
+                                        res.addedCount > 0 -> context.getString(R.string.snackbar_quick_added, targetTitle)
+                                        res.duplicateName != null -> context.getString(R.string.snackbar_already_on_list, res.duplicateName)
+                                        else -> null
+                                    }
+                                    if (msg != null) {
+                                        val action = if (res.addedCount > 0) context.getString(R.string.action_open) else null
+                                        val snackRes = snackbarHostState.showSnackbar(
+                                            message = msg,
+                                            actionLabel = action,
+                                            duration = SnackbarDuration.Short
+                                        )
+                                        if (snackRes == SnackbarResult.ActionPerformed) {
+                                            onOpenNote(target.id)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(target.color.accentDotColor())
+                            )
+                            BasicTextField(
+                                value = quickDraft,
+                                onValueChange = { quickDraft = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = { submitQuickAdd() }),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(vertical = 8.dp),
+                                decorationBox = { inner ->
+                                    if (quickDraft.isEmpty()) {
+                                        Text(
+                                            text = stringResource(R.string.quick_capture_placeholder, targetTitle),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    inner()
+                                }
+                            )
+                            if (quickDraft.isNotBlank()) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clickable(onClick = submitQuickAdd)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Add,
+                                            contentDescription = stringResource(R.string.cd_quick_add),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             if (uiState.sharedCount > 0 && uiState.searchQuery.isBlank()) {
                 Row(
                     modifier = Modifier
@@ -401,8 +517,8 @@ fun HomeScreen(
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         availableUpdate?.let { update ->
                             item(key = "app_update_banner") {
@@ -1037,127 +1153,125 @@ private fun CollectionCard(
         animationSpec = tween(250),
         label = "col_card_bg"
     )
-    val borderColor = if (collection.shareDirection == ShareDirection.SHARED_WITH_ME) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+    val borderColor = if (collection.isShared) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
     } else {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
     }
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = cardBg),
-        border = BorderStroke(1.5.dp, borderColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        border = BorderStroke(1.dp, borderColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (collection.isShared) 1.5.dp else 0.5.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            if (collection.isShared) {
+                Box(
+                    modifier = Modifier
+                        .width(3.5.dp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    shape = RoundedCornerShape(10.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.CollectionsBookmark,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .padding(6.dp)
-                            .size(18.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                    Surface(
+                        color = collection.color.accentDotColor().copy(alpha = 0.16f),
+                        contentColor = collection.color.accentDotColor(),
+                        shape = RoundedCornerShape(7.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CollectionsBookmark,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .padding(5.dp)
+                                .size(15.dp)
+                        )
+                    }
                     Text(
                         text = collection.title,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                    Text(
-                        text = when (childNotes.size) {
-                            0 -> stringResource(R.string.collection_empty_card)
-                            1 -> stringResource(R.string.collection_lists_count_one)
-                            else -> stringResource(R.string.collection_lists_count_many, childNotes.size)
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (collection.isPinned) {
-                    IconButton(onClick = onTogglePin, modifier = Modifier.size(28.dp)) {
+                    if (collection.isPinned) {
                         Icon(
                             imageVector = Icons.Default.PushPin,
                             contentDescription = stringResource(R.string.cd_pinned),
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier
+                                .size(15.dp)
+                                .clickable(onClick = onTogglePin)
+                        )
+                    }
+                    Text(
+                        text = when (childNotes.size) {
+                            0 -> "0"
+                            else -> "${childNotes.size}"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (collection.isShared) {
+                        SharedInitialAvatar(
+                            ownerName = collection.ownerName,
+                            sharedWith = collection.sharedWith
                         )
                     }
                 }
-            }
 
-            if (childNotes.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    childNotes.take(4).forEach { child ->
-                        Surface(
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = when (child.type) {
-                                        NoteType.CHECKLIST -> Icons.Default.Checklist
-                                        NoteType.BULLET_LIST -> Icons.AutoMirrored.Filled.FormatListBulleted
-                                        NoteType.TEXT -> Icons.AutoMirrored.Filled.Notes
-                                    },
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = child.title.ifBlank {
-                                        stringResource(child.type.labelRes())
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
+                if (childNotes.isNotEmpty()) {
+                    val previewNames = childNotes.take(4).joinToString(" · ") { child ->
+                        child.title.ifBlank { context.getString(child.type.labelRes()) }
                     }
+                    Text(
+                        text = previewNames,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-            }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                if (collection.isShared) {
-                    CollectionShareBadge(collection = collection)
-                } else {
-                    Spacer(modifier = Modifier.width(1.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    if (collection.isShared) {
+                        CollectionShareBadge(collection = collection)
+                    } else {
+                        Text(
+                            text = when (childNotes.size) {
+                                0 -> stringResource(R.string.collection_empty_card)
+                                1 -> stringResource(R.string.collection_lists_count_one)
+                                else -> stringResource(R.string.collection_lists_count_many, childNotes.size)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    val latestTs = maxOf(collection.updatedAt, childNotes.maxOfOrNull { it.updatedAt } ?: 0L)
+                    Text(
+                        text = formatRelativeTimestamp(context, latestTs),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                    )
                 }
-                val latestTs = maxOf(collection.updatedAt, childNotes.maxOfOrNull { it.updatedAt } ?: 0L)
-                Text(
-                    text = formatRelativeTimestamp(context, latestTs),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-                )
             }
         }
     }
@@ -1566,122 +1680,183 @@ private fun NoteCard(
     val typeLabel = stringResource(note.type.labelRes())
     val cardBg by animateColorAsState(
         targetValue = note.color.cardContainerColor(),
-        animationSpec = tween(250),
+        animationSpec = tween(220),
         label = "card_color"
     )
     val borderColor = when {
         note.hasConflict -> MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
-        note.isShared -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+        note.isShared -> MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
         else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
     }
+
+    val checklistItems = if (note.type == NoteType.CHECKLIST) note.parsedContent.items else emptyList()
+    val doneCount = checklistItems.count { it.isChecked }
+    val checklistProgress by animateFloatAsState(
+        targetValue = if (checklistItems.isEmpty()) 0f else doneCount.toFloat() / checklistItems.size.toFloat(),
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "compact_checklist_progress"
+    )
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = cardBg),
-        border = BorderStroke(if (note.isShared || note.hasConflict) 1.5.dp else 1.dp, borderColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (note.isShared) 2.dp else 1.dp)
+        border = BorderStroke(if (note.hasConflict) 1.5.dp else 1.dp, borderColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (note.isShared) 1.5.dp else 0.5.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            if (note.isShared) {
+                Box(
+                    modifier = Modifier
+                        .width(3.5.dp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Icon(
-                    imageVector = when (note.type) {
-                        NoteType.CHECKLIST -> Icons.Default.Checklist
-                        NoteType.BULLET_LIST -> Icons.AutoMirrored.Filled.FormatListBulleted
-                        NoteType.TEXT -> Icons.AutoMirrored.Filled.Notes
-                    },
-                    contentDescription = typeLabel,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = note.title.ifBlank {
-                        stringResource(R.string.untitled_note, typeLabel.lowercase())
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (note.syncStatus == SyncStatus.PENDING_UPLOAD) {
-                    Icon(
-                        imageVector = Icons.Default.CloudSync,
-                        contentDescription = stringResource(R.string.cd_pending_sync),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Box(
                         modifier = Modifier
-                            .padding(end = 4.dp)
-                            .size(16.dp)
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(note.color.accentDotColor())
                     )
-                }
-                if (note.isPinned) {
-                    IconButton(
-                        onClick = onTogglePin,
-                        modifier = Modifier.size(28.dp)
-                    ) {
+                    Text(
+                        text = note.title.ifBlank {
+                            stringResource(R.string.untitled_note, typeLabel.lowercase())
+                        },
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (note.syncStatus == SyncStatus.PENDING_UPLOAD) {
+                        Icon(
+                            imageVector = Icons.Default.CloudSync,
+                            contentDescription = stringResource(R.string.cd_pending_sync),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    if (note.isPinned) {
                         Icon(
                             imageVector = Icons.Default.PushPin,
                             contentDescription = stringResource(R.string.cd_pinned),
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clickable(onClick = onTogglePin)
                         )
                     }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            NotePreviewContent(note = note)
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f, fill = false)
-                ) {
+                    if (checklistItems.isNotEmpty()) {
+                        Text(
+                            text = "$doneCount/${checklistItems.size}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     if (note.isShared) {
-                        ShareBadge(note = note)
-                    }
-                    if (note.category != NoteCategory.NONE) {
-                        CategoryBadge(
-                            category = note.category,
-                            locationAlertEnabled = note.locationAlertEnabled
-                        )
-                    }
-                    if (note.hasActiveReminder) {
-                        ReminderBadge(timestampMs = note.reminderAt!!)
-                    }
-                    if (note.hasConflict) {
-                        StatusChip(
-                            icon = Icons.Default.SyncProblem,
-                            label = stringResource(R.string.badge_sync_conflict)
-                        )
-                    } else if (note.parsedContent.hasWarnings) {
-                        StatusChip(
-                            icon = Icons.Default.Warning,
-                            label = stringResource(R.string.badge_format_warning)
+                        SharedInitialAvatar(
+                            ownerName = note.ownerName,
+                            sharedWith = note.sharedWith
                         )
                     }
                 }
-                Text(
-                    text = formatRelativeTimestamp(context, note.updatedAt),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                    modifier = Modifier.padding(start = 8.dp)
-                )
+
+                NotePreviewContent(note = note)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
+                        if (checklistItems.isNotEmpty()) {
+                            LinearProgressIndicator(
+                                progress = { checklistProgress },
+                                modifier = Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .width(72.dp)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(4.dp)),
+                                strokeCap = StrokeCap.Round,
+                                trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
+                            )
+                        }
+                        if (note.isShared) {
+                            ShareBadge(note = note)
+                        }
+                        if (note.category != NoteCategory.NONE) {
+                            CategoryBadge(
+                                category = note.category,
+                                locationAlertEnabled = note.locationAlertEnabled
+                            )
+                        }
+                        if (note.hasActiveReminder) {
+                            ReminderBadge(timestampMs = note.reminderAt!!)
+                        }
+                        if (note.hasConflict) {
+                            StatusChip(
+                                icon = Icons.Default.SyncProblem,
+                                label = stringResource(R.string.badge_sync_conflict)
+                            )
+                        } else if (note.parsedContent.hasWarnings) {
+                            StatusChip(
+                                icon = Icons.Default.Warning,
+                                label = stringResource(R.string.badge_format_warning)
+                            )
+                        }
+                    }
+                    Text(
+                        text = formatRelativeTimestamp(context, note.updatedAt),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun SharedInitialAvatar(
+    ownerName: String?,
+    sharedWith: List<String>
+) {
+    val initial = (sharedWith.firstOrNull()?.takeIf { it.isNotBlank() } ?: ownerName ?: "S")
+        .trim()
+        .firstOrNull()
+        ?.uppercaseChar()
+        ?.toString()
+        ?: "S"
+    Box(
+        modifier = Modifier
+            .size(20.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = initial,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+            color = MaterialTheme.colorScheme.onPrimary
+        )
     }
 }
 
@@ -1779,139 +1954,43 @@ private fun NotePreviewContent(note: Note) {
     if (parsed.isCorrupted) {
         Text(
             text = stringResource(R.string.corrupted_preview),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         return
     }
 
-    when (note.type) {
+    val previewText = when (note.type) {
         NoteType.CHECKLIST -> {
-            val items = parsed.items
-            if (items.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.empty_checklist),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                val previewItems = items.sortedBy { it.isChecked }.take(4)
-                val doneCount = items.count { it.isChecked }
-                val progress by animateFloatAsState(
-                    targetValue = doneCount.toFloat() / items.size.coerceAtLeast(1).toFloat(),
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "checklist_progress"
-                )
-
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    previewItems.forEach { item ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = if (item.isChecked) {
-                                    Icons.Default.CheckBox
-                                } else {
-                                    Icons.Default.CheckBoxOutlineBlank
-                                },
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = if (item.isChecked) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    MaterialTheme.colorScheme.primary
-                                }
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = item.text,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    textDecoration = if (item.isChecked) {
-                                        TextDecoration.LineThrough
-                                    } else {
-                                        TextDecoration.None
-                                    }
-                                ),
-                                color = if (item.isChecked) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(4.dp)),
-                        strokeCap = StrokeCap.Round,
-                        trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-                    )
-
-                    val remaining = items.size - previewItems.size
-                    val summary = if (remaining > 0) {
-                        stringResource(R.string.checklist_more_and_done, remaining, doneCount, items.size)
-                    } else {
-                        stringResource(R.string.checklist_done_summary, doneCount, items.size)
-                    }
-                    Text(
-                        text = summary,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            val active = parsed.items.filterNot { it.isChecked }.map { it.text }
+            when {
+                active.isNotEmpty() -> active.take(3).joinToString(" · ")
+                parsed.items.isNotEmpty() -> stringResource(R.string.checklist_all_done_title)
+                else -> stringResource(R.string.empty_checklist)
             }
         }
-
         NoteType.BULLET_LIST -> {
-            val items = parsed.items
-            if (items.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.empty_list),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            if (parsed.items.isEmpty()) {
+                stringResource(R.string.empty_list)
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    items.take(4).forEach { item ->
-                        Text(
-                            text = "•  ${item.text}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (items.size > 4) {
-                        Text(
-                            text = stringResource(R.string.more_items_count, items.size - 4),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                parsed.items.take(3).joinToString(" · ") { it.text }
             }
         }
-
         NoteType.TEXT -> {
-            val text = parsed.plainText.trim()
-            Text(
-                text = text.ifEmpty { stringResource(R.string.empty_note) },
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (text.isEmpty()) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis
-            )
+            parsed.plainText.trim().lineSequence().firstOrNull()?.takeIf { it.isNotBlank() }
+                ?: stringResource(R.string.empty_note)
         }
     }
+
+    Text(
+        text = previewText,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
 }
 
 @Composable

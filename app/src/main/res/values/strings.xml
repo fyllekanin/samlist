@@ -385,4 +385,10 @@
     <string name="confirm_delete_note_body">This will permanently remove the note from Samlist and move its Google Drive file to trash.</string>
     <string name="confirm_delete_collection_title">Delete this collection?</string>
     <string name="confirm_delete_collection_body">The collection folder will be removed, and any lists inside will be kept as standalone lists.</string>
+
+    <!-- v2 Compact Home & Quick-Capture -->
+    <string name="quick_capture_placeholder">Quick add to %1$s…</string>
+    <string name="snackbar_quick_added">Added to %1$s</string>
+    <string name="action_open">Open</string>
+    <string name="cd_quick_add">Quick add item</string>
 </resources>

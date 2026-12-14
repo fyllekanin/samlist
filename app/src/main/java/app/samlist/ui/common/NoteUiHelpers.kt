@@ -88,6 +88,16 @@ fun NoteColor.cardContainerColor(): Color {
 }
 
 @Composable
+fun NoteColor.accentDotColor(): Color = when (this) {
+    NoteColor.SAGE -> Color(0xFF10B981)
+    NoteColor.SAND -> Color(0xFFF59E0B)
+    NoteColor.SKY -> Color(0xFF3B82F6)
+    NoteColor.BLOSSOM -> Color(0xFFEC4899)
+    NoteColor.LAVENDER -> Color(0xFF8B5CF6)
+    NoteColor.DEFAULT -> MaterialTheme.colorScheme.primary
+}
+
+@Composable
 fun NoteColor.swatchColor(): Color {
     val dark = LocalSamlistDarkTheme.current
     return when (this) {
