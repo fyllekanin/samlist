@@ -209,7 +209,7 @@ import { ThemeService } from './services/theme.service';
         </div>
       }
 
-      @if (store.editingNote(); as note) {
+      @if (!isTestRoute() && store.editingNote(); as note) {
         <sl-note-editor-modal
           [note]="note"
           [collections]="store.collections()"
