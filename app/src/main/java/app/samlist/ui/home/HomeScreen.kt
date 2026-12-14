@@ -1770,6 +1770,18 @@ private fun NoteCard(
 
                 NotePreviewContent(note = note)
 
+                if (checklistItems.isNotEmpty()) {
+                    LinearProgressIndicator(
+                        progress = { checklistProgress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        strokeCap = StrokeCap.Round,
+                        trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
+                    )
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1780,18 +1792,6 @@ private fun NoteCard(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.weight(1f, fill = false)
                     ) {
-                        if (checklistItems.isNotEmpty()) {
-                            LinearProgressIndicator(
-                                progress = { checklistProgress },
-                                modifier = Modifier
-                                    .align(Alignment.CenterVertically)
-                                    .width(72.dp)
-                                    .height(4.dp)
-                                    .clip(RoundedCornerShape(4.dp)),
-                                strokeCap = StrokeCap.Round,
-                                trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
-                            )
-                        }
                         if (note.isShared) {
                             SharedPillBadge(
                                 title = note.title.ifBlank { typeLabel },
