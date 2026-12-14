@@ -1226,12 +1226,6 @@ private fun CollectionCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (collection.isShared) {
-                        SharedInitialAvatar(
-                            ownerName = collection.ownerName,
-                            sharedWith = collection.sharedWith
-                        )
-                    }
                 }
 
                 if (childNotes.isNotEmpty()) {
@@ -1253,7 +1247,13 @@ private fun CollectionCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     if (collection.isShared) {
-                        CollectionShareBadge(collection = collection)
+                        SharedPillBadge(
+                            title = collection.title,
+                            shareDirection = collection.shareDirection,
+                            ownerName = collection.ownerName,
+                            sharedWith = collection.sharedWith,
+                            onOpenItem = onClick
+                        )
                     } else {
                         Text(
                             text = when (childNotes.size) {
@@ -1273,47 +1273,6 @@ private fun CollectionCard(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun CollectionShareBadge(collection: NoteCollection) {
-    val isSharedWithMe = collection.shareDirection == ShareDirection.SHARED_WITH_ME
-    val label = if (isSharedWithMe) {
-        stringResource(
-            R.string.badge_shared_by,
-            collection.ownerName ?: stringResource(R.string.badge_collaborator_fallback)
-        )
-    } else {
-        when (collection.sharedWith.size) {
-            0 -> stringResource(R.string.badge_shared_generic)
-            1 -> stringResource(R.string.badge_shared_with_one, collection.sharedWith.first())
-            else -> stringResource(
-                R.string.badge_shared_with_more,
-                collection.sharedWith.first(),
-                collection.sharedWith.size - 1
-            )
-        }
-    }
-
-    Surface(
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        shape = RoundedCornerShape(8.dp)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(Icons.Default.Group, contentDescription = null, modifier = Modifier.size(14.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
@@ -1766,12 +1725,6 @@ private fun NoteCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (note.isShared) {
-                        SharedInitialAvatar(
-                            ownerName = note.ownerName,
-                            sharedWith = note.sharedWith
-                        )
-                    }
                 }
 
                 NotePreviewContent(note = note)
@@ -1799,7 +1752,13 @@ private fun NoteCard(
                             )
                         }
                         if (note.isShared) {
-                            ShareBadge(note = note)
+                            SharedPillBadge(
+                                title = note.title.ifBlank { typeLabel },
+                                shareDirection = note.shareDirection,
+                                ownerName = note.ownerName,
+                                sharedWith = note.sharedWith,
+                                onOpenItem = onClick
+                            )
                         }
                         if (note.category != NoteCategory.NONE) {
                             CategoryBadge(
@@ -1835,27 +1794,102 @@ private fun NoteCard(
 }
 
 @Composable
-private fun SharedInitialAvatar(
+private fun SharedPillBadge(
+    title: String,
+    shareDirection: ShareDirection,
     ownerName: String?,
-    sharedWith: List<String>
+    sharedWith: List<String>,
+    onOpenItem: () -> Unit
 ) {
-    val initial = (sharedWith.firstOrNull()?.takeIf { it.isNotBlank() } ?: ownerName ?: "S")
-        .trim()
-        .firstOrNull()
-        ?.uppercaseChar()
-        ?.toString()
-        ?: "S"
-    Box(
+    var showUsersDialog by remember { mutableStateOf(false) }
+
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        shape = RoundedCornerShape(999.dp),
         modifier = Modifier
-            .size(20.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary),
-        contentAlignment = Alignment.Center
+            .clip(RoundedCornerShape(999.dp))
+            .clickable { showUsersDialog = true }
     ) {
-        Text(
-            text = initial,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-            color = MaterialTheme.colorScheme.onPrimary
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Group,
+                contentDescription = null,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = stringResource(R.string.badge_shared_generic),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                maxLines = 1
+            )
+        }
+    }
+
+    if (showUsersDialog) {
+        AlertDialog(
+            onDismissRequest = { showUsersDialog = false },
+            icon = { Icon(Icons.Default.Group, contentDescription = null) },
+            title = { Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (shareDirection == ShareDirection.SHARED_WITH_ME) {
+                        Text(
+                            text = stringResource(
+                                R.string.badge_shared_by,
+                                ownerName ?: stringResource(R.string.badge_collaborator_fallback)
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    if (sharedWith.isNotEmpty()) {
+                        sharedWith.forEach { email ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Person,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = email,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    } else if (shareDirection != ShareDirection.SHARED_WITH_ME) {
+                        Text(
+                            text = stringResource(R.string.badge_shared_generic),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showUsersDialog = false
+                        onOpenItem()
+                    }
+                ) {
+                    Text(stringResource(R.string.action_open))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUsersDialog = false }) {
+                    Text(stringResource(R.string.action_close))
+                }
+            }
         )
     }
 }
@@ -1991,51 +2025,6 @@ private fun NotePreviewContent(note: Note) {
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
     )
-}
-
-@Composable
-private fun ShareBadge(note: Note) {
-    val isSharedWithMe = note.shareDirection == ShareDirection.SHARED_WITH_ME
-    val label = if (isSharedWithMe) {
-        stringResource(
-            R.string.badge_shared_by,
-            note.ownerName ?: stringResource(R.string.badge_collaborator_fallback)
-        )
-    } else {
-        when (note.sharedWith.size) {
-            0 -> stringResource(R.string.badge_shared_generic)
-            1 -> stringResource(R.string.badge_shared_with_one, note.sharedWith.first())
-            else -> stringResource(
-                R.string.badge_shared_with_more,
-                note.sharedWith.first(),
-                note.sharedWith.size - 1
-            )
-        }
-    }
-
-    Surface(
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        shape = RoundedCornerShape(8.dp)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Group,
-                contentDescription = null,
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
 }
 
 @Composable

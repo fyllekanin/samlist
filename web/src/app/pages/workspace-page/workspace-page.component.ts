@@ -332,7 +332,18 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                   <span class="nx-col-title">{{ col.title }}</span>
                   <span class="nx-col-meta">{{ notesInCollectionCount(col.id) }}</span>
                   @if (col.sharedWith.length > 0 || col.shareDirection !== 'personal') {
-                    <span class="nx-avatar-mini">{{ initialFor(col.ownerName, col.sharedWith) }}</span>
+                    <button
+                      type="button"
+                      class="nx-shared-tag nx-shared-btn"
+                      [title]="sharedDetails(col.shareDirection, col.ownerName, col.sharedWith)"
+                      (click)="$event.stopPropagation(); store.sharingCollectionId.set(col.id)"
+                    >
+                      <svg class="nx-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
+                        <path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                      </svg>
+                      {{ i18n.t().sharedBadge }}
+                    </button>
                   }
                 </div>
               }
@@ -383,12 +394,15 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
           <!-- Lists Feed: Stable order, ZERO accidental check-offs on click! -->
           <div class="nx-feed">
             @for (note of visibleNotes(); track note.id) {
-              <button
-                type="button"
+              <div
+                role="button"
+                tabindex="0"
                 class="nx-nav-item"
                 [class.nx-nav-selected]="!isMobileViewport() && selectedNote()?.id === note.id"
                 [class.nx-nav-shared]="isSharedNote(note)"
                 (click)="openNote(note.id)"
+                (keydown.enter)="openNote(note.id)"
+                (keydown.space)="$event.preventDefault(); openNote(note.id)"
               >
                 <div class="nx-nav-top">
                   <span class="nx-color-dot" [style.background]="colorAccent(note.color)"></span>
@@ -401,11 +415,6 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                   @if (note.type === 'checklist' && note.parsed.items.length > 0) {
                     <span class="nx-nav-count">{{ doneCount(note) }}/{{ note.parsed.items.length }}</span>
                   }
-                  @if (isSharedNote(note)) {
-                    <span class="nx-avatar-mini" [title]="sharedLabel(note)">
-                      {{ initialFor(note.ownerName, note.sharedWith) }}
-                    </span>
-                  }
                 </div>
 
                 <div class="nx-nav-preview">{{ compactPreview(note) }}</div>
@@ -417,13 +426,24 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                     </div>
                   }
                   @if (isSharedNote(note)) {
-                    <span class="nx-shared-tag">{{ sharedLabel(note) }}</span>
+                    <button
+                      type="button"
+                      class="nx-shared-tag nx-shared-btn"
+                      [title]="sharedDetails(note.shareDirection, note.ownerName, note.sharedWith)"
+                      (click)="$event.stopPropagation(); store.sharingNoteId.set(note.id)"
+                    >
+                      <svg class="nx-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
+                        <path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                      </svg>
+                      {{ i18n.t().sharedBadge }}
+                    </button>
                   }
                   @if (note.category !== 'none') {
                     <span class="nx-cat-micro">{{ i18n.t().categories[note.category] }}</span>
                   }
                 </div>
-              </button>
+              </div>
             } @empty {
               <div class="nx-empty">{{ i18n.t().emptyAll }}</div>
             }
@@ -523,9 +543,6 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                     <div class="nx-nav-top">
                       <span class="nx-color-dot" [style.background]="colorAccent(note.color)"></span>
                       <h3 class="nx-board-card-title">{{ note.title || i18n.t().types[note.type] }}</h3>
-                      @if (isSharedNote(note)) {
-                        <span class="nx-avatar-mini">{{ initialFor(note.ownerName, note.sharedWith) }}</span>
-                      }
                     </div>
                     @if (note.type === 'checklist') {
                       <div class="nx-board-items">
@@ -548,7 +565,18 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                         </div>
                         <span class="nx-nav-count">{{ doneCount(note) }}/{{ note.parsed.items.length }}</span>
                         @if (isSharedNote(note)) {
-                          <span class="nx-shared-tag">{{ sharedLabel(note) }}</span>
+                          <button
+                            type="button"
+                            class="nx-shared-tag nx-shared-btn"
+                            [title]="sharedDetails(note.shareDirection, note.ownerName, note.sharedWith)"
+                            (click)="$event.stopPropagation(); store.sharingNoteId.set(note.id)"
+                          >
+                            <svg class="nx-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
+                              <path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                            </svg>
+                            {{ i18n.t().sharedBadge }}
+                          </button>
                         }
                       </div>
                     } @else if (note.type === 'bullet') {
@@ -558,12 +586,38 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                         }
                       </div>
                       @if (isSharedNote(note)) {
-                        <div class="nx-nav-meta-row" style="margin-top: auto;"><span class="nx-shared-tag">{{ sharedLabel(note) }}</span></div>
+                        <div class="nx-nav-meta-row" style="margin-top: auto;">
+                          <button
+                            type="button"
+                            class="nx-shared-tag nx-shared-btn"
+                            [title]="sharedDetails(note.shareDirection, note.ownerName, note.sharedWith)"
+                            (click)="$event.stopPropagation(); store.sharingNoteId.set(note.id)"
+                          >
+                            <svg class="nx-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
+                              <path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                            </svg>
+                            {{ i18n.t().sharedBadge }}
+                          </button>
+                        </div>
                       }
                     } @else {
                       <p class="nx-board-snippet">{{ note.parsed.plainText.trim() || '—' }}</p>
                       @if (isSharedNote(note)) {
-                        <div class="nx-nav-meta-row" style="margin-top: auto;"><span class="nx-shared-tag">{{ sharedLabel(note) }}</span></div>
+                        <div class="nx-nav-meta-row" style="margin-top: auto;">
+                          <button
+                            type="button"
+                            class="nx-shared-tag nx-shared-btn"
+                            [title]="sharedDetails(note.shareDirection, note.ownerName, note.sharedWith)"
+                            (click)="$event.stopPropagation(); store.sharingNoteId.set(note.id)"
+                          >
+                            <svg class="nx-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
+                              <path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                            </svg>
+                            {{ i18n.t().sharedBadge }}
+                          </button>
+                        </div>
                       }
                     }
                   </article>
@@ -601,12 +655,22 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                       ↻ {{ store.liveUpdatedBy() ? i18n.t().liveUpdatedBy(store.liveUpdatedBy()!) : i18n.t().liveUpdatedBadge }}
                     </span>
                   } @else if (isSharedNote(note)) {
-                    <span class="nx-shared-tag">
+                    <button
+                      type="button"
+                      class="nx-shared-tag nx-shared-btn"
+                      [title]="sharedDetails(note.shareDirection, note.ownerName, note.sharedWith)"
+                      (click)="store.sharingNoteId.set(note.id)"
+                    >
                       @if (store.liveSync.connected()) {
                         <span class="nx-live-dot"></span>
+                      } @else {
+                        <svg class="nx-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
+                          <path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                        </svg>
                       }
-                      {{ sharedLabel(note) }}
-                    </span>
+                      {{ i18n.t().sharedBadge }}
+                    </button>
                   }
                 </div>
 
@@ -1142,6 +1206,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
     .nx-ghost-link:hover { color: var(--primary); }
     .nx-ic { width: 16px; height: 16px; flex-shrink: 0; }
     .nx-ic-sm { width: 14px; height: 14px; flex-shrink: 0; }
+    .nx-ic-xs { width: 12px; height: 12px; flex-shrink: 0; }
     .nx-muted { color: var(--text-muted); }
 
     /* Body */
@@ -1227,7 +1292,9 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
     .nx-progress-bar { flex: 1; max-width: 90px; height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
     .nx-progress-thin { height: 3px; }
     .nx-progress-fill { height: 100%; background: var(--primary); border-radius: 999px; transition: width 0.2s ease; }
-    .nx-shared-tag { display: inline-flex; align-items: center; gap: 5px; font-size: 0.71rem; font-weight: 600; color: var(--on-primary-container); background: var(--primary-container); padding: 2px 7px; border-radius: 999px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nx-shared-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 0.71rem; font-weight: 600; color: var(--on-primary-container); background: var(--primary-container); padding: 2px 8px; border-radius: 999px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nx-shared-btn { border: none; cursor: pointer; font-family: inherit; transition: filter 0.12s ease; }
+    .nx-shared-btn:hover { filter: brightness(0.94); }
     .nx-cat-micro { font-size: 0.7rem; font-weight: 600; color: var(--on-tertiary-container); background: var(--tertiary-container); padding: 1px 7px; border-radius: 999px; }
     .nx-live-dot { width: 6px; height: 6px; border-radius: 999px; background: #16a34a; flex-shrink: 0; }
     .nx-peer-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 0.73rem; font-weight: 600; color: var(--on-tertiary-container); background: var(--tertiary-container); padding: 3px 9px; border-radius: 999px; }
@@ -1683,20 +1750,15 @@ export class WorkspacePageComponent {
     return note.shareDirection !== 'personal' || note.sharedWith.length > 0;
   }
 
-  sharedLabel(note: Note): string {
-    if (note.shareDirection === 'shared_with_me') {
-      return this.i18n.t().sharedBy(note.ownerName || 'Partner');
+  sharedDetails(direction: string, ownerName: string | null, sharedWith: string[]): string {
+    const parts: string[] = [];
+    if (direction === 'shared_with_me') {
+      parts.push(this.i18n.t().sharedBy(ownerName || 'Partner'));
     }
-    if (note.sharedWith.length > 0) {
-      const first = note.sharedWith[0].split('@')[0];
-      return note.sharedWith.length === 1 ? first : `${first} +${note.sharedWith.length - 1}`;
+    if (sharedWith.length > 0) {
+      parts.push(sharedWith.join(', '));
     }
-    return this.i18n.t().tabShared;
-  }
-
-  initialFor(ownerName: string | null, sharedWith: string[]): string {
-    const raw = (sharedWith[0] || ownerName || 'S').trim();
-    return (raw[0] || 'S').toUpperCase();
+    return parts.join(' · ') || this.i18n.t().sharedBadge;
   }
 
   notesInCollectionCount(colId: string): number {

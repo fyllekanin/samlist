@@ -78,6 +78,7 @@ import { ThemeService } from './services/theme.service';
       @if (store.sharingNote(); as note) {
         <sl-share-modal
           [title]="i18n.t().shareNoteTitle"
+          [hint]="note.shareDirection === 'shared_with_me' ? i18n.t().sharedBy(note.ownerName || 'Partner') : null"
           [sharedWith]="note.sharedWith"
           [suggestedEmails]="store.suggestedShareEmails()"
           [readOnly]="note.shareDirection === 'shared_with_me'"
@@ -90,7 +91,7 @@ import { ThemeService } from './services/theme.service';
       @if (store.sharingCollection(); as col) {
         <sl-share-modal
           [title]="i18n.t().shareCollectionTitle"
-          [hint]="i18n.t().shareCollectionHint"
+          [hint]="col.shareDirection === 'shared_with_me' ? i18n.t().sharedBy(col.ownerName || 'Partner') : i18n.t().shareCollectionHint"
           [sharedWith]="col.sharedWith"
           [suggestedEmails]="store.suggestedShareEmails()"
           [readOnly]="col.shareDirection === 'shared_with_me'"

@@ -6,6 +6,7 @@ export type Lang = 'sv' | 'en';
 export interface Translations {
   appName: string;
   tabShared: string;
+  sharedBadge: string;
   tabPersonal: string;
   tabAll: string;
   searchPlaceholder: string;
@@ -152,6 +153,7 @@ const DICTIONARY: Record<Lang, Translations> = {
   en: {
     appName: 'Samlist',
     tabShared: 'Shared',
+    sharedBadge: 'Shared',
     tabPersonal: 'Personal',
     tabAll: 'All',
     searchPlaceholder: 'Search lists, items, people…',
@@ -399,6 +401,7 @@ const DICTIONARY: Record<Lang, Translations> = {
   sv: {
     appName: 'Samlist',
     tabShared: 'Delade',
+    sharedBadge: 'Delad',
     tabPersonal: 'Personliga',
     tabAll: 'Alla',
     searchPlaceholder: 'Sök listor, varor, personer…',
