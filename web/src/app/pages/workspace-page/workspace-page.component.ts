@@ -751,6 +751,17 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                   </button>
                 </div>
               }
+              @if (note.conflictRemoteMarkdown) {
+                <div class="nx-banner nx-banner-danger" style="flex-direction: column; align-items: stretch;">
+                  <strong>{{ i18n.t().driveConflictTitle }}</strong>
+                  <div style="font-size: 0.85rem; opacity: 0.9;">{{ i18n.t().driveConflictBody }}</div>
+                  <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
+                    <button type="button" class="nx-pill-cta nx-pill-sm" (click)="store.resolveDriveConflict(note, 'merge')">{{ i18n.t().driveConflictMerge }}</button>
+                    <button type="button" class="nx-mini-pill" (click)="store.resolveDriveConflict(note, 'mine')">{{ i18n.t().liveConflictKeepMine }}</button>
+                    <button type="button" class="nx-mini-pill" (click)="store.resolveDriveConflict(note, 'theirs')">{{ i18n.t().driveConflictUseRemote }}</button>
+                  </div>
+                </div>
+              }
               @if (store.liveRowConflict(); as conflict) {
                 <div class="nx-banner nx-banner-danger" style="flex-direction: column; align-items: stretch;">
                   <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
@@ -882,9 +893,19 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                   <svg class="nx-ic nx-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
                   </svg>
-                  <input #findInput [ngModel]="findQuery()" (ngModelChange)="findQuery.set($event)" [placeholder]="i18n.t().findPlaceholder" />
+                  <input
+                    #findInput
+                    [ngModel]="findQuery()"
+                    (ngModelChange)="onFindQueryChange($event)"
+                    (keydown.enter)="note.type === 'text' && jumpTextMatch(note, 1)"
+                    [placeholder]="i18n.t().findPlaceholder"
+                  />
                   @if (findQuery().trim().length > 0) {
                     <span class="nx-nav-count">{{ i18n.t().findMatches(findMatchCount(note)) }}</span>
+                    @if (note.type === 'text' && findMatchCount(note) > 0) {
+                      <button type="button" class="nx-clear-btn" (click)="jumpTextMatch(note, -1)" title="Previous">‹</button>
+                      <button type="button" class="nx-clear-btn" (click)="jumpTextMatch(note, 1)" title="Next">›</button>
+                    }
                   }
                   <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="toggleFind()">✕</button>
                 </div>
@@ -934,6 +955,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                     </div>
                   }
                   <textarea
+                    #plainTextarea
                     class="nx-doc-textarea"
                     [readOnly]="note.canEdit === false"
                     [ngModel]="note.parsed.plainText"
@@ -1521,6 +1543,7 @@ export class WorkspacePageComponent {
   readonly findInput = viewChild<ElementRef<HTMLInputElement>>('findInput');
   readonly canvasScroll = viewChild<ElementRef<HTMLElement>>('canvasScroll');
   readonly docTitleInput = viewChild<ElementRef<HTMLInputElement>>('docTitleInput');
+  readonly plainTextarea = viewChild<ElementRef<HTMLTextAreaElement>>('plainTextarea');
 
   readonly isMobileViewport = signal(typeof window !== 'undefined' ? window.innerWidth <= 920 : false);
   readonly desktopView = signal<'split' | 'board'>('split');
@@ -1533,6 +1556,7 @@ export class WorkspacePageComponent {
   readonly showNewSheet = signal(false);
   readonly showFind = signal(false);
   readonly findQuery = signal('');
+  private findMatchCursor = -1;
   readonly archivedOpen = signal(false);
   readonly dismissedDemoNotice = signal(false);
   readonly groupByAisle = signal(true);
@@ -1993,6 +2017,37 @@ export class WorkspacePageComponent {
     const pos = el.selectionStart ?? 0;
     const lineNum = el.value.slice(0, pos).split('\n').length;
     this.store.setLiveFocus(null, lineNum);
+  }
+
+  onFindQueryChange(q: string): void {
+    this.findQuery.set(q);
+    this.findMatchCursor = -1;
+  }
+
+  jumpTextMatch(note: Note, delta: 1 | -1): void {
+    const q = this.findQuery().trim().toLowerCase();
+    const ta = this.plainTextarea()?.nativeElement;
+    if (!q || !ta || note.type !== 'text') return;
+    const text = note.parsed.plainText.toLowerCase();
+    const starts: number[] = [];
+    let pos = 0;
+    while (pos <= text.length) {
+      const idx = text.indexOf(q, pos);
+      if (idx < 0) break;
+      starts.push(idx);
+      pos = idx + Math.max(1, q.length);
+    }
+    if (starts.length === 0) return;
+    const nextIdx =
+      this.findMatchCursor < 0
+        ? delta > 0
+          ? 0
+          : starts.length - 1
+        : (this.findMatchCursor + delta + starts.length) % starts.length;
+    this.findMatchCursor = nextIdx;
+    const start = starts[nextIdx];
+    ta.focus();
+    ta.setSelectionRange(start, start + q.length);
   }
 
   toggleFind(): void {

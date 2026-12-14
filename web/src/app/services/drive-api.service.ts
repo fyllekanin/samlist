@@ -23,6 +23,7 @@ interface DriveFileDto {
   name: string;
   mimeType?: string;
   modifiedTime?: string;
+  md5Checksum?: string;
   ownedByMe?: boolean;
   shared?: boolean;
   parents?: string[];
@@ -36,6 +37,16 @@ export class DriveAuthExpiredError extends Error {
   constructor() {
     super('Google Drive session expired. Click Connect Drive to reconnect.');
     this.name = 'DriveAuthExpiredError';
+  }
+}
+
+export class DriveConflictError extends Error {
+  constructor(
+    public readonly remoteMarkdown: string,
+    public readonly remoteMd5Checksum: string | null
+  ) {
+    super('Remote file changed on Google Drive.');
+    this.name = 'DriveConflictError';
   }
 }
 
@@ -359,6 +370,8 @@ export class DriveApiService {
             ownerName: share.ownerName,
             sharedWith: share.sharedWith,
             driveFileId: dto.id,
+            driveMd5Checksum: dto.md5Checksum ?? null,
+            conflictRemoteMarkdown: null,
             updatedAt: dto.modifiedTime ? Date.parse(dto.modifiedTime) : Date.now(),
           };
         })
@@ -409,19 +422,54 @@ export class DriveApiService {
       ownerName: share.ownerName,
       sharedWith: share.sharedWith,
       driveFileId: dto.id,
+      driveMd5Checksum: dto.md5Checksum ?? existing.driveMd5Checksum ?? null,
+      conflictRemoteMarkdown: null,
       updatedAt: dto.modifiedTime ? Date.parse(dto.modifiedTime) : Date.now(),
     };
   }
 
-  async saveNote(token: string, note: Note, parentFolderId?: string | null): Promise<string> {
+  async saveNote(
+    token: string,
+    note: Note,
+    parentFolderId?: string | null,
+    forceOverwrite = false
+  ): Promise<{ id: string; md5Checksum: string | null }> {
     if (note.driveFileId) {
+      if (!forceOverwrite && note.driveMd5Checksum) {
+        try {
+          const checkRes = await this.driveFetch(
+            token,
+            `${DRIVE_BASE}/files/${note.driveFileId}?fields=md5Checksum,trashed`
+          );
+          const remoteMeta = (await checkRes.json()) as { md5Checksum?: string; trashed?: boolean };
+          if (
+            !remoteMeta.trashed &&
+            remoteMeta.md5Checksum &&
+            remoteMeta.md5Checksum !== note.driveMd5Checksum
+          ) {
+            const contentRes = await this.driveFetch(token, `${DRIVE_BASE}/files/${note.driveFileId}?alt=media`);
+            const remoteMd = await contentRes.text();
+            if (remoteMd.trim() !== note.rawMarkdown.trim()) {
+              throw new DriveConflictError(remoteMd, remoteMeta.md5Checksum);
+            }
+          }
+        } catch (err) {
+          if (err instanceof DriveConflictError || err instanceof DriveAuthExpiredError) throw err;
+          // Ignore transient metadata check error and fall through to save
+        }
+      }
       const mp = this.buildMultipart({ name: this.toFilename(note.title), mimeType: 'text/markdown' }, note.rawMarkdown);
-      await this.driveFetch(token, `${DRIVE_UPLOAD}/files/${note.driveFileId}?uploadType=multipart&fields=id`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': mp.contentType },
-        body: mp.body,
-      });
-      return note.driveFileId;
+      const patchRes = await this.driveFetch(
+        token,
+        `${DRIVE_UPLOAD}/files/${note.driveFileId}?uploadType=multipart&fields=id,md5Checksum`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': mp.contentType },
+          body: mp.body,
+        }
+      );
+      const patched = (await patchRes.json()) as { id?: string; md5Checksum?: string };
+      return { id: patched.id || note.driveFileId, md5Checksum: patched.md5Checksum ?? null };
     }
 
     const properties: Record<string, string> = {
@@ -439,13 +487,13 @@ export class DriveApiService {
     };
 
     const mp = this.buildMultipart(metadata, note.rawMarkdown);
-    const res = await this.driveFetch(token, `${DRIVE_UPLOAD}/files?uploadType=multipart&fields=id`, {
+    const res = await this.driveFetch(token, `${DRIVE_UPLOAD}/files?uploadType=multipart&fields=id,md5Checksum`, {
       method: 'POST',
       headers: { 'Content-Type': mp.contentType },
       body: mp.body,
     });
-    const created = (await res.json()) as { id: string };
-    return created.id;
+    const created = (await res.json()) as { id: string; md5Checksum?: string };
+    return { id: created.id, md5Checksum: created.md5Checksum ?? null };
   }
 
   async saveCollection(token: string, collection: NoteCollection): Promise<string> {

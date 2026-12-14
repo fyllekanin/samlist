@@ -89,6 +89,10 @@ export interface Translations {
   customizeList: string;
   confirmDisconnect: string;
   archivedBanner: string;
+  driveConflictTitle: string;
+  driveConflictBody: string;
+  driveConflictMerge: string;
+  driveConflictUseRemote: string;
   close: string;
   back: string;
   category: string;
@@ -236,6 +240,10 @@ const DICTIONARY: Record<Lang, Translations> = {
     customizeList: 'Options',
     confirmDisconnect: 'Disconnect Google Drive from this browser?',
     archivedBanner: 'This note is archived.',
+    driveConflictTitle: 'Sync conflict with Google Drive',
+    driveConflictBody: 'This list was also edited on another device while offline.',
+    driveConflictMerge: 'Merge both',
+    driveConflictUseRemote: 'Use Drive version',
     close: 'Close',
     back: 'Back',
     category: 'Category',
@@ -484,6 +492,10 @@ const DICTIONARY: Record<Lang, Translations> = {
     customizeList: 'Alternativ',
     confirmDisconnect: 'Koppla från Google Drive från den här webbläsaren?',
     archivedBanner: 'Den här anteckningen är arkiverad.',
+    driveConflictTitle: 'Synkkonflikt med Google Drive',
+    driveConflictBody: 'Listan ändrades även på en annan enhet medan du var offline.',
+    driveConflictMerge: 'Slå ihop båda',
+    driveConflictUseRemote: 'Använd Drive-versionen',
     close: 'Stäng',
     back: 'Tillbaka',
     category: 'Kategori',

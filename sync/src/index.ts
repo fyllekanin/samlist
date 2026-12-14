@@ -126,28 +126,122 @@ export class NoteRoom extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.bufferFloorSeq = Date.now();
+    this.initSqlAndRestore();
     // Respond to 25s web heartbeats inside Cloudflare's hibernation layer without waking the DO
     this.ctx.setWebSocketAutoResponse(
       new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}')
     );
   }
 
+  private initSqlAndRestore(): void {
+    try {
+      const sql = this.ctx.storage.sql;
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS room_meta (
+          k TEXT PRIMARY KEY,
+          v INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS recent_ops (
+          seq INTEGER PRIMARY KEY,
+          by_name TEXT NOT NULL,
+          client_id TEXT NOT NULL,
+          iv TEXT NOT NULL,
+          ct TEXT NOT NULL,
+          ts INTEGER NOT NULL
+        );
+      `);
+      for (const row of sql.exec('SELECT k, v FROM room_meta')) {
+        const key = String(row['k']);
+        const val = Number(row['v']);
+        if (key === 'lastSeq' && Number.isFinite(val)) this.lastSeq = val;
+        if (key === 'bufferFloorSeq' && Number.isFinite(val)) this.bufferFloorSeq = val;
+      }
+      const restored: BufferedEncryptedOp[] = [];
+      for (const row of sql.exec('SELECT seq, by_name, client_id, iv, ct, ts FROM recent_ops ORDER BY seq ASC')) {
+        restored.push({
+          seq: Number(row['seq']),
+          by: String(row['by_name']),
+          clientId: String(row['client_id']),
+          iv: String(row['iv']),
+          ct: String(row['ct']),
+          ts: Number(row['ts']),
+        });
+      }
+      this.recentOps = restored;
+      this.pruneBuffer(Date.now());
+    } catch {
+      // Fallback gracefully to in-memory buffer if SQLite is unavailable
+    }
+  }
+
+  private persistMeta(): void {
+    try {
+      const sql = this.ctx.storage.sql;
+      sql.exec(
+        'INSERT OR REPLACE INTO room_meta (k, v) VALUES (?, ?), (?, ?)',
+        'lastSeq',
+        this.lastSeq,
+        'bufferFloorSeq',
+        this.bufferFloorSeq
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  private persistOp(entry: BufferedEncryptedOp): void {
+    try {
+      this.ctx.storage.sql.exec(
+        'INSERT OR REPLACE INTO recent_ops (seq, by_name, client_id, iv, ct, ts) VALUES (?, ?, ?, ?, ?, ?)',
+        entry.seq,
+        entry.by,
+        entry.clientId,
+        entry.iv,
+        entry.ct,
+        entry.ts
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  private wipePersistedOps(): void {
+    try {
+      this.ctx.storage.sql.exec('DELETE FROM recent_ops');
+      this.persistMeta();
+    } catch {
+      // ignore
+    }
+  }
+
   private nextSeq(): number {
     this.lastSeq = Math.max(Date.now(), this.lastSeq + 1);
+    this.persistMeta();
     return this.lastSeq;
   }
 
   private pruneBuffer(now: number): void {
+    let evictedAny = false;
     while (this.recentOps.length > 0 && now - this.recentOps[0].ts > MAX_BUFFER_AGE_MS) {
       const evicted = this.recentOps.shift()!;
       if (evicted.seq > this.bufferFloorSeq) {
         this.bufferFloorSeq = evicted.seq;
       }
+      evictedAny = true;
     }
     while (this.recentOps.length > MAX_BUFFERED_OPS) {
       const evicted = this.recentOps.shift()!;
       if (evicted.seq > this.bufferFloorSeq) {
         this.bufferFloorSeq = evicted.seq;
+      }
+      evictedAny = true;
+    }
+    if (evictedAny) {
+      try {
+        this.ctx.storage.sql.exec('DELETE FROM recent_ops WHERE seq <= ?', this.bufferFloorSeq);
+        this.persistMeta();
+      } catch {
+        // ignore
       }
     }
   }
@@ -318,6 +412,7 @@ export class NoteRoom extends DurableObject<Env> {
           ts: now,
         };
         this.recentOps.push(entry);
+        this.persistOp(entry);
         this.pruneBuffer(now);
 
         const payload = JSON.stringify({
@@ -380,9 +475,10 @@ export class NoteRoom extends DurableObject<Env> {
   private broadcastPeers(excluding?: WebSocket): void {
     const sockets = this.ctx.getWebSockets().filter((s) => s !== excluding);
     if (sockets.length === 0) {
-      // Wipe ephemeral in-memory encrypted buffer as soon as the room is empty
+      // Wipe ephemeral encrypted buffer from memory and DO SQLite as soon as the room is empty
       this.recentOps = [];
       this.bufferFloorSeq = Date.now();
+      this.wipePersistedOps();
       return;
     }
     const metas = sockets.map((s) => ({

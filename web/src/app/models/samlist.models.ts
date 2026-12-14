@@ -47,6 +47,8 @@ export interface Note {
   ownerName: string | null;
   sharedWith: string[];
   driveFileId: string | null;
+  driveMd5Checksum?: string | null;
+  conflictRemoteMarkdown?: string | null;
   updatedAt: number;
 }
 

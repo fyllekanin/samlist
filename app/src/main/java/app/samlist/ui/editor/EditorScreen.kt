@@ -932,6 +932,7 @@ fun EditorScreen(
                         PlainTextEditor(
                             text = uiState.plainText,
                             enabled = isEditable,
+                            highlightQuery = findQuery,
                             onTextChanged = viewModel::updatePlainText,
                             onCursorLineChanged = viewModel::onPlainTextCursorLineChanged,
                             modifier = Modifier.weight(1f)
@@ -1832,6 +1833,7 @@ private fun ManualEditWarningBanner(
 private fun PlainTextEditor(
     text: String,
     enabled: Boolean = true,
+    highlightQuery: String = "",
     onTextChanged: (String) -> Unit,
     onCursorLineChanged: (Int?) -> Unit,
     modifier: Modifier = Modifier
@@ -1844,9 +1846,47 @@ private fun PlainTextEditor(
         }
     }
 
+    val highlightBg = MaterialTheme.colorScheme.primaryContainer
+    val highlightFg = MaterialTheme.colorScheme.onPrimaryContainer
+    val visualTransformation = remember(highlightQuery, highlightBg, highlightFg) {
+        val q = highlightQuery.trim()
+        if (q.isEmpty()) {
+            androidx.compose.ui.text.input.VisualTransformation.None
+        } else {
+            androidx.compose.ui.text.input.VisualTransformation { raw ->
+                val src = raw.text
+                val lowerSrc = src.lowercase()
+                val lowerQ = q.lowercase()
+                val annotated = androidx.compose.ui.text.buildAnnotatedString {
+                    append(src)
+                    var pos = 0
+                    while (pos <= lowerSrc.length) {
+                        val idx = lowerSrc.indexOf(lowerQ, pos)
+                        if (idx < 0) break
+                        addStyle(
+                            style = androidx.compose.ui.text.SpanStyle(
+                                background = highlightBg,
+                                color = highlightFg,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                            ),
+                            start = idx,
+                            end = idx + q.length
+                        )
+                        pos = idx + q.length.coerceAtLeast(1)
+                    }
+                }
+                androidx.compose.ui.text.input.TransformedText(
+                    annotated,
+                    androidx.compose.ui.text.input.OffsetMapping.Identity
+                )
+            }
+        }
+    }
+
     BasicTextField(
         value = fieldValue,
         enabled = enabled,
+        visualTransformation = visualTransformation,
         onValueChange = { next ->
             val prevText = fieldValue.text
             fieldValue = next

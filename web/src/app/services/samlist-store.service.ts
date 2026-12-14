@@ -13,7 +13,7 @@ import {
 } from '../models/samlist.models';
 import { formatGroceryItem, parseExistingGroceryItem, parseQuickGroceryInput } from '../utils/grocery.util';
 import { formatShareableText, makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../utils/markdown.util';
-import { DriveApiService, DriveAuthExpiredError } from './drive-api.service';
+import { DriveApiService, DriveAuthExpiredError, DriveConflictError } from './drive-api.service';
 import { I18nService } from './i18n.service';
 import { IncomingLiveOp, LiveOp, LiveSyncService } from './live-sync.service';
 
@@ -1045,7 +1045,17 @@ export class SamlistStoreService {
   saveNote(updated: Note, immediate = false): void {
     if (updated.canEdit === false) return;
     this.lastLocalSaveAt = Date.now();
-    this.notes.update((prev) => prev.map((n) => (n.id === updated.id ? { ...updated, driveFileId: updated.driveFileId ?? n.driveFileId } : n)));
+    this.notes.update((prev) =>
+      prev.map((n) =>
+        n.id === updated.id
+          ? {
+              ...updated,
+              driveFileId: updated.driveFileId ?? n.driveFileId,
+              driveMd5Checksum: updated.driveMd5Checksum !== undefined ? updated.driveMd5Checksum : n.driveMd5Checksum,
+            }
+          : n
+      )
+    );
     const isShared = updated.shareDirection !== 'personal' || updated.sharedWith.length > 0;
     if (isShared && this.liveSync.connected()) {
       this.liveSync.setEditing(true);
@@ -1131,9 +1141,11 @@ export class SamlistStoreService {
     const parentCol = this.collections().find((c) => c.id === latest.collectionId);
     const promise = this.drive
       .saveNote(token, latest, parentCol?.driveFolderId)
-      .then((driveId) => {
-        this.notes.update((prev) => prev.map((n) => (n.id === note.id ? { ...n, driveFileId: driveId } : n)));
-        return driveId;
+      .then((saved) => {
+        this.notes.update((prev) =>
+          prev.map((n) => (n.id === note.id ? { ...n, driveFileId: saved.id, driveMd5Checksum: saved.md5Checksum } : n))
+        );
+        return saved.id;
       })
       .finally(() => {
         this.inFlightNoteCreates.delete(note.id);
@@ -1161,11 +1173,16 @@ export class SamlistStoreService {
     return promise;
   }
 
-  private pushSingleNoteToDrive(token: string, toSave: Note, notifyLive: boolean): Promise<void> {
+  private pushSingleNoteToDrive(
+    token: string,
+    toSave: Note,
+    notifyLive: boolean,
+    forceOverwrite = false
+  ): Promise<void> {
     const prev = this.noteSaveQueues.get(toSave.id) ?? Promise.resolve();
     const next = prev
       .catch(() => {})
-      .then(() => this.pushSingleNoteToDriveInternal(token, toSave, notifyLive))
+      .then(() => this.pushSingleNoteToDriveInternal(token, toSave, notifyLive, forceOverwrite))
       .finally(() => {
         if (this.noteSaveQueues.get(toSave.id) === next) {
           this.noteSaveQueues.delete(toSave.id);
@@ -1175,7 +1192,12 @@ export class SamlistStoreService {
     return next;
   }
 
-  private async pushSingleNoteToDriveInternal(token: string, toSave: Note, notifyLive: boolean): Promise<void> {
+  private async pushSingleNoteToDriveInternal(
+    token: string,
+    toSave: Note,
+    notifyLive: boolean,
+    forceOverwrite = false
+  ): Promise<void> {
     try {
       const inFlight = this.inFlightNoteCreates.get(toSave.id);
       if (inFlight) {
@@ -1186,15 +1208,28 @@ export class SamlistStoreService {
         this.clearDirty(latestLocal.id);
         return;
       }
+      if (!forceOverwrite && latestLocal.conflictRemoteMarkdown) {
+        return;
+      }
       const mergedToSave: Note = {
         ...latestLocal,
         driveFileId: latestLocal.driveFileId ?? toSave.driveFileId,
+        driveMd5Checksum: latestLocal.driveMd5Checksum ?? toSave.driveMd5Checksum,
       };
       if (!mergedToSave.driveFileId) {
         await this.ensureNoteDriveFileId(token, mergedToSave);
       } else {
         const parentCol = this.collections().find((c) => c.id === mergedToSave.collectionId);
-        await this.drive.saveNote(token, mergedToSave, parentCol?.driveFolderId);
+        const saved = await this.drive.saveNote(token, mergedToSave, parentCol?.driveFolderId, forceOverwrite);
+        if (saved.md5Checksum) {
+          this.notes.update((prev) =>
+            prev.map((n) =>
+              n.id === mergedToSave.id
+                ? { ...n, driveMd5Checksum: saved.md5Checksum, conflictRemoteMarkdown: null }
+                : n
+            )
+          );
+        }
       }
       if (!this.pendingDriveSaveTimers.has(mergedToSave.id)) {
         this.clearDirty(mergedToSave.id);
@@ -1210,6 +1245,21 @@ export class SamlistStoreService {
         }
       }
     } catch (err) {
+      if (err instanceof DriveConflictError) {
+        this.clearDirty(toSave.id);
+        this.notes.update((prev) =>
+          prev.map((n) =>
+            n.id === toSave.id
+              ? {
+                  ...n,
+                  conflictRemoteMarkdown: err.remoteMarkdown,
+                  driveMd5Checksum: err.remoteMd5Checksum ?? n.driveMd5Checksum,
+                }
+              : n
+          )
+        );
+        return;
+      }
       const msg = err instanceof Error ? err.message : '';
       const isPermError =
         msg.includes('HTTP 403') &&
@@ -1224,6 +1274,86 @@ export class SamlistStoreService {
       }
       this.markDirty(toSave.id);
       this.handleDriveError(err, 'Save failed.');
+    }
+  }
+
+  resolveDriveConflict(note: Note, choice: 'merge' | 'mine' | 'theirs'): void {
+    const remoteMd = note.conflictRemoteMarkdown;
+    if (!remoteMd) return;
+    const token = this.accessToken();
+
+    if (choice === 'theirs') {
+      const parsed = parseMarkdown(remoteMd, note.type);
+      const updated: Note = {
+        ...note,
+        type: parsed.type,
+        color: parsed.color,
+        category: parsed.category,
+        isPinned: parsed.isPinned !== undefined ? parsed.isPinned : note.isPinned,
+        rawMarkdown: remoteMd,
+        parsed,
+        conflictRemoteMarkdown: null,
+        updatedAt: Date.now(),
+      };
+      this.notes.update((prev) => prev.map((n) => (n.id === note.id ? updated : n)));
+      this.remoteUpdateVersion.update((v) => v + 1);
+      return;
+    }
+
+    let resolved: Note;
+    if (choice === 'mine') {
+      resolved = { ...note, conflictRemoteMarkdown: null, updatedAt: Date.now() };
+    } else {
+      const remoteParsed = parseMarkdown(remoteMd, note.type);
+      if (note.type === 'text') {
+        const mergedText = [note.parsed.plainText.trimEnd(), remoteParsed.plainText.trimStart()]
+          .filter(Boolean)
+          .join('\n\n---\n\n');
+        const raw = serializeMarkdown('text', {
+          plainText: mergedText,
+          color: note.color,
+          category: note.category,
+          isArchived: Boolean(note.parsed.isArchived),
+          isPinned: note.isPinned,
+        });
+        resolved = {
+          ...note,
+          rawMarkdown: raw,
+          parsed: parseMarkdown(raw, 'text'),
+          conflictRemoteMarkdown: null,
+          updatedAt: Date.now(),
+        };
+      } else {
+        const seen = new Set(note.parsed.items.map((i) => i.text.trim().toLowerCase()));
+        const mergedItems = [...note.parsed.items];
+        for (const remoteItem of remoteParsed.items) {
+          const key = remoteItem.text.trim().toLowerCase();
+          if (key && !seen.has(key)) {
+            seen.add(key);
+            mergedItems.push({ id: makeId(), text: remoteItem.text, isChecked: remoteItem.isChecked });
+          }
+        }
+        const raw = serializeMarkdown(note.type, {
+          items: mergedItems,
+          color: note.color,
+          category: note.category,
+          isArchived: Boolean(note.parsed.isArchived),
+          isPinned: note.isPinned,
+        });
+        resolved = {
+          ...note,
+          rawMarkdown: raw,
+          parsed: parseMarkdown(raw, note.type),
+          conflictRemoteMarkdown: null,
+          updatedAt: Date.now(),
+        };
+      }
+    }
+
+    this.notes.update((prev) => prev.map((n) => (n.id === note.id ? resolved : n)));
+    this.remoteUpdateVersion.update((v) => v + 1);
+    if (token && this.isOnline()) {
+      void this.pushSingleNoteToDrive(token, resolved, true, true);
     }
   }
 
