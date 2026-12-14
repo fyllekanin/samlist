@@ -29,7 +29,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
   imports: [FormsModule],
   template: `
     <div class="modal-backdrop" (click)="close.emit()">
-      <div class="modal-panel" [class]="'modal-panel card-color-' + color()" (click)="$event.stopPropagation()">
+      <div class="modal-panel" [class]="'modal-panel card-color-' + color()" (click)="$event.stopPropagation(); showMoreMenu.set(false)">
         <div class="modal-header modal-header-nowrap">
           <span class="pill pill-neutral">
             {{ rawMode() ? i18n.t().rawMd : i18n.t().types[noteType()] }}
@@ -85,7 +85,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               type="button"
               class="btn btn-icon"
               [class.btn-primary]="showMoreMenu()"
-              (click)="showMoreMenu.set(!showMoreMenu())"
+              (click)="$event.stopPropagation(); showMoreMenu.set(!showMoreMenu())"
               [title]="i18n.t().moreOptions"
             >
               ⋯

@@ -186,7 +186,36 @@ select {
 }
 
 .show-mobile-inline {
-  display: none;
+  display: none !important;
+}
+
+.collection-header {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.collection-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.collection-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.collection-header-title {
+  margin: 0;
+  font-size: clamp(1.3rem, 3vw, 1.75rem);
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  word-break: break-word;
 }
 
 .import-shared-btn {
@@ -206,7 +235,7 @@ select {
     display: none !important;
   }
   .show-mobile-inline {
-    display: inline-flex;
+    display: inline-flex !important;
   }
   .topbar-actions {
     flex-wrap: nowrap;

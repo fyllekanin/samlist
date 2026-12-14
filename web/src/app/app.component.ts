@@ -36,6 +36,17 @@ import { ThemeService } from './services/theme.service';
                 (ngModelChange)="store.search.set($event)"
                 [placeholder]="i18n.t().searchPlaceholder"
               />
+              @if (store.search().length > 0) {
+                <button
+                  type="button"
+                  class="btn btn-ghost"
+                  style="padding: 2px 4px; font-size: 0.82rem; opacity: 0.7;"
+                  [title]="i18n.t().close"
+                  (click)="store.search.set('')"
+                >
+                  ✕
+                </button>
+              }
             </div>
           }
 
@@ -159,8 +170,11 @@ import { ThemeService } from './services/theme.service';
       @if (showCreateMenu()) {
         <div class="modal-backdrop" (click)="showCreateMenu.set(false)">
           <div class="modal-panel card-color-default" style="max-width: 380px;" (click)="$event.stopPropagation()">
-            <div class="modal-header">
-              <strong>{{ store.activeCollection() ? i18n.t().newList : i18n.t().newBtn }}</strong>
+            <div class="modal-header modal-header-nowrap">
+              <strong style="flex: 1;">{{ store.activeCollection() ? i18n.t().newList : i18n.t().newBtn }}</strong>
+              <button type="button" class="btn btn-icon" (click)="showCreateMenu.set(false)" [title]="i18n.t().close">
+                ✕
+              </button>
             </div>
             <div class="modal-body">
               <button type="button" class="btn" style="justify-content: flex-start;" (click)="onCreateNote('checklist')">

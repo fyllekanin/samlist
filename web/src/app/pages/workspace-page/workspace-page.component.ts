@@ -38,8 +38,8 @@ import { SamlistStoreService } from '../../services/samlist-store.service';
 
         <div class="landing-wrap">
           <section class="landing-hero">
-            <div style="display: flex; align-items: center; gap: 12px;">
-              <img src="/icon.svg" alt="Samlist" style="width: 48px; height: 48px; border-radius: 13px; box-shadow: 0 6px 18px rgba(90, 39, 214, 0.18);" />
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+              <img src="/icon.svg" alt="Samlist" style="width: 48px; height: 48px; filter: drop-shadow(0 6px 14px rgba(90, 39, 214, 0.28));" />
               <span class="pill pill-primary">{{ i18n.t().landingEyebrow }}</span>
             </div>
             <h1>{{ i18n.t().landingTitle }}</h1>
@@ -51,7 +51,10 @@ import { SamlistStoreService } from '../../services/samlist-store.service';
                 [disabled]="store.syncing()"
                 (click)="store.connectDrive()"
               >
-                ☁ {{ i18n.t().connectDrive }}
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
+                </svg>
+                {{ i18n.t().connectDrive }}
               </button>
               <a
                 href="https://github.com/fyllekanin/samlist/releases/latest"
@@ -180,30 +183,34 @@ import { SamlistStoreService } from '../../services/samlist-store.service';
 
         @if (store.activeCollection(); as col) {
           <div>
-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap;">
-              <button type="button" class="btn" (click)="store.activeCollectionId.set(null)">
-                ← {{ i18n.t().back }}
-              </button>
-              <h2 style="margin: 0; flex: 1;">{{ col.title }}</h2>
-              <button type="button" class="btn" (click)="onRenameCollection(col)">
-                ✎ {{ i18n.t().renameCollection }}
-              </button>
-              <button type="button" class="btn btn-primary" (click)="store.sharingCollectionId.set(col.id)">
-                👥 {{ i18n.t().share }}
-              </button>
-              <button type="button" class="btn btn-danger" (click)="store.deleteCollection(col)">
-                🗑
-              </button>
-            </div>
-            <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 16px;">
-              @for (c of allColors; track c) {
-                <button
-                  type="button"
-                  [class]="'swatch card-color-' + c + (col.color === c ? ' selected' : '')"
-                  [title]="i18n.t().colors[c]"
-                  (click)="store.updateCollectionColor(col, c)"
-                ></button>
-              }
+            <div class="collection-header">
+              <div class="collection-header-bar">
+                <button type="button" class="btn" (click)="store.activeCollectionId.set(null)">
+                  ← {{ i18n.t().back }}
+                </button>
+                <div class="collection-header-actions">
+                  <button type="button" class="btn" [title]="i18n.t().renameCollection" (click)="onRenameCollection(col)">
+                    ✎ <span class="hide-mobile">{{ i18n.t().renameCollection }}</span>
+                  </button>
+                  <button type="button" class="btn btn-primary" (click)="store.sharingCollectionId.set(col.id)">
+                    👥 {{ i18n.t().share }}
+                  </button>
+                  <button type="button" class="btn btn-icon btn-danger" [title]="i18n.t().delete" (click)="store.deleteCollection(col)">
+                    🗑
+                  </button>
+                </div>
+              </div>
+              <h2 class="collection-header-title">{{ col.title }}</h2>
+              <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                @for (c of allColors; track c) {
+                  <button
+                    type="button"
+                    [class]="'swatch card-color-' + c + (col.color === c ? ' selected' : '')"
+                    [title]="i18n.t().colors[c]"
+                    (click)="store.updateCollectionColor(col, c)"
+                  ></button>
+                }
+              </div>
             </div>
 
             @if (store.collectionNotes().length === 0) {
