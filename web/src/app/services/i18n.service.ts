@@ -86,6 +86,8 @@ export interface Translations {
   allDoneSubtitle: string;
   moreOptions: string;
   customizeList: string;
+  confirmDisconnect: string;
+  archivedBanner: string;
   close: string;
   back: string;
   category: string;
@@ -230,6 +232,8 @@ const DICTIONARY: Record<Lang, Translations> = {
     allDoneSubtitle: 'Every item on this list is checked off.',
     moreOptions: 'More options',
     customizeList: 'Options',
+    confirmDisconnect: 'Disconnect Google Drive from this browser?',
+    archivedBanner: 'This note is archived.',
     close: 'Close',
     back: 'Back',
     category: 'Category',
@@ -475,6 +479,8 @@ const DICTIONARY: Record<Lang, Translations> = {
     allDoneSubtitle: 'Alla punkter på listan är avbockade.',
     moreOptions: 'Fler alternativ',
     customizeList: 'Alternativ',
+    confirmDisconnect: 'Koppla från Google Drive från den här webbläsaren?',
+    archivedBanner: 'Den här anteckningen är arkiverad.',
     close: 'Stäng',
     back: 'Tillbaka',
     category: 'Kategori',

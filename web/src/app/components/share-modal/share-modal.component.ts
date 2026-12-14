@@ -11,9 +11,9 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   template: `
     <div class="modal-backdrop" (click)="close.emit()">
       <div class="modal-panel card-color-default" style="max-width: 480px;" (click)="$event.stopPropagation()">
-        <div class="modal-header">
+        <div class="modal-header modal-header-nowrap">
           <strong style="flex: 1;">{{ title() }}</strong>
-          <button type="button" class="btn btn-icon" (click)="close.emit()">✕</button>
+          <button type="button" class="btn btn-icon" [title]="i18n.t().close" (click)="close.emit()">✕</button>
         </div>
         <div class="modal-body">
           @if (hint()) {

@@ -200,7 +200,7 @@ import { ThemeService } from './services/theme.service';
         </div>
       }
 
-      @if (store.deletedNoteUndo(); as deleted) {
+      @if (!isTestRoute() && store.deletedNoteUndo(); as deleted) {
         <div class="undo-toast">
           <span>{{ i18n.t().noteDeleted }}</span>
           <button type="button" class="btn btn-primary" style="padding: 4px 12px; font-size: 0.84rem;" (click)="store.undoDeleteNote()">
@@ -278,6 +278,19 @@ export class AppComponent {
 
   @HostListener('window:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
+    if (this.isTestRoute()) {
+      if (event.key === 'Escape') {
+        if (this.store.sharingNoteId()) {
+          event.preventDefault();
+          this.store.sharingNoteId.set(null);
+        } else if (this.store.sharingCollectionId()) {
+          event.preventDefault();
+          this.store.sharingCollectionId.set(null);
+        }
+      }
+      return;
+    }
+
     if (event.key === 'Escape') {
       if (this.store.sharingNoteId()) {
         this.store.sharingNoteId.set(null);

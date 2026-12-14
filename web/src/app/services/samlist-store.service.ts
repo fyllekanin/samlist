@@ -258,11 +258,19 @@ export class SamlistStoreService {
       }
     });
 
-    // Reset row conflict & peer drafts only when switching which note is open
+    // Reset row conflict, peer drafts, stale non-nudge whisper & live badge when switching which note is open
     effect(() => {
-      this.editingNoteId();
+      const openId = this.editingNoteId();
       this.liveRowConflict.set(null);
       this.peerDrafts.set({});
+      const w = this.liveWhisper();
+      if (w && !w.isNudge) {
+        this.dismissLiveWhisper();
+      }
+      if (this.liveUpdatedNoteId() && this.liveUpdatedNoteId() !== openId) {
+        this.liveUpdatedNoteId.set(null);
+        this.liveUpdatedBy.set(null);
+      }
     });
 
     // Connect ephemeral live presence WebSocket while editing a shared synced note
@@ -539,6 +547,7 @@ export class SamlistStoreService {
       color: note.color,
       category: note.category,
       isArchived: Boolean(note.parsed.isArchived),
+      isPinned: note.isPinned,
     });
     const updated: Note = {
       ...note,
@@ -746,6 +755,7 @@ export class SamlistStoreService {
       color: nextColor,
       category: nextCategory,
       isArchived: Boolean(current.parsed.isArchived),
+      isPinned: current.isPinned,
     });
     const updatedNote: Note = {
       ...current,
@@ -777,17 +787,37 @@ export class SamlistStoreService {
     }
   }
 
+  private originalDocTitle: string | null = null;
+
   private showLiveWhisper(whisper: LiveWhisper): void {
     if (this.liveWhisperTimer) clearTimeout(this.liveWhisperTimer);
     this.liveWhisper.set(whisper);
+    if (whisper.isNudge && typeof document !== 'undefined') {
+      if (this.originalDocTitle === null) this.originalDocTitle = document.title;
+      document.title = `${whisper.text} — Samlist`;
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
+        try {
+          new Notification('Samlist', { body: whisper.text, icon: '/icon.svg' });
+        } catch {
+          // ignore
+        }
+      }
+    }
     this.liveWhisperTimer = setTimeout(() => {
-      this.liveWhisper.set(null);
+      this.dismissLiveWhisper();
     }, whisper.isNudge ? 10_000 : 3_800);
   }
 
   dismissLiveWhisper(): void {
-    if (this.liveWhisperTimer) clearTimeout(this.liveWhisperTimer);
+    if (this.liveWhisperTimer) {
+      clearTimeout(this.liveWhisperTimer);
+      this.liveWhisperTimer = null;
+    }
     this.liveWhisper.set(null);
+    if (this.originalDocTitle !== null && typeof document !== 'undefined') {
+      document.title = this.originalDocTitle;
+      this.originalDocTitle = null;
+    }
   }
 
   private flashLiveBadge(openNoteId: string, updatedBy: string | null): void {
@@ -1467,6 +1497,7 @@ export class SamlistStoreService {
       color: target.color,
       category: target.category,
       isArchived: Boolean(target.parsed.isArchived),
+      isPinned: target.isPinned,
     });
     const updatedTarget: Note = {
       ...target,
@@ -1479,15 +1510,33 @@ export class SamlistStoreService {
   }
 
   async sendAtStoreNudge(note: Note): Promise<'live' | 'copied'> {
-    if (this.liveSync.connected() && this.liveSync.peers().length > 0) {
+    if (note.canEdit !== false && this.liveSync.connected() && this.liveSync.peers().length > 0) {
       this.sendLiveOp({ op: 'nudge', kind: 'at_store' });
       return 'live';
     }
     const msg = this.i18n.t().atStoreMessage(note.title || this.i18n.t().appName);
+    let copied = false;
     try {
-      await navigator.clipboard.writeText(msg);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(msg);
+        copied = true;
+      }
     } catch {
-      // ignore
+      copied = false;
+    }
+    if (!copied && typeof document !== 'undefined') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = msg;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      } catch {
+        // ignore
+      }
     }
     return 'copied';
   }

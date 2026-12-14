@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import {
@@ -79,7 +79,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               [title]="(store.driveUser()?.emailAddress || '') + ' · ' + i18n.t().syncNow"
               (click)="store.refreshDrive()"
             >
-              <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg class="nx-ic" [class.nx-spin]="store.syncing()" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
                 <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>
               </svg>
@@ -88,7 +88,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               type="button"
               class="nx-icon-btn"
               [title]="i18n.t().disconnect"
-              (click)="store.disconnectDrive()"
+              (click)="onDisconnectDrive()"
             >
               <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
@@ -97,7 +97,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               </svg>
             </button>
           } @else {
-            <button type="button" class="nx-pill-cta" (click)="store.connectDrive()">
+            <button type="button" class="nx-pill-cta" [disabled]="store.syncing()" (click)="store.connectDrive()">
               <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
               </svg>
@@ -137,6 +137,42 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
         </div>
       </header>
 
+      <!-- Global Sync / Demo / Import Banners -->
+      @if (store.syncError(); as err) {
+        <div class="nx-global-banner nx-banner-danger">
+          <span>{{ err }}</span>
+          <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+            @if (!store.isConnected()) {
+              <button type="button" class="nx-pill-cta nx-pill-sm" (click)="store.connectDrive()">{{ i18n.t().connectDrive }}</button>
+            }
+            <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="store.syncError.set(null)">✕</button>
+          </div>
+        </div>
+      }
+      @if (store.syncNotice(); as notice) {
+        <div class="nx-global-banner nx-banner-accent">
+          <span>✓ {{ notice }}</span>
+          <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="store.syncNotice.set(null)">✕</button>
+        </div>
+      }
+      @if (store.importFlowRequested()) {
+        <div class="nx-global-banner nx-banner-accent">
+          <span><strong>{{ i18n.t().importFromAndroidBannerTitle }}</strong> — {{ i18n.t().importFromAndroidBannerBody }}</span>
+          <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+            <button type="button" class="nx-pill-cta nx-pill-sm" (click)="store.importSharedFromDrive()">
+              {{ i18n.t().importSharedBtn }}
+            </button>
+            <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="store.importFlowRequested.set(false)">✕</button>
+          </div>
+        </div>
+      }
+      @if (!store.isConnected() && !dismissedDemoNotice()) {
+        <div class="nx-global-banner">
+          <span><strong>{{ i18n.t().driveBannerTitle }}</strong> · {{ i18n.t().driveBannerBody }}</span>
+          <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="dismissedDemoNotice.set(true)">✕</button>
+        </div>
+      }
+
       <!-- BODY -->
       <div class="nx-body" [class.nx-mode-board]="desktopView() === 'board'" [class.nx-mobile-editing]="mobileEditorOpen()">
         <!-- LEFT SIDEBAR (Desktop Split) / COMPACT MOBILE FEED -->
@@ -146,12 +182,13 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
             </svg>
             <input
+              #sidebarSearchInput
               [ngModel]="search()"
               (ngModelChange)="search.set($event)"
               [placeholder]="i18n.t().searchPlaceholder"
             />
             @if (search().length > 0) {
-              <button type="button" class="nx-clear-btn" (click)="search.set('')">✕</button>
+              <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="search.set('')">✕</button>
             }
           </div>
 
@@ -163,6 +200,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                 name="quickCapture"
                 [ngModel]="quickDraft()"
                 (ngModelChange)="quickDraft.set($event)"
+                (paste)="onQuickCapturePaste($event, qNote)"
                 [placeholder]="(i18n.lang() === 'sv' ? 'Snabblägg i ' : 'Quick add to ') + (qNote.title || i18n.t().types[qNote.type]) + '…'"
               />
               @if (quickDraft().trim().length > 0) {
@@ -223,44 +261,59 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                   @if (col.sharedWith.length > 0 || col.shareDirection !== 'personal') {
                     <span class="nx-avatar-mini">{{ initialFor(col.ownerName, col.sharedWith) }}</span>
                   }
-                  <button
-                    type="button"
-                    class="nx-col-action"
-                    [title]="i18n.t().share"
-                    (click)="$event.stopPropagation(); store.sharingCollectionId.set(col.id)"
-                  >
-                    <svg class="nx-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
-                      <line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/>
-                    </svg>
-                  </button>
                 </div>
               }
             </div>
           }
 
-          <!-- Lists Feed: Stable order, ZERO accidental check-offs on click! -->
-          <div class="nx-section-row">
-            <span class="nx-section-label">
-              @if (selectedCollection(); as activeCol) {
-                {{ activeCol.title }}
-              } @else {
+          <!-- Active Collection Controls (Rename, Color, Share, Delete) -->
+          @if (selectedCollection(); as activeCol) {
+            <div class="nx-col-manage">
+              <div class="nx-col-manage-top">
+                <strong class="nx-col-manage-title">{{ activeCol.title }}</strong>
+                <button type="button" class="nx-text-btn" (click)="selectedCollectionId.set(null)">
+                  {{ i18n.lang() === 'sv' ? 'Visa alla' : 'Show all' }}
+                </button>
+              </div>
+              <div class="nx-dot-row">
+                @for (c of allColors; track c) {
+                  <button
+                    type="button"
+                    class="nx-color-swatch nx-swatch-sm"
+                    [class.selected]="activeCol.color === c"
+                    [style.background]="colorAccent(c)"
+                    [title]="i18n.t().colors[c]"
+                    (click)="store.updateCollectionColor(activeCol, c)"
+                  ></button>
+                }
+              </div>
+              <div class="nx-pill-group">
+                <button type="button" class="nx-mini-pill" (click)="renameCollection(activeCol)">
+                  {{ i18n.t().renameCollection }}
+                </button>
+                <button type="button" class="nx-mini-pill" (click)="store.sharingCollectionId.set(activeCol.id)">
+                  {{ i18n.t().share }}
+                </button>
+                <button type="button" class="nx-mini-pill nx-danger-pill" (click)="deleteCollection(activeCol)">
+                  {{ i18n.t().delete }}
+                </button>
+              </div>
+            </div>
+          } @else {
+            <div class="nx-section-row">
+              <span class="nx-section-label">
                 {{ i18n.lang() === 'sv' ? 'LISTOR & ANTECKNINGAR' : 'LISTS & NOTES' }}
-              }
-            </span>
-            @if (selectedCollectionId()) {
-              <button type="button" class="nx-text-btn" (click)="selectedCollectionId.set(null)">
-                {{ i18n.lang() === 'sv' ? 'Visa alla' : 'Show all' }}
-              </button>
-            }
-          </div>
+              </span>
+            </div>
+          }
 
+          <!-- Lists Feed: Stable order, ZERO accidental check-offs on click! -->
           <div class="nx-feed">
             @for (note of visibleNotes(); track note.id) {
               <button
                 type="button"
                 class="nx-nav-item"
-                [class.nx-nav-selected]="selectedNote()?.id === note.id"
+                [class.nx-nav-selected]="!isMobileViewport() && selectedNote()?.id === note.id"
                 [class.nx-nav-shared]="isSharedNote(note)"
                 (click)="openNote(note.id)"
               >
@@ -282,7 +335,6 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                   }
                 </div>
 
-                <!-- Compact 1-line preview on Desktop Sidebar, 2-line preview on Mobile — never clickable checkboxes -->
                 <div class="nx-nav-preview">{{ compactPreview(note) }}</div>
 
                 <div class="nx-nav-meta-row">
@@ -314,7 +366,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                     <button
                       type="button"
                       class="nx-nav-item nx-nav-archived"
-                      [class.nx-nav-selected]="selectedNote()?.id === note.id"
+                      [class.nx-nav-selected]="!isMobileViewport() && selectedNote()?.id === note.id"
                       (click)="openNote(note.id)"
                     >
                       <div class="nx-nav-top">
@@ -334,13 +386,13 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
                 <path d="M12 5v14M5 12h14"/>
               </svg>
-              {{ i18n.lang() === 'sv' ? 'Ny lista eller samling' : 'New list or collection' }}
+              {{ selectedCollection() ? i18n.t().newList : (i18n.lang() === 'sv' ? 'Ny lista eller samling' : 'New list or collection') }}
             </button>
           </div>
         </aside>
 
         <!-- RIGHT CANVAS (Desktop Focus Split / Board + Mobile Full-Screen Editor) -->
-        <main class="nx-canvas">
+        <main #canvasScroll class="nx-canvas">
           @if (desktopView() === 'board') {
             <div class="nx-board-wrap">
               <div class="nx-board-header">
@@ -352,9 +404,26 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                     {{ i18n.lang() === 'sv' ? 'Klicka på en lista för fokusläge, eller bocka av direkt på kortet.' : 'Click any list to focus, or tick items straight on the card.' }}
                   </p>
                 </div>
-                <button type="button" class="nx-pill-cta" (click)="showNewSheet.set(true)">
-                  + {{ i18n.t().newBtn }}
-                </button>
+                <div class="nx-board-controls">
+                  <div class="nx-search-box" style="width: 240px;">
+                    <svg class="nx-ic nx-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+                    </svg>
+                    <input [ngModel]="search()" (ngModelChange)="search.set($event)" [placeholder]="i18n.t().searchPlaceholder" />
+                    @if (search().length > 0) {
+                      <button type="button" class="nx-clear-btn" (click)="search.set('')">✕</button>
+                    }
+                  </div>
+                  <button type="button" class="nx-chip" [class.active]="filterMode() === 'all'" (click)="filterMode.set('all')">
+                    {{ i18n.t().tabAll }} <span class="nx-chip-num">{{ allActiveNotes().length }}</span>
+                  </button>
+                  <button type="button" class="nx-chip" [class.active]="filterMode() === 'shared'" (click)="filterMode.set(filterMode() === 'shared' ? 'all' : 'shared')">
+                    {{ i18n.t().tabShared }} <span class="nx-chip-num">{{ sharedNotesCount() }}</span>
+                  </button>
+                  <button type="button" class="nx-pill-cta" (click)="showNewSheet.set(true)">
+                    + {{ i18n.t().newBtn }}
+                  </button>
+                </div>
               </div>
 
               <div class="nx-board-grid">
@@ -433,7 +502,17 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                   @if (primaryPeer(); as peer) {
                     <span class="nx-peer-pill">
                       <span class="nx-live-dot"></span>
-                      {{ peer.editing ? i18n.t().peerEditing(peer.name) : i18n.t().peerViewing(peer.name) }}
+                      @if (peer.focusLine !== null && note.type === 'text') {
+                        {{ i18n.t().peerEditingLine(peer.name, peer.focusLine) }}
+                      } @else if (peer.editing) {
+                        {{ i18n.t().peerEditing(peer.name) }}
+                      } @else {
+                        {{ i18n.t().peerViewing(peer.name) }}
+                      }
+                    </span>
+                  } @else if (store.liveUpdatedNoteId() === note.id) {
+                    <span class="nx-peer-pill">
+                      ↻ {{ store.liveUpdatedBy() ? i18n.t().liveUpdatedBy(store.liveUpdatedBy()!) : i18n.t().liveUpdatedBadge }}
                     </span>
                   } @else if (isSharedNote(note)) {
                     <span class="nx-shared-tag">
@@ -490,21 +569,24 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                 </div>
               </div>
 
-              <!-- Live Banners (View-only, Whisper, Conflict, Toast) -->
+              <!-- Editor Status Banners -->
               @if (note.canEdit === false) {
                 <div class="nx-banner">{{ i18n.t().viewOnlyBanner }}</div>
               }
-              @if (store.liveWhisper(); as whisper) {
-                <div class="nx-banner nx-banner-accent">
-                  <span>{{ whisper.text }}</span>
-                  @if (whisper.isNudge) {
-                    <button type="button" class="nx-clear-btn" (click)="store.dismissLiveWhisper()">✕</button>
-                  }
+              @if (note.parsed.isArchived) {
+                <div class="nx-banner">
+                  <span>{{ i18n.t().archivedBanner }}</span>
+                  <button type="button" class="nx-pill-cta nx-pill-sm" (click)="toggleArchiveSelected(note)">
+                    {{ i18n.t().unarchive }}
+                  </button>
                 </div>
               }
               @if (store.liveRowConflict(); as conflict) {
                 <div class="nx-banner nx-banner-danger" style="flex-direction: column; align-items: stretch;">
-                  <strong>{{ conflict.isPlainText ? i18n.t().liveConflictTextTitle(conflict.by) : i18n.t().liveConflictRowTitle(conflict.by) }}</strong>
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                    <strong>{{ conflict.isPlainText ? i18n.t().liveConflictTextTitle(conflict.by) : i18n.t().liveConflictRowTitle(conflict.by) }}</strong>
+                    <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="store.resolveLiveConflict('mine')">✕</button>
+                  </div>
                   <div style="font-size: 0.86rem; opacity: 0.9;">“{{ conflict.remoteText.slice(0, 120) }}”</div>
                   <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
                     <button type="button" class="nx-pill-cta nx-pill-sm" (click)="store.resolveLiveConflict('both')">{{ i18n.t().liveConflictKeepBoth }}</button>
@@ -512,9 +594,6 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                     <button type="button" class="nx-mini-pill" (click)="store.resolveLiveConflict('theirs')">{{ i18n.t().liveConflictUseTheirs(conflict.by) }}</button>
                   </div>
                 </div>
-              }
-              @if (toastMsg(); as msg) {
-                <div class="nx-banner">{{ msg }}</div>
               }
 
               <!-- Collapsible Settings Drawer -->
@@ -591,16 +670,31 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                         </div>
                       </div>
                     }
+                    @if (otherActiveNotes(note.id).length > 0) {
+                      <div class="nx-settings-row">
+                        <span class="nx-settings-lbl">{{ i18n.t().sendToList }}</span>
+                        <select
+                          class="nx-mini-pill"
+                          [value]="''"
+                          (change)="onSendToSelect(note, $event)"
+                        >
+                          <option value="">{{ i18n.t().sendToList }}</option>
+                          @for (target of otherActiveNotes(note.id); track target.id) {
+                            <option [value]="target.id">{{ target.title || i18n.t().types[target.type] }}</option>
+                          }
+                        </select>
+                      </div>
+                    }
                   }
                   <div class="nx-settings-actions">
                     @if (note.canEdit !== false && note.type !== 'text' && note.parsed.items.length >= 2) {
                       <button type="button" class="nx-mini-pill" (click)="sortAZ(note)">{{ i18n.t().sortAZ }}</button>
                     }
                     <button type="button" class="nx-mini-pill" (click)="toggleRawMode(note)">{{ i18n.t().rawMd }}</button>
-                    <button type="button" class="nx-mini-pill" (click)="store.duplicateNote(note)">{{ i18n.t().duplicateList }}</button>
+                    <button type="button" class="nx-mini-pill" (click)="duplicateSelectedNote(note)">{{ i18n.t().duplicateList }}</button>
                     <button type="button" class="nx-mini-pill" (click)="copyAsText(note)">{{ i18n.t().copyAsText }}</button>
-                    <button type="button" class="nx-mini-pill" (click)="store.exportNoteMarkdown(note)">{{ i18n.t().exportNoteMd }}</button>
-                    <button type="button" class="nx-mini-pill" (click)="store.toggleArchiveNote(note)">
+                    <button type="button" class="nx-mini-pill" (click)="exportSelectedNote(note)">{{ i18n.t().exportNoteMd }}</button>
+                    <button type="button" class="nx-mini-pill" (click)="toggleArchiveSelected(note)">
                       {{ note.parsed.isArchived ? i18n.t().unarchive : i18n.t().archive }}
                     </button>
                     @if (note.canEdit !== false) {
@@ -618,13 +712,17 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                   <svg class="nx-ic nx-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
                   </svg>
-                  <input [ngModel]="findQuery()" (ngModelChange)="findQuery.set($event)" [placeholder]="i18n.t().findPlaceholder" />
-                  <button type="button" class="nx-clear-btn" (click)="toggleFind()">✕</button>
+                  <input #findInput [ngModel]="findQuery()" (ngModelChange)="findQuery.set($event)" [placeholder]="i18n.t().findPlaceholder" />
+                  @if (findQuery().trim().length > 0) {
+                    <span class="nx-nav-count">{{ i18n.t().findMatches(findMatchCount(note)) }}</span>
+                  }
+                  <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="toggleFind()">✕</button>
                 </div>
               }
 
               <div class="nx-doc-content">
                 <input
+                  #docTitleInput
                   class="nx-doc-title"
                   [disabled]="note.canEdit === false"
                   [ngModel]="note.title"
@@ -670,6 +768,10 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                     [readOnly]="note.canEdit === false"
                     [ngModel]="note.parsed.plainText"
                     (ngModelChange)="updatePlainText(note, $event)"
+                    (keyup)="onTextCursorEvent($event)"
+                    (click)="onTextCursorEvent($event)"
+                    (focus)="onTextCursorEvent($event)"
+                    (blur)="store.setLiveFocus(null, null)"
                     [placeholder]="i18n.t().textPlaceholder"
                   ></textarea>
                 } @else {
@@ -688,15 +790,19 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                             type="button"
                             class="nx-check-circle"
                             [disabled]="note.canEdit === false"
+                            (mousedown)="$event.preventDefault()"
                             (click)="toggleItemInline(note, item.id)"
                           ></button>
                           <div class="nx-item-main">
                             @if (editingRowId() === item.id || !hasBadges(item.text)) {
                               <input
                                 class="nx-item-input"
+                                [attr.data-row-id]="item.id"
                                 [readOnly]="note.canEdit === false"
                                 [ngModel]="item.text"
                                 (ngModelChange)="updateItemText(note, item.id, $event)"
+                                (keydown.enter)="editingRowId.set(null); $any($event.target).blur()"
+                                (keydown.escape)="editingRowId.set(null); $any($event.target).blur()"
                                 (focus)="emitRowFocus(note, item.id)"
                                 (blur)="editingRowId.set(null); emitRowBlur(note, item.id)"
                               />
@@ -716,13 +822,13 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                             <span class="nx-avatar-mini">{{ peerName[0].toUpperCase() }}</span>
                           }
                           @if (note.canEdit !== false) {
-                            <button type="button" class="nx-row-del" (click)="removeItem(note, item.id)">✕</button>
+                            <button type="button" class="nx-row-del" [title]="i18n.t().delete" (mousedown)="$event.preventDefault()" (click)="removeItem(note, item.id)">✕</button>
                           }
                         </div>
                       }
                     }
                   } @else {
-                    @for (item of uncheckedFor(note); track item.id) {
+                    @for (item of uncheckedFor(note); track item.id; let idx = $index; let last = $last) {
                       <div class="nx-item-row" [class.nx-row-peer]="peerOnItem(note, item.id) !== null">
                         @if (note.type === 'checklist') {
                           <button
@@ -745,8 +851,12 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                         @if (peerOnItem(note, item.id); as peerName) {
                           <span class="nx-avatar-mini">{{ peerName[0].toUpperCase() }}</span>
                         }
+                        @if (note.canEdit !== false && !findQuery().trim() && uncheckedFor(note).length > 1) {
+                          <button type="button" class="nx-row-move" [disabled]="idx === 0" (mousedown)="$event.preventDefault()" (click)="moveItem(note, item.id, -1)" title="Move up">↑</button>
+                          <button type="button" class="nx-row-move" [disabled]="last" (mousedown)="$event.preventDefault()" (click)="moveItem(note, item.id, 1)" title="Move down">↓</button>
+                        }
                         @if (note.canEdit !== false) {
-                          <button type="button" class="nx-row-del" (click)="removeItem(note, item.id)">✕</button>
+                          <button type="button" class="nx-row-del" [title]="i18n.t().delete" (mousedown)="$event.preventDefault()" (click)="removeItem(note, item.id)">✕</button>
                         }
                       </div>
                     }
@@ -767,6 +877,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                         name="editorDraft"
                         [ngModel]="editorDraft()"
                         (ngModelChange)="onDraftChange($event)"
+                        (paste)="onEditorDraftPaste($event, note)"
                         (focus)="store.setLiveDraftActivity(editorDraft(), true)"
                         (blur)="store.setLiveDraftActivity('', false)"
                         [placeholder]="note.category === 'grocery' ? i18n.t().addGroceryPlaceholder : i18n.t().addItemPlaceholder"
@@ -805,7 +916,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                             </button>
                             <span class="nx-inline-text done">{{ item.text }}</span>
                             @if (note.canEdit !== false) {
-                              <button type="button" class="nx-row-del" (click)="removeItem(note, item.id)">✕</button>
+                              <button type="button" class="nx-row-del" [title]="i18n.t().delete" (click)="removeItem(note, item.id)">✕</button>
                             }
                           </div>
                         }
@@ -825,6 +936,33 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
         </main>
       </div>
 
+      <!-- Zero-Layout-Shift Floating Live Whisper / At-The-Store Nudge -->
+      @if (store.liveWhisper(); as whisper) {
+        <div
+          class="nx-whisper-float"
+          [class.nx-whisper-nudge]="whisper.isNudge"
+          [class.nx-whisper-raised]="!!activeToast() || (isMobileViewport() && !mobileEditorOpen())"
+          role="status"
+          aria-live="polite"
+        >
+          <span>{{ whisper.text }}</span>
+          <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="store.dismissLiveWhisper()">✕</button>
+        </div>
+      }
+
+      <!-- Unified Floating Toast (supports Item Undo, Note Undo, and Quick-Capture feedback without overlapping FAB) -->
+      @if (activeToast(); as t) {
+        <div class="nx-toast" [class.nx-toast-above-fab]="!mobileEditorOpen()" role="status" aria-live="polite">
+          <span>{{ t.message }}</span>
+          @if (t.actionLabel && t.onAction) {
+            <button type="button" class="nx-pill-cta nx-pill-sm" (click)="t.onAction()">
+              {{ t.actionLabel }}
+            </button>
+          }
+          <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="dismissToast()">✕</button>
+        </div>
+      }
+
       <!-- Mobile Thumb-Zone Floating Action Button -->
       @if (!mobileEditorOpen()) {
         <button type="button" class="nx-fab nx-mobile-only" (click)="showNewSheet.set(true)">
@@ -840,8 +978,8 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
         <div class="modal-backdrop" (click)="showNewSheet.set(false)">
           <div class="modal-panel card-color-default" style="max-width: 380px;" (click)="$event.stopPropagation()">
             <div class="modal-header modal-header-nowrap">
-              <strong style="flex: 1;">{{ i18n.t().newBtn }}</strong>
-              <button type="button" class="btn btn-icon" (click)="showNewSheet.set(false)">✕</button>
+              <strong style="flex: 1;">{{ selectedCollection() ? i18n.t().newList : i18n.t().newBtn }}</strong>
+              <button type="button" class="btn btn-icon" [title]="i18n.t().close" (click)="showNewSheet.set(false)">✕</button>
             </div>
             <div class="modal-body">
               <button type="button" class="btn" style="justify-content: flex-start;" (click)="createAndSelect('checklist')">
@@ -853,9 +991,11 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               <button type="button" class="btn" style="justify-content: flex-start;" (click)="createAndSelect('text')">
                 ≡ {{ i18n.t().text }}
               </button>
-              <button type="button" class="btn" style="justify-content: flex-start;" (click)="createCollection()">
-                📁 {{ i18n.t().newCollection }}
-              </button>
+              @if (!selectedCollection()) {
+                <button type="button" class="btn" style="justify-content: flex-start;" (click)="createCollection()">
+                  📁 {{ i18n.t().newCollection }}
+                </button>
+              }
             </div>
           </div>
         </div>
@@ -865,6 +1005,9 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
   styles: [`
     :host { display: block; min-height: 100dvh; }
     .nx-shell { min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
+
+    @keyframes nxSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    .nx-spin { animation: nxSpin 1s linear infinite; }
 
     /* Topbar */
     .nx-topbar {
@@ -887,6 +1030,18 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
     .nx-beta-chip { font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 7px; border-radius: 999px; background: var(--primary-container); color: var(--on-primary-container); }
     .nx-offline-badge { font-size: 0.74rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--surface-variant); color: var(--text-muted); }
 
+    .nx-global-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px clamp(14px, 2vw, 26px);
+      font-size: 0.84rem;
+      background: var(--secondary-container);
+      color: var(--on-secondary-container);
+      border-bottom: 1px solid var(--border);
+    }
+
     .nx-view-switch { display: inline-flex; background: var(--surface-variant); padding: 3px; border-radius: 10px; margin-left: 10px; }
     .nx-seg-btn { display: inline-flex; align-items: center; gap: 6px; border: none; background: transparent; color: var(--text-muted); font-size: 0.82rem; font-weight: 600; padding: 5px 11px; border-radius: 8px; cursor: pointer; }
     .nx-seg-btn.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08); }
@@ -903,7 +1058,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
     .nx-muted { color: var(--text-muted); }
 
     /* Body */
-    .nx-body { flex: 1; display: grid; grid-template-columns: 316px 1fr; min-height: calc(100dvh - 56px); }
+    .nx-body { flex: 1; display: grid; grid-template-columns: 316px 1fr; min-height: 0; }
     .nx-body.nx-mode-board { grid-template-columns: 1fr; }
     .nx-body.nx-mode-board .nx-sidebar { display: none; }
 
@@ -916,14 +1071,18 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
       flex-direction: column;
       gap: 10px;
       overflow-y: auto;
-      max-height: calc(100dvh - 56px);
-      position: sticky;
-      top: 56px;
+      min-height: 0;
+    }
+
+    @media (min-width: 921px) {
+      .nx-shell { height: 100dvh; overflow: hidden; }
+      .nx-sidebar, .nx-canvas { height: 100%; overflow-y: auto; }
     }
 
     .nx-search-box { display: flex; align-items: center; gap: 8px; padding: 7px 11px; border-radius: 11px; background: var(--surface); border: 1px solid var(--border); }
     .nx-search-box input { flex: 1; min-width: 0; border: none; background: transparent; outline: none; font-size: 0.86rem; }
-    .nx-clear-btn { border: none; background: transparent; color: var(--text-muted); cursor: pointer; padding: 2px 4px; font-size: 0.8rem; }
+    .nx-clear-btn { border: none; background: transparent; color: inherit; opacity: 0.7; cursor: pointer; padding: 2px 5px; font-size: 0.82rem; }
+    .nx-clear-btn:hover { opacity: 1; }
 
     .nx-quick-capture { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 11px; border-radius: 11px; background: var(--surface); border: 1px dashed color-mix(in srgb, var(--primary) 42%, var(--border)); }
     .nx-qc-dot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; }
@@ -946,8 +1105,10 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
     .nx-col-icon { width: 24px; height: 24px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .nx-col-title { flex: 1; font-size: 0.86rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .nx-col-meta { font-size: 0.75rem; color: var(--text-muted); }
-    .nx-col-action { border: none; background: transparent; color: var(--text-muted); padding: 4px; border-radius: 6px; cursor: pointer; display: inline-flex; opacity: 0.65; }
-    .nx-col-action:hover { opacity: 1; color: var(--primary); }
+
+    .nx-col-manage { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 11px; display: flex; flex-direction: column; gap: 8px; }
+    .nx-col-manage-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .nx-col-manage-title { font-size: 0.86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     /* Compact, Zero-Accidental-Toggle Sidebar / Feed Items */
     .nx-feed { display: flex; flex-direction: column; gap: 6px; flex: 1; }
@@ -966,10 +1127,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
     }
     .nx-nav-item:hover { border-color: color-mix(in srgb, var(--primary) 35%, var(--border)); }
     .nx-nav-shared { border-left: 3px solid var(--primary); }
-    .nx-nav-selected {
-      background: color-mix(in srgb, var(--primary-container) 34%, var(--surface));
-      border-color: var(--primary);
-    }
+    .nx-nav-selected { background: color-mix(in srgb, var(--primary-container) 34%, var(--surface)); border-color: var(--primary); }
     .nx-nav-archived { opacity: 0.72; }
     .nx-nav-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
     .nx-color-dot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; }
@@ -995,8 +1153,8 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
 
     /* Right Canvas */
     .nx-canvas { background: var(--bg); overflow-y: auto; display: flex; flex-direction: column; }
-    .nx-doc-shell { max-width: 820px; width: 100%; margin: 0 auto; padding: clamp(14px, 3vw, 32px) clamp(14px, 4vw, 44px) 96px; display: flex; flex-direction: column; gap: 14px; }
-    .nx-doc-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    .nx-doc-shell { max-width: 820px; width: 100%; margin: 0 auto; padding: clamp(14px, 3vw, 32px) clamp(14px, 4vw, 44px) 110px; display: flex; flex-direction: column; gap: 14px; }
+    .nx-doc-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 12px; min-height: 46px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
     .nx-doc-crumbs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; }
     .nx-type-tag, .nx-cat-tag { font-size: 0.73rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--text-muted); }
     .nx-doc-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: auto; }
@@ -1011,6 +1169,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
     .nx-settings-lbl { font-size: 0.76rem; font-weight: 700; color: var(--text-muted); min-width: 72px; }
     .nx-dot-row, .nx-pill-group, .nx-settings-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .nx-color-swatch { width: 22px; height: 22px; border-radius: 999px; border: 2px solid transparent; cursor: pointer; }
+    .nx-swatch-sm { width: 18px; height: 18px; }
     .nx-color-swatch.selected { transform: scale(1.15); box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary); }
     .nx-mini-pill { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); font-size: 0.78rem; font-weight: 600; color: var(--text); cursor: pointer; }
     .nx-mini-pill.active { background: var(--primary-container); color: var(--on-primary-container); border-color: transparent; }
@@ -1022,29 +1181,49 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
     .nx-aisle-title { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--primary); margin-top: 10px; margin-bottom: 2px; display: flex; align-items: center; gap: 6px; }
     .nx-aisle-title span { opacity: 0.65; }
 
-    .nx-item-row { display: flex; align-items: center; gap: 11px; padding: 8px 10px; border-radius: 12px; background: var(--surface); border: 1px solid color-mix(in srgb, var(--border) 75%, transparent); }
+    .nx-item-row { display: flex; align-items: center; gap: 11px; min-height: 44px; padding: 6px 10px; border-radius: 12px; background: var(--surface); border: 1px solid color-mix(in srgb, var(--border) 75%, transparent); }
     .nx-item-row:focus-within { border-color: var(--primary); }
     .nx-row-peer { background: color-mix(in srgb, var(--tertiary-container) 35%, var(--surface)); border-color: color-mix(in srgb, var(--primary) 55%, transparent); }
-    .nx-item-done-row { background: transparent; border-color: transparent; padding: 5px 10px; }
-    .nx-item-main { flex: 1; min-width: 0; }
-    .nx-item-input { width: 100%; flex: 1; min-width: 0; border: none; background: transparent; outline: none; font-size: 0.95rem; }
-    .nx-item-formatted { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; cursor: text; font-size: 0.95rem; font-weight: 500; }
+    .nx-item-done-row { background: transparent; border-color: transparent; min-height: 36px; padding: 4px 10px; }
+    .nx-item-main { flex: 1; min-width: 0; display: flex; align-items: center; min-height: 28px; }
+    .nx-item-input { width: 100%; flex: 1; min-width: 0; border: none; background: transparent; outline: none; font-size: 0.95rem; line-height: 1.4; }
+    .nx-item-formatted { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; cursor: text; font-size: 0.95rem; font-weight: 500; width: 100%; line-height: 1.4; }
     .nx-qty-badge { font-size: 0.74rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--primary-container); color: var(--on-primary-container); }
     .nx-brand-note { font-size: 0.82rem; color: var(--text-muted); }
-    .nx-row-del { border: none; background: transparent; color: var(--text-muted); opacity: 0.45; cursor: pointer; padding: 4px 6px; font-size: 0.8rem; border-radius: 6px; }
-    .nx-row-del:hover { opacity: 1; color: var(--danger); }
 
-    .nx-check-circle { width: 18px; height: 18px; border-radius: 999px; border: 1.8px solid color-mix(in srgb, var(--text-muted) 55%, transparent); background: transparent; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer; padding: 0; color: var(--on-primary); }
+    .nx-row-move, .nx-row-del {
+      width: 28px;
+      height: 28px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      opacity: 0.5;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.82rem;
+      border-radius: 7px;
+      flex-shrink: 0;
+    }
+    .nx-row-move:hover:not(:disabled) { opacity: 1; background: var(--surface-variant); }
+    .nx-row-move:disabled { opacity: 0.2; cursor: default; }
+    .nx-row-del:hover { opacity: 1; color: var(--danger); background: color-mix(in srgb, var(--danger-bg) 55%, transparent); }
+    @media (hover: none) {
+      .nx-row-del, .nx-row-move { opacity: 0.72; }
+    }
+
+    .nx-check-circle { width: 20px; height: 20px; border-radius: 999px; border: 1.8px solid color-mix(in srgb, var(--text-muted) 55%, transparent); background: transparent; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer; padding: 0; color: var(--on-primary); }
     .nx-check-circle:hover { border-color: var(--primary); }
     .nx-check-circle.checked { background: var(--primary); border-color: var(--primary); }
-    .nx-check-circle svg { width: 11px; height: 11px; }
+    .nx-check-circle svg { width: 12px; height: 12px; }
     .nx-inline-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
     .nx-inline-text { font-size: 0.86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
     .nx-inline-text.done { text-decoration: line-through; color: var(--text-muted); }
     .nx-bdot { width: 5px; height: 5px; border-radius: 999px; background: var(--primary); flex-shrink: 0; }
     .nx-bdot-lg { width: 7px; height: 7px; }
 
-    .nx-add-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; margin-top: 6px; border-radius: 12px; border: 1.5px dashed var(--border); background: color-mix(in srgb, var(--surface) 50%, transparent); }
+    .nx-add-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 7px 12px; margin-top: 6px; border-radius: 12px; border: 1.5px dashed var(--border); background: color-mix(in srgb, var(--surface) 50%, transparent); }
     .nx-add-row:focus-within { border-color: var(--primary); background: var(--surface); }
     .nx-add-plus { color: var(--primary); font-weight: 800; font-size: 1.15rem; line-height: 1; }
     .nx-add-row input { flex: 1; min-width: 0; border: none; background: transparent; outline: none; font-size: 0.94rem; }
@@ -1057,7 +1236,8 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
 
     /* Board Mode */
     .nx-board-wrap { max-width: 1680px; width: 100%; margin: 0 auto; padding: 22px clamp(16px, 3vw, 40px) 80px; }
-    .nx-board-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+    .nx-board-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+    .nx-board-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .nx-board-title { margin: 0; font-size: 1.55rem; font-weight: 800; letter-spacing: -0.025em; }
     .nx-board-sub { margin: 4px 0 0; font-size: 0.88rem; color: var(--text-muted); }
     .nx-board-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(295px, 100%), 1fr)); gap: 15px; }
@@ -1069,6 +1249,55 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
     .nx-bullet-preview { display: flex; align-items: center; gap: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     .nx-canvas-empty, .nx-empty { margin: auto; text-align: center; padding: 42px 20px; color: var(--text-muted); display: flex; flex-direction: column; align-items: center; gap: 12px; }
+
+    /* Zero-Layout-Shift Floating Live Whisper / At-The-Store Nudge */
+    .nx-whisper-float {
+      position: fixed;
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 65;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 15px;
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+      font-size: 0.86rem;
+      font-weight: 600;
+      max-width: calc(100vw - 32px);
+    }
+    .nx-whisper-raised {
+      bottom: calc(82px + env(safe-area-inset-bottom));
+    }
+    .nx-whisper-nudge {
+      background: var(--primary);
+      color: var(--on-primary);
+      border-color: transparent;
+      box-shadow: 0 12px 32px color-mix(in srgb, var(--primary) 45%, rgba(0, 0, 0, 0.25));
+    }
+
+    /* Unified Floating Toast */
+    .nx-toast {
+      position: fixed;
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 60;
+      background: var(--text);
+      color: var(--bg);
+      padding: 9px 15px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+      font-size: 0.88rem;
+      max-width: calc(100vw - 32px);
+    }
 
     /* Mobile Thumb-Zone FAB */
     .nx-fab { position: fixed; right: 18px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 35; height: 50px; padding: 0 18px; border-radius: 999px; border: none; background: var(--primary); color: var(--on-primary); font-size: 0.92rem; font-weight: 700; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 10px 28px color-mix(in srgb, var(--primary) 42%, rgba(0, 0, 0, 0.2)); cursor: pointer; }
@@ -1084,6 +1313,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
       .nx-body.nx-mobile-editing .nx-canvas { display: flex; }
       .nx-brand-name { display: none; }
       .nx-doc-crumbs { order: 3; flex: 1 0 100%; padding-top: 4px; }
+      .nx-toast-above-fab { bottom: calc(82px + env(safe-area-inset-bottom)); }
     }
   `],
 })
@@ -1093,6 +1323,12 @@ export class TestRedesignPageComponent {
   readonly theme = inject(ThemeService);
   private readonly destroyRef = inject(DestroyRef);
 
+  readonly sidebarSearchInput = viewChild<ElementRef<HTMLInputElement>>('sidebarSearchInput');
+  readonly findInput = viewChild<ElementRef<HTMLInputElement>>('findInput');
+  readonly canvasScroll = viewChild<ElementRef<HTMLElement>>('canvasScroll');
+  readonly docTitleInput = viewChild<ElementRef<HTMLInputElement>>('docTitleInput');
+
+  readonly isMobileViewport = signal(typeof window !== 'undefined' ? window.innerWidth <= 920 : false);
   readonly desktopView = signal<'split' | 'board'>('split');
   readonly filterMode = signal<'all' | 'shared'>('all');
   readonly search = signal('');
@@ -1104,6 +1340,7 @@ export class TestRedesignPageComponent {
   readonly showFind = signal(false);
   readonly findQuery = signal('');
   readonly archivedOpen = signal(false);
+  readonly dismissedDemoNotice = signal(false);
   readonly groupByAisle = signal(true);
   readonly doneExpanded = signal(false);
   readonly rawMode = signal(false);
@@ -1111,11 +1348,35 @@ export class TestRedesignPageComponent {
   readonly quickDraft = signal('');
   readonly editorDraft = signal('');
   readonly editingRowId = signal<string | null>(null);
-  readonly toastMsg = signal<string | null>(null);
+
+  private readonly localToast = signal<{ message: string; actionLabel?: string; onAction?: () => void } | null>(null);
+  private undoRemovedNoteId: string | null = null;
+  private undoRemovedItems: ListItem[] = [];
+  private undoRemovedIndex: number | null = null;
+
+  readonly activeToast = computed(() => {
+    const local = this.localToast();
+    if (local) return local;
+    const deletedNote = this.store.deletedNoteUndo();
+    if (deletedNote) {
+      return {
+        message: this.i18n.t().noteDeleted,
+        actionLabel: this.i18n.t().undo,
+        onAction: () => {
+          void this.store.undoDeleteNote().then(() => {
+            this.selectedNoteId.set(deletedNote.id);
+          });
+        },
+      };
+    }
+    return null;
+  });
 
   // Stable visual ordering so editing/checking items NEVER makes sidebar rows jump around
   private readonly stableOrder = new Map<string, number>();
+  private readonly orderRevision = signal(0);
   private orderCounter = 0;
+  private minOrder = 0;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private editOpTimer: ReturnType<typeof setTimeout> | null = null;
   private titleOpTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1138,8 +1399,8 @@ export class TestRedesignPageComponent {
   );
 
   readonly allActiveNotes = computed(() => {
+    this.orderRevision();
     const active = this.store.notes().filter((n) => !n.parsed.isArchived);
-    // Assign initial stable rank once per note ID based on initial recency
     const unranked = active
       .filter((n) => !this.stableOrder.has(n.id))
       .sort((a, b) => b.updatedAt - a.updatedAt);
@@ -1185,11 +1446,12 @@ export class TestRedesignPageComponent {
   });
 
   readonly quickTargetNote = computed(() => {
-    const list = this.allActiveNotes();
+    const colId = this.selectedCollectionId();
+    const pool = colId ? this.visibleNotes() : this.allActiveNotes();
     return (
-      list.find((n) => n.type === 'checklist' && n.category === 'grocery' && n.isPinned) ??
-      list.find((n) => n.type === 'checklist' && n.category === 'grocery') ??
-      list.find((n) => n.type === 'checklist') ??
+      pool.find((n) => n.type === 'checklist' && n.category === 'grocery' && n.isPinned) ??
+      pool.find((n) => n.type === 'checklist' && n.category === 'grocery') ??
+      pool.find((n) => n.type === 'checklist') ??
       null
     );
   });
@@ -1204,20 +1466,107 @@ export class TestRedesignPageComponent {
   });
 
   constructor() {
-    // Wire active note into SamlistStoreService so live WebSocket sync & presence work automatically
+    // Auto-lock the initial desktop note so typing in sidebar search never swaps the open editor
     effect(() => {
-      const note = this.selectedNote();
+      const id = this.selectedNoteId();
+      const notes = this.store.notes();
+      if (id && notes.some((n) => n.id === id)) return;
+      const first = this.allActiveNotes()[0];
+      if (first) {
+        this.selectedNoteId.set(first.id);
+      }
+    });
+
+    // Only keep LiveSync room open when the user is actually viewing/editing a note (not on mobile home feed or Board view)
+    effect(() => {
+      const isEditingSurfaceVisible = this.isMobileViewport()
+        ? this.mobileEditorOpen()
+        : this.desktopView() === 'split';
+      const note = isEditingSurfaceVisible ? this.selectedNote() : null;
       this.store.editingNoteId.set(note?.id ?? null);
     });
 
     this.destroyRef.onDestroy(() => {
+      this.clearOpTimers();
       this.store.closeEditor();
       if (this.toastTimer) clearTimeout(this.toastTimer);
-      if (this.editOpTimer) clearTimeout(this.editOpTimer);
-      if (this.titleOpTimer) clearTimeout(this.titleOpTimer);
-      if (this.textOpTimer) clearTimeout(this.textOpTimer);
-      if (this.draftOpTimer) clearTimeout(this.draftOpTimer);
     });
+  }
+
+  @HostListener('window:resize')
+  onWindowResize(): void {
+    if (typeof window !== 'undefined') {
+      this.isMobileViewport.set(window.innerWidth <= 920);
+    }
+  }
+
+  @HostListener('window:keydown', ['$event'])
+  onKeyDown(event: KeyboardEvent): void {
+    if (event.defaultPrevented) return;
+    const hasShareModal = Boolean(this.store.sharingNoteId() || this.store.sharingCollectionId());
+    if (hasShareModal) return;
+
+    if (event.key === 'Escape') {
+      if (this.showNewSheet()) {
+        this.showNewSheet.set(false);
+      } else if (this.showDocSettings()) {
+        this.showDocSettings.set(false);
+      } else if (this.showFind()) {
+        this.toggleFind();
+      } else if (this.mobileEditorOpen()) {
+        this.closeMobileEditor();
+      }
+      return;
+    }
+
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      this.sidebarSearchInput()?.nativeElement.focus();
+      return;
+    }
+
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f' && this.selectedNote()) {
+      event.preventDefault();
+      this.showFind.set(true);
+      setTimeout(() => this.findInput()?.nativeElement.focus(), 20);
+    }
+  }
+
+  private clearOpTimers(): void {
+    if (this.editOpTimer) {
+      clearTimeout(this.editOpTimer);
+      this.editOpTimer = null;
+    }
+    if (this.titleOpTimer) {
+      clearTimeout(this.titleOpTimer);
+      this.titleOpTimer = null;
+    }
+    if (this.textOpTimer) {
+      clearTimeout(this.textOpTimer);
+      this.textOpTimer = null;
+    }
+    if (this.draftOpTimer) {
+      clearTimeout(this.draftOpTimer);
+      this.draftOpTimer = null;
+    }
+  }
+
+  private rankAtTop(noteId: string): void {
+    this.stableOrder.set(noteId, --this.minOrder);
+    this.orderRevision.update((v) => v + 1);
+  }
+
+  onDisconnectDrive(): void {
+    if (!window.confirm(this.i18n.t().confirmDisconnect)) return;
+    this.clearOpTimers();
+    this.stableOrder.clear();
+    this.orderCounter = 0;
+    this.minOrder = 0;
+    this.orderRevision.update((v) => v + 1);
+    this.selectedNoteId.set(null);
+    this.selectedCollectionId.set(null);
+    this.mobileEditorOpen.set(false);
+    this.store.disconnectDrive();
   }
 
   isSharedNote(note: Note): boolean {
@@ -1244,6 +1593,10 @@ export class TestRedesignPageComponent {
     return this.allActiveNotes().filter((n) => n.collectionId === colId).length;
   }
 
+  otherActiveNotes(noteId: string): Note[] {
+    return this.store.otherActiveNotesFor(noteId);
+  }
+
   compactPreview(note: Note): string {
     if (note.type === 'text') {
       return note.parsed.plainText.trim().split('\n')[0] || (this.i18n.lang() === 'sv' ? 'Tom anteckning' : 'Empty note');
@@ -1256,10 +1609,30 @@ export class TestRedesignPageComponent {
   }
 
   toggleCollectionFilter(colId: string): void {
+    this.editingRowId.set(null);
     this.selectedCollectionId.set(this.selectedCollectionId() === colId ? null : colId);
   }
 
+  renameCollection(col: NoteCollection): void {
+    const next = window.prompt(this.i18n.t().renameCollection, col.title);
+    if (next?.trim()) {
+      void this.store.renameCollection(col, next);
+    }
+  }
+
+  async deleteCollection(col: NoteCollection): Promise<void> {
+    await this.store.deleteCollection(col);
+    if (!this.store.collections().some((c) => c.id === col.id)) {
+      this.selectedCollectionId.set(null);
+    }
+  }
+
   openNote(id: string): void {
+    const prevId = this.selectedNoteId();
+    if (prevId && prevId !== id) {
+      this.clearOpTimers();
+      void this.store.flushPendingNoteSave(prevId);
+    }
     this.selectedNoteId.set(id);
     this.mobileEditorOpen.set(true);
     this.showDocSettings.set(false);
@@ -1267,9 +1640,13 @@ export class TestRedesignPageComponent {
     this.showFind.set(false);
     this.findQuery.set('');
     this.editorDraft.set('');
+    this.editingRowId.set(null);
+    const canvas = this.canvasScroll()?.nativeElement;
+    if (canvas) canvas.scrollTop = 0;
   }
 
   closeMobileEditor(): void {
+    this.clearOpTimers();
     const id = this.selectedNoteId();
     if (id) void this.store.flushPendingNoteSave(id);
     this.mobileEditorOpen.set(false);
@@ -1290,12 +1667,21 @@ export class TestRedesignPageComponent {
   }
 
   allDoneFor(note: Note): boolean {
-    return note.type === 'checklist' && note.parsed.items.length > 0 && note.parsed.items.every((i) => i.isChecked);
+    return note.type === 'checklist' && note.parsed.items.length > 0 && note.parsed.items.every((i) => i.isChecked) && !this.findQuery().trim();
   }
 
   filteredItems(note: Note): ListItem[] {
     const q = this.findQuery().trim().toLowerCase();
     return q ? note.parsed.items.filter((i) => i.text.toLowerCase().includes(q)) : note.parsed.items;
+  }
+
+  findMatchCount(note: Note): number {
+    const q = this.findQuery().trim().toLowerCase();
+    if (!q) return 0;
+    if (note.type === 'text') {
+      return note.parsed.plainText.toLowerCase().split(q).length - 1;
+    }
+    return this.filteredItems(note).length;
   }
 
   uncheckedFor(note: Note): ListItem[] {
@@ -1355,27 +1741,66 @@ export class TestRedesignPageComponent {
   startRowEdit(note: Note, itemId: string): void {
     this.editingRowId.set(itemId);
     this.emitRowFocus(note, itemId);
+    setTimeout(() => {
+      const el = document.querySelector<HTMLInputElement>(`input[data-row-id="${itemId}"]`);
+      el?.focus();
+    }, 0);
+  }
+
+  onTextCursorEvent(event: Event): void {
+    const el = event.target as HTMLTextAreaElement | null;
+    if (!el) return;
+    const pos = el.selectionStart ?? 0;
+    const lineNum = el.value.slice(0, pos).split('\n').length;
+    this.store.setLiveFocus(null, lineNum);
   }
 
   toggleFind(): void {
     this.showFind.update((v) => !v);
-    if (!this.showFind()) this.findQuery.set('');
+    if (!this.showFind()) {
+      this.findQuery.set('');
+    } else {
+      setTimeout(() => this.findInput()?.nativeElement.focus(), 20);
+    }
   }
 
   onDraftChange(val: string): void {
+    const noteId = this.selectedNote()?.id;
     this.editorDraft.set(val);
     if (this.draftOpTimer) clearTimeout(this.draftOpTimer);
     this.draftOpTimer = setTimeout(() => {
-      this.store.setLiveDraftActivity(val, true);
+      if (this.selectedNote()?.id === noteId) {
+        this.store.setLiveDraftActivity(val, true);
+      }
     }, 140);
+  }
+
+  onQuickCapturePaste(event: ClipboardEvent, note: Note): void {
+    const pasted = event.clipboardData?.getData('text/plain') ?? '';
+    if (!pasted.includes('\n') && !pasted.includes('\r')) return;
+    const lines = splitPastedLines(pasted);
+    if (lines.length <= 1) return;
+    event.preventDefault();
+    this.quickDraft.set('');
+    this.smartAppendItems(note, lines, note.id === this.selectedNote()?.id, true);
+  }
+
+  onEditorDraftPaste(event: ClipboardEvent, note: Note): void {
+    const pasted = event.clipboardData?.getData('text/plain') ?? '';
+    if (!pasted.includes('\n') && !pasted.includes('\r')) return;
+    const lines = splitPastedLines(pasted);
+    if (lines.length <= 1) return;
+    event.preventDefault();
+    this.editorDraft.set('');
+    this.store.setLiveDraftActivity('', true);
+    this.smartAppendItems(note, lines, true, false);
   }
 
   submitQuickCapture(note: Note): void {
     const lines = splitPastedLines(this.quickDraft());
     if (lines.length === 0) return;
     this.quickDraft.set('');
-    this.appendItems(note, lines, note.id === this.selectedNote()?.id);
-    this.showToast(`${this.i18n.lang() === 'sv' ? 'Lade till i' : 'Added to'} ${note.title || this.i18n.t().types[note.type]}`);
+    this.smartAppendItems(note, lines, note.id === this.selectedNote()?.id, true);
   }
 
   addEditorItem(note: Note): void {
@@ -1383,24 +1808,68 @@ export class TestRedesignPageComponent {
     if (lines.length === 0) return;
     this.editorDraft.set('');
     this.store.setLiveDraftActivity('', true);
-    this.appendItems(note, lines, true);
+    this.smartAppendItems(note, lines, true, false);
   }
 
-  private appendItems(note: Note, lines: string[], emitLive: boolean): void {
+  private smartAppendItems(note: Note, lines: string[], emitLive: boolean, showOpenAction: boolean): void {
     if (note.canEdit === false) return;
     const isGrocery = note.type === 'checklist' && note.category === 'grocery';
     const next = [...note.parsed.items];
+    const normalizeKey = (t: string) => parseExistingGroceryItem(t).name.trim().toLowerCase();
+
+    let addedCount = 0;
+    let uncheckedName: string | null = null;
+    let duplicateName: string | null = null;
+
     for (const rawLine of lines) {
-      const text = isGrocery
+      const itemText = isGrocery
         ? (() => {
             const p = parseQuickGroceryInput(rawLine);
             return formatGroceryItem(p.name, p.quantity, p.note);
           })()
         : rawLine;
-      next.push({ id: makeId(), text, isChecked: false });
-      if (emitLive) this.store.sendLiveOp({ op: 'add', text, checked: false });
+      const key = normalizeKey(itemText);
+      const checkedIdx = next.findIndex((it) => it.isChecked && normalizeKey(it.text) === key);
+      const activeExists = next.some((it) => !it.isChecked && normalizeKey(it.text) === key);
+
+      if (checkedIdx >= 0) {
+        const prevText = next[checkedIdx].text;
+        next[checkedIdx] = { ...next[checkedIdx], text: itemText, isChecked: false };
+        if (emitLive) {
+          this.store.sendLiveOp({ op: 'toggle', index: checkedIdx, text: prevText, checked: false });
+          if (prevText !== itemText) {
+            this.store.sendLiveOp({ op: 'edit', index: checkedIdx, text: itemText });
+          }
+        }
+        uncheckedName = itemText;
+        addedCount++;
+      } else if (activeExists) {
+        duplicateName = itemText;
+      } else {
+        next.push({ id: makeId(), text: itemText, isChecked: false });
+        if (emitLive) this.store.sendLiveOp({ op: 'add', text: itemText, checked: false });
+        addedCount++;
+      }
     }
-    this.commitNote(note, { items: next }, true);
+
+    if (addedCount > 0) {
+      this.commitNote(note, { items: next }, true);
+      const openOpts = showOpenAction && (note.id !== this.selectedNote()?.id || (this.isMobileViewport() && !this.mobileEditorOpen()))
+        ? { actionLabel: this.i18n.lang() === 'sv' ? 'Öppna' : 'Open', onAction: () => this.openNote(note.id) }
+        : {};
+      if (lines.length > 1) {
+        this.showToast(this.i18n.t().itemsPasted(addedCount), openOpts);
+      } else if (uncheckedName) {
+        this.showToast(this.i18n.t().uncheckedReadded(uncheckedName), openOpts);
+      } else if (showOpenAction) {
+        this.showToast(
+          `${this.i18n.lang() === 'sv' ? 'Lade till i' : 'Added to'} ${note.title || this.i18n.t().types[note.type]}`,
+          openOpts
+        );
+      }
+    } else if (duplicateName) {
+      this.showToast(this.i18n.t().alreadyOnList(duplicateName));
+    }
   }
 
   toggleItemInline(note: Note, itemId: string): void {
@@ -1421,17 +1890,48 @@ export class TestRedesignPageComponent {
     this.commitNote(note, { items: next }, false);
     if (idx >= 0) {
       if (this.editOpTimer) clearTimeout(this.editOpTimer);
-      this.editOpTimer = setTimeout(() => this.store.sendLiveOp({ op: 'edit', index: idx, text }), 160);
+      const targetNoteId = note.id;
+      this.editOpTimer = setTimeout(() => {
+        if (this.selectedNote()?.id === targetNoteId) {
+          this.store.sendLiveOp({ op: 'edit', index: idx, text });
+        }
+      }, 160);
     }
+  }
+
+  moveItem(note: Note, itemId: string, direction: -1 | 1): void {
+    if (note.canEdit === false) return;
+    const list = [...note.parsed.items];
+    const from = list.findIndex((i) => i.id === itemId);
+    if (from < 0) return;
+    let to = from + direction;
+    while (to >= 0 && to < list.length && note.type === 'checklist' && list[to].isChecked !== list[from].isChecked) {
+      to += direction;
+    }
+    if (to < 0 || to >= list.length) return;
+    const [moved] = list.splice(from, 1);
+    list.splice(to, 0, moved);
+    this.store.sendLiveOp({ op: 'reorder', from, to });
+    this.commitNote(note, { items: list }, true);
   }
 
   removeItem(note: Note, itemId: string): void {
     if (note.canEdit === false) return;
+    if (this.editingRowId() === itemId) this.editingRowId.set(null);
     const idx = note.parsed.items.findIndex((i) => i.id === itemId);
     const target = idx >= 0 ? note.parsed.items[idx] : null;
     const next = note.parsed.items.filter((i) => i.id !== itemId);
-    if (target) this.store.sendLiveOp({ op: 'delete', index: idx, text: target.text });
+    if (target) {
+      this.undoRemovedNoteId = note.id;
+      this.undoRemovedItems = [target];
+      this.undoRemovedIndex = idx;
+      this.store.sendLiveOp({ op: 'delete', index: idx, text: target.text });
+    }
     this.commitNote(note, { items: next }, true);
+    this.showToast(this.i18n.t().itemRemoved, {
+      actionLabel: this.i18n.t().undo,
+      onAction: () => this.undoRemoved(),
+    });
   }
 
   uncheckAll(note: Note): void {
@@ -1443,9 +1943,60 @@ export class TestRedesignPageComponent {
 
   clearChecked(note: Note): void {
     if (note.canEdit === false) return;
+    const removed = note.parsed.items.filter((i) => i.isChecked);
+    if (removed.length === 0) return;
     const next = note.parsed.items.filter((i) => !i.isChecked);
+    this.undoRemovedNoteId = note.id;
+    this.undoRemovedItems = removed;
+    this.undoRemovedIndex = null;
     this.store.sendLiveOp({ op: 'clear_checked' });
     this.commitNote(note, { items: next }, true);
+    this.showToast(this.i18n.t().checkedCleared(removed.length), {
+      actionLabel: this.i18n.t().undo,
+      onAction: () => this.undoRemoved(),
+    });
+  }
+
+  private undoRemoved(): void {
+    const targetNoteId = this.undoRemovedNoteId;
+    const toRestore = this.undoRemovedItems;
+    const restoreIdx = this.undoRemovedIndex;
+    this.undoRemovedNoteId = null;
+    this.undoRemovedItems = [];
+    this.undoRemovedIndex = null;
+    this.localToast.set(null);
+    if (!targetNoteId || toRestore.length === 0) return;
+    const note = this.store.notes().find((n) => n.id === targetNoteId);
+    if (!note || note.canEdit === false) return;
+    const next = [...note.parsed.items];
+    if (toRestore.length === 1 && restoreIdx !== null && restoreIdx >= 0 && restoreIdx <= next.length) {
+      next.splice(restoreIdx, 0, toRestore[0]);
+    } else {
+      next.push(...toRestore);
+    }
+    if (targetNoteId === this.selectedNote()?.id) {
+      if (toRestore.length === 1 && restoreIdx !== null && restoreIdx < next.length - 1) {
+        this.store.sendLiveOp({ op: 'replace_items', items: next.map((i) => ({ text: i.text, checked: i.isChecked })) });
+      } else {
+        for (const item of toRestore) {
+          this.store.sendLiveOp({ op: 'add', text: item.text, checked: item.isChecked });
+        }
+      }
+    }
+    this.commitNote(note, { items: next }, true);
+  }
+
+  onSendToSelect(note: Note, event: Event): void {
+    const select = event.target as HTMLSelectElement | null;
+    if (!select) return;
+    const targetId = select.value;
+    select.value = '';
+    if (!targetId) return;
+    this.showDocSettings.set(false);
+    const res = this.store.sendItemsToNote(note, targetId);
+    if (res) {
+      this.showToast(this.i18n.t().sentToList(res.count, res.targetTitle));
+    }
   }
 
   sortAZ(note: Note): void {
@@ -1455,6 +2006,7 @@ export class TestRedesignPageComponent {
       ...note.parsed.items.filter((i) => !i.isChecked).sort(cmp),
       ...note.parsed.items.filter((i) => i.isChecked).sort(cmp),
     ];
+    this.showDocSettings.set(false);
     this.groupByAisle.set(false);
     this.store.sendLiveOp({ op: 'replace_items', items: next.map((i) => ({ text: i.text, checked: i.isChecked })) });
     this.commitNote(note, { items: next }, true);
@@ -1462,10 +2014,16 @@ export class TestRedesignPageComponent {
   }
 
   toggleRawMode(note: Note): void {
+    this.showDocSettings.set(false);
     if (this.rawMode()) {
       const parsed = parseMarkdown(this.rawDraft(), note.type);
       this.rawMode.set(false);
       if (note.canEdit !== false) {
+        if (parsed.type === 'text') {
+          this.store.sendLiveOp({ op: 'text', text: parsed.plainText });
+        } else {
+          this.store.sendLiveOp({ op: 'replace_items', items: parsed.items.map((i) => ({ text: i.text, checked: i.isChecked })) });
+        }
         this.store.saveNote(
           {
             ...note,
@@ -1496,14 +2054,24 @@ export class TestRedesignPageComponent {
     if (note.canEdit === false) return;
     this.commitNote(note, { title }, false);
     if (this.titleOpTimer) clearTimeout(this.titleOpTimer);
-    this.titleOpTimer = setTimeout(() => this.store.sendLiveOp({ op: 'title', title }), 200);
+    const targetNoteId = note.id;
+    this.titleOpTimer = setTimeout(() => {
+      if (this.selectedNote()?.id === targetNoteId) {
+        this.store.sendLiveOp({ op: 'title', title });
+      }
+    }, 200);
   }
 
   updatePlainText(note: Note, plainText: string): void {
     if (note.canEdit === false) return;
     this.commitNote(note, { plainText }, false);
     if (this.textOpTimer) clearTimeout(this.textOpTimer);
-    this.textOpTimer = setTimeout(() => this.store.sendLiveOp({ op: 'text', text: plainText }), 300);
+    const targetNoteId = note.id;
+    this.textOpTimer = setTimeout(() => {
+      if (this.selectedNote()?.id === targetNoteId) {
+        this.store.sendLiveOp({ op: 'text', text: plainText });
+      }
+    }, 300);
   }
 
   updateNoteMeta(note: Note, meta: { color?: NoteColor; category?: NoteCategory }): void {
@@ -1540,18 +2108,66 @@ export class TestRedesignPageComponent {
   }
 
   async copyAsText(note: Note): Promise<void> {
+    this.showDocSettings.set(false);
     await this.store.copyNoteAsText(note);
     this.showToast(this.i18n.t().copiedAsText);
   }
 
-  async createAndSelect(type: NoteType): Promise<void> {
+  exportSelectedNote(note: Note): void {
+    this.showDocSettings.set(false);
+    this.store.exportNoteMarkdown(note);
+  }
+
+  duplicateSelectedNote(note: Note): void {
+    this.showDocSettings.set(false);
+    const beforeIds = new Set(this.store.notes().map((n) => n.id));
+    void this.store.duplicateNote(note).then(() => {
+      const created = this.store.notes().find((n) => !beforeIds.has(n.id));
+      if (created && this.selectedNoteId() !== created.id) {
+        if (this.filterMode() === 'shared' && !this.isSharedNote(created)) {
+          this.filterMode.set('all');
+        }
+        if (this.search().trim()) this.search.set('');
+        this.rankAtTop(created.id);
+        this.desktopView.set('split');
+        this.openNote(created.id);
+      }
+    });
+    const createdNow = this.store.notes().find((n) => !beforeIds.has(n.id));
+    if (createdNow) {
+      this.rankAtTop(createdNow.id);
+      this.desktopView.set('split');
+      this.openNote(createdNow.id);
+    }
+  }
+
+  toggleArchiveSelected(note: Note): void {
+    const willArchive = !Boolean(note.parsed.isArchived);
+    this.showDocSettings.set(false);
+    this.store.toggleArchiveNote(note);
+    if (willArchive) {
+      this.selectedNoteId.set(null);
+      this.mobileEditorOpen.set(false);
+      this.showToast(this.i18n.t().archive);
+    } else {
+      this.showToast(this.i18n.t().unarchive);
+    }
+  }
+
+  createAndSelect(type: NoteType): void {
     this.showNewSheet.set(false);
-    await this.store.createNote(type, this.selectedCollectionId());
-    const createdId = this.store.editingNoteId();
-    if (createdId) {
-      // Put newly created note at the very top of stable order
-      this.stableOrder.set(createdId, -Date.now());
-      this.openNote(createdId);
+    const beforeIds = new Set(this.store.notes().map((n) => n.id));
+    void this.store.createNote(type, this.selectedCollectionId());
+    const created = this.store.notes().find((n) => !beforeIds.has(n.id));
+    if (created) {
+      if (this.filterMode() === 'shared' && !this.isSharedNote(created)) {
+        this.filterMode.set('all');
+      }
+      if (this.search().trim()) this.search.set('');
+      this.rankAtTop(created.id);
+      this.desktopView.set('split');
+      this.openNote(created.id);
+      setTimeout(() => this.docTitleInput()?.nativeElement.focus(), 30);
     }
   }
 
@@ -1559,22 +2175,47 @@ export class TestRedesignPageComponent {
     this.showNewSheet.set(false);
     const title = window.prompt(this.i18n.t().collectionPrompt);
     if (title?.trim()) {
+      const beforeIds = new Set(this.store.collections().map((c) => c.id));
       await this.store.createCollection(title);
       this.store.activeCollectionId.set(null);
+      const created = this.store.collections().find((c) => !beforeIds.has(c.id));
+      if (created) this.selectedCollectionId.set(created.id);
     }
   }
 
   deleteAndReset(note: Note): void {
+    this.clearOpTimers();
+    this.localToast.set(null);
     void this.store.deleteNote(note);
     this.mobileEditorOpen.set(false);
     this.showDocSettings.set(false);
     this.selectedNoteId.set(null);
   }
 
-  private showToast(msg: string): void {
+  dismissToast(): void {
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
+    this.localToast.set(null);
+    this.undoRemovedNoteId = null;
+    this.undoRemovedItems = [];
+    this.undoRemovedIndex = null;
+    this.store.deletedNoteUndo.set(null);
+  }
+
+  private showToast(
+    message: string,
+    opts: { actionLabel?: string; onAction?: () => void } = {}
+  ): void {
     if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.toastMsg.set(msg);
-    this.toastTimer = setTimeout(() => this.toastMsg.set(null), 3200);
+    this.localToast.set({ message, ...opts });
+    this.toastTimer = setTimeout(() => {
+      this.localToast.set(null);
+      this.undoRemovedNoteId = null;
+      this.undoRemovedItems = [];
+      this.undoRemovedIndex = null;
+    }, 5000);
   }
 
   private commitNote(
