@@ -9,6 +9,7 @@ export interface LivePeer {
 }
 
 export interface RemoteUpdateEvent {
+  driveFileId: string;
   by: string;
   ts: number;
 }
@@ -47,6 +48,7 @@ export interface LiveOp {
 }
 
 export interface IncomingLiveOp {
+  driveFileId: string;
   op: LiveOp;
   by: string;
   clientId?: string;
@@ -142,12 +144,18 @@ export class LiveSyncService {
     this.setPresence(editing, this.currentFocusIndex, this.currentFocusLine);
   }
 
-  sendOp(op: LiveOp): Promise<void> {
+  sendOp(op: LiveOp, expectedDriveFileId?: string): Promise<void> {
     const targetSocket = this.ws;
     const targetFileId = this.activeDriveFileId;
     const key = this.activeCryptoKey;
     const epoch = this.connectEpoch;
-    if (!targetSocket || targetSocket.readyState !== WebSocket.OPEN || !key || !targetFileId) {
+    if (
+      !targetSocket ||
+      targetSocket.readyState !== WebSocket.OPEN ||
+      !key ||
+      !targetFileId ||
+      (expectedDriveFileId && targetFileId !== expectedDriveFileId)
+    ) {
       return Promise.resolve();
     }
     this.sendChain = this.sendChain.then(async () => {
@@ -289,6 +297,7 @@ export class LiveSyncService {
         }
         const op = JSON.parse(plain) as LiveOp;
         this.onOpCallback?.({
+          driveFileId: expectedFileId,
           op,
           by: msg.by?.trim() || 'Partner',
           clientId: msg.clientId,
@@ -297,11 +306,13 @@ export class LiveSyncService {
         });
       } else if (msg.type === 'updated') {
         this.onUpdatedCallback?.({
+          driveFileId: expectedFileId,
           by: msg.by?.trim() || 'Partner',
           ts: msg.ts ?? Date.now(),
         });
       } else if (msg.type === 'resync_needed') {
         this.onUpdatedCallback?.({
+          driveFileId: expectedFileId,
           by: '',
           ts: Date.now(),
         });

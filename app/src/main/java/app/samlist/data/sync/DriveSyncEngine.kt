@@ -560,11 +560,13 @@ class DriveSyncEngine(
         val freshLocal = noteDao.getNoteById(existingLocal.id) ?: return
         if (freshLocal.isDeletedLocally) return
 
-        val hasLocalUnsyncedEdits = freshLocal.syncStatus == SyncStatus.PENDING_UPLOAD.name
+        val hasLocalUnsyncedEdits = freshLocal.syncStatus == SyncStatus.PENDING_UPLOAD.name ||
+            freshLocal.syncStatus == SyncStatus.CONFLICT.name ||
+            freshLocal.syncStatus == SyncStatus.LOCAL_ONLY.name
         val effectiveCollectionId = if (hasLocalUnsyncedEdits) {
             freshLocal.collectionId
         } else {
-            resolvedCollectionId ?: freshLocal.collectionId
+            resolvedCollectionId
         }
 
         val remoteChecksumChanged = remote.md5Checksum != null &&
@@ -590,7 +592,9 @@ class DriveSyncEngine(
         val remoteContent = remoteClient.downloadFileContent(token, remote.id)
         val latestAfterDownload = noteDao.getNoteById(freshLocal.id) ?: return
         if (latestAfterDownload.isDeletedLocally) return
-        val stillHasUnsynced = latestAfterDownload.syncStatus == SyncStatus.PENDING_UPLOAD.name
+        val stillHasUnsynced = latestAfterDownload.syncStatus == SyncStatus.PENDING_UPLOAD.name ||
+            latestAfterDownload.syncStatus == SyncStatus.CONFLICT.name ||
+            latestAfterDownload.syncStatus == SyncStatus.LOCAL_ONLY.name
 
         if (stillHasUnsynced && remoteContent.trim() != latestAfterDownload.rawMarkdown.trim()) {
             noteDao.upsert(
@@ -665,7 +669,11 @@ class DriveSyncEngine(
                     runCatching { remoteClient.shareFileWithEmail(token, created.id, email) }
                 }
             }
-            val latest = noteDao.getNoteById(local.id) ?: local
+            val latest = noteDao.getNoteById(local.id)
+            if (latest == null || latest.isDeletedLocally) {
+                runCatching { remoteClient.trashFile(token, created.id) }
+                return local
+            }
             val editedDuringUpload = latest.rawMarkdown != local.rawMarkdown || latest.title != local.title
             val updated = latest.copy(
                 driveFileId = created.id,
@@ -727,7 +735,8 @@ class DriveSyncEngine(
             title = local.title,
             rawMarkdown = local.rawMarkdown
         )
-        val latest = noteDao.getNoteById(local.id) ?: local
+        val latest = noteDao.getNoteById(local.id)
+        if (latest == null || latest.isDeletedLocally) return local
         val editedDuringUpload = latest.rawMarkdown != local.rawMarkdown || latest.title != local.title
         val synced = latest.copy(
             driveModifiedTime = parseIsoTimestamp(patched.modifiedTime),

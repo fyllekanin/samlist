@@ -81,6 +81,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               class="nx-icon-btn"
               [disabled]="store.syncing()"
               [title]="(store.driveUser()?.emailAddress || '') + ' · ' + i18n.t().syncNow"
+              [attr.aria-label]="i18n.t().syncNow"
               (click)="store.refreshDrive()"
             >
               <svg class="nx-ic" [class.nx-spin]="store.syncing()" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -92,6 +93,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               type="button"
               class="nx-icon-btn"
               [title]="i18n.t().disconnect"
+              [attr.aria-label]="i18n.t().disconnect"
               (click)="onDisconnectDrive()"
             >
               <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -114,6 +116,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
             class="nx-icon-btn"
             (click)="theme.cycle()"
             [title]="i18n.t().themeLabel(theme.mode())"
+            [attr.aria-label]="i18n.t().themeLabel(theme.mode())"
           >
             @if (theme.mode() === 'light') {
               <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -131,7 +134,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
             }
           </button>
 
-          <button type="button" class="nx-icon-btn nx-lang-btn" (click)="i18n.toggleLang()" title="SV / EN">
+          <button type="button" class="nx-icon-btn nx-lang-btn" (click)="i18n.toggleLang()" [title]="i18n.lang() === 'sv' ? 'Byt språk (SV / EN)' : 'Switch language (SV / EN)'" [attr.aria-label]="i18n.lang() === 'sv' ? 'Byt språk' : 'Switch language'">
             {{ i18n.lang().toUpperCase() }}
           </button>
         </div>
@@ -456,7 +459,24 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                 </div>
               </div>
             } @empty {
-              <div class="nx-empty">{{ sidebarEmptyMessage() }}</div>
+              <div class="nx-empty" style="display: flex; flex-direction: column; align-items: center; gap: 10px;">
+                <span>{{ sidebarEmptyMessage() }}</span>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;">
+                  @if (search().trim()) {
+                    <button type="button" class="nx-mini-pill" (click)="search.set('')">
+                      {{ i18n.lang() === 'sv' ? 'Rensa sökning' : 'Clear search' }}
+                    </button>
+                  } @else if (filterMode() === 'shared' && store.isConnected()) {
+                    <button type="button" class="nx-pill-cta nx-pill-sm" (click)="store.importSharedFromDrive()">
+                      {{ i18n.t().importSharedShort }}
+                    </button>
+                  } @else {
+                    <button type="button" class="nx-pill-cta nx-pill-sm" (click)="showNewSheet.set(true)">
+                      + {{ i18n.t().newList }}
+                    </button>
+                  }
+                </div>
+              </div>
             }
 
             <!-- Collapsible Archived Section -->
@@ -648,7 +668,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
             <!-- FOCUS DOCUMENT EDITOR -->
             <div class="nx-doc-shell">
               <div class="nx-doc-toolbar">
-                <button type="button" class="nx-icon-btn nx-mobile-only" (click)="closeMobileEditor()" [title]="i18n.t().back">
+                <button type="button" class="nx-icon-btn nx-mobile-only" (click)="closeMobileEditor()" [title]="i18n.t().back" [attr.aria-label]="i18n.t().back">
                   <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="m15 18-6-6 6-6"/>
                   </svg>
@@ -701,6 +721,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                     [class.active]="showFind()"
                     (click)="toggleFind()"
                     [title]="i18n.t().findInNote"
+                    [attr.aria-label]="i18n.t().findInNote"
                   >
                     <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
@@ -712,6 +733,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                     [class.active]="note.isPinned"
                     (click)="store.toggleNotePin(note)"
                     [title]="note.isPinned ? (i18n.lang() === 'sv' ? 'Lossa' : 'Unpin') : (i18n.lang() === 'sv' ? 'Fäst' : 'Pin')"
+                    [attr.aria-label]="note.isPinned ? (i18n.lang() === 'sv' ? 'Lossa' : 'Unpin') : (i18n.lang() === 'sv' ? 'Fäst' : 'Pin')"
                   >
                     <svg class="nx-ic" viewBox="0 0 24 24" [attr.fill]="note.isPinned ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
@@ -730,6 +752,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                     [class.active]="showDocSettings()"
                     (click)="showDocSettings.set(!showDocSettings())"
                     [title]="i18n.t().customizeList"
+                    [attr.aria-label]="i18n.t().customizeList"
                   >
                     <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <circle cx="12" cy="12" r="3"/>
@@ -903,11 +926,11 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                   @if (findQuery().trim().length > 0) {
                     <span class="nx-nav-count">{{ i18n.t().findMatches(findMatchCount(note)) }}</span>
                     @if (note.type === 'text' && findMatchCount(note) > 0) {
-                      <button type="button" class="nx-clear-btn" (click)="jumpTextMatch(note, -1)" title="Previous">‹</button>
-                      <button type="button" class="nx-clear-btn" (click)="jumpTextMatch(note, 1)" title="Next">›</button>
+                      <button type="button" class="nx-clear-btn" (click)="jumpTextMatch(note, -1)" [title]="i18n.lang() === 'sv' ? 'Föregående' : 'Previous'" [attr.aria-label]="i18n.lang() === 'sv' ? 'Föregående träff' : 'Previous match'">‹</button>
+                      <button type="button" class="nx-clear-btn" (click)="jumpTextMatch(note, 1)" [title]="i18n.lang() === 'sv' ? 'Nästa' : 'Next'" [attr.aria-label]="i18n.lang() === 'sv' ? 'Nästa träff' : 'Next match'">›</button>
                     }
                   }
-                  <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="toggleFind()">✕</button>
+                  <button type="button" class="nx-clear-btn" [title]="i18n.t().close" [attr.aria-label]="i18n.t().close" (click)="toggleFind()">✕</button>
                 </div>
               }
 
@@ -980,6 +1003,9 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                         <div class="nx-item-row" [class.nx-row-peer]="peerOnItem(note, item.id) !== null">
                           <button
                             type="button"
+                            role="checkbox"
+                            [attr.aria-checked]="item.isChecked"
+                            [attr.aria-label]="item.text"
                             class="nx-check-circle"
                             [disabled]="note.canEdit === false"
                             (mousedown)="$event.preventDefault()"
@@ -1020,7 +1046,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                             <span class="nx-avatar-mini">{{ peerName[0].toUpperCase() }}</span>
                           }
                           @if (note.canEdit !== false) {
-                            <button type="button" class="nx-row-del" [title]="i18n.t().delete" (mousedown)="$event.preventDefault()" (click)="removeItem(note, item.id)">✕</button>
+                            <button type="button" class="nx-row-del" [title]="i18n.t().delete" [attr.aria-label]="i18n.t().delete + ' ' + item.text" (mousedown)="$event.preventDefault()" (click)="removeItem(note, item.id)">✕</button>
                           }
                         </div>
                       }
@@ -1031,6 +1057,9 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                         @if (note.type === 'checklist') {
                           <button
                             type="button"
+                            role="checkbox"
+                            [attr.aria-checked]="item.isChecked"
+                            [attr.aria-label]="item.text"
                             class="nx-check-circle"
                             [disabled]="note.canEdit === false"
                             (click)="toggleItemInline(note, item.id)"
@@ -1104,6 +1133,9 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                           <div class="nx-item-row nx-item-done-row">
                             <button
                               type="button"
+                              role="checkbox"
+                              [attr.aria-checked]="true"
+                              [attr.aria-label]="item.text"
                               class="nx-check-circle checked"
                               [disabled]="note.canEdit === false"
                               (click)="toggleItemInline(note, item.id)"
@@ -1175,10 +1207,10 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
       <!-- New Sheet -->
       @if (showNewSheet()) {
         <div class="modal-backdrop" (click)="showNewSheet.set(false)">
-          <div class="modal-panel card-color-default" style="max-width: 380px;" (click)="$event.stopPropagation()">
+          <div class="modal-panel card-color-default" role="dialog" aria-modal="true" [attr.aria-label]="selectedCollection() ? i18n.t().newList : i18n.t().newBtn" style="max-width: 380px;" (click)="$event.stopPropagation()">
             <div class="modal-header modal-header-nowrap">
               <strong style="flex: 1;">{{ selectedCollection() ? i18n.t().newList : i18n.t().newBtn }}</strong>
-              <button type="button" class="btn btn-icon" [title]="i18n.t().close" (click)="showNewSheet.set(false)">✕</button>
+              <button type="button" class="btn btn-icon" [title]="i18n.t().close" [attr.aria-label]="i18n.t().close" (click)="showNewSheet.set(false)">✕</button>
             </div>
             <div class="modal-body">
               <button type="button" class="btn" style="justify-content: flex-start;" (click)="createAndSelect('checklist')">
@@ -1291,7 +1323,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
     .nx-quick-capture input { flex: 1; min-width: 0; border: none; background: transparent; outline: none; font-size: 0.85rem; }
     .nx-qc-add { width: 25px; height: 25px; border-radius: 7px; border: none; background: var(--primary); color: var(--on-primary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 
-    .nx-filter-row { display: flex; align-items: center; gap: 6px; }
+    .nx-filter-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .nx-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font-size: 0.79rem; font-weight: 600; color: var(--text-muted); cursor: pointer; white-space: nowrap; }
     .nx-chip.active { background: var(--primary-container); color: var(--on-primary-container); border-color: transparent; }
     .nx-chip-right { margin-left: auto; }
@@ -1399,28 +1431,29 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
     .nx-brand-note { font-size: 0.82rem; color: var(--text-muted); }
 
     .nx-row-move, .nx-row-del {
-      width: 28px;
-      height: 28px;
+      width: 34px;
+      height: 34px;
       border: none;
       background: transparent;
       color: var(--text-muted);
-      opacity: 0.5;
+      opacity: 0.72;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-size: 0.82rem;
-      border-radius: 7px;
+      font-size: 0.86rem;
+      border-radius: 8px;
       flex-shrink: 0;
     }
     .nx-row-move:hover:not(:disabled) { opacity: 1; background: var(--surface-variant); }
-    .nx-row-move:disabled { opacity: 0.2; cursor: default; }
+    .nx-row-move:disabled { opacity: 0.25; cursor: default; }
     .nx-row-del:hover { opacity: 1; color: var(--danger); background: color-mix(in srgb, var(--danger-bg) 55%, transparent); }
     @media (hover: none) {
-      .nx-row-del, .nx-row-move { opacity: 0.72; }
+      .nx-row-del, .nx-row-move { opacity: 0.85; }
     }
 
-    .nx-check-circle { width: 20px; height: 20px; border-radius: 999px; border: 1.8px solid color-mix(in srgb, var(--text-muted) 55%, transparent); background: transparent; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer; padding: 0; color: var(--on-primary); }
+    .nx-check-circle { position: relative; width: 22px; height: 22px; border-radius: 999px; border: 2px solid color-mix(in srgb, var(--text-muted) 78%, transparent); background: transparent; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer; padding: 0; color: var(--on-primary); }
+    .nx-check-circle::before { content: ''; position: absolute; inset: -11px; }
     .nx-check-circle:hover { border-color: var(--primary); }
     .nx-check-circle.checked { background: var(--primary); border-color: var(--primary); }
     .nx-check-circle svg { width: 12px; height: 12px; }
@@ -2232,9 +2265,26 @@ export class WorkspacePageComponent {
 
   uncheckAll(note: Note): void {
     if (note.canEdit === false) return;
+    const checkedIds = new Set(note.parsed.items.filter((i) => i.isChecked).map((i) => i.id));
+    if (checkedIds.size === 0) return;
     const next = note.parsed.items.map((i) => ({ ...i, isChecked: false }));
     this.store.sendLiveOp({ op: 'uncheck_all' });
     this.commitNote(note, { items: next }, true);
+    const noteId = note.id;
+    this.showToast(
+      this.i18n.lang() === 'sv' ? 'Alla rader avmarkerades' : 'All items unchecked',
+      {
+        actionLabel: this.i18n.t().undo,
+        onAction: () => {
+          this.localToast.set(null);
+          const fresh = this.store.notes().find((n) => n.id === noteId);
+          if (!fresh || fresh.canEdit === false) return;
+          const restored = fresh.parsed.items.map((i) => (checkedIds.has(i.id) ? { ...i, isChecked: true } : i));
+          this.store.sendLiveOp({ op: 'replace_items', items: restored.map((i) => ({ text: i.text, checked: i.isChecked })) });
+          this.commitNote(fresh, { items: restored }, true);
+        },
+      }
+    );
   }
 
   clearChecked(note: Note): void {
@@ -2379,6 +2429,13 @@ export class WorkspacePageComponent {
 
   convertNoteType(note: Note, nextType: NoteType): void {
     if (note.canEdit === false || note.type === nextType) return;
+    if (note.type === 'checklist' && note.parsed.items.some((i) => i.isChecked)) {
+      const msg =
+        this.i18n.lang() === 'sv'
+          ? 'Avbockade rader tappar sin bockmarkering när du byter listtyp. Fortsätta?'
+          : 'Checked items will lose their checkmarks when changing list type. Continue?';
+      if (!window.confirm(msg)) return;
+    }
     let nextPlain = note.parsed.plainText;
     let nextItems = note.parsed.items;
     if (nextType === 'text') {
@@ -2443,11 +2500,25 @@ export class WorkspacePageComponent {
     this.showDocSettings.set(false);
     this.store.toggleArchiveNote(note);
     if (willArchive) {
+      const archivedId = note.id;
       this.selectedNoteId.set(null);
       if (this.mobileEditorOpen()) this.closeMobileEditor();
-      this.showToast(this.i18n.t().archive);
+      this.showToast(
+        this.i18n.lang() === 'sv' ? 'Listan arkiverades' : 'List archived',
+        {
+          actionLabel: this.i18n.t().undo,
+          onAction: () => {
+            this.localToast.set(null);
+            const fresh = this.store.notes().find((n) => n.id === archivedId);
+            if (fresh && fresh.parsed.isArchived) {
+              this.store.toggleArchiveNote(fresh);
+              this.openNote(archivedId);
+            }
+          },
+        }
+      );
     } else {
-      this.showToast(this.i18n.t().unarchive);
+      this.showToast(this.i18n.lang() === 'sv' ? 'Listan återställdes' : 'List restored');
     }
   }
 

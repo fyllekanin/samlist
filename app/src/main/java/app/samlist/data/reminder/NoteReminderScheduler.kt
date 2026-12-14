@@ -73,10 +73,14 @@ class NoteReminderReceiver : BroadcastReceiver() {
                 val entity = app.database.noteDao().getNoteById(noteId) ?: return@launch
                 if (entity.isDeletedLocally) return@launch
                 val note = entity.toDomain()
+                if (note.isArchived) return@launch
                 NotificationHelper.showTimeReminderNotification(context, note)
-                // Clear fired one-shot reminder timestamp without clobbering concurrent edits
+                // Clear fired one-shot reminder timestamp only if it hasn't been rescheduled into the future
                 val latest = app.database.noteDao().getNoteById(noteId) ?: return@launch
-                app.database.noteDao().upsert(latest.copy(reminderAt = null))
+                val firedReminder = latest.reminderAt
+                if (firedReminder != null && firedReminder <= System.currentTimeMillis()) {
+                    app.database.noteDao().upsert(latest.copy(reminderAt = null))
+                }
             } catch (_: Throwable) {
                 // Guard BroadcastReceiver process from unexpected errors
             } finally {

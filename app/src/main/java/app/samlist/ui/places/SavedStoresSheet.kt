@@ -96,6 +96,20 @@ fun SavedStoresBottomSheet(
     }
     var hasForegroundPerm by remember { mutableStateOf(geofenceManager.hasForegroundLocationPermission()) }
     var hasBackgroundPerm by remember { mutableStateOf(geofenceManager.hasBackgroundLocationPermission()) }
+    var pendingDeletePlaceId by remember { mutableStateOf<String?>(null) }
+
+    val storesLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(storesLifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                hasForegroundPerm = geofenceManager.hasForegroundLocationPermission()
+                hasBackgroundPerm = geofenceManager.hasBackgroundLocationPermission()
+                scope.launch { geofenceManager.refreshGeofences() }
+            }
+        }
+        storesLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { storesLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var isSearching by remember { mutableStateOf(false) }
     var discoveredStores by remember { mutableStateOf<List<DiscoveredStore>>(emptyList()) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
@@ -608,9 +622,7 @@ fun SavedStoresBottomSheet(
                             )
                         }
                         IconButton(
-                            onClick = {
-                                scope.launch { repository.deletePlace(place.id) }
-                            }
+                            onClick = { pendingDeletePlaceId = place.id }
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
@@ -624,6 +636,32 @@ fun SavedStoresBottomSheet(
             }
             Spacer(modifier = Modifier.height(8.dp))
         }
+    }
+
+    if (pendingDeletePlaceId != null) {
+        val deleteId = pendingDeletePlaceId!!
+        AlertDialog(
+            onDismissRequest = { pendingDeletePlaceId = null },
+            title = { Text(stringResource(R.string.swipe_delete)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDeletePlaceId = null
+                        scope.launch { repository.deletePlace(deleteId) }
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.swipe_delete),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeletePlaceId = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 
     if (showBgLocationDisclosure && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

@@ -22,6 +22,7 @@ object NoteConflictMerger {
         val mergedColor = if (localParsed.color != NoteColor.DEFAULT) localParsed.color else remoteParsed.color
         val mergedCategory = if (localParsed.category != NoteCategory.NONE) localParsed.category else remoteParsed.category
         val mergedArchived = localParsed.isArchived || remoteParsed.isArchived
+        val mergedPinned = localParsed.isPinned || remoteParsed.isPinned
 
         return when (type) {
             NoteType.CHECKLIST -> {
@@ -47,7 +48,8 @@ object NoteConflictMerger {
                     items = mergedByKey.values.toList(),
                     color = mergedColor,
                     category = mergedCategory,
-                    isArchived = mergedArchived
+                    isArchived = mergedArchived,
+                    isPinned = mergedPinned
                 )
             }
 
@@ -62,7 +64,8 @@ object NoteConflictMerger {
                     items = mergedByKey.values.toList(),
                     color = mergedColor,
                     category = mergedCategory,
-                    isArchived = mergedArchived
+                    isArchived = mergedArchived,
+                    isPinned = mergedPinned
                 )
             }
 
@@ -80,7 +83,8 @@ object NoteConflictMerger {
                     plainText = combined,
                     color = mergedColor,
                     category = mergedCategory,
-                    isArchived = mergedArchived
+                    isArchived = mergedArchived,
+                    isPinned = mergedPinned
                 )
             }
         }

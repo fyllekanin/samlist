@@ -102,6 +102,8 @@ object MarkdownNoteParser {
                         warnings += "Unknown note type header 'type=$rawTag'. Auto-detecting format."
                     }
                 }
+                parsedColor = NoteColor.DEFAULT
+                parsedCategory = NoteCategory.NONE
                 attrs["color"]?.let { parsedColor = NoteColor.fromKey(it) }
                 attrs["category"]?.let { parsedCategory = NoteCategory.fromKey(it) }
                 attrs["archived"]?.let { parsedArchived = it.equals("true", ignoreCase = true) }
@@ -149,7 +151,8 @@ object MarkdownNoteParser {
                 isPinned = parsedPinned,
                 rawMarkdown = rawMarkdown,
                 initialWarnings = warnings,
-                lineOffset = bodyStartIndex
+                lineOffset = bodyStartIndex,
+                explicitBullet = explicitType == NoteType.BULLET_LIST
             )
         }
     }
@@ -234,7 +237,8 @@ object MarkdownNoteParser {
         isPinned: Boolean,
         rawMarkdown: String,
         initialWarnings: List<String>,
-        lineOffset: Int
+        lineOffset: Int,
+        explicitBullet: Boolean = false
     ): ParsedNoteContent {
         val warnings = initialWarnings.toMutableList()
         val items = mutableListOf<ListItem>()
@@ -243,7 +247,7 @@ object MarkdownNoteParser {
         bodyLines.forEachIndexed { idx, line ->
             if (line.isBlank()) return@forEachIndexed
             val lineNumber = lineOffset + idx + 1
-            val checkMatch = CHECKLIST_REGEX.matchEntire(line)
+            val checkMatch = if (explicitBullet) null else CHECKLIST_REGEX.matchEntire(line)
             val bulletMatch = BULLET_REGEX.matchEntire(line)
 
             when {

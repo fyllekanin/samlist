@@ -270,6 +270,27 @@ fun EditorScreen(
         viewModel.clearEditorFeedback()
     }
 
+    // Flush debounced edits whenever the app goes to background (ON_STOP)
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                viewModel.flushSave()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    androidx.activity.compose.BackHandler(enabled = showFindBar || uiState.isRawMode) {
+        if (showFindBar) {
+            showFindBar = false
+            findQuery = ""
+        } else if (uiState.isRawMode) {
+            viewModel.toggleRawMode()
+        }
+    }
+
     // Keep screen awake automatically while shopping with a Grocery checklist
     DisposableEffect(uiState.isGroceryMode) {
         val window = (context as? Activity)?.window
@@ -1343,7 +1364,8 @@ private fun ReminderAndCategoryBottomSheet(
 
     fun openCustomDateTimePicker() {
         val now = Calendar.getInstance()
-        DatePickerDialog(
+        val defaultTime = Calendar.getInstance().apply { add(Calendar.MINUTE, 5) }
+        val dateDialog = DatePickerDialog(
             context,
             { _, year, month, day ->
                 TimePickerDialog(
@@ -1361,15 +1383,17 @@ private fun ReminderAndCategoryBottomSheet(
                             ensureNotificationPerm { onSetReminder(chosen.timeInMillis) }
                         }
                     },
-                    now.get(Calendar.HOUR_OF_DAY),
-                    now.get(Calendar.MINUTE),
+                    defaultTime.get(Calendar.HOUR_OF_DAY),
+                    defaultTime.get(Calendar.MINUTE),
                     true
                 ).show()
             },
             now.get(Calendar.YEAR),
             now.get(Calendar.MONTH),
             now.get(Calendar.DAY_OF_MONTH)
-        ).show()
+        )
+        dateDialog.datePicker.minDate = System.currentTimeMillis() - 1_000L
+        dateDialog.show()
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -1913,6 +1937,7 @@ private fun PlainTextEditor(
         },
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .onFocusChanged { focus ->
                 if (!focus.isFocused) {
                     onCursorLineChanged(null)
@@ -2028,11 +2053,13 @@ private fun BulletListEditor(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 10.dp)
                 )
+                val bulletFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
                 BasicTextField(
                     value = item.text,
                     enabled = enabled,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { bulletFocusManager.clearFocus() }),
                     onValueChange = { onUpdateItem(item.id, it.replace("\n", " ")) },
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = MaterialTheme.colorScheme.onSurface
@@ -2690,12 +2717,16 @@ private fun ChecklistRow(
                 }
             }
         } else {
+            val rowFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
             BasicTextField(
                 value = item.text,
                 enabled = enabled,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { isEditingInline = false }),
+                keyboardActions = KeyboardActions(onDone = {
+                    isEditingInline = false
+                    rowFocusManager.clearFocus()
+                }),
                 onValueChange = { onUpdateText(it.replace("\n", " ")) },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     color = if (item.isChecked) {

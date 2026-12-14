@@ -391,4 +391,5 @@
     <string name="snackbar_quick_added">Lade till i %1$s</string>
     <string name="action_open">Öppna</string>
     <string name="cd_quick_add">Snabblägg rad</string>
+    <string name="confirm_disconnect_drive_body">Dina listor ligger kvar säkert på Google Drive, men synkning och livedelning pausas tills du ansluter igen.</string>
 </resources>

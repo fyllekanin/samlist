@@ -33,13 +33,7 @@ class WidgetToggleReceiver : BroadcastReceiver() {
                     itemText = itemText,
                     uncheckedPosition = position
                 )
-                val manager = AppWidgetManager.getInstance(context.applicationContext)
-                val ids = manager.getAppWidgetIds(
-                    ComponentName(context.applicationContext, SamlistWidgetProvider::class.java)
-                )
-                if (ids.isNotEmpty()) {
-                    SamlistWidgetProvider.requestRefresh(context.applicationContext)
-                }
+                SamlistWidgetProvider.refreshNow(context.applicationContext)
             } catch (_: Throwable) {
                 // Guard BroadcastReceiver process
             } finally {

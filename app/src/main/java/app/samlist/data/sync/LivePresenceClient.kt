@@ -248,16 +248,20 @@ class LivePresenceClient(
         scope.cancel()
     }
 
-    private fun openSocket(driveFileId: String, displayName: String) {
-        val roomHash = deriveRoomHash(driveFileId)
-        val encodedName = URLEncoder.encode(displayName, "UTF-8")
-        val seqQuery = if (lastReceivedSeq > 0L) "&sinceSeq=$lastReceivedSeq" else ""
-        val url = "$baseWsUrl/room/$roomHash?name=$encodedName&clientId=$clientId$seqQuery"
-        val request = Request.Builder().url(url).build()
+    private val socketLock = Any()
 
-        activeSocket = httpClient.newWebSocket(
-            request,
-            object : WebSocketListener() {
+    private fun openSocket(driveFileId: String, displayName: String) {
+        synchronized(socketLock) {
+            if (isClosedManually || activeDriveFileId != driveFileId) return
+            val roomHash = deriveRoomHash(driveFileId)
+            val encodedName = URLEncoder.encode(displayName, "UTF-8")
+            val seqQuery = if (lastReceivedSeq > 0L) "&sinceSeq=$lastReceivedSeq" else ""
+            val url = "$baseWsUrl/room/$roomHash?name=$encodedName&clientId=$clientId$seqQuery"
+            val request = Request.Builder().url(url).build()
+
+            activeSocket = httpClient.newWebSocket(
+                request,
+                object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     if (activeSocket !== webSocket) {
                         webSocket.close(1000, "Stale socket")
@@ -343,41 +347,57 @@ class LivePresenceClient(
                     handleSocketDrop(webSocket)
                 }
             }
-        )
+            )
+        }
     }
 
     private fun handleSocketDrop(dropped: WebSocket) {
-        // Ignore stale callbacks from an older socket that was already replaced
-        if (activeSocket !== dropped) return
-        activeSocket = null
-        _isConnected.value = false
-        _peers.value = emptyList()
-
-        val fileId = activeDriveFileId
-        if (!isClosedManually && !fileId.isNullOrBlank()) {
-            scheduleReconnect(fileId, activeDisplayName)
+        val shouldReconnectFileId: String?
+        synchronized(socketLock) {
+            // Ignore stale callbacks from an older socket that was already replaced
+            if (activeSocket !== dropped) return
+            activeSocket = null
+            _isConnected.value = false
+            _peers.value = emptyList()
+            shouldReconnectFileId = if (!isClosedManually && !activeDriveFileId.isNullOrBlank()) {
+                activeDriveFileId
+            } else {
+                null
+            }
+        }
+        if (shouldReconnectFileId != null) {
+            scheduleReconnect(shouldReconnectFileId, activeDisplayName)
         }
     }
 
     private fun scheduleReconnect(driveFileId: String, displayName: String) {
-        reconnectJob?.cancel()
-        val waitMs = reconnectDelayMs
-        reconnectDelayMs = (reconnectDelayMs * 2).coerceAtMost(20_000L)
-        reconnectJob = scope.launch {
-            delay(waitMs)
-            if (isActive && !isClosedManually && activeDriveFileId == driveFileId && activeSocket == null) {
-                openSocket(driveFileId, displayName)
+        synchronized(socketLock) {
+            reconnectJob?.cancel()
+            val jitter = (0..1200).random().toLong()
+            val waitMs = reconnectDelayMs + jitter
+            reconnectDelayMs = (reconnectDelayMs * 2).coerceAtMost(20_000L)
+            reconnectJob = scope.launch {
+                delay(waitMs)
+                if (isActive) {
+                    synchronized(socketLock) {
+                        if (!isClosedManually && activeDriveFileId == driveFileId && activeSocket == null) {
+                            openSocket(driveFileId, displayName)
+                        }
+                    }
+                }
             }
         }
     }
 
     private fun disconnectInternal(clearState: Boolean) {
-        reconnectJob?.cancel()
-        reconnectJob = null
-        activeSocket?.close(1000, "closed")
-        activeSocket = null
-        _isConnected.value = false
-        _peers.value = emptyList()
+        synchronized(socketLock) {
+            reconnectJob?.cancel()
+            reconnectJob = null
+            activeSocket?.close(1000, "closed")
+            activeSocket = null
+            _isConnected.value = false
+            _peers.value = emptyList()
+        }
         if (clearState) {
             activeDriveFileId = null
             currentEditing = false

@@ -176,6 +176,8 @@ class StoreGeofenceReceiver : BroadcastReceiver() {
                         placeDao.markTriggered(place.id, now)
                     }
                 }
+            } catch (_: Throwable) {
+                // Guard BroadcastReceiver process from unexpected Room/I/O errors
             } finally {
                 pendingResult.finish()
             }

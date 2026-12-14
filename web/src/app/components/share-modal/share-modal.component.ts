@@ -10,12 +10,24 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   imports: [FormsModule],
   template: `
     <div class="modal-backdrop" (click)="close.emit()">
-      <div class="modal-panel card-color-default" style="max-width: 480px;" (click)="$event.stopPropagation()">
+      <div
+        class="modal-panel card-color-default"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="title()"
+        style="max-width: 480px;"
+        (click)="$event.stopPropagation()"
+      >
         <div class="modal-header modal-header-nowrap">
           <strong style="flex: 1;">{{ title() }}</strong>
-          <button type="button" class="btn btn-icon" [title]="i18n.t().close" (click)="close.emit()">✕</button>
+          <button type="button" class="btn btn-icon" [title]="i18n.t().close" [attr.aria-label]="i18n.t().close" (click)="close.emit()">✕</button>
         </div>
         <div class="modal-body">
+          @if (error()) {
+            <div class="nx-banner nx-banner-danger" style="padding: 8px 12px; font-size: 0.84rem; border-radius: 10px;">
+              <span>{{ error() }}</span>
+            </div>
+          }
           @if (isDemoMode()) {
             <div class="info-banner" style="padding: 8px 12px; font-size: 0.84rem;">
               <span>{{ i18n.lang() === 'sv' ? 'Anslut Google Drive för att dela på riktigt. Adresser som läggs till här sparas bara lokalt.' : 'Connect Google Drive to share live. Emails added here are only saved locally.' }}</span>
@@ -90,13 +102,13 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
                   <span style="overflow: hidden; text-overflow: ellipsis;">{{ addr }}</span>
                   @if (!readOnly()) {
-                    <button type="button" class="btn btn-icon" [title]="i18n.t().delete" (click)="confirmRemove(addr)">✕</button>
+                    <button type="button" class="btn btn-icon" [title]="i18n.t().delete" [attr.aria-label]="i18n.t().delete + ' ' + addr" (click)="confirmRemove(addr)">✕</button>
                   }
                 </div>
               }
             </div>
             <button type="button" class="btn" style="margin-top: 6px;" (click)="copyInvite()">
-              🔗 {{ copied() ? i18n.t().inviteLinkCopied : i18n.t().copyInviteLink }}
+              🔗 {{ copied() ? i18n.t().inviteLinkCopied : (copyFailed() ? (i18n.lang() === 'sv' ? 'Kunde inte kopiera länk' : 'Could not copy link') : i18n.t().copyInviteLink) }}
             </button>
           }
         </div>
@@ -112,6 +124,7 @@ export class ShareModalComponent {
   readonly suggestedEmails = input<string[]>([]);
   readonly readOnly = input(false);
   readonly isDemoMode = input(false);
+  readonly error = input<string | null>(null);
 
   readonly addEmail = output<{ email: string; role: 'writer' | 'reader' }>();
   readonly removeEmail = output<string>();
@@ -120,6 +133,7 @@ export class ShareModalComponent {
   readonly email = signal('');
   readonly role = signal<'writer' | 'reader'>('writer');
   readonly copied = signal(false);
+  readonly copyFailed = signal(false);
 
   readonly isEmailValid = computed(() => EMAIL_REGEX.test(this.email().trim()));
 
@@ -183,8 +197,12 @@ export class ShareModalComponent {
       }
     }
     if (ok) {
+      this.copyFailed.set(false);
       this.copied.set(true);
       setTimeout(() => this.copied.set(false), 2500);
+    } else {
+      this.copyFailed.set(true);
+      setTimeout(() => this.copyFailed.set(false), 3000);
     }
   }
 }

@@ -268,6 +268,7 @@ class NoteRepository(
         // so Google Drive does not trash every list inside the collection
         val childNotes = noteDao.getAllNotesSnapshot().filter { it.collectionId == collectionId }
         deletedCollectionChildren[collectionId] = childNotes.map { it.id }
+        var allChildMovesSucceeded = true
         for (child in childNotes) {
             noteDao.upsert(
                 child.copy(
@@ -276,23 +277,30 @@ class NoteRepository(
                 )
             )
             if (!child.driveFileId.isNullOrBlank() && driveSyncGateway.isConnected) {
-                driveSyncGateway.moveRemoteNoteToCollection(
+                val moveResult = driveSyncGateway.moveRemoteNoteToCollection(
                     driveFileId = child.driveFileId,
                     targetCollectionId = null,
                     previousCollectionId = collectionId
                 )
+                if (moveResult.isFailure) {
+                    allChildMovesSucceeded = false
+                }
             }
         }
 
-        if (!existing.driveFolderId.isNullOrBlank() &&
-            driveSyncGateway.isConnected &&
-            existing.shareDirection != ShareDirection.SHARED_WITH_ME.name
-        ) {
+        if (!existing.driveFolderId.isNullOrBlank() && driveSyncGateway.isConnected) {
             dao.upsert(existing.copy(isDeletedLocally = true))
-            val result = driveSyncGateway.deleteRemoteCollection(existing.driveFolderId)
-            if (result.isSuccess) {
-                dao.deleteById(collectionId)
+            if (existing.shareDirection == ShareDirection.SHARED_WITH_ME.name) {
+                triggerBackgroundSyncIfConnected()
+            } else if (allChildMovesSucceeded) {
+                val result = driveSyncGateway.deleteRemoteCollection(existing.driveFolderId)
+                if (result.isSuccess) {
+                    dao.deleteById(collectionId)
+                } else {
+                    triggerBackgroundSyncIfConnected()
+                }
             } else {
+                // Keep soft-deleted so sync retries moving remaining children before trashing folder
                 triggerBackgroundSyncIfConnected()
             }
         } else {
@@ -633,7 +641,8 @@ class NoteRepository(
                 items = domain.parsedContent.items,
                 color = domain.color,
                 category = category,
-                isArchived = domain.isArchived
+                isArchived = domain.isArchived,
+                isPinned = existing.isPinned
             )
         }
         noteDao.upsert(
@@ -661,13 +670,14 @@ class NoteRepository(
         // Never overwrite or re-enable a store already saved or excluded (e.g. workplace)
         val filtered = places.filter { candidate ->
             existing.none { saved ->
-                saved.name.equals(candidate.name, ignoreCase = true) &&
-                    NearbyStoreFinder.haversineMeters(
-                        saved.latitude,
-                        saved.longitude,
-                        candidate.latitude,
-                        candidate.longitude
-                    ) < 150
+                val dist = NearbyStoreFinder.haversineMeters(
+                    saved.latitude,
+                    saved.longitude,
+                    candidate.latitude,
+                    candidate.longitude
+                )
+                (saved.isExcluded && dist < 60) ||
+                    (saved.name.equals(candidate.name, ignoreCase = true) && dist < 150)
             }
         }
         if (filtered.isEmpty()) return
@@ -1096,10 +1106,9 @@ class NoteRepository(
         if (domain.type != NoteType.CHECKLIST || !domain.canEdit) return@withLock
         val items = domain.parsedContent.items.toMutableList()
         val targetIdx = if (!itemText.isNullOrBlank()) {
-            items.indexOfFirst { !it.isChecked && it.text == itemText }
+            // Never fall back to positional index when itemText is known (prevents double-tap checking off the next item)
+            items.indexOfFirst { !it.isChecked && it.text == itemText }.takeIf { it >= 0 } ?: return@withLock
         } else {
-            -1
-        }.takeIf { it >= 0 } ?: run {
             val uncheckedIndices = items.indices.filter { !items[it].isChecked }
             uncheckedIndices.getOrNull(uncheckedPosition) ?: return@withLock
         }

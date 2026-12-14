@@ -391,4 +391,5 @@
     <string name="snackbar_quick_added">Added to %1$s</string>
     <string name="action_open">Open</string>
     <string name="cd_quick_add">Quick add item</string>
+    <string name="confirm_disconnect_drive_body">Your lists stay safely in Google Drive, but syncing and live sharing will pause until you connect again.</string>
 </resources>

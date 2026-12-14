@@ -130,7 +130,12 @@ fun CollectionDetailScreen(
 
     Scaffold(
         containerColor = screenBg,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.imePadding()
+            )
+        },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = screenBg),
@@ -652,6 +657,10 @@ private fun ShareCollectionBottomSheet(
                         onValueChange = { emailInput = it },
                         placeholder = { Text(stringResource(R.string.share_email_placeholder)) },
                         singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Email,
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Done
+                        ),
                         modifier = Modifier.weight(1f)
                     )
                     Button(
@@ -719,7 +728,13 @@ private fun ShareCollectionBottomSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(text = email, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = email,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                         if (!isSharedWithMe) {
                             IconButton(onClick = { onRemoveEmail(email) }) {
                                 Icon(

@@ -142,7 +142,7 @@ export function parseMarkdown(
     bodyLines.forEach((line, idx) => {
       if (!line.trim()) return;
       const bm = BULLET_REGEX.exec(line);
-      const cm = CHECKLIST_REGEX.exec(line);
+      const cm = explicitType === 'bullet' ? null : CHECKLIST_REGEX.exec(line);
       if (cm) {
         const text = cm[2].trim();
         if (text) items.push({ id: makeId(), text, isChecked: false });

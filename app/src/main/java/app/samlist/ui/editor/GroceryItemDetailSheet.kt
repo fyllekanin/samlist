@@ -78,8 +78,10 @@ fun GroceryItemDetailBottomSheet(
     var isFavorite by remember(item.id) { mutableStateOf(historyItem?.isFavorite ?: false) }
     var recurrenceDays by remember(item.id) { mutableStateOf(historyItem?.recurrenceDays) }
 
-    val isSwedish = remember {
-        java.util.Locale.getDefault().language.equals("sv", ignoreCase = true)
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val isSwedish = remember(configuration) {
+        val locale = configuration.locales.get(0) ?: java.util.Locale.getDefault()
+        locale.language.equals("sv", ignoreCase = true)
     }
     val quickQuantities = if (isSwedish) QUICK_QUANTITIES_SV else QUICK_QUANTITIES_EN
 

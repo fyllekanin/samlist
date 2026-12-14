@@ -367,6 +367,8 @@ class EditorViewModel(
     }
 
     private fun applyIncomingLiveOp(incoming: IncomingLiveOp) {
+        val currentState = _uiState.value
+        if (currentState.isRawMode || currentState.hasConflict || currentState.isCorrupted) return
         val op = incoming.op
         var changed = false
         var whisper: LiveActivityWhisper? = null
@@ -753,6 +755,7 @@ class EditorViewModel(
     }
 
     override fun onCleared() {
+        flushSave()
         super.onCleared()
         livePresenceClient.close()
     }
@@ -1459,7 +1462,8 @@ class EditorViewModel(
                     items = current.items,
                     color = current.color,
                     category = current.category,
-                    isArchived = current.isArchived
+                    isArchived = current.isArchived,
+                    isPinned = current.isPinned
                 )
             }
             _uiState.update { it.copy(isRawMode = true, rawMarkdown = latestRaw) }
@@ -1467,6 +1471,7 @@ class EditorViewModel(
     }
 
     fun updateRawMarkdown(raw: String) {
+        if (!_uiState.value.canEdit) return
         lastLocalEditAtMs = System.currentTimeMillis()
         hasPendingChanges = true
         _uiState.update { it.copy(rawMarkdown = raw) }
@@ -1485,7 +1490,8 @@ class EditorViewModel(
             items = current.items,
             color = current.color,
             category = current.category,
-            isArchived = current.isArchived
+            isArchived = current.isArchived,
+            isPinned = current.isPinned
         )
         _uiState.update {
             it.copy(
@@ -1563,7 +1569,8 @@ class EditorViewModel(
             items = newItems,
             color = current.color,
             category = current.category,
-            isArchived = current.isArchived
+            isArchived = current.isArchived,
+            isPinned = current.isPinned
         )
         _uiState.update {
             it.copy(

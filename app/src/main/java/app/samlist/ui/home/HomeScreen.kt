@@ -211,6 +211,10 @@ fun HomeScreen(
 
     val currentThemeMode by themePreferences.themeMode.collectAsStateWithLifecycle()
 
+    androidx.activity.compose.BackHandler(enabled = uiState.isSearchActive) {
+        viewModel.setSearchActive(false)
+    }
+
     Scaffold(
         snackbarHost = {
             SnackbarHost(
@@ -345,7 +349,7 @@ fun HomeScreen(
             }
             uiState.quickTargetNote?.let { target ->
                 if (uiState.searchQuery.isBlank()) {
-                    var quickDraft by remember { mutableStateOf("") }
+                    var quickDraft by androidx.compose.runtime.saveable.rememberSaveable(target.id) { mutableStateOf("") }
                     val targetTitle = target.title.ifBlank { stringResource(target.type.labelRes()) }
                     val submitQuickAdd = {
                         val trimmed = quickDraft.trim()
@@ -659,7 +663,7 @@ fun HomeScreen(
                                                     val result = snackbarHostState.showSnackbar(
                                                         message = context.getString(R.string.snackbar_collection_deleted),
                                                         actionLabel = context.getString(R.string.action_undo),
-                                                        duration = SnackbarDuration.Short
+                                                        duration = SnackbarDuration.Long
                                                     )
                                                     if (result == SnackbarResult.ActionPerformed) {
                                                         viewModel.restoreCollection(deletedCol)
@@ -703,7 +707,7 @@ fun HomeScreen(
                                                     val result = snackbarHostState.showSnackbar(
                                                         message = context.getString(R.string.snackbar_note_deleted),
                                                         actionLabel = context.getString(R.string.action_undo),
-                                                        duration = SnackbarDuration.Short
+                                                        duration = SnackbarDuration.Long
                                                     )
                                                     if (result == SnackbarResult.ActionPerformed) {
                                                         viewModel.restoreNote(deletedSnapshot)
@@ -776,7 +780,7 @@ fun HomeScreen(
                                                     val result = snackbarHostState.showSnackbar(
                                                         message = context.getString(R.string.snackbar_note_deleted),
                                                         actionLabel = context.getString(R.string.action_undo),
-                                                        duration = SnackbarDuration.Short
+                                                        duration = SnackbarDuration.Long
                                                     )
                                                     if (result == SnackbarResult.ActionPerformed) {
                                                         viewModel.restoreNote(deletedSnapshot)
@@ -1625,8 +1629,34 @@ private fun DriveSyncBottomSheet(
                             )
                         )
                     }
-                    OutlinedButton(onClick = onDisconnect) {
+                    var confirmDisconnect by remember { mutableStateOf(false) }
+                    OutlinedButton(onClick = { confirmDisconnect = true }) {
                         Text(stringResource(R.string.action_disconnect))
+                    }
+                    if (confirmDisconnect) {
+                        AlertDialog(
+                            onDismissRequest = { confirmDisconnect = false },
+                            title = { Text(stringResource(R.string.action_disconnect)) },
+                            text = { Text(stringResource(R.string.confirm_disconnect_drive_body)) },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        confirmDisconnect = false
+                                        onDisconnect()
+                                    }
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.action_disconnect),
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { confirmDisconnect = false }) {
+                                    Text(stringResource(R.string.action_cancel))
+                                }
+                            }
+                        )
                     }
                 } else {
                     Button(

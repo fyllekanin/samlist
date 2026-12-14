@@ -62,6 +62,14 @@ class SamlistWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        suspend fun refreshNow(context: Context) {
+            val appContext = context.applicationContext
+            val manager = AppWidgetManager.getInstance(appContext)
+            val ids = manager.getAppWidgetIds(ComponentName(appContext, SamlistWidgetProvider::class.java))
+            if (ids.isEmpty()) return
+            runCatching { updateWidgetsInternal(appContext, manager, ids) }
+        }
+
         private suspend fun updateWidgetsInternal(
             context: Context,
             appWidgetManager: AppWidgetManager,
