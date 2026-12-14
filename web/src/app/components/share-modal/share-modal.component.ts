@@ -16,6 +16,11 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
           <button type="button" class="btn btn-icon" [title]="i18n.t().close" (click)="close.emit()">✕</button>
         </div>
         <div class="modal-body">
+          @if (isDemoMode()) {
+            <div class="info-banner" style="padding: 8px 12px; font-size: 0.84rem;">
+              <span>{{ i18n.lang() === 'sv' ? 'Anslut Google Drive för att dela på riktigt. Adresser som läggs till här sparas bara lokalt.' : 'Connect Google Drive to share live. Emails added here are only saved locally.' }}</span>
+            </div>
+          }
           @if (hint()) {
             <p class="muted" style="margin: 0;">{{ hint() }}</p>
           }
@@ -85,7 +90,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
                   <span style="overflow: hidden; text-overflow: ellipsis;">{{ addr }}</span>
                   @if (!readOnly()) {
-                    <button type="button" class="btn btn-icon" (click)="removeEmail.emit(addr)">✕</button>
+                    <button type="button" class="btn btn-icon" [title]="i18n.t().delete" (click)="confirmRemove(addr)">✕</button>
                   }
                 </div>
               }
@@ -106,6 +111,7 @@ export class ShareModalComponent {
   readonly sharedWith = input.required<string[]>();
   readonly suggestedEmails = input<string[]>([]);
   readonly readOnly = input(false);
+  readonly isDemoMode = input(false);
 
   readonly addEmail = output<{ email: string; role: 'writer' | 'reader' }>();
   readonly removeEmail = output<string>();
@@ -139,10 +145,46 @@ export class ShareModalComponent {
     this.email.set('');
   }
 
-  copyInvite(): void {
-    const url = 'https://samlist.app/?import=1';
-    void navigator.clipboard?.writeText(url);
-    this.copied.set(true);
-    setTimeout(() => this.copied.set(false), 2500);
+  confirmRemove(addr: string): void {
+    const msg = this.i18n.lang() === 'sv'
+      ? `Ta bort delning för ${addr}?`
+      : `Remove sharing access for ${addr}?`;
+    if (window.confirm(msg)) {
+      this.removeEmail.emit(addr);
+    }
+  }
+
+  async copyInvite(): Promise<void> {
+    const origin = typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://samlist.app';
+    const url = `${origin}/?import=1`;
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok && typeof document !== 'undefined') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        ta.remove();
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 2500);
+    }
   }
 }

@@ -377,4 +377,49 @@ class HomeAndEditorE2ETest {
             editorVm.viewModelScope.cancel()
         }
     }
+
+    @Test
+    fun `pinned metadata round-trips in markdown and removing last shared item resets HomeTab to ALL`() = runTest {
+        val (repo, _) = newRepo()
+        val homeVm = HomeViewModel(repo)
+        val collectJob = launch { homeVm.uiState.collect {} }
+
+        val personal = repo.createNote(type = NoteType.CHECKLIST, title = "Personal")
+        val shared = repo.createNote(type = NoteType.CHECKLIST, title = "Shared")
+        repo.addCollaborator(shared.id, "anna@gmail.com")
+        val beforeUpdated = personal.updatedAt
+        repo.togglePin(personal.id)
+        val pinned = repo.getNote(personal.id)!!
+        assertTrue(pinned.isPinned)
+        assertTrue(pinned.rawMarkdown.contains("pinned=true"))
+        assertTrue(pinned.parsedContent.isPinned)
+        assertEquals(beforeUpdated, pinned.updatedAt)
+
+        homeVm.selectTab(HomeTab.SHARED)
+        advanceUntilIdle()
+        assertEquals(HomeTab.SHARED, homeVm.uiState.value.selectedTab)
+
+        repo.removeCollaborator(shared.id, "anna@gmail.com")
+        advanceUntilIdle()
+        assertEquals(HomeTab.ALL, homeVm.uiState.value.selectedTab)
+        assertEquals(2, homeVm.uiState.value.entries.size)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `non-grocery checklists allow hyphenated distinct items without false duplicate blocking`() = runTest {
+        val (repo, _) = newRepo()
+        val trip = repo.createNote(type = NoteType.CHECKLIST, title = "Trip")
+        val editorVm = EditorViewModel(trip.id, repo)
+        try {
+            runCurrent()
+            editorVm.addListItem("Pack - jacket")
+            editorVm.addListItem("Pack - shoes")
+            runCurrent()
+            assertEquals(listOf("Pack - jacket", "Pack - shoes"), editorVm.uiState.value.items.map { it.text })
+        } finally {
+            editorVm.viewModelScope.cancel()
+        }
+    }
 }

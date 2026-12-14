@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,8 +46,11 @@ import app.samlist.data.local.GroceryHistoryItem
 import app.samlist.data.model.ListItem
 import app.samlist.ui.common.labelRes
 
-private val QUICK_QUANTITIES = listOf(
+private val QUICK_QUANTITIES_SV = listOf(
     "1 st", "2 st", "3 st", "500 g", "800 g", "1 kg", "1 liter", "2 liter", "1 paket", "2 paket", "3 paket"
+)
+private val QUICK_QUANTITIES_EN = listOf(
+    "1 pc", "2 pcs", "3 pcs", "500 g", "800 g", "1 kg", "1 liter", "2 liters", "1 pack", "2 packs", "3 packs"
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,10 +78,16 @@ fun GroceryItemDetailBottomSheet(
     var isFavorite by remember(item.id) { mutableStateOf(historyItem?.isFavorite ?: false) }
     var recurrenceDays by remember(item.id) { mutableStateOf(historyItem?.recurrenceDays) }
 
+    val isSwedish = remember {
+        java.util.Locale.getDefault().language.equals("sv", ignoreCase = true)
+    }
+    val quickQuantities = if (isSwedish) QUICK_QUANTITIES_SV else QUICK_QUANTITIES_EN
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
                 .heightIn(max = 620.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
@@ -117,7 +127,7 @@ fun GroceryItemDetailBottomSheet(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                QUICK_QUANTITIES.forEach { preset ->
+                quickQuantities.forEach { preset ->
                     SuggestionChip(
                         onClick = { quantity = preset },
                         label = { Text(preset) }

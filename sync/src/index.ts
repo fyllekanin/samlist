@@ -153,10 +153,6 @@ export class NoteRoom extends DurableObject<Env> {
   }
 
   override async fetch(request: Request): Promise<Response> {
-    if (this.ctx.getWebSockets().length >= MAX_ROOM_SOCKETS) {
-      return new Response('Room capacity reached', { status: 429, headers: CORS_HEADERS });
-    }
-
     const url = new URL(request.url);
     const rawName = sanitizeName(url.searchParams.get('name'), 'Someone');
     const rawClientId = (url.searchParams.get('clientId') ?? '').trim().slice(0, 64);
@@ -164,6 +160,22 @@ export class NoteRoom extends DurableObject<Env> {
     const sinceSeqRaw = Number(url.searchParams.get('sinceSeq') ?? '0');
     const sinceSeq =
       Number.isFinite(sinceSeqRaw) && sinceSeqRaw > 0 ? Math.floor(sinceSeqRaw) : 0;
+
+    // Evict any stale zombie socket belonging to the same clientId before checking capacity
+    for (const existing of this.ctx.getWebSockets()) {
+      const existingMeta = existing.deserializeAttachment() as SocketMeta | null;
+      if (existingMeta && existingMeta.clientId === clientId) {
+        try {
+          existing.close(1000, 'Replaced by reconnect');
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    if (this.ctx.getWebSockets().length >= MAX_ROOM_SOCKETS) {
+      return new Response('Room capacity reached', { status: 429, headers: CORS_HEADERS });
+    }
 
     const pair = new WebSocketPair();
     const client = pair[0];
@@ -184,29 +196,31 @@ export class NoteRoom extends DurableObject<Env> {
     this.lastSeq = welcomeSeq;
     this.safeSend(server, JSON.stringify({ type: 'welcome', seq: welcomeSeq }));
 
-    // Replay missed E2E-encrypted ops if reconnecting after a brief signal drop
+    // Replay missed E2E-encrypted ops ONLY when the buffer covers the full gap;
+    // replaying a truncated tail of positional ops after evictions would corrupt indices.
     if (sinceSeq > 0) {
       this.pruneBuffer(now);
       const bufferCoversGap = sinceSeq >= this.bufferFloorSeq;
-      for (const entry of this.recentOps) {
-        if (entry.seq > sinceSeq && entry.clientId !== clientId) {
-          this.safeSend(
-            server,
-            JSON.stringify({
-              type: 'op',
-              seq: entry.seq,
-              by: entry.by,
-              clientId: entry.clientId,
-              iv: entry.iv,
-              ct: entry.ct,
-              ts: entry.ts,
-              replay: true,
-            })
-          );
-        }
-      }
       if (!bufferCoversGap) {
         this.safeSend(server, JSON.stringify({ type: 'resync_needed' }));
+      } else {
+        for (const entry of this.recentOps) {
+          if (entry.seq > sinceSeq && entry.clientId !== clientId) {
+            this.safeSend(
+              server,
+              JSON.stringify({
+                type: 'op',
+                seq: entry.seq,
+                by: entry.by,
+                clientId: entry.clientId,
+                iv: entry.iv,
+                ct: entry.ct,
+                ts: entry.ts,
+                replay: true,
+              })
+            );
+          }
+        }
       }
     }
 
@@ -320,6 +334,8 @@ export class NoteRoom extends DurableObject<Env> {
             this.safeSend(peer, payload);
           }
         }
+        // Acknowledge seq to sender so its reconnect watermark stays current
+        this.safeSend(ws, JSON.stringify({ type: 'ack', seq: entry.seq }));
         break;
       }
       case 'updated': {
@@ -382,7 +398,7 @@ export class NoteRoom extends DurableObject<Env> {
 
     for (const target of metas) {
       const others = metas
-        .filter((other) => other.ws !== target.ws)
+        .filter((other) => other.ws !== target.ws && other.meta.clientId !== target.meta.clientId)
         .map((other) => ({
           id: other.meta.clientId,
           name: other.meta.name,

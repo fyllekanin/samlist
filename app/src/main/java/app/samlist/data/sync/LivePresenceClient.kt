@@ -152,7 +152,7 @@ class LivePresenceClient(
     private val _remoteUpdates = MutableSharedFlow<RemoteUpdateSignal>(extraBufferCapacity = 8)
     val remoteUpdates: SharedFlow<RemoteUpdateSignal> = _remoteUpdates.asSharedFlow()
 
-    private val _incomingOps = MutableSharedFlow<IncomingLiveOp>(extraBufferCapacity = 32)
+    private val _incomingOps = MutableSharedFlow<IncomingLiveOp>(extraBufferCapacity = 128)
     val incomingOps: SharedFlow<IncomingLiveOp> = _incomingOps.asSharedFlow()
 
     @Volatile
@@ -177,7 +177,10 @@ class LivePresenceClient(
 
     fun connect(driveFileId: String, displayName: String) {
         val cleanName = displayName.trim().ifBlank { "Someone" }
-        if (activeDriveFileId == driveFileId && activeSocket != null) return
+        if (activeDriveFileId == driveFileId && activeSocket != null) {
+            activeDisplayName = cleanName
+            return
+        }
 
         disconnectInternal(clearState = false)
         isClosedManually = false
@@ -256,6 +259,10 @@ class LivePresenceClient(
             request,
             object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
+                    if (activeSocket !== webSocket) {
+                        webSocket.close(1000, "Stale socket")
+                        return
+                    }
                     _isConnected.value = true
                     reconnectDelayMs = 3_000L
                     // Re-sync current focus state if user already selected a row before reconnect
@@ -265,9 +272,10 @@ class LivePresenceClient(
                 }
 
                 override fun onMessage(webSocket: WebSocket, text: String) {
+                    if (activeSocket !== webSocket) return
                     val wire = runCatching { json.decodeFromString<WireMessage>(text) }.getOrNull() ?: return
                     when (wire.type) {
-                        "welcome" -> {
+                        "welcome", "ack" -> {
                             wire.seq?.let { s ->
                                 if (s > lastReceivedSeq) lastReceivedSeq = s
                             }

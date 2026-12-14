@@ -69,7 +69,10 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
 
         <div class="nx-topbar-right">
           @if (!store.isOnline()) {
-            <span class="nx-offline-badge">{{ i18n.t().offlineLabel }}</span>
+            <span class="nx-offline-badge" [title]="i18n.t().offlineLabel">
+              <span class="nx-desktop-only">{{ i18n.t().offlineLabel }}</span>
+              <span class="nx-mobile-only">Offline</span>
+            </span>
           }
 
           @if (store.isConnected()) {
@@ -247,7 +250,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
         </footer>
       } @else {
       <!-- BODY -->
-      <div class="nx-body" [class.nx-mode-board]="desktopView() === 'board'" [class.nx-mobile-editing]="mobileEditorOpen()">
+      <div class="nx-body" [class.nx-mode-board]="!isMobileViewport() && desktopView() === 'board'" [class.nx-mobile-editing]="isMobileViewport() && mobileEditorOpen()">
         <!-- LEFT SIDEBAR (Desktop Split) / COMPACT MOBILE FEED -->
         <aside class="nx-sidebar">
           <div class="nx-search-box">
@@ -359,28 +362,34 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                   {{ i18n.lang() === 'sv' ? 'Visa alla' : 'Show all' }}
                 </button>
               </div>
-              <div class="nx-dot-row">
-                @for (c of allColors; track c) {
-                  <button
-                    type="button"
-                    class="nx-color-swatch nx-swatch-sm"
-                    [class.selected]="activeCol.color === c"
-                    [style.background]="colorAccent(c)"
-                    [title]="i18n.t().colors[c]"
-                    (click)="store.updateCollectionColor(activeCol, c)"
-                  ></button>
-                }
-              </div>
+              @if (activeCol.canEdit !== false && activeCol.shareDirection !== 'shared_with_me') {
+                <div class="nx-dot-row">
+                  @for (c of allColors; track c) {
+                    <button
+                      type="button"
+                      class="nx-color-swatch nx-swatch-sm"
+                      [class.selected]="activeCol.color === c"
+                      [style.background]="colorAccent(c)"
+                      [title]="i18n.t().colors[c]"
+                      (click)="store.updateCollectionColor(activeCol, c)"
+                    ></button>
+                  }
+                </div>
+              }
               <div class="nx-pill-group">
-                <button type="button" class="nx-mini-pill" (click)="renameCollection(activeCol)">
-                  {{ i18n.t().renameCollection }}
-                </button>
+                @if (activeCol.canEdit !== false && activeCol.shareDirection !== 'shared_with_me') {
+                  <button type="button" class="nx-mini-pill" (click)="renameCollection(activeCol)">
+                    {{ i18n.t().renameCollection }}
+                  </button>
+                }
                 <button type="button" class="nx-mini-pill" (click)="store.sharingCollectionId.set(activeCol.id)">
                   {{ i18n.t().share }}
                 </button>
-                <button type="button" class="nx-mini-pill nx-danger-pill" (click)="deleteCollection(activeCol)">
-                  {{ i18n.t().delete }}
-                </button>
+                @if (activeCol.canEdit !== false && activeCol.shareDirection !== 'shared_with_me') {
+                  <button type="button" class="nx-mini-pill nx-danger-pill" (click)="deleteCollection(activeCol)">
+                    {{ i18n.t().delete }}
+                  </button>
+                }
               </div>
             </div>
           } @else {
@@ -431,6 +440,8 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                       class="nx-shared-tag nx-shared-btn"
                       [title]="sharedDetails(note.shareDirection, note.ownerName, note.sharedWith)"
                       (click)="$event.stopPropagation(); store.sharingNoteId.set(note.id)"
+                      (keydown.enter)="$event.stopPropagation()"
+                      (keydown.space)="$event.stopPropagation()"
                     >
                       <svg class="nx-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
@@ -445,7 +456,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                 </div>
               </div>
             } @empty {
-              <div class="nx-empty">{{ i18n.t().emptyAll }}</div>
+              <div class="nx-empty">{{ sidebarEmptyMessage() }}</div>
             }
 
             <!-- Collapsible Archived Section -->
@@ -499,13 +510,20 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
 
         <!-- RIGHT CANVAS (Desktop Focus Split / Board + Mobile Full-Screen Editor) -->
         <main #canvasScroll class="nx-canvas">
-          @if (desktopView() === 'board') {
+          @if (!isMobileViewport() && desktopView() === 'board') {
             <div class="nx-board-wrap">
               <div class="nx-board-header">
                 <div>
-                  <h1 class="nx-board-title">
-                    {{ selectedCollection()?.title || (filterMode() === 'shared' ? i18n.t().tabShared : (i18n.lang() === 'sv' ? 'Alla dina listor' : 'All your lists')) }}
-                  </h1>
+                  <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <h1 class="nx-board-title">
+                      {{ selectedCollection()?.title || (filterMode() === 'shared' ? i18n.t().tabShared : (i18n.lang() === 'sv' ? 'Alla dina listor' : 'All your lists')) }}
+                    </h1>
+                    @if (selectedCollection()) {
+                      <button type="button" class="nx-chip" (click)="selectedCollectionId.set(null)">
+                        ✕ {{ i18n.lang() === 'sv' ? 'Visa alla' : 'Show all' }}
+                      </button>
+                    }
+                  </div>
                   <p class="nx-board-sub">
                     {{ i18n.lang() === 'sv' ? 'Klicka på en lista för fokusläge, eller bocka av direkt på kortet.' : 'Click any list to focus, or tick items straight on the card.' }}
                   </p>
@@ -621,6 +639,8 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                       }
                     }
                   </article>
+                } @empty {
+                  <div class="nx-empty" style="grid-column: 1 / -1;">{{ sidebarEmptyMessage() }}</div>
                 }
               </div>
             </div>
@@ -691,7 +711,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                     class="nx-icon-btn"
                     [class.active]="note.isPinned"
                     (click)="store.toggleNotePin(note)"
-                    [title]="note.isPinned ? 'Unpin' : 'Pin'"
+                    [title]="note.isPinned ? (i18n.lang() === 'sv' ? 'Lossa' : 'Unpin') : (i18n.lang() === 'sv' ? 'Fäst' : 'Pin')"
                   >
                     <svg class="nx-ic" viewBox="0 0 24 24" [attr.fill]="note.isPinned ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
@@ -844,10 +864,10 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                     <button type="button" class="nx-mini-pill" (click)="duplicateSelectedNote(note)">{{ i18n.t().duplicateList }}</button>
                     <button type="button" class="nx-mini-pill" (click)="copyAsText(note)">{{ i18n.t().copyAsText }}</button>
                     <button type="button" class="nx-mini-pill" (click)="exportSelectedNote(note)">{{ i18n.t().exportNoteMd }}</button>
-                    <button type="button" class="nx-mini-pill" (click)="toggleArchiveSelected(note)">
-                      {{ note.parsed.isArchived ? i18n.t().unarchive : i18n.t().archive }}
-                    </button>
                     @if (note.canEdit !== false) {
+                      <button type="button" class="nx-mini-pill" (click)="toggleArchiveSelected(note)">
+                        {{ note.parsed.isArchived ? i18n.t().unarchive : i18n.t().archive }}
+                      </button>
                       <button type="button" class="nx-mini-pill nx-danger-pill" (click)="deleteAndReset(note)">
                         {{ i18n.t().delete }}
                       </button>
@@ -951,13 +971,19 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                                 [readOnly]="note.canEdit === false"
                                 [ngModel]="item.text"
                                 (ngModelChange)="updateItemText(note, item.id, $event)"
-                                (keydown.enter)="editingRowId.set(null); $any($event.target).blur()"
-                                (keydown.escape)="editingRowId.set(null); $any($event.target).blur()"
-                                (focus)="emitRowFocus(note, item.id)"
+                                (keydown.enter)="$event.stopPropagation(); editingRowId.set(null); $any($event.target).blur()"
+                                (keydown.escape)="$event.stopPropagation(); editingRowId.set(null); $any($event.target).blur()"
+                                (focus)="editingRowId.set(item.id); emitRowFocus(note, item.id)"
                                 (blur)="editingRowId.set(null); emitRowBlur(note, item.id)"
                               />
                             } @else {
-                              <div class="nx-item-formatted" (click)="note.canEdit !== false && startRowEdit(note, item.id)">
+                              <div
+                                class="nx-item-formatted"
+                                [attr.tabindex]="note.canEdit !== false ? 0 : null"
+                                (click)="note.canEdit !== false && startRowEdit(note, item.id)"
+                                (keydown.enter)="note.canEdit !== false && startRowEdit(note, item.id)"
+                                (keydown.space)="$event.preventDefault(); note.canEdit !== false && startRowEdit(note, item.id)"
+                              >
                                 <span>{{ parseItem(item.text).name }}</span>
                                 @if (parseItem(item.text).quantity; as qty) {
                                   <span class="nx-qty-badge">{{ qty }}</span>
@@ -1002,8 +1028,8 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                           <span class="nx-avatar-mini">{{ peerName[0].toUpperCase() }}</span>
                         }
                         @if (note.canEdit !== false && !findQuery().trim() && uncheckedFor(note).length > 1) {
-                          <button type="button" class="nx-row-move" [disabled]="idx === 0" (mousedown)="$event.preventDefault()" (click)="moveItem(note, item.id, -1)" title="Move up">↑</button>
-                          <button type="button" class="nx-row-move" [disabled]="last" (mousedown)="$event.preventDefault()" (click)="moveItem(note, item.id, 1)" title="Move down">↓</button>
+                          <button type="button" class="nx-row-move" [disabled]="idx === 0" (mousedown)="$event.preventDefault()" (click)="moveItem(note, item.id, -1)" [title]="i18n.lang() === 'sv' ? 'Flytta upp' : 'Move up'">↑</button>
+                          <button type="button" class="nx-row-move" [disabled]="last" (mousedown)="$event.preventDefault()" (click)="moveItem(note, item.id, 1)" [title]="i18n.lang() === 'sv' ? 'Flytta ner' : 'Move down'">↓</button>
                         }
                         @if (note.canEdit !== false) {
                           <button type="button" class="nx-row-del" [title]="i18n.t().delete" (mousedown)="$event.preventDefault()" (click)="removeItem(note, item.id)">✕</button>
@@ -1092,6 +1118,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
           class="nx-whisper-float"
           [class.nx-whisper-nudge]="whisper.isNudge"
           [class.nx-whisper-raised]="!!activeToast() || (isMobileViewport() && !mobileEditorOpen())"
+          [class.nx-whisper-double-raised]="!!activeToast() && isMobileViewport() && !mobileEditorOpen()"
           role="status"
           aria-live="polite"
         >
@@ -1185,7 +1212,8 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      flex-wrap: wrap;
+      gap: 8px 12px;
       padding: 8px clamp(14px, 2vw, 26px);
       font-size: 0.84rem;
       background: var(--secondary-container);
@@ -1430,6 +1458,9 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
     .nx-whisper-raised {
       bottom: calc(82px + env(safe-area-inset-bottom));
     }
+    .nx-whisper-double-raised {
+      bottom: calc(144px + env(safe-area-inset-bottom));
+    }
     .nx-whisper-nudge {
       background: var(--primary);
       color: var(--on-primary);
@@ -1456,6 +1487,11 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
       max-width: calc(100vw - 32px);
     }
 
+    .nx-toast .nx-pill-cta {
+      background: var(--bg);
+      color: var(--text);
+    }
+
     /* Mobile Thumb-Zone FAB */
     .nx-fab { position: fixed; right: 18px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 35; height: 50px; padding: 0 18px; border-radius: 999px; border: none; background: var(--primary); color: var(--on-primary); font-size: 0.92rem; font-weight: 700; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 10px 28px color-mix(in srgb, var(--primary) 42%, rgba(0, 0, 0, 0.2)); cursor: pointer; }
 
@@ -1464,7 +1500,8 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
       .nx-desktop-only { display: none !important; }
       .nx-mobile-only { display: inline-flex !important; }
       .nx-body { grid-template-columns: 1fr; }
-      .nx-sidebar { position: static; max-height: none; border-right: none; padding: 12px 12px 92px; background: var(--bg); }
+      .nx-sidebar { position: static; max-height: none; border-right: none; padding: 12px 12px 104px; background: var(--bg); }
+      .nx-foot-links { justify-content: flex-start; padding-right: 108px; }
       .nx-canvas { display: none; }
       .nx-body.nx-mobile-editing .nx-sidebar { display: none; }
       .nx-body.nx-mobile-editing .nx-canvas { display: flex; }
@@ -1605,7 +1642,7 @@ export class WorkspacePageComponent {
 
   readonly quickTargetNote = computed(() => {
     const colId = this.selectedCollectionId();
-    const pool = colId ? this.visibleNotes() : this.allActiveNotes();
+    const pool = (colId ? this.visibleNotes() : this.allActiveNotes()).filter((n) => n.canEdit !== false);
     return (
       pool.find((n) => n.type === 'checklist' && n.category === 'grocery' && n.isPinned) ??
       pool.find((n) => n.type === 'checklist' && n.category === 'grocery') ??
@@ -1672,9 +1709,22 @@ export class WorkspacePageComponent {
 
   onBrandClick(): void {
     if (this.mobileEditorOpen()) {
-      this.closeMobileEditor();
+      this.closeMobileEditor(true);
     }
     this.selectedCollectionId.set(null);
+  }
+
+  sidebarEmptyMessage(): string {
+    if (this.search().trim()) {
+      return this.i18n.lang() === 'sv' ? 'Inga listor matchade din sökning.' : 'No lists matched your search.';
+    }
+    if (this.selectedCollection()) {
+      return this.i18n.t().emptyCollection;
+    }
+    if (this.filterMode() === 'shared') {
+      return this.i18n.t().emptyShared;
+    }
+    return this.i18n.t().emptyAll;
   }
 
   @HostListener('window:keydown', ['$event'])
@@ -1697,15 +1747,21 @@ export class WorkspacePageComponent {
     }
 
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-      event.preventDefault();
-      this.sidebarSearchInput()?.nativeElement.focus();
+      const sidebarVisible = this.isMobileViewport() ? !this.mobileEditorOpen() : this.desktopView() === 'split';
+      if (sidebarVisible) {
+        event.preventDefault();
+        this.sidebarSearchInput()?.nativeElement.focus();
+      }
       return;
     }
 
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f' && this.selectedNote()) {
-      event.preventDefault();
-      this.showFind.set(true);
-      setTimeout(() => this.findInput()?.nativeElement.focus(), 20);
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
+      const editorVisible = (this.isMobileViewport() ? this.mobileEditorOpen() : this.desktopView() === 'split') && Boolean(this.selectedNote());
+      if (editorVisible) {
+        event.preventDefault();
+        this.showFind.set(true);
+        setTimeout(() => this.findInput()?.nativeElement.focus(), 20);
+      }
     }
   }
 
@@ -1805,12 +1861,15 @@ export class WorkspacePageComponent {
       this.clearOpTimers();
       void this.store.flushPendingNoteSave(prevId);
     }
-    const wasMobileClosed = this.isMobileViewport() && !this.mobileEditorOpen();
+    const isMobile = this.isMobileViewport();
+    const wasMobileClosed = isMobile && !this.mobileEditorOpen();
     this.selectedNoteId.set(id);
-    this.mobileEditorOpen.set(true);
-    if (wasMobileClosed && !this.pushedMobileHistory && typeof window !== 'undefined') {
-      window.history.pushState({ samlistMobileEditor: id }, '');
-      this.pushedMobileHistory = true;
+    if (isMobile) {
+      this.mobileEditorOpen.set(true);
+      if (wasMobileClosed && !this.pushedMobileHistory && typeof window !== 'undefined') {
+        window.history.pushState({ samlistMobileEditor: id }, '');
+        this.pushedMobileHistory = true;
+      }
     }
     this.showDocSettings.set(false);
     this.rawMode.set(false);
@@ -1996,7 +2055,8 @@ export class WorkspacePageComponent {
     if (note.canEdit === false) return;
     const isGrocery = note.type === 'checklist' && note.category === 'grocery';
     const next = [...note.parsed.items];
-    const normalizeKey = (t: string) => parseExistingGroceryItem(t).name.trim().toLowerCase();
+    const normalizeKey = (t: string) =>
+      isGrocery ? parseExistingGroceryItem(t).name.trim().toLowerCase() : t.trim().toLowerCase();
 
     let addedCount = 0;
     let uncheckedName: string | null = null;
@@ -2182,7 +2242,8 @@ export class WorkspacePageComponent {
 
   sortAZ(note: Note): void {
     if (note.canEdit === false) return;
-    const cmp = (a: ListItem, b: ListItem) => a.text.trim().localeCompare(b.text.trim(), undefined, { sensitivity: 'base' });
+    const cmp = (a: ListItem, b: ListItem) =>
+      a.text.trim().localeCompare(b.text.trim(), this.i18n.lang(), { sensitivity: 'base' });
     const next = [
       ...note.parsed.items.filter((i) => !i.isChecked).sort(cmp),
       ...note.parsed.items.filter((i) => i.isChecked).sort(cmp),
@@ -2448,7 +2509,7 @@ export class WorkspacePageComponent {
       case 'sky': return '#3b82f6';
       case 'blossom': return '#ec4899';
       case 'lavender': return '#8b5cf6';
-      default: return '#5a27d6';
+      default: return 'var(--primary)';
     }
   }
 

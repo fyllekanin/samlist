@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -117,6 +118,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -209,7 +212,12 @@ fun HomeScreen(
     val currentThemeMode by themePreferences.themeMode.collectAsStateWithLifecycle()
 
     Scaffold(
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.imePadding()
+            )
+        },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -217,19 +225,37 @@ fun HomeScreen(
                 ),
                 title = {
                     if (uiState.isSearchActive) {
+                        val searchFocusRequester = remember { FocusRequester() }
+                        androidx.compose.runtime.LaunchedEffect(Unit) {
+                            searchFocusRequester.requestFocus()
+                        }
                         OutlinedTextField(
                             value = uiState.searchQuery,
                             onValueChange = viewModel::updateSearchQuery,
                             placeholder = { Text(stringResource(R.string.search_placeholder)) },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            trailingIcon = {
+                                if (uiState.searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { viewModel.updateSearchQuery("") }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = stringResource(R.string.action_close),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(searchFocusRequester)
                         )
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Image(
                                 painter = painterResource(R.drawable.ic_launcher_foreground),
                                 contentDescription = stringResource(R.string.app_name),
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(34.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             DriveStatusPill(
@@ -252,25 +278,6 @@ fun HomeScreen(
                         }
                     }
                     if (!uiState.isSearchActive) {
-                        IconButton(
-                            onClick = {
-                                val nextMode = when (currentThemeMode) {
-                                    AppThemeMode.SYSTEM -> AppThemeMode.LIGHT
-                                    AppThemeMode.LIGHT -> AppThemeMode.DARK
-                                    AppThemeMode.DARK -> AppThemeMode.SYSTEM
-                                }
-                                themePreferences.setThemeMode(nextMode)
-                            }
-                        ) {
-                            Icon(
-                                imageVector = when (currentThemeMode) {
-                                    AppThemeMode.LIGHT -> Icons.Default.LightMode
-                                    AppThemeMode.DARK -> Icons.Default.DarkMode
-                                    AppThemeMode.SYSTEM -> Icons.Default.SettingsBrightness
-                                },
-                                contentDescription = stringResource(R.string.theme_sheet_title)
-                            )
-                        }
                         IconButton(onClick = { showStoresSheet = true }) {
                             Icon(
                                 imageVector = Icons.Default.Storefront,
@@ -396,7 +403,14 @@ fun HomeScreen(
                             )
                             BasicTextField(
                                 value = quickDraft,
-                                onValueChange = { quickDraft = it },
+                                onValueChange = { incoming ->
+                                    if (incoming.contains("\n")) {
+                                        quickDraft = incoming
+                                        submitQuickAdd()
+                                    } else {
+                                        quickDraft = incoming
+                                    }
+                                },
                                 singleLine = true,
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(
                                     color = MaterialTheme.colorScheme.onSurface
@@ -424,9 +438,9 @@ fun HomeScreen(
                                 Surface(
                                     color = MaterialTheme.colorScheme.primary,
                                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier
-                                        .size(30.dp)
+                                        .size(36.dp)
                                         .clickable(onClick = submitQuickAdd)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
@@ -965,6 +979,7 @@ internal fun SwipeableNoteItem(
 
     SwipeToDismissBox(
         state = dismissState,
+        enableDismissFromStartToEnd = !note.isArchived,
         modifier = modifier,
         backgroundContent = {
             val direction = dismissState.dismissDirection
@@ -1213,9 +1228,7 @@ private fun CollectionCard(
                             imageVector = Icons.Default.PushPin,
                             contentDescription = stringResource(R.string.cd_pinned),
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .size(15.dp)
-                                .clickable(onClick = onTogglePin)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                     Text(
@@ -1713,9 +1726,7 @@ private fun NoteCard(
                             imageVector = Icons.Default.PushPin,
                             contentDescription = stringResource(R.string.cd_pinned),
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .size(14.dp)
-                                .clickable(onClick = onTogglePin)
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                     if (checklistItems.isNotEmpty()) {

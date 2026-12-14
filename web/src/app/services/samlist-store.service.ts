@@ -84,7 +84,8 @@ export class SamlistStoreService {
   readonly sharingCollectionId = signal<string | null>(null);
 
   readonly isConnected = computed(() => this.accessToken() !== null);
-  readonly showWorkspace = computed(() => this.isConnected() || this.demoMode());
+  private readonly hasOpenedDriveSession = signal(false);
+  readonly showWorkspace = computed(() => this.isConnected() || this.demoMode() || this.hasOpenedDriveSession());
 
   private isDriveDataLoaded = false;
   private lastLocalSaveAt = 0;
@@ -98,6 +99,8 @@ export class SamlistStoreService {
   private readonly pendingDriveSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly inFlightNoteCreates = new Map<string, Promise<string>>();
   private readonly inFlightColCreates = new Map<string, Promise<string>>();
+  private readonly noteSaveQueues = new Map<string, Promise<void>>();
+  private readonly noteTrashQueues = new Map<string, Promise<void>>();
   private readonly dirtyNoteIds = new Set<string>(this.loadDirtyNoteIds());
 
   readonly suggestedShareEmails = computed(() => {
@@ -210,7 +213,7 @@ export class SamlistStoreService {
 
   otherActiveNotesFor(noteId: string): Note[] {
     return this.notes()
-      .filter((n) => n.id !== noteId && !n.parsed.isArchived)
+      .filter((n) => n.id !== noteId && !n.parsed.isArchived && n.canEdit !== false)
       .sort(
         (a, b) =>
           Number(b.category === 'grocery') - Number(a.category === 'grocery') ||
@@ -225,6 +228,7 @@ export class SamlistStoreService {
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => {
         this.isOnline.set(true);
+        this.liveSync.triggerReconnectNow();
         if (this.accessToken()) {
           void this.flushAllDirtyNotes().then(() => this.refreshDrive());
         }
@@ -232,6 +236,17 @@ export class SamlistStoreService {
       window.addEventListener('offline', () => {
         this.isOnline.set(false);
       });
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden && this.isOnline()) {
+            this.liveSync.triggerReconnectNow();
+            const openId = this.editingNoteId();
+            if (openId && this.accessToken()) {
+              void this.pullOpenNoteSilently(openId, null);
+            }
+          }
+        });
+      }
     }
 
     effect(() => {
@@ -258,9 +273,13 @@ export class SamlistStoreService {
       }
     });
 
-    // Reset row conflict, peer drafts, stale non-nudge whisper & live badge when switching which note is open
+    // Reset row conflict, peer drafts, idle timer, stale non-nudge whisper & live badge when switching which note is open
     effect(() => {
       const openId = this.editingNoteId();
+      if (this.editingIdleTimer) {
+        clearTimeout(this.editingIdleTimer);
+        this.editingIdleTimer = null;
+      }
       this.liveRowConflict.set(null);
       this.peerDrafts.set({});
       const w = this.liveWhisper();
@@ -339,6 +358,7 @@ export class SamlistStoreService {
       const cachedNotes = localStorage.getItem(STORAGE_DRIVE_CACHE_NOTES);
       const cachedCols = localStorage.getItem(STORAGE_DRIVE_CACHE_COLLECTIONS);
       this.isDriveDataLoaded = true;
+      this.hasOpenedDriveSession.set(true);
       if (cachedNotes) this.notes.set(JSON.parse(cachedNotes) as Note[]);
       if (cachedCols) this.collections.set(JSON.parse(cachedCols) as NoteCollection[]);
 
@@ -391,6 +411,7 @@ export class SamlistStoreService {
       const user = await this.drive.fetchUser(token);
       this.driveUser.set(user);
       this.isDriveDataLoaded = true;
+      this.hasOpenedDriveSession.set(true);
       this.accessToken.set(token);
       this.saveSession(token, expiresIn, user, clientId);
 
@@ -576,15 +597,15 @@ export class SamlistStoreService {
     let whisper: LiveWhisper | null = null;
     const t = this.i18n.t();
 
-    const resolveIdx = (preferred?: number, expectedText?: string): number => {
-      if (preferred !== undefined && preferred >= 0 && preferred < nextItems.length) {
+    const resolveIdx = (preferred?: number | null, expectedText?: string): number => {
+      if (typeof preferred === 'number' && Number.isInteger(preferred) && preferred >= 0 && preferred < nextItems.length) {
         if (!expectedText || nextItems[preferred].text === expectedText) return preferred;
       }
       if (expectedText) {
         const found = nextItems.findIndex((i) => i.text === expectedText);
         if (found >= 0) return found;
       }
-      return preferred ?? -1;
+      return typeof preferred === 'number' && Number.isInteger(preferred) ? preferred : -1;
     };
 
     switch (op.op) {
@@ -613,11 +634,17 @@ export class SamlistStoreService {
         break;
       case 'replace_items':
         if (Array.isArray(op.items)) {
-          nextItems = op.items.map((it) => ({
-            id: makeId(),
-            text: it.text,
-            isChecked: Boolean(it.checked),
-          }));
+          // Reuse existing item IDs where text matches to avoid ejecting active focus unnecessarily
+          const pool = [...nextItems];
+          nextItems = op.items.map((it) => {
+            const matchIdx = pool.findIndex((existing) => existing.text === it.text);
+            const reusedId = matchIdx >= 0 ? pool.splice(matchIdx, 1)[0].id : makeId();
+            return {
+              id: reusedId,
+              text: it.text,
+              isChecked: Boolean(it.checked),
+            };
+          });
           changed = true;
           whisper = { text: t.liveUpdatedList(incoming.by), isNudge: false };
         }
@@ -678,6 +705,7 @@ export class SamlistStoreService {
         break;
       }
       case 'draft': {
+        if (incoming.replay) return;
         const text = op.text?.trim() ?? '';
         const draftKey = incoming.clientId || incoming.by;
         this.peerDrafts.update((curr) => {
@@ -901,7 +929,7 @@ export class SamlistStoreService {
       this.importFlowRequested.set(false);
       this.syncNotice.set(this.i18n.t().importSharedDone(picked.length));
     } catch (err) {
-      this.syncError.set(err instanceof Error ? err.message : 'Google Picker failed.');
+      this.handleDriveError(err, 'Google Picker failed.');
     } finally {
       this.syncing.set(false);
     }
@@ -930,6 +958,7 @@ export class SamlistStoreService {
     localStorage.removeItem(STORAGE_LAST_EMAIL);
     this.dirtyNoteIds.clear();
     this.isDriveDataLoaded = false;
+    this.hasOpenedDriveSession.set(false);
     this.accessToken.set(null);
     this.driveUser.set(null);
     this.demoMode.set(false);
@@ -976,7 +1005,9 @@ export class SamlistStoreService {
       if (!this.isOnline()) return;
       try {
         await this.ensureNoteDriveFileId(token, newNote);
-        this.clearDirty(newNote.id);
+        if (!this.pendingDriveSaveTimers.has(newNote.id)) {
+          this.clearDirty(newNote.id);
+        }
       } catch (err) {
         this.handleDriveError(err, 'Upload failed.');
       }
@@ -1130,7 +1161,21 @@ export class SamlistStoreService {
     return promise;
   }
 
-  private async pushSingleNoteToDrive(token: string, toSave: Note, notifyLive: boolean): Promise<void> {
+  private pushSingleNoteToDrive(token: string, toSave: Note, notifyLive: boolean): Promise<void> {
+    const prev = this.noteSaveQueues.get(toSave.id) ?? Promise.resolve();
+    const next = prev
+      .catch(() => {})
+      .then(() => this.pushSingleNoteToDriveInternal(token, toSave, notifyLive))
+      .finally(() => {
+        if (this.noteSaveQueues.get(toSave.id) === next) {
+          this.noteSaveQueues.delete(toSave.id);
+        }
+      });
+    this.noteSaveQueues.set(toSave.id, next);
+    return next;
+  }
+
+  private async pushSingleNoteToDriveInternal(token: string, toSave: Note, notifyLive: boolean): Promise<void> {
     try {
       const inFlight = this.inFlightNoteCreates.get(toSave.id);
       if (inFlight) {
@@ -1151,8 +1196,10 @@ export class SamlistStoreService {
         const parentCol = this.collections().find((c) => c.id === mergedToSave.collectionId);
         await this.drive.saveNote(token, mergedToSave, parentCol?.driveFolderId);
       }
-      this.clearDirty(mergedToSave.id);
-      if (notifyLive) {
+      if (!this.pendingDriveSaveTimers.has(mergedToSave.id)) {
+        this.clearDirty(mergedToSave.id);
+      }
+      if (notifyLive && mergedToSave.id === this.editingNoteId()) {
         const isShared = mergedToSave.shareDirection !== 'personal' || mergedToSave.sharedWith.length > 0;
         if (isShared) {
           const myName =
@@ -1164,7 +1211,12 @@ export class SamlistStoreService {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('HTTP 403')) {
+      const isPermError =
+        msg.includes('HTTP 403') &&
+        !msg.toLowerCase().includes('rate') &&
+        !msg.toLowerCase().includes('quota') &&
+        !msg.toLowerCase().includes('limit');
+      if (isPermError) {
         // View-only remote file: stop retrying and mark read-only locally
         this.clearDirty(toSave.id);
         this.notes.update((prev) => prev.map((n) => (n.id === toSave.id ? { ...n, canEdit: false } : n)));
@@ -1222,10 +1274,11 @@ export class SamlistStoreService {
     const token = this.accessToken();
     if (token && note.driveFileId) {
       try {
+        const targetFolderId = nextCol ? await this.ensureCollectionDriveFolderId(token, nextCol) : null;
         await this.drive.moveNoteParent(
           token,
           note.driveFileId,
-          nextCol?.driveFolderId ?? null,
+          targetFolderId,
           prevCol?.driveFolderId ?? null,
           targetCollectionId
         );
@@ -1236,6 +1289,7 @@ export class SamlistStoreService {
   }
 
   async renameCollection(col: NoteCollection, newTitle: string): Promise<void> {
+    if (col.canEdit === false) return;
     const clean = newTitle.trim();
     if (!clean || clean === col.title) return;
     const updated: NoteCollection = { ...col, title: clean, updatedAt: Date.now() };
@@ -1243,7 +1297,8 @@ export class SamlistStoreService {
     const token = this.accessToken();
     if (token) {
       try {
-        await this.drive.saveCollection(token, updated);
+        const folderId = await this.ensureCollectionDriveFolderId(token, updated);
+        await this.drive.saveCollection(token, { ...updated, driveFolderId: folderId });
       } catch (err) {
         this.handleDriveError(err, 'Rename failed.');
       }
@@ -1251,12 +1306,14 @@ export class SamlistStoreService {
   }
 
   async updateCollectionColor(col: NoteCollection, color: NoteColor): Promise<void> {
+    if (col.canEdit === false) return;
     const updated: NoteCollection = { ...col, color, updatedAt: Date.now() };
     this.collections.update((prev) => prev.map((c) => (c.id === col.id ? updated : c)));
     const token = this.accessToken();
     if (token) {
       try {
-        await this.drive.saveCollection(token, updated);
+        const folderId = await this.ensureCollectionDriveFolderId(token, updated);
+        await this.drive.saveCollection(token, { ...updated, driveFolderId: folderId });
       } catch (err) {
         this.handleDriveError(err, 'Color update failed.');
       }
@@ -1309,7 +1366,10 @@ export class SamlistStoreService {
 
     const token = this.accessToken();
     if (token && note.driveFileId && note.shareDirection !== 'shared_with_me') {
-      await this.drive.trashItem(token, note.driveFileId).catch(() => {});
+      const prev = this.noteTrashQueues.get(note.id) ?? Promise.resolve();
+      const job = prev.catch(() => {}).then(() => this.drive.trashItem(token, note.driveFileId!).catch(() => {}));
+      this.noteTrashQueues.set(note.id, job);
+      await job;
     }
   }
 
@@ -1321,7 +1381,10 @@ export class SamlistStoreService {
     this.notes.update((prev) => [note, ...prev]);
     const token = this.accessToken();
     if (token && note.driveFileId && note.shareDirection !== 'shared_with_me') {
-      await this.drive.untrashItem(token, note.driveFileId).catch(() => {});
+      const prev = this.noteTrashQueues.get(note.id) ?? Promise.resolve();
+      const job = prev.catch(() => {}).then(() => this.drive.untrashItem(token, note.driveFileId!).catch(() => {}));
+      this.noteTrashQueues.set(note.id, job);
+      await job;
     }
   }
 
@@ -1403,7 +1466,9 @@ export class SamlistStoreService {
       if (!this.isOnline()) return;
       try {
         await this.ensureNoteDriveFileId(token, clone);
-        this.clearDirty(clone.id);
+        if (!this.pendingDriveSaveTimers.has(clone.id)) {
+          this.clearDirty(clone.id);
+        }
       } catch (err) {
         this.handleDriveError(err, 'Upload failed.');
       }
@@ -1453,7 +1518,7 @@ export class SamlistStoreService {
 
   sendItemsToNote(source: Note, targetNoteId: string): { count: number; targetTitle: string } | null {
     const target = this.notes().find((n) => n.id === targetNoteId);
-    if (!target) return null;
+    if (!target || target.canEdit === false) return null;
     const rawLines =
       source.type === 'checklist'
         ? source.parsed.items.filter((i) => !i.isChecked).map((i) => i.text)
@@ -1475,21 +1540,27 @@ export class SamlistStoreService {
 
     let nextPlain = target.parsed.plainText;
     const nextItems = [...target.parsed.items];
+    let addedCount = 0;
     if (target.type === 'text') {
       nextPlain = [nextPlain.trimEnd(), formatted.join('\n')].filter(Boolean).join('\n\n');
+      addedCount = formatted.length;
     } else {
-      const norm = (s: string) => parseExistingGroceryItem(s).name.trim().toLowerCase();
+      const norm = (s: string) =>
+        isGroceryTarget ? parseExistingGroceryItem(s).name.trim().toLowerCase() : s.trim().toLowerCase();
       for (const itemText of formatted) {
         const key = norm(itemText);
         const checkedIdx = nextItems.findIndex((it) => it.isChecked && norm(it.text) === key);
         const activeExists = nextItems.some((it) => !it.isChecked && norm(it.text) === key);
         if (checkedIdx >= 0) {
           nextItems[checkedIdx] = { ...nextItems[checkedIdx], text: itemText, isChecked: false };
+          addedCount++;
         } else if (!activeExists) {
           nextItems.push({ id: makeId(), text: itemText, isChecked: false });
+          addedCount++;
         }
       }
     }
+    if (addedCount === 0) return null;
 
     const raw = serializeMarkdown(target.type, {
       plainText: nextPlain,
@@ -1506,7 +1577,7 @@ export class SamlistStoreService {
       updatedAt: Date.now(),
     };
     this.saveNote(updatedTarget, true);
-    return { count: formatted.length, targetTitle: target.title || 'Untitled' };
+    return { count: addedCount, targetTitle: target.title || this.i18n.t().types[target.type] };
   }
 
   async sendAtStoreNudge(note: Note): Promise<'live' | 'copied'> {
@@ -1739,29 +1810,43 @@ export class SamlistStoreService {
 
   private createDemoSeed(): { collections: NoteCollection[]; notes: Note[] } {
     const now = Date.now();
+    const sv = this.i18n.lang() === 'sv';
     const skiId = 'demo-collection-ski-2026';
     const groceryMd = serializeMarkdown('checklist', {
       color: 'sage',
       category: 'grocery',
-      items: [
-        { id: makeId(), text: 'Mjölk — 2 liter (Arla)', isChecked: false },
-        { id: makeId(), text: 'Nötfärs — 800 g (Ekologisk)', isChecked: false },
-        { id: makeId(), text: 'Avokado — 3 st', isChecked: false },
-        { id: makeId(), text: 'Ägg — 12 st', isChecked: true },
-      ],
+      isPinned: true,
+      items: sv
+        ? [
+            { id: makeId(), text: 'Mjölk — 2 liter (Arla)', isChecked: false },
+            { id: makeId(), text: 'Nötfärs — 800 g (Ekologisk)', isChecked: false },
+            { id: makeId(), text: 'Avokado — 3 st', isChecked: false },
+            { id: makeId(), text: 'Ägg — 12 st', isChecked: true },
+          ]
+        : [
+            { id: makeId(), text: 'Milk — 2 liters (Organic)', isChecked: false },
+            { id: makeId(), text: 'Ground beef — 800 g', isChecked: false },
+            { id: makeId(), text: 'Avocados — 3 pcs', isChecked: false },
+            { id: makeId(), text: 'Eggs — 12 pcs', isChecked: true },
+          ],
     });
     const skiGearMd = serializeMarkdown('checklist', {
       color: 'sky',
-      items: [
-        { id: makeId(), text: 'Skidor & pjäxor', isChecked: false },
-        { id: makeId(), text: 'Underställ', isChecked: true },
-      ],
+      items: sv
+        ? [
+            { id: makeId(), text: 'Skidor & pjäxor', isChecked: false },
+            { id: makeId(), text: 'Underställ', isChecked: true },
+          ]
+        : [
+            { id: makeId(), text: 'Skis & boots', isChecked: false },
+            { id: makeId(), text: 'Base layers', isChecked: true },
+          ],
     });
     return {
       collections: [
         {
           id: skiId,
-          title: 'Skidresa 2026',
+          title: sv ? 'Skidresa 2026' : 'Ski Trip 2026',
           color: 'sky',
           isPinned: false,
           shareDirection: 'personal',
@@ -1774,7 +1859,7 @@ export class SamlistStoreService {
       notes: [
         {
           id: 'demo-note-groceries',
-          title: 'Inköpslista',
+          title: sv ? 'Inköpslista' : 'Groceries',
           type: 'checklist',
           color: 'sage',
           category: 'grocery',
@@ -1790,7 +1875,7 @@ export class SamlistStoreService {
         },
         {
           id: 'demo-note-ski-gear',
-          title: 'Gemensam packning',
+          title: sv ? 'Gemensam packning' : 'Shared Packing',
           type: 'checklist',
           color: 'sky',
           category: 'none',

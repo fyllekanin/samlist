@@ -209,7 +209,13 @@ class NoteRepository(
         return if (driveSyncGateway.isConnected) {
             val result = driveSyncGateway.shareCollectionWithEmail(collectionId, cleanEmail, role)
             if (result.isFailure) {
-                dao.upsert(existing)
+                val latest = dao.getById(collectionId) ?: existing
+                dao.upsert(
+                    latest.copy(
+                        shareDirection = existing.shareDirection,
+                        sharedWithCsv = existing.sharedWithCsv
+                    )
+                )
             }
             result
         } else {
@@ -237,7 +243,17 @@ class NoteRepository(
             )
         )
         return if (driveSyncGateway.isConnected) {
-            driveSyncGateway.revokeCollectionShare(collectionId, email)
+            val result = driveSyncGateway.revokeCollectionShare(collectionId, email)
+            if (result.isFailure) {
+                val latest = dao.getById(collectionId) ?: existing
+                dao.upsert(
+                    latest.copy(
+                        shareDirection = existing.shareDirection,
+                        sharedWithCsv = existing.sharedWithCsv
+                    )
+                )
+            }
+            result
         } else {
             Result.success(Unit)
         }
@@ -538,7 +554,8 @@ class NoteRepository(
             items = items,
             color = color,
             category = category,
-            isArchived = archivedFlag
+            isArchived = archivedFlag,
+            isPinned = existing.isPinned
         )
         val updated = existing.copy(
             title = title,
@@ -748,12 +765,36 @@ class NoteRepository(
 
     suspend fun togglePin(noteId: String) {
         val existing = noteDao.getNoteById(noteId) ?: return
+        val domain = existing.toDomain()
+        val nextPinned = !existing.isPinned
+        val raw = if (!domain.parsedContent.isCorrupted) {
+            MarkdownNoteParser.serialize(
+                type = domain.type,
+                plainText = domain.parsedContent.plainText,
+                items = domain.parsedContent.items,
+                color = domain.color,
+                category = domain.category,
+                isArchived = domain.isArchived,
+                isPinned = nextPinned
+            )
+        } else {
+            existing.rawMarkdown
+        }
+        val nextSyncStatus = if (domain.canEdit && driveSyncGateway.isConnected) {
+            SyncStatus.PENDING_UPLOAD.name
+        } else {
+            existing.syncStatus
+        }
         noteDao.upsert(
             existing.copy(
-                isPinned = !existing.isPinned,
-                updatedAt = System.currentTimeMillis()
+                isPinned = nextPinned,
+                rawMarkdown = raw,
+                syncStatus = nextSyncStatus
             )
         )
+        if (domain.canEdit) {
+            triggerBackgroundSyncIfConnected()
+        }
         onNotesChanged()
     }
 
@@ -782,7 +823,13 @@ class NoteRepository(
         return if (driveSyncGateway.isConnected) {
             val result = driveSyncGateway.shareNoteWithEmail(noteId, cleanEmail, role)
             if (result.isFailure) {
-                noteDao.upsert(existing)
+                val latest = noteDao.getNoteById(noteId) ?: existing
+                noteDao.upsert(
+                    latest.copy(
+                        shareDirection = existing.shareDirection,
+                        sharedWithCsv = existing.sharedWithCsv
+                    )
+                )
             }
             result
         } else {
@@ -809,7 +856,17 @@ class NoteRepository(
             )
         )
         return if (driveSyncGateway.isConnected) {
-            driveSyncGateway.revokeShare(noteId, email)
+            val result = driveSyncGateway.revokeShare(noteId, email)
+            if (result.isFailure) {
+                val latest = noteDao.getNoteById(noteId) ?: existing
+                noteDao.upsert(
+                    latest.copy(
+                        shareDirection = existing.shareDirection,
+                        sharedWithCsv = existing.sharedWithCsv
+                    )
+                )
+            }
+            result
         } else {
             Result.success(Unit)
         }
@@ -1003,7 +1060,7 @@ class NoteRepository(
     suspend fun toggleArchive(noteId: String): Boolean {
         val existing = noteDao.getNoteById(noteId)?.takeUnless { it.isDeletedLocally } ?: return false
         val domain = existing.toDomain()
-        if (domain.parsedContent.isCorrupted) return domain.isArchived
+        if (!domain.canEdit || domain.parsedContent.isCorrupted) return domain.isArchived
         val nextArchived = !domain.isArchived
         val raw = MarkdownNoteParser.serialize(
             type = domain.type,

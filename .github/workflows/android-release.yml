@@ -52,7 +52,7 @@ jobs:
           MINOR="${BASH_REMATCH[2]}"
           PATCH="${BASH_REMATCH[3]}"
           CLEAN_VER="${MAJOR}.${MINOR}.${PATCH}"
-          VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          VERSION_CODE=$((10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version_name=${CLEAN_VER}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
@@ -94,7 +94,14 @@ jobs:
           cp "app/build/outputs/apk/release/app-release.apk" "release-artifacts/samlist-${RELEASE_TAG}.apk"
           cp "app/build/outputs/apk/release/app-release.apk" "release-artifacts/samlist-latest.apk"
           cp "app/build/outputs/bundle/release/app-release.aab" "release-artifacts/samlist-${RELEASE_TAG}.aab"
-          (cd release-artifacts && sha256sum "samlist-${RELEASE_TAG}.apk" "samlist-latest.apk" > SHA256SUMS.txt)
+          (cd release-artifacts && sha256sum "samlist-${RELEASE_TAG}.apk" "samlist-latest.apk" "samlist-${RELEASE_TAG}.aab" > SHA256SUMS.txt)
+
+      - name: Upload signed Play Store AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: samlist-playstore-${{ steps.version.outputs.tag }}
+          path: release-artifacts/samlist-${{ steps.version.outputs.tag }}.aab
+          retention-days: 30
 
       - name: Clean up temporary keystore
         if: always()

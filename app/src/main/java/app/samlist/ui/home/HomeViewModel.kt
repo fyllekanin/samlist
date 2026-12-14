@@ -117,7 +117,7 @@ class HomeViewModel(
 
         val sharedEntries = allEntries.filter { entry ->
             when (entry) {
-                is HomeEntry.CollectionEntry -> entry.collection.isShared
+                is HomeEntry.CollectionEntry -> entry.collection.isShared || entry.childNotes.any { it.isShared }
                 is HomeEntry.NoteEntry -> entry.note.isShared
             }
         }
@@ -128,7 +128,14 @@ class HomeViewModel(
             }
         }
 
-        val tabEntries = when (filter.tab) {
+        // Prevent getting trapped on an empty Shared tab when the last shared item is removed/unshared
+        val effectiveTab = if (filter.tab == HomeTab.SHARED && sharedEntries.isEmpty()) {
+            HomeTab.ALL
+        } else {
+            filter.tab
+        }
+
+        val tabEntries = when (effectiveTab) {
             HomeTab.SHARED -> sharedEntries.sortedWith(
                 compareByDescending<HomeEntry> { it.isPinned }
                     .thenBy { !it.isSharedWithMe }
@@ -181,7 +188,7 @@ class HomeViewModel(
             ?: editableChecklists.firstOrNull()
 
         HomeUiState(
-            selectedTab = filter.tab,
+            selectedTab = effectiveTab,
             searchQuery = filter.query,
             isSearchActive = filter.isSearchActive,
             entries = visibleEntries,

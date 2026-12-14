@@ -77,6 +77,7 @@ data class ParsedNoteContent(
     val color: NoteColor = NoteColor.DEFAULT,
     val category: NoteCategory = NoteCategory.NONE,
     val isArchived: Boolean = false,
+    val isPinned: Boolean = false,
     val plainText: String = "",
     val items: List<ListItem> = emptyList(),
     val rawMarkdown: String = "",

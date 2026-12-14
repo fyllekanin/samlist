@@ -76,6 +76,7 @@ interface GoogleGlobal {
         scope: string;
         hint?: string;
         callback: (response: { access_token?: string; expires_in?: number | string; error?: string }) => void;
+        error_callback?: (error: { type?: string; message?: string }) => void;
       }) => { requestAccessToken: (opts?: { prompt?: string }) => void };
       revoke?: (token: string, done?: () => void) => void;
     };
@@ -98,12 +99,23 @@ interface GapiGlobal {
 @Injectable({ providedIn: 'root' })
 export class DriveApiService {
   private cachedRootFolderId: string | null = null;
+  private rootFolderPromise: Promise<string> | null = null;
 
   clearRootFolderCache(): void {
     this.cachedRootFolderId = null;
+    this.rootFolderPromise = null;
   }
 
   async getOrCreateSamlistRootFolder(token: string): Promise<string> {
+    if (this.rootFolderPromise) return this.rootFolderPromise;
+    const promise = this.resolveSamlistRootFolder(token).finally(() => {
+      if (this.rootFolderPromise === promise) this.rootFolderPromise = null;
+    });
+    this.rootFolderPromise = promise;
+    return promise;
+  }
+
+  private async resolveSamlistRootFolder(token: string): Promise<string> {
     if (this.cachedRootFolderId) {
       try {
         const res = await this.driveFetch(token, `${DRIVE_BASE}/files/${this.cachedRootFolderId}?fields=id,trashed`);
@@ -146,11 +158,14 @@ export class DriveApiService {
         reject(new Error('Google Identity Services script did not load yet. Please try again.'));
         return;
       }
+      let settled = false;
       const client = oauth2.initTokenClient({
         client_id: clientId,
         scope: DRIVE_SCOPE,
         ...(hintEmail ? { hint: hintEmail } : {}),
         callback: (resp) => {
+          if (settled) return;
+          settled = true;
           if (resp.error || !resp.access_token) {
             reject(new Error(resp.error ?? 'Google sign-in was cancelled.'));
           } else {
@@ -160,6 +175,11 @@ export class DriveApiService {
               expiresIn: Number.isFinite(parsedExpiry) && parsedExpiry > 0 ? parsedExpiry : 3600,
             });
           }
+        },
+        error_callback: (err) => {
+          if (settled) return;
+          settled = true;
+          reject(new Error(err?.message || (err?.type === 'popup_closed' ? 'Google sign-in popup was closed.' : 'Google sign-in failed.')));
         },
       });
       client.requestAccessToken({ prompt: '' });

@@ -75,6 +75,9 @@ export class LiveSyncService {
   private currentFocusLine: number | null = null;
   private closedManually = false;
   private lastSeq = 0;
+  private connectEpoch = 0;
+  private sendChain: Promise<void> = Promise.resolve();
+  private recvChain: Promise<void> = Promise.resolve();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private reconnectDelayMs = 3000;
@@ -91,8 +94,12 @@ export class LiveSyncService {
 
   async connect(driveFileId: string, displayName: string): Promise<void> {
     const cleanName = displayName.trim() || 'Partner';
-    if (this.activeDriveFileId === driveFileId && this.ws) return;
+    if (this.activeDriveFileId === driveFileId && this.ws) {
+      this.activeName = cleanName;
+      return;
+    }
 
+    const epoch = ++this.connectEpoch;
     this.disconnectInternal(false);
     this.closedManually = false;
     if (this.activeDriveFileId !== driveFileId) {
@@ -101,10 +108,21 @@ export class LiveSyncService {
     this.activeDriveFileId = driveFileId;
     this.activeName = cleanName;
     const key = await this.deriveAesKey(driveFileId);
-    if (this.closedManually || this.activeDriveFileId !== driveFileId) return;
+    if (this.closedManually || this.connectEpoch !== epoch || this.activeDriveFileId !== driveFileId) return;
     this.activeCryptoKey = key;
     this.reconnectDelayMs = 3000;
-    await this.openSocket(driveFileId, cleanName);
+    await this.openSocket(driveFileId, cleanName, epoch);
+  }
+
+  triggerReconnectNow(): void {
+    if (this.closedManually || !this.activeDriveFileId || this.ws) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.reconnectDelayMs = 3000;
+    void this.openSocket(this.activeDriveFileId, this.activeName, this.connectEpoch);
   }
 
   setPresence(editing: boolean, focusIndex: number | null, focusLine: number | null): void {
@@ -124,19 +142,44 @@ export class LiveSyncService {
     this.setPresence(editing, this.currentFocusIndex, this.currentFocusLine);
   }
 
-  async sendOp(op: LiveOp): Promise<void> {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.activeCryptoKey) return;
-    try {
-      const { iv, ct } = await this.encryptPayload(this.activeCryptoKey, JSON.stringify(op));
-      this.sendJson({
-        type: 'op',
-        by: this.activeName,
-        iv,
-        ct,
-      });
-    } catch {
-      // Ignore transient crypto/socket errors; Drive save stays authoritative
+  sendOp(op: LiveOp): Promise<void> {
+    const targetSocket = this.ws;
+    const targetFileId = this.activeDriveFileId;
+    const key = this.activeCryptoKey;
+    const epoch = this.connectEpoch;
+    if (!targetSocket || targetSocket.readyState !== WebSocket.OPEN || !key || !targetFileId) {
+      return Promise.resolve();
     }
+    this.sendChain = this.sendChain.then(async () => {
+      if (
+        this.connectEpoch !== epoch ||
+        this.ws !== targetSocket ||
+        this.activeDriveFileId !== targetFileId ||
+        targetSocket.readyState !== WebSocket.OPEN
+      ) {
+        return;
+      }
+      try {
+        const { iv, ct } = await this.encryptPayload(key, JSON.stringify(op));
+        if (
+          this.connectEpoch !== epoch ||
+          this.ws !== targetSocket ||
+          this.activeDriveFileId !== targetFileId ||
+          targetSocket.readyState !== WebSocket.OPEN
+        ) {
+          return;
+        }
+        this.sendJson({
+          type: 'op',
+          by: this.activeName,
+          iv,
+          ct,
+        });
+      } catch {
+        // Ignore transient crypto/socket errors; Drive save stays authoritative
+      }
+    });
+    return this.sendChain;
   }
 
   notifyUpdated(by: string = this.activeName): void {
@@ -144,14 +187,15 @@ export class LiveSyncService {
   }
 
   disconnect(): void {
+    this.connectEpoch++;
     this.closedManually = true;
     this.disconnectInternal(true);
   }
 
-  private async openSocket(driveFileId: string, displayName: string): Promise<void> {
+  private async openSocket(driveFileId: string, displayName: string, epoch: number): Promise<void> {
     if (typeof WebSocket === 'undefined') return;
     const roomHash = (await this.sha256Hex(`samlist:room:${driveFileId}`)).slice(0, 32);
-    if (this.closedManually || this.activeDriveFileId !== driveFileId) return;
+    if (this.closedManually || this.connectEpoch !== epoch || this.activeDriveFileId !== driveFileId) return;
 
     const seqQuery = this.lastSeq > 0 ? `&sinceSeq=${this.lastSeq}` : '';
     const url = `${DEFAULT_SYNC_WS_URL}/room/${roomHash}?name=${encodeURIComponent(displayName)}&clientId=${encodeURIComponent(this.clientId)}${seqQuery}`;
@@ -159,7 +203,10 @@ export class LiveSyncService {
     this.ws = socket;
 
     socket.onopen = () => {
-      if (this.ws !== socket) return;
+      if (this.ws !== socket || this.connectEpoch !== epoch) {
+        try { socket.close(); } catch { /* ignore */ }
+        return;
+      }
       this.connected.set(true);
       this.reconnectDelayMs = 3000;
       if (this.currentEditing || this.currentFocusIndex !== null || this.currentFocusLine !== null) {
@@ -171,7 +218,8 @@ export class LiveSyncService {
 
     socket.onmessage = (event) => {
       if (typeof event.data !== 'string') return;
-      void this.handleMessage(event.data);
+      const raw = event.data;
+      this.recvChain = this.recvChain.then(() => this.handleMessage(raw, socket, driveFileId, epoch));
     };
 
     const handleClose = () => {
@@ -185,8 +233,8 @@ export class LiveSyncService {
       this.peers.set([]);
 
       const targetFileId = this.activeDriveFileId;
-      if (!this.closedManually && targetFileId) {
-        this.scheduleReconnect(targetFileId, this.activeName);
+      if (!this.closedManually && this.connectEpoch === epoch && targetFileId) {
+        this.scheduleReconnect(targetFileId, this.activeName, epoch);
       }
     };
 
@@ -200,7 +248,13 @@ export class LiveSyncService {
     };
   }
 
-  private async handleMessage(raw: string): Promise<void> {
+  private async handleMessage(
+    raw: string,
+    socket: WebSocket,
+    expectedFileId: string,
+    epoch: number
+  ): Promise<void> {
+    if (this.ws !== socket || this.connectEpoch !== epoch || this.activeDriveFileId !== expectedFileId) return;
     try {
       const msg = JSON.parse(raw) as {
         type?: string;
@@ -213,7 +267,7 @@ export class LiveSyncService {
         seq?: number;
         replay?: boolean;
       };
-      if (msg.type === 'welcome' && typeof msg.seq === 'number') {
+      if ((msg.type === 'welcome' || msg.type === 'ack') && typeof msg.seq === 'number') {
         if (msg.seq > this.lastSeq) this.lastSeq = msg.seq;
       } else if (msg.type === 'peers' && Array.isArray(msg.peers)) {
         this.peers.set(
@@ -230,6 +284,9 @@ export class LiveSyncService {
           this.lastSeq = msg.seq;
         }
         const plain = await this.decryptPayload(this.activeCryptoKey, msg.iv, msg.ct);
+        if (this.ws !== socket || this.connectEpoch !== epoch || this.activeDriveFileId !== expectedFileId) {
+          return;
+        }
         const op = JSON.parse(plain) as LiveOp;
         this.onOpCallback?.({
           op,
@@ -254,13 +311,14 @@ export class LiveSyncService {
     }
   }
 
-  private scheduleReconnect(driveFileId: string, displayName: string): void {
+  private scheduleReconnect(driveFileId: string, displayName: string, epoch: number): void {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
     const delay = this.reconnectDelayMs;
     this.reconnectDelayMs = Math.min(this.reconnectDelayMs * 2, 20_000);
     this.reconnectTimer = setTimeout(() => {
-      if (!this.closedManually && this.activeDriveFileId === driveFileId && !this.ws) {
-        void this.openSocket(driveFileId, displayName);
+      if (!this.closedManually && this.connectEpoch === epoch && this.activeDriveFileId === driveFileId && !this.ws) {
+        void this.openSocket(driveFileId, displayName, epoch);
       }
     }, delay);
   }

@@ -284,7 +284,12 @@ fun EditorScreen(
 
     Scaffold(
         containerColor = screenBg,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.imePadding()
+            )
+        },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -403,16 +408,18 @@ fun EditorScreen(
                                 viewModel.togglePin()
                             }
                         )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.cd_color_picker)) },
-                            leadingIcon = {
-                                Icon(Icons.Default.Palette, contentDescription = null)
-                            },
-                            onClick = {
-                                showMoreMenu = false
-                                showColorSheet = true
-                            }
-                        )
+                        if (uiState.canEdit) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.cd_color_picker)) },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Palette, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showColorSheet = true
+                                }
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.cd_toggle_raw)) },
                             leadingIcon = {
@@ -530,26 +537,28 @@ fun EditorScreen(
                                 viewModel.duplicateNote(suffix, onOpenNote)
                             }
                         )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    stringResource(
-                                        if (uiState.isArchived) R.string.menu_unarchive_note else R.string.menu_archive_note
+                        if (uiState.canEdit) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            if (uiState.isArchived) R.string.menu_unarchive_note else R.string.menu_archive_note
+                                        )
                                     )
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = if (uiState.isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                showMoreMenu = false
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.toggleArchive(onArchived = onNavigateBack)
-                            }
-                        )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (uiState.isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
+                                        contentDescription = null
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.toggleArchive(onArchived = onNavigateBack)
+                                }
+                            )
+                        }
                         HorizontalDivider()
                         DropdownMenuItem(
                             text = {
@@ -1033,13 +1042,19 @@ fun EditorScreen(
             // Zero-layout-shift floating Live Whisper / At-The-Store Nudge / Remote Update pill
             val activeWhisper = uiState.liveWhisper
             val showFloatingLiveNotice = activeWhisper != null || uiState.remoteUpdateBannerVisible
+            val hasActiveSnackbar = snackbarHostState.currentSnackbarData != null
             AnimatedVisibility(
                 visible = showFloatingLiveNotice,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 12.dp,
+                        bottom = if (hasActiveSnackbar) 76.dp else 14.dp
+                    )
             ) {
                 val isNudge = activeWhisper is LiveActivityWhisper.AtStoreNudge
                 val pillText = when (activeWhisper) {
@@ -1079,12 +1094,12 @@ fun EditorScreen(
                         if (activeWhisper != null) {
                             IconButton(
                                 onClick = viewModel::dismissLiveWhisper,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = stringResource(R.string.action_close),
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
@@ -1976,7 +1991,9 @@ private fun BulletListEditor(
                 BasicTextField(
                     value = item.text,
                     enabled = enabled,
-                    onValueChange = { onUpdateItem(item.id, it) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    onValueChange = { onUpdateItem(item.id, it.replace("\n", " ")) },
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = MaterialTheme.colorScheme.onSurface
                     ),
@@ -2636,7 +2653,10 @@ private fun ChecklistRow(
             BasicTextField(
                 value = item.text,
                 enabled = enabled,
-                onValueChange = onUpdateText,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { isEditingInline = false }),
+                onValueChange = { onUpdateText(it.replace("\n", " ")) },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     color = if (item.isChecked) {
                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -2969,6 +2989,21 @@ private fun ShareNoteBottomSheet(
                         onValueChange = { emailInput = it },
                         placeholder = { Text(stringResource(R.string.share_email_placeholder)) },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Email,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                if (isEmailValid) {
+                                    val clean = emailInput.trim().lowercase()
+                                    ShareHistoryPreferences.recordEmail(context, clean)
+                                    recentEmails = ShareHistoryPreferences.loadEmails(context)
+                                    onAddEmail(clean, selectedRole)
+                                    emailInput = ""
+                                }
+                            }
+                        ),
                         modifier = Modifier.weight(1f)
                     )
                     Button(
@@ -3036,7 +3071,13 @@ private fun ShareNoteBottomSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(text = email, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = email,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                         if (!isSharedWithMe) {
                             IconButton(onClick = { onRemoveEmail(email) }) {
                                 Icon(

@@ -288,7 +288,8 @@ class EditorViewModel(
                     plainText = conflict.remoteText,
                     color = state.color,
                     category = state.category,
-                    isArchived = state.isArchived
+                    isArchived = state.isArchived,
+                    isPinned = state.isPinned
                 )
                 state.copy(plainText = conflict.remoteText, rawMarkdown = raw, liveRowConflict = null)
             } else {
@@ -304,7 +305,8 @@ class EditorViewModel(
                         items = updatedItems,
                         color = state.color,
                         category = state.category,
-                        isArchived = state.isArchived
+                        isArchived = state.isArchived,
+                        isPinned = state.isPinned
                     )
                     state.copy(items = updatedItems, rawMarkdown = raw, liveRowConflict = null)
                 }
@@ -327,7 +329,8 @@ class EditorViewModel(
                     plainText = merged,
                     color = state.color,
                     category = state.category,
-                    isArchived = state.isArchived
+                    isArchived = state.isArchived,
+                    isPinned = state.isPinned
                 )
                 state.copy(plainText = merged, rawMarkdown = raw, liveRowConflict = null)
             }
@@ -346,7 +349,8 @@ class EditorViewModel(
                     items = updatedItems,
                     color = state.color,
                     category = state.category,
-                    isArchived = state.isArchived
+                    isArchived = state.isArchived,
+                    isPinned = state.isPinned
                 )
                 state.copy(items = updatedItems, rawMarkdown = raw, liveRowConflict = null)
             }
@@ -390,7 +394,8 @@ class EditorViewModel(
                         items = state.items,
                         color = nextColor,
                         category = nextCategory,
-                        isArchived = state.isArchived
+                        isArchived = state.isArchived,
+                        isPinned = state.isPinned
                     )
                     state.copy(type = nextType, color = nextColor, category = nextCategory, rawMarkdown = raw)
                 }
@@ -404,7 +409,8 @@ class EditorViewModel(
                         items = incomingItems,
                         color = state.color,
                         category = state.category,
-                        isArchived = state.isArchived
+                        isArchived = state.isArchived,
+                        isPinned = state.isPinned
                     )
                     state.copy(items = incomingItems, rawMarkdown = raw)
                 }
@@ -434,7 +440,8 @@ class EditorViewModel(
                         plainText = nextText,
                         color = state.color,
                         category = state.category,
-                        isArchived = state.isArchived
+                        isArchived = state.isArchived,
+                        isPinned = state.isPinned
                     )
                     state.copy(plainText = nextText, rawMarkdown = raw)
                 }
@@ -458,7 +465,8 @@ class EditorViewModel(
                         items = updatedItems,
                         color = state.color,
                         category = state.category,
-                        isArchived = state.isArchived
+                        isArchived = state.isArchived,
+                        isPinned = state.isPinned
                     )
                     state.copy(items = updatedItems, rawMarkdown = raw)
                 }
@@ -487,11 +495,13 @@ class EditorViewModel(
                         items = updatedItems,
                         color = state.color,
                         category = state.category,
-                        isArchived = state.isArchived
+                        isArchived = state.isArchived,
+                        isPinned = state.isPinned
                     )
                     state.copy(items = updatedItems, rawMarkdown = raw)
                 }
                 "draft" -> {
+                    if (incoming.isReplay) return@update state
                     val draftText = op.text?.trim().orEmpty()
                     val nextDrafts = state.peerDrafts.toMutableMap()
                     if (draftText.isEmpty()) {
@@ -512,7 +522,8 @@ class EditorViewModel(
                         items = updatedItems,
                         color = state.color,
                         category = state.category,
-                        isArchived = state.isArchived
+                        isArchived = state.isArchived,
+                        isPinned = state.isPinned
                     )
                     state.copy(
                         items = updatedItems,
@@ -531,7 +542,8 @@ class EditorViewModel(
                         items = updatedItems,
                         color = state.color,
                         category = state.category,
-                        isArchived = state.isArchived
+                        isArchived = state.isArchived,
+                        isPinned = state.isPinned
                     )
                     state.copy(items = updatedItems, rawMarkdown = raw)
                 }
@@ -550,7 +562,8 @@ class EditorViewModel(
                         items = list,
                         color = state.color,
                         category = state.category,
-                        isArchived = state.isArchived
+                        isArchived = state.isArchived,
+                        isPinned = state.isPinned
                     )
                     state.copy(items = list, rawMarkdown = raw)
                 }
@@ -564,7 +577,8 @@ class EditorViewModel(
                         items = remaining,
                         color = state.color,
                         category = state.category,
-                        isArchived = state.isArchived
+                        isArchived = state.isArchived,
+                        isPinned = state.isPinned
                     )
                     state.copy(items = remaining, rawMarkdown = raw)
                 }
@@ -578,7 +592,8 @@ class EditorViewModel(
                         items = unchecked,
                         color = state.color,
                         category = state.category,
-                        isArchived = state.isArchived
+                        isArchived = state.isArchived,
+                        isPinned = state.isPinned
                     )
                     state.copy(items = unchecked, rawMarkdown = raw)
                 }
@@ -794,7 +809,8 @@ class EditorViewModel(
                 items = state.items,
                 color = color,
                 category = state.category,
-                isArchived = state.isArchived
+                isArchived = state.isArchived,
+                isPinned = state.isPinned
             )
             state.copy(color = color, rawMarkdown = raw)
         }
@@ -812,7 +828,8 @@ class EditorViewModel(
                 items = state.items,
                 color = state.color,
                 category = category,
-                isArchived = state.isArchived
+                isArchived = state.isArchived,
+                isPinned = state.isPinned
             )
             state.copy(
                 category = category,
@@ -872,7 +889,8 @@ class EditorViewModel(
                 plainText = text,
                 color = state.color,
                 category = state.category,
-                isArchived = state.isArchived
+                isArchived = state.isArchived,
+                isPinned = state.isPinned
             )
             state.copy(plainText = text, rawMarkdown = raw)
         }
@@ -905,7 +923,8 @@ class EditorViewModel(
                 items = merged,
                 color = state.color,
                 category = state.category,
-                isArchived = state.isArchived
+                isArchived = state.isArchived,
+                isPinned = state.isPinned
             )
             state.copy(items = merged, rawMarkdown = raw, editorFeedback = null)
         }
@@ -931,7 +950,8 @@ class EditorViewModel(
                 items = combined,
                 color = state.color,
                 category = state.category,
-                isArchived = state.isArchived
+                isArchived = state.isArchived,
+                isPinned = state.isPinned
             )
             state.copy(
                 items = combined,
@@ -979,6 +999,7 @@ class EditorViewModel(
     }
 
     fun toggleArchive(onArchived: () -> Unit = {}) {
+        if (!_uiState.value.canEdit) return
         viewModelScope.launch {
             flushSaveSuspend()
             val archived = repository.toggleArchive(noteId)
@@ -1035,13 +1056,21 @@ class EditorViewModel(
         var addedCount = 0
         var mutated = false
 
+        val normKey: (String) -> String = { itemText ->
+            if (currentState.isGroceryMode) {
+                GroceryItemFormatter.normalizeName(itemText)
+            } else {
+                itemText.trim().lowercase()
+            }
+        }
+
         _uiState.update { state ->
             val working = state.items.toMutableList()
             for (formatted in formattedLines) {
                 if (isChecklist) {
-                    val normTarget = GroceryItemFormatter.normalizeName(formatted)
+                    val normTarget = normKey(formatted)
                     val activeDup = working.any {
-                        !it.isChecked && GroceryItemFormatter.normalizeName(it.text) == normTarget
+                        !it.isChecked && normKey(it.text) == normTarget
                     }
                     if (activeDup) {
                         if (formattedLines.size == 1) {
@@ -1050,7 +1079,7 @@ class EditorViewModel(
                         continue
                     }
                     val checkedIdx = working.indexOfFirst {
-                        it.isChecked && GroceryItemFormatter.normalizeName(it.text) == normTarget
+                        it.isChecked && normKey(it.text) == normTarget
                     }
                     if (checkedIdx >= 0) {
                         val oldText = working[checkedIdx].text
@@ -1087,7 +1116,8 @@ class EditorViewModel(
                     items = working,
                     color = state.color,
                     category = state.category,
-                    isArchived = state.isArchived
+                    isArchived = state.isArchived,
+                    isPinned = state.isPinned
                 )
                 state.copy(items = working, rawMarkdown = raw, editorFeedback = feedback)
             }
@@ -1138,7 +1168,8 @@ class EditorViewModel(
                 items = updatedItems,
                 color = state.color,
                 category = state.category,
-                isArchived = state.isArchived
+                isArchived = state.isArchived,
+                isPinned = state.isPinned
             )
             state.copy(items = updatedItems, rawMarkdown = raw)
         }
@@ -1178,7 +1209,8 @@ class EditorViewModel(
                 items = updatedItems,
                 color = state.color,
                 category = state.category,
-                isArchived = state.isArchived
+                isArchived = state.isArchived,
+                isPinned = state.isPinned
             )
             state.copy(items = updatedItems, rawMarkdown = raw)
         }
@@ -1211,7 +1243,8 @@ class EditorViewModel(
                 items = updatedItems,
                 color = state.color,
                 category = state.category,
-                isArchived = state.isArchived
+                isArchived = state.isArchived,
+                isPinned = state.isPinned
             )
             state.copy(items = updatedItems, rawMarkdown = raw)
         }
@@ -1251,7 +1284,8 @@ class EditorViewModel(
                 items = updatedItems,
                 color = state.color,
                 category = state.category,
-                isArchived = state.isArchived
+                isArchived = state.isArchived,
+                isPinned = state.isPinned
             )
             state.copy(items = updatedItems, rawMarkdown = raw)
         }
@@ -1303,7 +1337,8 @@ class EditorViewModel(
                 items = list,
                 color = state.color,
                 category = state.category,
-                isArchived = state.isArchived
+                isArchived = state.isArchived,
+                isPinned = state.isPinned
             )
             state.copy(items = list, rawMarkdown = raw)
         }
@@ -1326,7 +1361,8 @@ class EditorViewModel(
                 items = updatedItems,
                 color = state.color,
                 category = state.category,
-                isArchived = state.isArchived
+                isArchived = state.isArchived,
+                isPinned = state.isPinned
             )
             state.copy(
                 items = updatedItems,
@@ -1356,7 +1392,8 @@ class EditorViewModel(
                 items = remaining,
                 color = state.color,
                 category = state.category,
-                isArchived = state.isArchived
+                isArchived = state.isArchived,
+                isPinned = state.isPinned
             )
             state.copy(
                 items = remaining,
@@ -1380,7 +1417,8 @@ class EditorViewModel(
                 items = unchecked,
                 color = state.color,
                 category = state.category,
-                isArchived = state.isArchived
+                isArchived = state.isArchived,
+                isPinned = state.isPinned
             )
             state.copy(items = unchecked, rawMarkdown = raw)
         }
@@ -1590,7 +1628,12 @@ class EditorViewModel(
                     shareFeedback = feedback
                 )
             }
-            refreshed?.let { connectLivePresenceIfEligible(it) }
+            if (refreshed != null && refreshed.shareDirection == ShareDirection.PERSONAL && refreshed.sharedWith.isEmpty()) {
+                activeDriveFileId = null
+                livePresenceClient.disconnect()
+            } else {
+                refreshed?.let { connectLivePresenceIfEligible(it) }
+            }
         }
     }
 
@@ -1613,7 +1656,12 @@ class EditorViewModel(
                     shareFeedback = feedback
                 )
             }
-            refreshed?.let { connectLivePresenceIfEligible(it) }
+            if (refreshed != null && refreshed.shareDirection == ShareDirection.PERSONAL && refreshed.sharedWith.isEmpty()) {
+                activeDriveFileId = null
+                livePresenceClient.disconnect()
+            } else {
+                refreshed?.let { connectLivePresenceIfEligible(it) }
+            }
         }
     }
 

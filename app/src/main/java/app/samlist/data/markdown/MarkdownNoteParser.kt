@@ -30,13 +30,15 @@ object MarkdownNoteParser {
         items: List<ListItem> = emptyList(),
         color: NoteColor = NoteColor.DEFAULT,
         category: NoteCategory = NoteCategory.NONE,
-        isArchived: Boolean = false
+        isArchived: Boolean = false,
+        isPinned: Boolean = false
     ): String {
         val attrs = buildList {
             add("type=${type.markdownTag}")
             if (color != NoteColor.DEFAULT) add("color=${color.key}")
             if (category != NoteCategory.NONE) add("category=${category.key}")
             if (isArchived) add("archived=true")
+            if (isPinned) add("pinned=true")
         }.joinToString(" ")
         val header = "<!-- samlist:$attrs -->"
         val body = when (type) {
@@ -82,6 +84,7 @@ object MarkdownNoteParser {
         var parsedColor: NoteColor = fallbackColor
         var parsedCategory: NoteCategory = fallbackCategory
         var parsedArchived = false
+        var parsedPinned = false
         var bodyStartIndex = 0
         val warnings = mutableListOf<String>()
 
@@ -102,6 +105,7 @@ object MarkdownNoteParser {
                 attrs["color"]?.let { parsedColor = NoteColor.fromKey(it) }
                 attrs["category"]?.let { parsedCategory = NoteCategory.fromKey(it) }
                 attrs["archived"]?.let { parsedArchived = it.equals("true", ignoreCase = true) }
+                attrs["pinned"]?.let { parsedPinned = it.equals("true", ignoreCase = true) }
                 bodyStartIndex = firstNonBlankIndex + 1
             }
         }
@@ -118,6 +122,7 @@ object MarkdownNoteParser {
                 color = parsedColor,
                 category = parsedCategory,
                 isArchived = parsedArchived,
+                isPinned = parsedPinned,
                 plainText = bodyLines.joinToString("\n"),
                 items = emptyList(),
                 rawMarkdown = rawMarkdown,
@@ -130,6 +135,7 @@ object MarkdownNoteParser {
                 color = parsedColor,
                 category = parsedCategory,
                 isArchived = parsedArchived,
+                isPinned = parsedPinned,
                 rawMarkdown = rawMarkdown,
                 initialWarnings = warnings,
                 lineOffset = bodyStartIndex
@@ -140,6 +146,7 @@ object MarkdownNoteParser {
                 color = parsedColor,
                 category = parsedCategory,
                 isArchived = parsedArchived,
+                isPinned = parsedPinned,
                 rawMarkdown = rawMarkdown,
                 initialWarnings = warnings,
                 lineOffset = bodyStartIndex
@@ -169,6 +176,7 @@ object MarkdownNoteParser {
         color: NoteColor,
         category: NoteCategory,
         isArchived: Boolean,
+        isPinned: Boolean,
         rawMarkdown: String,
         initialWarnings: List<String>,
         lineOffset: Int
@@ -210,6 +218,7 @@ object MarkdownNoteParser {
             color = color,
             category = category,
             isArchived = isArchived,
+            isPinned = isPinned,
             plainText = bodyLines.joinToString("\n"),
             items = items,
             rawMarkdown = rawMarkdown,
@@ -222,6 +231,7 @@ object MarkdownNoteParser {
         color: NoteColor,
         category: NoteCategory,
         isArchived: Boolean,
+        isPinned: Boolean,
         rawMarkdown: String,
         initialWarnings: List<String>,
         lineOffset: Int
@@ -274,6 +284,7 @@ object MarkdownNoteParser {
             color = color,
             category = category,
             isArchived = isArchived,
+            isPinned = isPinned,
             plainText = bodyLines.joinToString("\n"),
             items = items,
             rawMarkdown = rawMarkdown,
