@@ -8,7 +8,7 @@ import { I18nService } from '../../services/i18n.service';
   template: `
     <article
       class="card card-collection"
-      [class]="'card card-collection card-color-' + collection().color"
+      [class]="'card card-collection card-color-' + collection().color + (isShared() ? ' card-shared' : '')"
       (click)="open.emit()"
     >
       <div class="card-header">
@@ -45,11 +45,7 @@ import { I18nService } from '../../services/i18n.service';
 
       @if (isShared()) {
         <div class="card-footer">
-          <span
-            class="pill"
-            [class.pill-primary]="collection().shareDirection === 'shared_with_me'"
-            [class.pill-secondary]="collection().shareDirection !== 'shared_with_me'"
-          >
+          <span class="pill pill-primary">
             👥
             @if (collection().shareDirection === 'shared_with_me') {
               {{ i18n.t().sharedBy(collection().ownerName || 'Collaborator') }}

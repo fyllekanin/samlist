@@ -1,6 +1,7 @@
 package app.samlist
 
 import android.app.Application
+import android.content.Context
 import app.samlist.data.local.SamlistDatabase
 import app.samlist.data.location.NearbyStoreFinder
 import app.samlist.data.location.StoreAlertPreferences
@@ -14,16 +15,29 @@ import app.samlist.data.repository.NoteRepository
 import app.samlist.data.sync.ConnectivityMonitor
 import app.samlist.data.sync.DriveSyncEngine
 import app.samlist.data.sync.DriveSyncScheduler
+import app.samlist.data.sync.LivePresenceClient
+import app.samlist.data.update.AppUpdateChecker
 import app.samlist.ui.common.ThemePreferences
 import app.samlist.widget.SamlistWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 class SamlistApplication : Application() {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Shared OkHttpClient so all network/WebSocket callers reuse one Dispatcher + ConnectionPool. */
+    val sharedHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .writeTimeout(25, TimeUnit.SECONDS)
+            .build()
+    }
 
     lateinit var database: SamlistDatabase
         private set
@@ -55,6 +69,18 @@ class SamlistApplication : Application() {
     lateinit var connectivityMonitor: ConnectivityMonitor
         private set
 
+    lateinit var appUpdateChecker: AppUpdateChecker
+        private set
+
+    fun createLivePresenceClient(): LivePresenceClient {
+        val wsClient = sharedHttpClient.newBuilder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .pingInterval(25, TimeUnit.SECONDS)
+            .build()
+        return LivePresenceClient(httpClient = wsClient)
+    }
+
     override fun onCreate() {
         super.onCreate()
         NotificationHelper.ensureChannels(this)
@@ -63,12 +89,32 @@ class SamlistApplication : Application() {
         reminderScheduler = NoteReminderScheduler(this)
         storeAlertPreferences = StoreAlertPreferences(this)
         storeGeofenceManager = StoreGeofenceManager(this, database.savedPlaceDao())
-        nearbyStoreFinder = NearbyStoreFinder()
+        nearbyStoreFinder = NearbyStoreFinder(
+            httpClient = sharedHttpClient.newBuilder()
+                .connectTimeout(8, TimeUnit.SECONDS)
+                .readTimeout(12, TimeUnit.SECONDS)
+                .build()
+        )
+        appUpdateChecker = AppUpdateChecker(
+            httpClient = sharedHttpClient.newBuilder()
+                .connectTimeout(6, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
+                .build()
+        )
         driveSyncGateway = DriveSyncEngine(
             noteDao = database.noteDao(),
-            remoteClient = DriveRestClient(),
+            remoteClient = DriveRestClient(
+                httpClient = sharedHttpClient.newBuilder()
+                    .connectTimeout(20, TimeUnit.SECONDS)
+                    .readTimeout(30, TimeUnit.SECONDS)
+                    .writeTimeout(30, TimeUnit.SECONDS)
+                    .build()
+            ),
             tokenProvider = driveAuthManager,
-            collectionDao = database.collectionDao()
+            collectionDao = database.collectionDao(),
+            onDataChanged = {
+                SamlistWidgetProvider.requestRefresh(this)
+            }
         )
         themePreferences = ThemePreferences(this)
         connectivityMonitor = ConnectivityMonitor(this) {
@@ -93,7 +139,18 @@ class SamlistApplication : Application() {
         )
 
         appScope.launch {
-            noteRepository.seedStarterNotesIfEmpty()
+            val prefs = getSharedPreferences("samlist_app_prefs", Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("has_seeded_starter_notes", false)) {
+                noteRepository.seedStarterNotesIfEmpty()
+                prefs.edit().putBoolean("has_seeded_starter_notes", true).apply()
+            }
+            // Reschedule upcoming alarms after process restart or app update
+            val now = System.currentTimeMillis()
+            database.noteDao().getNotesWithUpcomingReminders(now).forEach { entity ->
+                if (!entity.toDomain().isArchived) {
+                    entity.reminderAt?.let { reminderScheduler.schedule(entity.id, it) }
+                }
+            }
             storeGeofenceManager.refreshGeofences()
             if (driveAuthManager.accountState.value.isConnected) {
                 DriveSyncScheduler.schedulePeriodicSync(this@SamlistApplication)

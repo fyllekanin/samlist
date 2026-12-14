@@ -7,9 +7,10 @@ import android.net.NetworkCapabilities
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 
 /**
- * Observes device internet availability so Samlist can show a calm "Offline · saved locally"
+ * Observes validated internet availability so Samlist can show a calm "Offline · saved locally"
  * indicator in store basements and quietly resume sync once connectivity returns.
  */
 class ConnectivityMonitor(
@@ -26,9 +27,7 @@ class ConnectivityMonitor(
         runCatching {
             connectivityManager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
-                    val wasOffline = !_isOnline.value
-                    _isOnline.value = true
-                    if (wasOffline) onBackOnline()
+                    updateOnlineState(checkCurrentlyOnline())
                 }
 
                 override fun onLost(network: Network) {
@@ -36,12 +35,17 @@ class ConnectivityMonitor(
                 }
 
                 override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-                    val hasNet = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                    val wasOffline = !_isOnline.value
-                    _isOnline.value = hasNet
-                    if (hasNet && wasOffline) onBackOnline()
+                    val hasNet = isValidatedInternet(networkCapabilities)
+                    updateOnlineState(hasNet)
                 }
             })
+        }
+    }
+
+    private fun updateOnlineState(nowOnline: Boolean) {
+        val wasOnline = _isOnline.getAndUpdate { nowOnline }
+        if (!wasOnline && nowOnline) {
+            onBackOnline()
         }
     }
 
@@ -49,7 +53,12 @@ class ConnectivityMonitor(
         return runCatching {
             val active = connectivityManager.activeNetwork ?: return false
             val caps = connectivityManager.getNetworkCapabilities(active) ?: return false
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            isValidatedInternet(caps)
         }.getOrDefault(true)
+    }
+
+    private fun isValidatedInternet(caps: NetworkCapabilities): Boolean {
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 }

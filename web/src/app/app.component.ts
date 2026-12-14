@@ -98,17 +98,14 @@ import { ThemeService } from './services/theme.service';
 
       <router-outlet />
 
-      <footer
-        class="site-footer"
-        [class.site-footer-has-mobile-nav]="isHomeRoute() && store.showWorkspace() && !store.activeCollection()"
-      >
+      <footer class="site-footer">
         <div class="site-footer-inner">
           <span>{{ i18n.t().footerServerless }}</span>
           <div class="footer-links">
             @if (store.showWorkspace() && store.notes().length > 0) {
-              <a href="javascript:void(0)" (click)="store.exportAllMarkdown()">
+              <button type="button" class="link-btn" (click)="store.exportAllMarkdown()">
                 {{ i18n.t().exportAllMd }}
-              </a>
+              </button>
             }
             <a href="https://github.com/fyllekanin/samlist/releases/latest" target="_blank" rel="noopener noreferrer">
               {{ i18n.t().footerDownloadAndroid }}
@@ -191,6 +188,8 @@ import { ThemeService } from './services/theme.service';
         <sl-share-modal
           [title]="i18n.t().shareNoteTitle"
           [sharedWith]="note.sharedWith"
+          [suggestedEmails]="store.suggestedShareEmails()"
+          [readOnly]="note.shareDirection === 'shared_with_me'"
           (addEmail)="store.shareNoteWithEmail(note, $event.email, $event.role)"
           (removeEmail)="store.revokeNoteShare(note, $event)"
           (close)="store.sharingNoteId.set(null)"
@@ -202,6 +201,8 @@ import { ThemeService } from './services/theme.service';
           [title]="i18n.t().shareCollectionTitle"
           [hint]="i18n.t().shareCollectionHint"
           [sharedWith]="col.sharedWith"
+          [suggestedEmails]="store.suggestedShareEmails()"
+          [readOnly]="col.shareDirection === 'shared_with_me'"
           (addEmail)="store.shareCollectionWithEmail(col, $event.email, $event.role)"
           (removeEmail)="store.revokeCollectionShare(col, $event)"
           (close)="store.sharingCollectionId.set(null)"
@@ -233,20 +234,23 @@ export class AppComponent {
       return;
     }
 
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+    const hasSubModal = Boolean(this.store.sharingNoteId() || this.store.sharingCollectionId() || this.showCreateMenu());
+
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && !hasSubModal && !this.store.editingNoteId()) {
       event.preventDefault();
       this.searchInput()?.nativeElement.focus();
       return;
     }
 
-    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && this.store.editingNoteId()) {
+    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && this.store.editingNoteId() && !hasSubModal) {
       event.preventDefault();
       this.store.closeEditor();
     }
   }
 
   isHomeRoute(): boolean {
-    return this.router.url === '/' || this.router.url === '';
+    const path = this.router.url.split(/[?#]/)[0];
+    return path === '/' || path === '';
   }
 
   goHome(): void {

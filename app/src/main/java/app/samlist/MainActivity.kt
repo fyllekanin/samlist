@@ -38,7 +38,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        captureIncomingIntent(intent)
+        if (savedInstanceState == null) {
+            captureIncomingIntent(intent)
+        }
 
         val app = application as SamlistApplication
 
@@ -97,6 +99,8 @@ class MainActivity : AppCompatActivity() {
                     geofenceManager = app.storeGeofenceManager,
                     nearbyStoreFinder = app.nearbyStoreFinder,
                     themePreferences = app.themePreferences,
+                    appUpdateChecker = app.appUpdateChecker,
+                    livePresenceClientFactory = app::createLivePresenceClient,
                     isOnline = isOnline,
                     deepLinkNoteId = deepLinkNoteId,
                     onConsumeDeepLink = { pendingOpenNoteId.value = null },
@@ -121,6 +125,9 @@ class MainActivity : AppCompatActivity() {
                     onDisconnectGoogleDrive = {
                         DriveSyncScheduler.cancelAll(this@MainActivity)
                         app.driveAuthManager.disconnect()
+                        scope.launch {
+                            app.noteRepository.clearDriveMetadataOnDisconnect()
+                        }
                     }
                 )
             }
@@ -129,6 +136,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         captureIncomingIntent(intent)
     }
 
@@ -137,6 +145,8 @@ class MainActivity : AppCompatActivity() {
         val noteId = intent.getStringExtra(NotificationHelper.EXTRA_NOTE_ID)
         if (!noteId.isNullOrBlank()) {
             pendingOpenNoteId.value = noteId
+            setIntent(Intent(this, MainActivity::class.java))
+            return
         }
         if (intent.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
             val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
@@ -144,23 +154,27 @@ class MainActivity : AppCompatActivity() {
                 val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim()?.takeIf { it.isNotEmpty() }
                 pendingSharedText.value = SharedIncomingText(subject = subject, text = sharedText)
             }
+            setIntent(Intent(this, MainActivity::class.java))
             return
         }
         val app = application as? SamlistApplication ?: return
         when (intent.action) {
             ACTION_NEW_CHECKLIST -> {
+                setIntent(Intent(this, MainActivity::class.java))
                 lifecycleScope.launch {
                     val note = app.noteRepository.createNote(type = NoteType.CHECKLIST)
                     pendingOpenNoteId.value = note.id
                 }
             }
             ACTION_NEW_NOTE -> {
+                setIntent(Intent(this, MainActivity::class.java))
                 lifecycleScope.launch {
                     val note = app.noteRepository.createNote(type = NoteType.TEXT)
                     pendingOpenNoteId.value = note.id
                 }
             }
             ACTION_OPEN_GROCERY -> {
+                setIntent(Intent(this, MainActivity::class.java))
                 lifecycleScope.launch {
                     val featuredId = app.noteRepository.findFeaturedGroceryOrPinnedNoteId()
                     if (featuredId != null) {

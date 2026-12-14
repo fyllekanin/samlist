@@ -1,13 +1,88 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Simple clean note/checklist glyph -->
+
+    <!-- Bottom sheet: Cyan / Turquoise -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M34,28h40c3.3,0 6,2.7 6,6v40c0,3.3 -2.7,6 -6,6H34c-3.3,0 -6,-2.7 -6,-6V34c0,-3.3 2.7,-6 6,-6z" />
+        android:pathData="M54,48 L80,63.5 C82,64.7 82,67.3 80,68.5 L56.5,82.5 C55,83.4 53,83.4 51.5,82.5 L28,68.5 C26,67.3 26,64.7 28,63.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="81"
+                android:endY="72"
+                android:startX="27"
+                android:startY="58"
+                android:type="linear">
+                <item android:color="#3CC8E8" android:offset="0.0" />
+                <item android:color="#49E6CE" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Middle sheet shadow -->
     <path
-        android:fillColor="#2E6B5E"
-        android:pathData="M38,44l4,4 8,-8 -2,-2 -6,6 -2,-2zM54,43h16v3H54zM38,57l4,4 8,-8 -2,-2 -6,6 -2,-2zM54,56h16v3H54zM38,69h6v3h-6zM54,69h16v3H54z" />
+        android:fillColor="#261A5299"
+        android:pathData="M54,45 L77,58.5 C78.5,59.4 78.5,61.6 77,62.5 L56.2,74.8 C54.8,75.6 53.2,75.6 51.8,74.8 L31,62.5 C29.5,61.6 29.5,59.4 31,58.5 Z" />
+
+    <!-- Middle sheet: Royal Cobalt Blue -->
+    <path
+        android:pathData="M54,38 L80,53.5 C82,54.7 82,57.3 80,58.5 L56.5,72.5 C55,73.4 53,73.4 51.5,72.5 L28,58.5 C26,57.3 26,54.7 28,53.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="81"
+                android:endY="62"
+                android:startX="27"
+                android:startY="48"
+                android:type="linear">
+                <item android:color="#4169E8" android:offset="0.0" />
+                <item android:color="#3A7BF0" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Top sheet shadow -->
+    <path
+        android:fillColor="#331E0C54"
+        android:pathData="M54,35 L76.5,48.5 C78,49.4 78,51.6 76.5,52.5 L56.2,64.6 C54.8,65.4 53.2,65.4 51.8,64.6 L31.5,52.5 C30,51.6 30,49.4 31.5,48.5 Z" />
+
+    <!-- Top sheet: Deep Violet -> Vivid Purple with subtle curled right corner -->
+    <path
+        android:pathData="M51.5,25.5 C53,24.6 55,24.6 56.5,25.5 L76.5,37.4 C79.8,39.4 81.2,44.2 78.6,47.8 C76.6,50.5 73.2,52.5 69.2,54.9 L56.5,62.5 C55,63.4 53,63.4 51.5,62.5 L28,48.5 C26,47.3 26,44.7 28,43.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="79"
+                android:endY="54"
+                android:startX="28"
+                android:startY="32"
+                android:type="linear">
+                <item android:color="#490F9E" android:offset="0.0" />
+                <item android:color="#7B1FD6" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Curled corner highlight on right edge of top sheet -->
+    <path
+        android:pathData="M71.5,42.5 C75.2,40.8 78.5,41.4 79.6,44.4 C79.1,46.4 77.6,48.5 74.6,50.8 C73.7,47.6 72.8,44.7 71.5,42.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="79.5"
+                android:endY="48"
+                android:startX="71.5"
+                android:startY="42.5"
+                android:type="linear">
+                <item android:color="#B388FF" android:offset="0.0" />
+                <item android:color="#8F38EA" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Crisp white list lines on top sheet -->
+    <path
+        android:pathData="M37.5,43.5 L56.5,32.2 M42.2,46.3 L61.2,35.0 M46.9,49.1 L65.9,37.8 M51.6,51.9 L63.0,45.1"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.4" />
 </vector>

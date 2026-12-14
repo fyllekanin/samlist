@@ -164,7 +164,7 @@
     <string name="reminder_sheet_title">Påminnelser &amp; butiksnotis</string>
     <string name="reminder_category_label">Kategori på listan</string>
     <string name="reminder_store_toggle_title">Meddela när jag kommer till butiken</string>
-    <string name="reminder_store_toggle_subtitle">Skickar notis när du går in i en sparad %1$s (bara om saker finns kvar).</string>
+    <string name="reminder_store_toggle_subtitle">Skickar notis när du kommer till en sparad plats (%1$s), bara om saker finns kvar.</string>
     <string name="reminder_store_pick_category_hint">Välj en kategori ovan (t.ex. Matbutik) för att aktivera platsnotiser.</string>
     <string name="reminder_manage_stores_button">Hantera sparade butiker (%1$d)</string>
     <string name="reminder_time_section_title">Tidspåminnelse</string>
@@ -232,7 +232,7 @@
     <string name="aisle_hygiene_home">Hygien &amp; hem</string>
     <string name="aisle_other">Övrigt</string>
 
-    <string name="grocery_group_by_aisle">Gruppera avdelning</string>
+    <string name="grocery_group_by_aisle">Gruppera per avdelning</string>
     <string name="grocery_quick_add_toggle">Favoriter &amp; påfyllning</string>
     <string name="grocery_running_low_label">Börjar ta slut?</string>
     <string name="grocery_favorites_label">Favoriter</string>
@@ -349,8 +349,8 @@
     <string name="snackbar_nudge_sent">Meddelade alla som tittar på listan!</string>
     <string name="share_role_editor">Kan redigera</string>
     <string name="share_role_viewer">Endast läsa</string>
-    <string name="menu_send_to_list">Skicka varor till lista…</string>
-    <string name="send_to_list_title">Skicka varor till lista</string>
+    <string name="menu_send_to_list">Skicka rader till lista…</string>
+    <string name="send_to_list_title">Skicka rader till lista</string>
     <string name="send_to_list_subtitle">Omarkerade rader läggs smidigt till i vald lista.</string>
     <string name="snackbar_sent_to_list">Skickade %1$d rader till %2$s</string>
     <string name="menu_archive_note">Arkivera</string>
@@ -372,4 +372,17 @@
     <string name="shortcut_new_note_long">Skapa en ny textanteckning</string>
     <string name="shortcut_grocery_short">Inköpslista</string>
     <string name="shortcut_grocery_long">Öppna din inköps- eller fästa lista</string>
+
+    <!-- v1.3.0: Accessibility, read-only, delete confirmation, unified view & share history -->
+    <string name="action_close">Stäng</string>
+    <string name="filter_all_lists">Alla (%1$d)</string>
+    <string name="filter_shared_only">Delade (%1$d)</string>
+    <string name="share_recent_recipients">Tidigare delade med</string>
+    <string name="editor_view_only_banner">Endast läsa — du kan se listan, men bara redigerare kan ändra den.</string>
+    <string name="editor_archived_banner">Den här anteckningen är arkiverad.</string>
+    <string name="editor_apply_raw_mode">Använd &amp; stäng råläge</string>
+    <string name="confirm_delete_title">Ta bort anteckningen?</string>
+    <string name="confirm_delete_note_body">Anteckningen tas bort från Samlist och filen på Google Drive flyttas till papperskorgen.</string>
+    <string name="confirm_delete_collection_title">Ta bort samlingen?</string>
+    <string name="confirm_delete_collection_body">Samlingsmappen tas bort, men alla listor inuti behålls som fristående listor.</string>
 </resources>

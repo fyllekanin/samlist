@@ -12,8 +12,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -152,6 +156,7 @@ fun HomeScreen(
     geofenceManager: StoreGeofenceManager,
     nearbyStoreFinder: NearbyStoreFinder,
     themePreferences: ThemePreferences,
+    appUpdateChecker: AppUpdateChecker,
     isOnline: Boolean,
     pendingSharedText: SharedIncomingText?,
     onConsumeSharedText: () -> Unit,
@@ -172,13 +177,17 @@ fun HomeScreen(
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showStoresSheet by remember { mutableStateOf(false) }
     var isManualRefreshing by remember { mutableStateOf(false) }
-    var dismissedDriveOnboarding by remember { mutableStateOf(false) }
+    val onboardingPrefs = remember(context) {
+        context.getSharedPreferences("samlist_app_prefs", android.content.Context.MODE_PRIVATE)
+    }
+    var dismissedDriveOnboarding by remember {
+        mutableStateOf(onboardingPrefs.getBoolean("dismissed_drive_onboarding", false))
+    }
     var archivedExpanded by remember { mutableStateOf(false) }
-    val updateChecker = remember { AppUpdateChecker() }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        availableUpdate = updateChecker.checkForUpdate(context)
+        availableUpdate = appUpdateChecker.checkForUpdate(context)
     }
 
     androidx.compose.runtime.LaunchedEffect(uiState.driveAccount.isSyncing) {
@@ -205,6 +214,12 @@ fun HomeScreen(
                         )
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_launcher_foreground),
+                                contentDescription = null,
+                                modifier = Modifier.size(34.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = stringResource(R.string.app_name),
                                 style = MaterialTheme.typography.headlineSmall
@@ -254,51 +269,6 @@ fun HomeScreen(
                 }
             )
         },
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = uiState.selectedTab == HomeTab.SHARED,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.selectTab(HomeTab.SHARED)
-                    },
-                    icon = {
-                        BadgedBox(
-                            badge = {
-                                if (uiState.sharedCount > 0) {
-                                    Badge { Text("${uiState.sharedCount}") }
-                                }
-                            }
-                        ) {
-                            Icon(Icons.Default.Group, contentDescription = stringResource(R.string.tab_shared))
-                        }
-                    },
-                    label = { Text(stringResource(HomeTab.SHARED.labelRes)) }
-                )
-                NavigationBarItem(
-                    selected = uiState.selectedTab == HomeTab.PERSONAL,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.selectTab(HomeTab.PERSONAL)
-                    },
-                    icon = {
-                        Icon(Icons.Default.Person, contentDescription = stringResource(R.string.tab_personal))
-                    },
-                    label = { Text(stringResource(HomeTab.PERSONAL.labelRes)) }
-                )
-                NavigationBarItem(
-                    selected = uiState.selectedTab == HomeTab.ALL,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.selectTab(HomeTab.ALL)
-                    },
-                    icon = {
-                        Icon(Icons.Default.FolderOpen, contentDescription = stringResource(R.string.tab_all))
-                    },
-                    label = { Text(stringResource(HomeTab.ALL.labelRes)) }
-                )
-            }
-        },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = {
@@ -340,12 +310,48 @@ fun HomeScreen(
                     }
                 }
             }
+            if (uiState.sharedCount > 0 && uiState.searchQuery.isBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = uiState.selectedTab == HomeTab.ALL,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.selectTab(HomeTab.ALL)
+                        },
+                        label = { Text(stringResource(R.string.filter_all_lists, uiState.totalCount)) }
+                    )
+                    FilterChip(
+                        selected = uiState.selectedTab == HomeTab.SHARED,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.selectTab(
+                                if (uiState.selectedTab == HomeTab.SHARED) HomeTab.ALL else HomeTab.SHARED
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Group,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text(stringResource(R.string.filter_shared_only, uiState.sharedCount)) }
+                    )
+                }
+            }
         PullToRefreshBox(
             isRefreshing = isManualRefreshing,
             onRefresh = {
                 if (uiState.driveAccount.isConnected) {
                     isManualRefreshing = true
-                    viewModel.syncNow()
+                    viewModel.syncNow { isManualRefreshing = false }
                 } else {
                     showDriveSheet = true
                 }
@@ -411,15 +417,15 @@ fun HomeScreen(
                                         }
                                         IconButton(
                                             onClick = {
-                                                updateChecker.dismissVersion(context, update.latestVersion)
+                                                appUpdateChecker.dismissVersion(context, update.latestVersion)
                                                 availableUpdate = null
                                             },
-                                            modifier = Modifier.size(28.dp)
+                                            modifier = Modifier.size(36.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Close,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp)
+                                                contentDescription = stringResource(R.string.action_close),
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
                                     }
@@ -448,13 +454,16 @@ fun HomeScreen(
                                                 style = MaterialTheme.typography.titleSmall
                                             )
                                             IconButton(
-                                                onClick = { dismissedDriveOnboarding = true },
-                                                modifier = Modifier.size(26.dp)
+                                                onClick = {
+                                                    dismissedDriveOnboarding = true
+                                                    onboardingPrefs.edit().putBoolean("dismissed_drive_onboarding", true).apply()
+                                                },
+                                                modifier = Modifier.size(36.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.Close,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp)
+                                                    contentDescription = stringResource(R.string.action_close),
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                             }
                                         }
@@ -816,7 +825,7 @@ internal fun SwipeableNoteItem(
                 }
                 SwipeToDismissBoxValue.EndToStart -> {
                     onDelete()
-                    true
+                    false
                 }
                 SwipeToDismissBoxValue.Settled -> false
             }
@@ -922,7 +931,7 @@ private fun SwipeableCollectionItem(
                 }
                 SwipeToDismissBoxValue.EndToStart -> {
                     onDelete()
-                    true
+                    false
                 }
                 SwipeToDismissBoxValue.Settled -> false
             }
@@ -1160,16 +1169,8 @@ private fun CollectionShareBadge(collection: NoteCollection) {
     }
 
     Surface(
-        color = if (isSharedWithMe) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.secondaryContainer
-        },
-        contentColor = if (isSharedWithMe) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        },
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         shape = RoundedCornerShape(8.dp)
     ) {
         Row(
@@ -1337,7 +1338,12 @@ private fun ReceiveSharedTextBottomSheet(
                         ListItem(
                             headlineContent = {
                                 Text(
-                                    text = note.title.ifBlank { stringResource(R.string.untitled_note) },
+                                    text = note.title.ifBlank {
+                                        stringResource(
+                                            R.string.untitled_note,
+                                            stringResource(note.type.labelRes()).lowercase()
+                                        )
+                                    },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1550,7 +1556,7 @@ private fun NoteCard(
     )
     val borderColor = when {
         note.hasConflict -> MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
-        note.shareDirection == ShareDirection.SHARED_WITH_ME -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+        note.isShared -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
         else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
     }
 
@@ -1560,8 +1566,8 @@ private fun NoteCard(
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = cardBg),
-        border = BorderStroke(1.dp, borderColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(if (note.isShared || note.hasConflict) 1.5.dp else 1.dp, borderColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (note.isShared) 2.dp else 1.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -1914,16 +1920,8 @@ private fun ShareBadge(note: Note) {
     }
 
     Surface(
-        color = if (isSharedWithMe) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.secondaryContainer
-        },
-        contentColor = if (isSharedWithMe) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        },
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         shape = RoundedCornerShape(8.dp)
     ) {
         Row(

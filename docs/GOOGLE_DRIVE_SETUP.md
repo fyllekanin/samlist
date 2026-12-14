@@ -1,6 +1,6 @@
 # Setting Up Google Drive Sync for Samlist (Android & Web)
 
-Because **Samlist** has **no backend server**, both the Android app (`app.samlist`) and the Web App (`https://samlist.app`) talk directly to the Google Drive REST API v3 using the privacy-friendly **`drive.file`** scope (non-sensitive — no paid CASA security audit required).
+Because **Samlist** stores all user data directly in Google Drive (with only an ephemeral zero-storage E2E-encrypted WebSocket relay for live collaboration), both the Android app (`app.samlist`) and the Web App (`https://samlist.app`) talk directly to the Google Drive REST API v3 using the privacy-friendly **`drive.file`** scope (non-sensitive — no paid CASA security audit required).
 
 ---
 
@@ -31,10 +31,16 @@ Because **Samlist** has **no backend server**, both the Android app (`app.samlis
 2. Application type: **Android**.
 3. Fill in:
    - **Package name:** `app.samlist`
-   - **SHA-1 certificate fingerprint:** Get your debug or release keystore SHA-1 by running:
-     ```bash
-     keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep SHA1
-     ```
+   - **SHA-1 certificate fingerprints:** Create separate Android OAuth clients (all with package `app.samlist`) for each signing key you use:
+     - **Debug keystore:**
+       ```bash
+       keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep SHA1
+       ```
+     - **Release / GitHub Actions keystore:**
+       ```bash
+       keytool -list -v -keystore samlist-release.jks -alias samlist | grep SHA1
+       ```
+     - **Google Play App Signing** *(when publishing to Play Store)*: copy the **App signing key certificate SHA-1** from Play Console → Setup → App signing.
 4. Click **Create**. No client secret needs to be embedded in the Android app.
 
 ---
@@ -60,3 +66,12 @@ Because **Samlist** has **no backend server**, both the Android app (`app.samlis
      - `GOOGLE_API_KEY = <your-restricted-picker-api-key>`
      - `NODE_VERSION = 24.24.0` *(also specified in `web/.nvmrc`)*
    - Attach your custom domain (e.g. `samlist.app`) in Cloudflare Pages → Custom domains!
+
+---
+
+## 5. Ephemeral Real-Time Sync Worker (Cloudflare Workers + Durable Objects)
+1. Configure your custom domain in `sync/wrangler.toml` (`sync.samlist.app`).
+2. Add GitHub Actions repository secrets:
+   - `CLOUDFLARE_API_TOKEN` (Workers Scripts Edit + Workers Routes Edit)
+   - `CLOUDFLARE_ACCOUNT_ID`
+3. Push changes under `sync/` to `main` (or run `cd sync && npx wrangler deploy`) — verify with `curl https://sync.samlist.app/health`.

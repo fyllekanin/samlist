@@ -9,9 +9,17 @@ on:
       - '.github/workflows/deploy-sync-worker.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-sync-worker
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: sync
@@ -27,7 +35,7 @@ jobs:
 
       - name: Install dependencies & typecheck
         run: |
-          npm install
+          npm ci
           npm run typecheck
 
       - name: Deploy to Cloudflare Workers
@@ -36,3 +44,6 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: sync
+
+      - name: Verify live health endpoint
+        run: curl -fsS https://sync.samlist.app/health

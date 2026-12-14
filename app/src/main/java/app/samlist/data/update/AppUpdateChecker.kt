@@ -1,6 +1,7 @@
 package app.samlist.data.update
 
 import android.content.Context
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -33,6 +34,9 @@ class AppUpdateChecker(
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun checkForUpdate(context: Context): AppUpdateInfo? = withContext(Dispatchers.IO) {
+        // Never prompt direct APK self-updates on Google Play Store installs (Play Store policy)
+        if (isInstalledFromPlayStore(context)) return@withContext null
+
         val currentVersion = runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull().orEmpty()
@@ -106,6 +110,20 @@ class AppUpdateChecker(
             "https://api.github.com/repos/fyllekanin/samlist/releases/latest"
         const val DIRECT_APK_DOWNLOAD_URL =
             "https://github.com/fyllekanin/samlist/releases/latest/download/samlist-latest.apk"
+
+        private const val PLAY_STORE_PACKAGE = "com.android.vending"
+
+        @Suppress("DEPRECATION")
+        fun isInstalledFromPlayStore(context: Context): Boolean {
+            return runCatching {
+                val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
+                } else {
+                    context.packageManager.getInstallerPackageName(context.packageName)
+                }
+                installer == PLAY_STORE_PACKAGE
+            }.getOrDefault(false)
+        }
 
         fun isNewerVersion(latestTag: String, currentVersion: String): Boolean {
             val latest = parseSemver(latestTag)

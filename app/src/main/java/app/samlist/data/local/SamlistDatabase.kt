@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [NoteEntity::class, SavedPlaceEntity::class, GroceryHistoryEntity::class, CollectionEntity::class],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class SamlistDatabase : RoomDatabase() {
@@ -21,6 +21,12 @@ abstract class SamlistDatabase : RoomDatabase() {
     companion object {
         @Volatile
         private var instance: SamlistDatabase? = null
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Schema-compatible transition from initial v1 baseline
+            }
+        }
 
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -97,6 +103,13 @@ abstract class SamlistDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notes ADD COLUMN canEdit INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE collections ADD COLUMN canEdit INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         fun getInstance(context: Context): SamlistDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -104,7 +117,7 @@ abstract class SamlistDatabase : RoomDatabase() {
                     SamlistDatabase::class.java,
                     "samlist.db"
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { instance = it }

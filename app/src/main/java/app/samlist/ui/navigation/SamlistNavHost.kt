@@ -16,6 +16,8 @@ import app.samlist.SharedIncomingText
 import app.samlist.data.location.NearbyStoreFinder
 import app.samlist.data.location.StoreGeofenceManager
 import app.samlist.data.repository.NoteRepository
+import app.samlist.data.sync.LivePresenceClient
+import app.samlist.data.update.AppUpdateChecker
 import app.samlist.ui.collection.CollectionDetailScreen
 import app.samlist.ui.collection.CollectionDetailViewModel
 import app.samlist.ui.common.ThemePreferences
@@ -35,6 +37,8 @@ fun SamlistNavHost(
     geofenceManager: StoreGeofenceManager,
     nearbyStoreFinder: NearbyStoreFinder,
     themePreferences: ThemePreferences,
+    appUpdateChecker: AppUpdateChecker,
+    livePresenceClientFactory: () -> LivePresenceClient,
     isOnline: Boolean,
     deepLinkNoteId: String?,
     onConsumeDeepLink: () -> Unit,
@@ -78,6 +82,7 @@ fun SamlistNavHost(
                 geofenceManager = geofenceManager,
                 nearbyStoreFinder = nearbyStoreFinder,
                 themePreferences = themePreferences,
+                appUpdateChecker = appUpdateChecker,
                 isOnline = isOnline,
                 pendingSharedText = pendingSharedText,
                 onConsumeSharedText = onConsumeSharedText,
@@ -139,7 +144,7 @@ fun SamlistNavHost(
         ) { backStackEntry ->
             val noteId = backStackEntry.arguments?.getString("noteId") ?: return@composable
             val editorViewModel: EditorViewModel = viewModel(
-                factory = EditorViewModel.Factory(noteId, repository)
+                factory = EditorViewModel.Factory(noteId, repository, livePresenceClientFactory)
             )
             EditorScreen(
                 viewModel = editorViewModel,

@@ -2,6 +2,7 @@ package app.samlist.data.location
 
 import app.samlist.data.model.DiscoveredStore
 import app.samlist.data.model.NoteCategory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -89,6 +90,8 @@ class NearbyStoreFinder(
                     val parsed = parseOverpassJson(raw, latitude, longitude, category)
                     return@withContext Result.success(parsed)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 // Try the next Overpass mirror cleanly
             }
@@ -98,6 +101,8 @@ class NearbyStoreFinder(
         try {
             val nominatimStores = searchNominatimFallback(latitude, longitude, category, radiusMeters)
             return@withContext Result.success(nominatimStores)
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             // Fall through to clean user-facing error
         }
@@ -257,8 +262,9 @@ class NearbyStoreFinder(
                 """["shop"="convenience"]"""
             )
         }
-        val latStr = String.format(Locale.US, "%.6f", lat)
-        val lonStr = String.format(Locale.US, "%.6f", lon)
+        // Round to ~110 m precision so exact device GPS coordinates are never transmitted
+        val latStr = String.format(Locale.US, "%.3f", lat)
+        val lonStr = String.format(Locale.US, "%.3f", lon)
         val clauses = exactFilters.joinToString("\n") { filter ->
             "  node$filter(around:$radiusMeters,$latStr,$lonStr);\n" +
                 "  way$filter(around:$radiusMeters,$latStr,$lonStr);"
@@ -267,12 +273,11 @@ class NearbyStoreFinder(
     }
 
     companion object {
-        private const val USER_AGENT = "SamlistAndroidApp/0.7 (https://samlist.app)"
+        private const val USER_AGENT = "SamlistAndroidApp/1.3 (https://samlist.app)"
         private const val NOMINATIM_ENDPOINT = "https://nominatim.openstreetmap.org/search"
 
         private val OVERPASS_ENDPOINTS = listOf(
             "https://overpass.openstreetmap.fr/api/interpreter",
-            "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
             "https://overpass-api.de/api/interpreter",
             "https://overpass.private.coffee/api/interpreter"
         )

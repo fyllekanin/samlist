@@ -34,6 +34,11 @@ data class DrivePermissionsListResponse(
 )
 
 @Serializable
+data class DriveCapabilitiesDto(
+    val canEdit: Boolean = true
+)
+
+@Serializable
 data class DriveFileDto(
     val id: String,
     val name: String = "",
@@ -46,7 +51,8 @@ data class DriveFileDto(
     val parents: List<String> = emptyList(),
     val owners: List<DriveUserDto> = emptyList(),
     val permissions: List<DrivePermissionDto> = emptyList(),
-    val properties: Map<String, String> = emptyMap()
+    val properties: Map<String, String> = emptyMap(),
+    val capabilities: DriveCapabilitiesDto? = null
 )
 
 @Serializable
@@ -71,6 +77,7 @@ data class DriveCreatePermissionRequest(
  */
 interface DriveRemoteClient {
     suspend fun getAboutUser(accessToken: String): DriveUserDto?
+    fun clearRootFolderCache() = Unit
     suspend fun getOrCreateSamlistRootFolder(accessToken: String): String? = null
     suspend fun listSamlistFiles(accessToken: String): List<DriveFileDto>
     suspend fun listSamlistCollections(accessToken: String): List<DriveFileDto> = emptyList()
@@ -108,6 +115,15 @@ interface DriveRemoteClient {
         addParentId: String?,
         removeParentId: String?
     ) = Unit
+    suspend fun moveFileParents(
+        accessToken: String,
+        fileId: String,
+        addParentId: String?,
+        removeParentId: String?,
+        targetCollectionId: String?
+    ) {
+        moveFileParents(accessToken, fileId, addParentId, removeParentId)
+    }
     suspend fun shareFileWithEmail(accessToken: String, fileId: String, email: String)
     suspend fun shareFileWithEmail(accessToken: String, fileId: String, email: String, role: String) {
         shareFileWithEmail(accessToken, fileId, email)

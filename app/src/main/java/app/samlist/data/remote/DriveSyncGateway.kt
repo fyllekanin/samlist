@@ -31,6 +31,7 @@ interface DriveSyncGateway {
         targetCollectionId: String?,
         previousCollectionId: String?
     ): Result<Unit> = Result.success(Unit)
+    fun clearCachedAccountState() = Unit
 }
 
 class LocalOnlyDriveSyncGateway : DriveSyncGateway {

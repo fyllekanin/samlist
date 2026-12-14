@@ -24,6 +24,7 @@ const STORAGE_DRIVE_CACHE_COLLECTIONS = 'samlist_drive_cache_collections_v1';
 const STORAGE_DIRTY_NOTES = 'samlist_dirty_notes_v1';
 const STORAGE_DRIVE_SESSION = 'samlist_drive_session_v1';
 const STORAGE_LAST_EMAIL = 'samlist_last_email_v1';
+const STORAGE_RECENT_SHARE_EMAILS = 'samlist_recent_share_emails_v1';
 const STORAGE_CLIENT_ID = 'samlist_google_client_id';
 const STORAGE_API_KEY = 'samlist_google_api_key';
 
@@ -73,8 +74,9 @@ export class SamlistStoreService {
   readonly liveUpdatedBy = signal<string | null>(null);
   readonly liveRowConflict = signal<LiveRowConflict | null>(null);
   readonly liveWhisper = signal<LiveWhisper | null>(null);
-  readonly peerDrafts = signal<Record<string, string>>({});
+  readonly peerDrafts = signal<Record<string, { name: string; text: string }>>({});
   readonly deletedNoteUndo = signal<Note | null>(null);
+  readonly recentShareEmails = signal<string[]>(this.loadRecentShareEmails());
 
   readonly activeCollectionId = signal<string | null>(null);
   readonly editingNoteId = signal<string | null>(null);
@@ -84,6 +86,7 @@ export class SamlistStoreService {
   readonly isConnected = computed(() => this.accessToken() !== null);
   readonly showWorkspace = computed(() => this.isConnected() || this.demoMode());
 
+  private isDriveDataLoaded = false;
   private lastLocalSaveAt = 0;
   private activeClientId = '';
   private localFocusIndex: number | null = null;
@@ -92,9 +95,26 @@ export class SamlistStoreService {
   private liveWhisperTimer: ReturnType<typeof setTimeout> | null = null;
   private editingIdleTimer: ReturnType<typeof setTimeout> | null = null;
   private undoToastTimer: ReturnType<typeof setTimeout> | null = null;
-  private pendingDriveSaveTimer: ReturnType<typeof setTimeout> | null = null;
-  private pendingDriveSaveNote: Note | null = null;
+  private readonly pendingDriveSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly inFlightNoteCreates = new Map<string, Promise<string>>();
+  private readonly inFlightColCreates = new Map<string, Promise<string>>();
   private readonly dirtyNoteIds = new Set<string>(this.loadDirtyNoteIds());
+
+  readonly suggestedShareEmails = computed(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    const add = (email: string) => {
+      const clean = email.trim().toLowerCase();
+      if (clean && clean.includes('@') && !seen.has(clean)) {
+        seen.add(clean);
+        out.push(clean);
+      }
+    };
+    for (const e of this.recentShareEmails()) add(e);
+    for (const n of this.notes()) for (const e of n.sharedWith) add(e);
+    for (const c of this.collections()) for (const e of c.sharedWith) add(e);
+    return out;
+  });
 
   readonly activeCollection = computed(() => {
     const id = this.activeCollectionId();
@@ -120,7 +140,7 @@ export class SamlistStoreService {
     const colId = this.activeCollectionId();
     if (!colId) return [];
     return this.notes()
-      .filter((n) => n.collectionId === colId)
+      .filter((n) => n.collectionId === colId && !n.parsed.isArchived)
       .sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || b.updatedAt - a.updatedAt);
   });
 
@@ -129,6 +149,15 @@ export class SamlistStoreService {
       .filter((n) => Boolean(n.parsed.isArchived))
       .sort((a, b) => b.updatedAt - a.updatedAt)
   );
+
+  readonly totalCount = computed(() => {
+    const cols = this.collections();
+    const validColIds = new Set(cols.map((c) => c.id));
+    const standalone = this.notes().filter(
+      (n) => !n.parsed.isArchived && (!n.collectionId || !validColIds.has(n.collectionId))
+    );
+    return cols.length + standalone.length;
+  });
 
   readonly sharedCount = computed(() => {
     const cols = this.collections();
@@ -140,6 +169,17 @@ export class SamlistStoreService {
       cols.filter((c) => c.shareDirection !== 'personal' || c.sharedWith.length > 0).length +
       standalone.filter((n) => n.shareDirection !== 'personal' || n.sharedWith.length > 0).length
     );
+  });
+
+  private readonly liveRoomKey = computed(() => {
+    const token = this.accessToken();
+    const note = this.editingNote();
+    const user = this.driveUser();
+    const isShared = Boolean(note && (note.shareDirection !== 'personal' || note.sharedWith.length > 0));
+    if (!token || !note?.driveFileId || !isShared) return '';
+    const displayName =
+      user?.displayName?.trim() || user?.emailAddress?.split('@')[0]?.trim() || 'Partner';
+    return `${note.driveFileId}|${displayName}`;
   });
 
   readonly visibleCollections = computed(() => {
@@ -195,7 +235,7 @@ export class SamlistStoreService {
     }
 
     effect(() => {
-      if (this.accessToken()) {
+      if (this.accessToken() || this.isDriveDataLoaded) {
         localStorage.setItem(STORAGE_DRIVE_CACHE_NOTES, JSON.stringify(this.notes()));
         localStorage.setItem(STORAGE_DRIVE_CACHE_COLLECTIONS, JSON.stringify(this.collections()));
       } else {
@@ -218,34 +258,39 @@ export class SamlistStoreService {
       }
     });
 
-    // Connect ephemeral live presence WebSocket while editing a shared synced note
-    effect((onCleanup) => {
-      const token = this.accessToken();
-      const note = this.editingNote();
-      const user = this.driveUser();
+    // Reset row conflict & peer drafts only when switching which note is open
+    effect(() => {
+      this.editingNoteId();
       this.liveRowConflict.set(null);
       this.peerDrafts.set({});
-      const isShared = Boolean(note && (note.shareDirection !== 'personal' || note.sharedWith.length > 0));
-      if (!token || !note?.driveFileId || !isShared) {
+    });
+
+    // Connect ephemeral live presence WebSocket while editing a shared synced note
+    // Depends ONLY on primitive liveRoomKey so typing never tears down the socket
+    effect((onCleanup) => {
+      const key = this.liveRoomKey();
+      if (!key) {
         this.liveSync.disconnect();
         return;
       }
-
-      const displayName =
-        user?.displayName?.trim() || user?.emailAddress?.split('@')[0]?.trim() || 'Partner';
-      void this.liveSync.connect(note.driveFileId, displayName);
+      const sep = key.indexOf('|');
+      const driveFileId = key.slice(0, sep);
+      const displayName = key.slice(sep + 1);
+      void this.liveSync.connect(driveFileId, displayName);
       onCleanup(() => {
         this.liveSync.disconnect();
       });
     });
 
     effect(() => {
-      const activeNames = new Set(this.liveSync.peers().map((p) => p.name));
+      const peers = this.liveSync.peers();
+      const activeIds = new Set(peers.map((p) => p.id));
+      const activeNames = new Set(peers.map((p) => p.name));
       this.peerDrafts.update((curr) => {
-        const next: Record<string, string> = {};
+        const next: Record<string, { name: string; text: string }> = {};
         let changed = false;
         for (const [k, v] of Object.entries(curr)) {
-          if (activeNames.has(k)) {
+          if (activeIds.has(k) || activeNames.has(v.name)) {
             next[k] = v;
           } else {
             changed = true;
@@ -285,6 +330,7 @@ export class SamlistStoreService {
 
       const cachedNotes = localStorage.getItem(STORAGE_DRIVE_CACHE_NOTES);
       const cachedCols = localStorage.getItem(STORAGE_DRIVE_CACHE_COLLECTIONS);
+      this.isDriveDataLoaded = true;
       if (cachedNotes) this.notes.set(JSON.parse(cachedNotes) as Note[]);
       if (cachedCols) this.collections.set(JSON.parse(cachedCols) as NoteCollection[]);
 
@@ -315,7 +361,7 @@ export class SamlistStoreService {
   }
 
   notesForCollection(collectionId: string): Note[] {
-    return this.notes().filter((n) => n.collectionId === collectionId);
+    return this.notes().filter((n) => n.collectionId === collectionId && !n.parsed.isArchived);
   }
 
   async connectDrive(): Promise<void> {
@@ -336,12 +382,45 @@ export class SamlistStoreService {
       const { accessToken: token, expiresIn } = await this.drive.requestAccessToken(clientId, hintEmail);
       const user = await this.drive.fetchUser(token);
       this.driveUser.set(user);
-      const remote = await this.drive.fetchAllData(token, user?.emailAddress);
-      this.collections.set(remote.collections);
-      this.notes.set(remote.notes);
+      this.isDriveDataLoaded = true;
       this.accessToken.set(token);
       this.saveSession(token, expiresIn, user, clientId);
-      this.tab.set(remote.notes.some((n) => n.shareDirection !== 'personal') ? 'shared' : 'all');
+
+      // If reconnecting to the same account with pending offline edits, flush them first
+      const sameAccount =
+        !hintEmail ||
+        !user?.emailAddress ||
+        hintEmail.toLowerCase() === user.emailAddress.trim().toLowerCase();
+      if (sameAccount && this.dirtyNoteIds.size > 0) {
+        const cachedRaw = localStorage.getItem(STORAGE_DRIVE_CACHE_NOTES);
+        if (cachedRaw && !this.notes().some((n) => this.dirtyNoteIds.has(n.id))) {
+          try {
+            this.notes.set(JSON.parse(cachedRaw) as Note[]);
+          } catch {
+            // ignore
+          }
+        }
+        await this.flushAllDirtyNotes();
+      } else if (!sameAccount) {
+        this.dirtyNoteIds.clear();
+        localStorage.removeItem(STORAGE_DIRTY_NOTES);
+      }
+
+      const remote = await this.drive.fetchAllData(token, user?.emailAddress);
+      const stillDirty = this.dirtyNoteIds;
+      const localById = new Map(this.notes().map((n) => [n.id, n]));
+      const mergedNotes = remote.notes.map((rn) =>
+        stillDirty.has(rn.id) && localById.has(rn.id) ? localById.get(rn.id)! : rn
+      );
+      for (const dirtyId of stillDirty) {
+        const localOnly = localById.get(dirtyId);
+        if (localOnly && !mergedNotes.some((n) => n.id === dirtyId)) {
+          mergedNotes.unshift(localOnly);
+        }
+      }
+      this.collections.set(remote.collections);
+      this.notes.set(mergedNotes);
+      this.tab.set('all');
     } catch (err) {
       this.handleDriveError(err, 'Google Drive sign-in failed.');
     } finally {
@@ -380,7 +459,7 @@ export class SamlistStoreService {
 
   sendLiveOp(op: LiveOp): void {
     const note = this.editingNote();
-    if (!note) return;
+    if (!note || note.canEdit === false) return;
     const isShared = note.shareDirection !== 'personal' || note.sharedWith.length > 0;
     if (this.accessToken() && isShared && this.liveSync.connected()) {
       void this.liveSync.sendOp(op);
@@ -389,7 +468,7 @@ export class SamlistStoreService {
 
   setLiveDraftActivity(draftText: string, focused: boolean): void {
     const note = this.editingNote();
-    if (!note) return;
+    if (!note || note.canEdit === false) return;
     const isShared = note.shareDirection !== 'personal' || note.sharedWith.length > 0;
     if (!this.accessToken() || !isShared) return;
 
@@ -406,7 +485,7 @@ export class SamlistStoreService {
     this.localFocusIndex = focusIndex;
     this.localFocusPlainText = focusLine !== null;
     const note = this.editingNote();
-    if (!note) return;
+    if (!note || note.canEdit === false) return;
     const isShared = note.shareDirection !== 'personal' || note.sharedWith.length > 0;
     if (this.accessToken() && isShared) {
       this.liveSync.setPresence(focusIndex !== null || focusLine !== null, focusIndex, focusLine);
@@ -591,12 +670,13 @@ export class SamlistStoreService {
       }
       case 'draft': {
         const text = op.text?.trim() ?? '';
+        const draftKey = incoming.clientId || incoming.by;
         this.peerDrafts.update((curr) => {
           const next = { ...curr };
           if (!text) {
-            delete next[incoming.by];
+            delete next[draftKey];
           } else {
-            next[incoming.by] = text;
+            next[draftKey] = { name: incoming.by, text };
           }
           return next;
         });
@@ -608,9 +688,11 @@ export class SamlistStoreService {
           nextItems = [...nextItems, { id: makeId(), text: cleaned, isChecked: Boolean(op.checked) }];
           changed = true;
           whisper = { text: t.liveAdded(incoming.by, cleaned), isNudge: false };
+          const draftKey = incoming.clientId || incoming.by;
           this.peerDrafts.update((curr) => {
-            if (!(incoming.by in curr)) return curr;
+            if (!(draftKey in curr) && !(incoming.by in curr)) return curr;
             const next = { ...curr };
+            delete next[draftKey];
             delete next[incoming.by];
             return next;
           });
@@ -722,11 +804,15 @@ export class SamlistStoreService {
 
   private async pullOpenNoteSilently(openNoteId: string, updatedBy: string | null): Promise<void> {
     const token = this.accessToken();
-    if (!token || this.syncing()) return;
+    if (!token || !this.isOnline() || this.syncing()) return;
+    if (this.dirtyNoteIds.has(openNoteId) || this.pendingDriveSaveTimers.has(openNoteId)) return;
     if (Date.now() - this.lastLocalSaveAt < 1800) return;
 
     const currentNote = this.notes().find((n) => n.id === openNoteId);
-    if (!currentNote?.driveFileId) return;
+    const isShared = Boolean(
+      currentNote && (currentNote.shareDirection !== 'personal' || currentNote.sharedWith.length > 0)
+    );
+    if (!currentNote?.driveFileId || !isShared) return;
 
     try {
       const latest = await this.drive.fetchSingleNote(
@@ -781,7 +867,7 @@ export class SamlistStoreService {
       this.syncing.set(true);
       await Promise.all(picked.map((item) => this.drive.ensurePickedItemTagged(token, item)));
       await this.refreshDrive();
-      this.tab.set('shared');
+      this.tab.set('all');
       this.importFlowRequested.set(false);
       this.syncNotice.set(this.i18n.t().importSharedDone(picked.length));
     } catch (err) {
@@ -797,17 +883,35 @@ export class SamlistStoreService {
       this.drive.revokeAccessToken(token);
     }
     this.drive.clearRootFolderCache();
+    this.liveSync.disconnect();
+    for (const timer of this.pendingDriveSaveTimers.values()) clearTimeout(timer);
+    this.pendingDriveSaveTimers.clear();
+    this.inFlightNoteCreates.clear();
+    this.inFlightColCreates.clear();
+    if (this.liveBadgeTimer) clearTimeout(this.liveBadgeTimer);
+    if (this.liveWhisperTimer) clearTimeout(this.liveWhisperTimer);
+    if (this.editingIdleTimer) clearTimeout(this.editingIdleTimer);
+    if (this.undoToastTimer) clearTimeout(this.undoToastTimer);
+
     localStorage.removeItem(STORAGE_DRIVE_SESSION);
     localStorage.removeItem(STORAGE_DRIVE_CACHE_NOTES);
     localStorage.removeItem(STORAGE_DRIVE_CACHE_COLLECTIONS);
     localStorage.removeItem(STORAGE_DIRTY_NOTES);
+    localStorage.removeItem(STORAGE_LAST_EMAIL);
     this.dirtyNoteIds.clear();
+    this.isDriveDataLoaded = false;
     this.accessToken.set(null);
     this.driveUser.set(null);
     this.demoMode.set(false);
     this.syncError.set(null);
     this.syncNotice.set(null);
+    this.liveWhisper.set(null);
+    this.liveRowConflict.set(null);
+    this.peerDrafts.set({});
+    this.deletedNoteUndo.set(null);
     this.editingNoteId.set(null);
+    this.sharingNoteId.set(null);
+    this.sharingCollectionId.set(null);
     this.activeCollectionId.set(null);
     this.notes.set(this.loadInitialNotes());
     this.collections.set(this.loadInitialCollections());
@@ -826,6 +930,7 @@ export class SamlistStoreService {
       rawMarkdown: raw,
       parsed: parseMarkdown(raw, type),
       isPinned: false,
+      canEdit: true,
       shareDirection: parentCol?.shareDirection ?? 'personal',
       ownerName: parentCol?.ownerName ?? 'You',
       sharedWith: parentCol?.sharedWith ?? [],
@@ -840,8 +945,7 @@ export class SamlistStoreService {
       this.markDirty(newNote.id);
       if (!this.isOnline()) return;
       try {
-        const driveId = await this.drive.saveNote(token, newNote, parentCol?.driveFolderId);
-        this.notes.update((prev) => prev.map((n) => (n.id === newNote.id ? { ...n, driveFileId: driveId } : n)));
+        await this.ensureNoteDriveFileId(token, newNote);
         this.clearDirty(newNote.id);
       } catch (err) {
         this.handleDriveError(err, 'Upload failed.');
@@ -857,6 +961,7 @@ export class SamlistStoreService {
       title: cleanTitle,
       color: 'default',
       isPinned: false,
+      canEdit: true,
       shareDirection: 'personal',
       ownerName: 'You',
       sharedWith: [],
@@ -867,10 +972,9 @@ export class SamlistStoreService {
     this.activeCollectionId.set(col.id);
 
     const token = this.accessToken();
-    if (token) {
+    if (token && this.isOnline()) {
       try {
-        const folderId = await this.drive.saveCollection(token, col);
-        this.collections.update((prev) => prev.map((c) => (c.id === col.id ? { ...c, driveFolderId: folderId } : c)));
+        await this.ensureCollectionDriveFolderId(token, col);
       } catch (err) {
         this.handleDriveError(err, 'Folder creation failed.');
       }
@@ -878,8 +982,9 @@ export class SamlistStoreService {
   }
 
   saveNote(updated: Note, immediate = false): void {
+    if (updated.canEdit === false) return;
     this.lastLocalSaveAt = Date.now();
-    this.notes.update((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
+    this.notes.update((prev) => prev.map((n) => (n.id === updated.id ? { ...updated, driveFileId: updated.driveFileId ?? n.driveFileId } : n)));
     const isShared = updated.shareDirection !== 'personal' || updated.sharedWith.length > 0;
     if (isShared && this.liveSync.connected()) {
       this.liveSync.setEditing(true);
@@ -890,52 +995,65 @@ export class SamlistStoreService {
     if (!this.accessToken()) return;
 
     this.markDirty(updated.id);
-    this.pendingDriveSaveNote = updated;
-    if (this.pendingDriveSaveTimer) {
-      clearTimeout(this.pendingDriveSaveTimer);
-      this.pendingDriveSaveTimer = null;
+    const existingTimer = this.pendingDriveSaveTimers.get(updated.id);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      this.pendingDriveSaveTimers.delete(updated.id);
     }
 
     if (!this.isOnline()) return;
 
     if (immediate) {
-      void this.flushPendingNoteSave();
+      void this.flushNoteSaveById(updated.id, true);
     } else {
-      this.pendingDriveSaveTimer = setTimeout(() => {
-        this.pendingDriveSaveTimer = null;
-        void this.flushPendingNoteSave();
+      const timer = setTimeout(() => {
+        this.pendingDriveSaveTimers.delete(updated.id);
+        void this.flushNoteSaveById(updated.id, true);
       }, 900);
+      this.pendingDriveSaveTimers.set(updated.id, timer);
     }
   }
 
-  async flushPendingNoteSave(): Promise<void> {
-    if (this.pendingDriveSaveTimer) {
-      clearTimeout(this.pendingDriveSaveTimer);
-      this.pendingDriveSaveTimer = null;
+  async flushPendingNoteSave(noteId?: string): Promise<void> {
+    if (noteId) {
+      const t = this.pendingDriveSaveTimers.get(noteId);
+      if (t) {
+        clearTimeout(t);
+        this.pendingDriveSaveTimers.delete(noteId);
+      }
+      await this.flushNoteSaveById(noteId, true);
+      return;
     }
-    const toSave = this.pendingDriveSaveNote;
-    this.pendingDriveSaveNote = null;
-    if (!toSave) return;
+    const ids = Array.from(this.pendingDriveSaveTimers.keys());
+    for (const id of ids) {
+      const t = this.pendingDriveSaveTimers.get(id);
+      if (t) clearTimeout(t);
+      this.pendingDriveSaveTimers.delete(id);
+      await this.flushNoteSaveById(id, true);
+    }
+  }
 
+  private async flushNoteSaveById(noteId: string, notifyLive: boolean): Promise<void> {
     const token = this.accessToken();
     if (!token || !this.isOnline()) return;
-
-    await this.pushSingleNoteToDrive(token, toSave, true);
+    const latest = this.notes().find((n) => n.id === noteId);
+    if (!latest || latest.canEdit === false) {
+      this.clearDirty(noteId);
+      return;
+    }
+    await this.pushSingleNoteToDrive(token, latest, notifyLive);
   }
 
   async flushAllDirtyNotes(): Promise<void> {
-    if (this.pendingDriveSaveTimer) {
-      clearTimeout(this.pendingDriveSaveTimer);
-      this.pendingDriveSaveTimer = null;
-    }
-    this.pendingDriveSaveNote = null;
+    for (const timer of this.pendingDriveSaveTimers.values()) clearTimeout(timer);
+    this.pendingDriveSaveTimers.clear();
     const token = this.accessToken();
     if (!token || !this.isOnline() || this.dirtyNoteIds.size === 0) return;
 
     const ids = Array.from(this.dirtyNoteIds);
     for (const id of ids) {
       const note = this.notes().find((n) => n.id === id);
-      if (!note) {
+      if (!note || note.canEdit === false) {
         this.clearDirty(id);
         continue;
       }
@@ -943,14 +1061,65 @@ export class SamlistStoreService {
     }
   }
 
+  private async ensureNoteDriveFileId(token: string, note: Note): Promise<string> {
+    const latest = this.notes().find((n) => n.id === note.id) ?? note;
+    if (latest.driveFileId) return latest.driveFileId;
+    const existing = this.inFlightNoteCreates.get(note.id);
+    if (existing) return existing;
+
+    const parentCol = this.collections().find((c) => c.id === latest.collectionId);
+    const promise = this.drive
+      .saveNote(token, latest, parentCol?.driveFolderId)
+      .then((driveId) => {
+        this.notes.update((prev) => prev.map((n) => (n.id === note.id ? { ...n, driveFileId: driveId } : n)));
+        return driveId;
+      })
+      .finally(() => {
+        this.inFlightNoteCreates.delete(note.id);
+      });
+    this.inFlightNoteCreates.set(note.id, promise);
+    return promise;
+  }
+
+  private async ensureCollectionDriveFolderId(token: string, col: NoteCollection): Promise<string> {
+    const latest = this.collections().find((c) => c.id === col.id) ?? col;
+    if (latest.driveFolderId) return latest.driveFolderId;
+    const existing = this.inFlightColCreates.get(col.id);
+    if (existing) return existing;
+
+    const promise = this.drive
+      .saveCollection(token, latest)
+      .then((folderId) => {
+        this.collections.update((prev) => prev.map((c) => (c.id === col.id ? { ...c, driveFolderId: folderId } : c)));
+        return folderId;
+      })
+      .finally(() => {
+        this.inFlightColCreates.delete(col.id);
+      });
+    this.inFlightColCreates.set(col.id, promise);
+    return promise;
+  }
+
   private async pushSingleNoteToDrive(token: string, toSave: Note, notifyLive: boolean): Promise<void> {
     try {
+      const inFlight = this.inFlightNoteCreates.get(toSave.id);
+      if (inFlight) {
+        await inFlight.catch(() => {});
+      }
       const latestLocal = this.notes().find((n) => n.id === toSave.id) ?? toSave;
-      const mergedToSave: Note = { ...toSave, driveFileId: toSave.driveFileId ?? latestLocal.driveFileId };
-      const parentCol = this.collections().find((c) => c.id === mergedToSave.collectionId);
-      const driveId = await this.drive.saveNote(token, mergedToSave, parentCol?.driveFolderId);
+      if (latestLocal.canEdit === false) {
+        this.clearDirty(latestLocal.id);
+        return;
+      }
+      const mergedToSave: Note = {
+        ...latestLocal,
+        driveFileId: latestLocal.driveFileId ?? toSave.driveFileId,
+      };
       if (!mergedToSave.driveFileId) {
-        this.notes.update((prev) => prev.map((n) => (n.id === mergedToSave.id ? { ...n, driveFileId: driveId } : n)));
+        await this.ensureNoteDriveFileId(token, mergedToSave);
+      } else {
+        const parentCol = this.collections().find((c) => c.id === mergedToSave.collectionId);
+        await this.drive.saveNote(token, mergedToSave, parentCol?.driveFolderId);
       }
       this.clearDirty(mergedToSave.id);
       if (notifyLive) {
@@ -964,6 +1133,13 @@ export class SamlistStoreService {
         }
       }
     } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('HTTP 403')) {
+        // View-only remote file: stop retrying and mark read-only locally
+        this.clearDirty(toSave.id);
+        this.notes.update((prev) => prev.map((n) => (n.id === toSave.id ? { ...n, canEdit: false } : n)));
+        return;
+      }
       this.markDirty(toSave.id);
       this.handleDriveError(err, 'Save failed.');
     }
@@ -998,7 +1174,8 @@ export class SamlistStoreService {
   }
 
   closeEditor(): void {
-    void this.flushPendingNoteSave();
+    const id = this.editingNoteId();
+    if (id) void this.flushPendingNoteSave(id);
     this.editingNoteId.set(null);
   }
 
@@ -1015,7 +1192,13 @@ export class SamlistStoreService {
     const token = this.accessToken();
     if (token && note.driveFileId) {
       try {
-        await this.drive.moveNoteParent(token, note.driveFileId, nextCol?.driveFolderId ?? null, prevCol?.driveFolderId ?? null);
+        await this.drive.moveNoteParent(
+          token,
+          note.driveFileId,
+          nextCol?.driveFolderId ?? null,
+          prevCol?.driveFolderId ?? null,
+          targetCollectionId
+        );
       } catch (err) {
         this.handleDriveError(err, 'Move failed.');
       }
@@ -1051,7 +1234,26 @@ export class SamlistStoreService {
   }
 
   toggleNotePin(note: Note): void {
-    this.saveNote({ ...note, isPinned: !note.isPinned }, true);
+    const nextPinned = !note.isPinned;
+    const raw = serializeMarkdown(note.type, {
+      plainText: note.parsed.plainText,
+      items: note.parsed.items,
+      color: note.color,
+      category: note.category,
+      isArchived: Boolean(note.parsed.isArchived),
+      isPinned: nextPinned,
+    });
+    const updated: Note = {
+      ...note,
+      isPinned: nextPinned,
+      rawMarkdown: raw,
+      parsed: { ...note.parsed, isPinned: nextPinned, rawMarkdown: raw },
+    };
+    if (note.canEdit === false) {
+      this.notes.update((prev) => prev.map((n) => (n.id === note.id ? updated : n)));
+      return;
+    }
+    this.saveNote(updated, true);
   }
 
   toggleCollectionPin(col: NoteCollection): void {
@@ -1059,10 +1261,12 @@ export class SamlistStoreService {
   }
 
   async deleteNote(note: Note): Promise<void> {
-    if (this.pendingDriveSaveNote?.id === note.id) {
-      this.pendingDriveSaveNote = null;
-      if (this.pendingDriveSaveTimer) clearTimeout(this.pendingDriveSaveTimer);
+    const timer = this.pendingDriveSaveTimers.get(note.id);
+    if (timer) {
+      clearTimeout(timer);
+      this.pendingDriveSaveTimers.delete(note.id);
     }
+    this.clearDirty(note.id);
     this.editingNoteId.set(null);
     this.notes.update((prev) => prev.filter((n) => n.id !== note.id));
     this.deletedNoteUndo.set(note);
@@ -1074,7 +1278,7 @@ export class SamlistStoreService {
     }, 6000);
 
     const token = this.accessToken();
-    if (token && note.driveFileId) {
+    if (token && note.driveFileId && note.shareDirection !== 'shared_with_me') {
       await this.drive.trashItem(token, note.driveFileId).catch(() => {});
     }
   }
@@ -1086,19 +1290,28 @@ export class SamlistStoreService {
     if (this.undoToastTimer) clearTimeout(this.undoToastTimer);
     this.notes.update((prev) => [note, ...prev]);
     const token = this.accessToken();
-    if (token && note.driveFileId) {
+    if (token && note.driveFileId && note.shareDirection !== 'shared_with_me') {
       await this.drive.untrashItem(token, note.driveFileId).catch(() => {});
     }
   }
 
   async deleteCollection(col: NoteCollection): Promise<void> {
     if (!window.confirm(this.i18n.t().confirmDeleteCollection(col.title))) return;
+    const childNotes = this.notes().filter((n) => n.collectionId === col.id);
     this.activeCollectionId.set(null);
     this.collections.update((prev) => prev.filter((c) => c.id !== col.id));
     this.notes.update((prev) => prev.map((n) => (n.collectionId === col.id ? { ...n, collectionId: null } : n)));
     const token = this.accessToken();
     if (token && col.driveFolderId) {
-      await this.drive.trashItem(token, col.driveFolderId).catch(() => {});
+      // Move every remote child note out of the folder BEFORE trashing it so Google Drive doesn't trash the lists inside!
+      await Promise.allSettled(
+        childNotes
+          .filter((n) => Boolean(n.driveFileId))
+          .map((n) => this.drive.moveNoteParent(token, n.driveFileId!, null, col.driveFolderId, null))
+      );
+      if (col.shareDirection !== 'shared_with_me') {
+        await this.drive.trashItem(token, col.driveFolderId).catch(() => {});
+      }
     }
   }
 
@@ -1119,6 +1332,7 @@ export class SamlistStoreService {
   }
 
   async duplicateNote(source: Note): Promise<void> {
+    await this.flushPendingNoteSave(source.id);
     const suffix = this.i18n.t().duplicateSuffix;
     const baseTitle = source.title.trim();
     const newTitle = baseTitle ? `${baseTitle} (${suffix})` : suffix;
@@ -1143,6 +1357,7 @@ export class SamlistStoreService {
       rawMarkdown: raw,
       parsed: parseMarkdown(raw, source.type),
       isPinned: false,
+      canEdit: true,
       shareDirection: 'personal',
       ownerName: 'You',
       sharedWith: [],
@@ -1154,10 +1369,11 @@ export class SamlistStoreService {
 
     const token = this.accessToken();
     if (token) {
+      this.markDirty(clone.id);
+      if (!this.isOnline()) return;
       try {
-        const parentCol = this.collections().find((c) => c.id === clone.collectionId) ?? null;
-        const driveId = await this.drive.saveNote(token, clone, parentCol?.driveFolderId);
-        this.notes.update((prev) => prev.map((n) => (n.id === clone.id ? { ...n, driveFileId: driveId } : n)));
+        await this.ensureNoteDriveFileId(token, clone);
+        this.clearDirty(clone.id);
       } catch (err) {
         this.handleDriveError(err, 'Upload failed.');
       }
@@ -1277,7 +1493,11 @@ export class SamlistStoreService {
   }
 
   async shareNoteWithEmail(note: Note, email: string, role: 'writer' | 'reader' = 'writer'): Promise<void> {
-    const nextShared = Array.from(new Set([...note.sharedWith, email]));
+    const clean = email.trim().toLowerCase();
+    if (!clean) return;
+    this.recordShareEmail(clean);
+    const prevSnapshot = note;
+    const nextShared = Array.from(new Set([...note.sharedWith, clean]));
     const updated: Note = {
       ...note,
       shareDirection: note.shareDirection === 'shared_with_me' ? 'shared_with_me' : 'shared_by_me',
@@ -1286,12 +1506,24 @@ export class SamlistStoreService {
     this.notes.update((prev) => prev.map((n) => (n.id === note.id ? updated : n)));
     const token = this.accessToken();
     if (token) {
-      const fileId = note.driveFileId ?? (await this.drive.saveNote(token, updated));
-      await this.drive.shareItem(token, fileId, email, role);
+      try {
+        const fileId = await this.ensureNoteDriveFileId(token, updated);
+        await this.drive.shareItem(token, fileId, clean, role);
+      } catch (err) {
+        this.notes.update((prev) =>
+          prev.map((n) =>
+            n.id === note.id
+              ? { ...n, sharedWith: prevSnapshot.sharedWith, shareDirection: prevSnapshot.shareDirection }
+              : n
+          )
+        );
+        this.handleDriveError(err, 'Share failed.');
+      }
     }
   }
 
   async revokeNoteShare(note: Note, email: string): Promise<void> {
+    const prevSnapshot = note;
     const remaining = note.sharedWith.filter((e) => e !== email);
     this.notes.update((prev) =>
       prev.map((n) =>
@@ -1311,7 +1543,18 @@ export class SamlistStoreService {
     );
     const token = this.accessToken();
     if (token && note.driveFileId) {
-      await this.drive.revokeShare(token, note.driveFileId, email);
+      try {
+        await this.drive.revokeShare(token, note.driveFileId, email);
+      } catch (err) {
+        this.notes.update((prev) =>
+          prev.map((n) =>
+            n.id === note.id
+              ? { ...n, sharedWith: prevSnapshot.sharedWith, shareDirection: prevSnapshot.shareDirection }
+              : n
+          )
+        );
+        this.handleDriveError(err, 'Remove share failed.');
+      }
     }
   }
 
@@ -1320,7 +1563,11 @@ export class SamlistStoreService {
     email: string,
     role: 'writer' | 'reader' = 'writer'
   ): Promise<void> {
-    const nextShared = Array.from(new Set([...col.sharedWith, email]));
+    const clean = email.trim().toLowerCase();
+    if (!clean) return;
+    this.recordShareEmail(clean);
+    const prevSnapshot = col;
+    const nextShared = Array.from(new Set([...col.sharedWith, clean]));
     const updated: NoteCollection = {
       ...col,
       shareDirection: col.shareDirection === 'shared_with_me' ? 'shared_with_me' : 'shared_by_me',
@@ -1329,12 +1576,24 @@ export class SamlistStoreService {
     this.collections.update((prev) => prev.map((c) => (c.id === col.id ? updated : c)));
     const token = this.accessToken();
     if (token) {
-      const folderId = col.driveFolderId ?? (await this.drive.saveCollection(token, updated));
-      await this.drive.shareItem(token, folderId, email, role);
+      try {
+        const folderId = await this.ensureCollectionDriveFolderId(token, updated);
+        await this.drive.shareItem(token, folderId, clean, role);
+      } catch (err) {
+        this.collections.update((prev) =>
+          prev.map((c) =>
+            c.id === col.id
+              ? { ...c, sharedWith: prevSnapshot.sharedWith, shareDirection: prevSnapshot.shareDirection }
+              : c
+          )
+        );
+        this.handleDriveError(err, 'Share failed.');
+      }
     }
   }
 
   async revokeCollectionShare(col: NoteCollection, email: string): Promise<void> {
+    const prevSnapshot = col;
     const remaining = col.sharedWith.filter((e) => e !== email);
     this.collections.update((prev) =>
       prev.map((c) =>
@@ -1354,7 +1613,42 @@ export class SamlistStoreService {
     );
     const token = this.accessToken();
     if (token && col.driveFolderId) {
-      await this.drive.revokeShare(token, col.driveFolderId, email);
+      try {
+        await this.drive.revokeShare(token, col.driveFolderId, email);
+      } catch (err) {
+        this.collections.update((prev) =>
+          prev.map((c) =>
+            c.id === col.id
+              ? { ...c, sharedWith: prevSnapshot.sharedWith, shareDirection: prevSnapshot.shareDirection }
+              : c
+          )
+        );
+        this.handleDriveError(err, 'Remove share failed.');
+      }
+    }
+  }
+
+  private recordShareEmail(email: string): void {
+    const clean = email.trim().toLowerCase();
+    if (!clean || !clean.includes('@')) return;
+    const next = [clean, ...this.recentShareEmails().filter((e) => e !== clean)].slice(0, 20);
+    this.recentShareEmails.set(next);
+    try {
+      localStorage.setItem(STORAGE_RECENT_SHARE_EMAILS, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  }
+
+  private loadRecentShareEmails(): string[] {
+    try {
+      const raw = localStorage.getItem(STORAGE_RECENT_SHARE_EMAILS);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed)
+        ? parsed.filter((x): x is string => typeof x === 'string' && x.includes('@'))
+        : [];
+    } catch {
+      return [];
     }
   }
 

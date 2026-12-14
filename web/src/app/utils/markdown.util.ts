@@ -28,6 +28,7 @@ export function serializeMarkdown(
     color?: NoteColor;
     category?: NoteCategory;
     isArchived?: boolean;
+    isPinned?: boolean;
   } = {}
 ): string {
   const color = opts.color ?? 'default';
@@ -36,6 +37,7 @@ export function serializeMarkdown(
   if (color !== 'default') attrs.push(`color=${color}`);
   if (category !== 'none') attrs.push(`category=${category}`);
   if (opts.isArchived) attrs.push('archived=true');
+  if (opts.isPinned) attrs.push('pinned=true');
   const header = `<!-- samlist:${attrs.join(' ')} -->`;
 
   let body = '';
@@ -68,6 +70,7 @@ export function parseMarkdown(
   let color: NoteColor = 'default';
   let category: NoteCategory = 'none';
   let isArchived = false;
+  let isPinned = false;
   let bodyStart = 0;
 
   const firstNonBlank = lines.findIndex((l) => l.trim().length > 0);
@@ -90,6 +93,9 @@ export function parseMarkdown(
       if (attrs['archived'] === 'true') {
         isArchived = true;
       }
+      if (attrs['pinned'] === 'true') {
+        isPinned = true;
+      }
       bodyStart = firstNonBlank + 1;
     }
   }
@@ -107,6 +113,7 @@ export function parseMarkdown(
       color,
       category,
       isArchived,
+      isPinned,
       plainText: bodyLines.join('\n'),
       items: [],
       rawMarkdown,
@@ -155,6 +162,7 @@ export function parseMarkdown(
     color,
     category,
     isArchived,
+    isPinned,
     plainText: bodyLines.join('\n'),
     items,
     rawMarkdown,

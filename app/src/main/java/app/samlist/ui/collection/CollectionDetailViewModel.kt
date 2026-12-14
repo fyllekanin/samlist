@@ -38,7 +38,7 @@ class CollectionDetailViewModel(
     ) { collection, notes, account, feedback ->
         CollectionDetailUiState(
             collection = collection,
-            notes = notes,
+            notes = notes.filterNot { it.isArchived },
             isDriveConnected = account.isConnected,
             shareFeedback = feedback
         )

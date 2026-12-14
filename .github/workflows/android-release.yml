@@ -7,16 +7,20 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release version tag (e.g. v0.7.0)'
+        description: 'Release version tag (e.g. v1.3.0)'
         required: true
-        default: 'v0.7.0'
 
 permissions:
   contents: write
 
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
@@ -29,62 +33,74 @@ jobs:
           java-version: 17
           cache: gradle
 
-      - name: Resolve release version
+      - name: Resolve & validate release version
         id: version
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ inputs.tag }}"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
           else
-            TAG="${GITHUB_REF_NAME}"
+            TAG="$GITHUB_REF_NAME"
           fi
-          CLEAN_VER="${TAG#v}"
+          if ! [[ "$TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "Invalid semver tag: $TAG (expected vMAJOR.MINOR.PATCH)" >&2
+            exit 1
+          fi
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          CLEAN_VER="${MAJOR}.${MINOR}.${PATCH}"
+          VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version_name=${CLEAN_VER}" >> "$GITHUB_OUTPUT"
-          echo "version_code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
 
       - name: Run Android unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
-      - name: Decode release keystore (if configured)
+      - name: Decode release keystore
         id: keystore
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > /tmp/samlist-release.jks
-            echo "signed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "signed=false" >> "$GITHUB_OUTPUT"
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "Missing required Android signing secrets — refusing to publish unsigned/debug release." >&2
+            exit 1
           fi
+          umask 077
+          echo "$KEYSTORE_B64" | base64 -d > "${RUNNER_TEMP}/samlist-release.jks"
+          echo "keystore_path=${RUNNER_TEMP}/samlist-release.jks" >> "$GITHUB_OUTPUT"
 
-      - name: Build Android APK
+      - name: Build signed Android APK & Play Store AAB
         env:
-          SAMLIST_KEYSTORE_PATH: /tmp/samlist-release.jks
+          SAMLIST_KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
           SAMLIST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           SAMLIST_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           SAMLIST_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
           mkdir -p release-artifacts
-          if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
-            ./gradlew assembleRelease \
-              -PsamlistVersionName="${{ steps.version.outputs.version_name }}" \
-              -PsamlistVersionCode="${{ steps.version.outputs.version_code }}" \
-              --no-daemon
-            APK_SRC="app/build/outputs/apk/release/app-release.apk"
-          else
-            ./gradlew assembleDebug \
-              -PsamlistVersionName="${{ steps.version.outputs.version_name }}" \
-              -PsamlistVersionCode="${{ steps.version.outputs.version_code }}" \
-              --no-daemon
-            APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
-          fi
-          cp "$APK_SRC" "release-artifacts/samlist-${{ steps.version.outputs.tag }}.apk"
-          cp "$APK_SRC" "release-artifacts/samlist-latest.apk"
-          sha256sum "release-artifacts/samlist-${{ steps.version.outputs.tag }}.apk" > release-artifacts/SHA256SUMS.txt
+          ./gradlew assembleRelease bundleRelease \
+            -PsamlistVersionName="$VERSION_NAME" \
+            -PsamlistVersionCode="$VERSION_CODE" \
+            --no-daemon
+          cp "app/build/outputs/apk/release/app-release.apk" "release-artifacts/samlist-${RELEASE_TAG}.apk"
+          cp "app/build/outputs/apk/release/app-release.apk" "release-artifacts/samlist-latest.apk"
+          cp "app/build/outputs/bundle/release/app-release.aab" "release-artifacts/samlist-${RELEASE_TAG}.aab"
+          (cd release-artifacts && sha256sum "samlist-${RELEASE_TAG}.apk" "samlist-latest.apk" > SHA256SUMS.txt)
 
       - name: Clean up temporary keystore
         if: always()
-        run: rm -f /tmp/samlist-release.jks
+        env:
+          KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
+        run: rm -f "$KEYSTORE_PATH"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3

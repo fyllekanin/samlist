@@ -49,6 +49,7 @@ export interface LiveOp {
 export interface IncomingLiveOp {
   op: LiveOp;
   by: string;
+  clientId?: string;
   ts: number;
   replay?: boolean;
 }
@@ -99,7 +100,9 @@ export class LiveSyncService {
     }
     this.activeDriveFileId = driveFileId;
     this.activeName = cleanName;
-    this.activeCryptoKey = await this.deriveAesKey(driveFileId);
+    const key = await this.deriveAesKey(driveFileId);
+    if (this.closedManually || this.activeDriveFileId !== driveFileId) return;
+    this.activeCryptoKey = key;
     this.reconnectDelayMs = 3000;
     await this.openSocket(driveFileId, cleanName);
   }
@@ -172,9 +175,8 @@ export class LiveSyncService {
     };
 
     const handleClose = () => {
-      if (this.ws === socket) {
-        this.ws = null;
-      }
+      if (this.ws !== socket) return;
+      this.ws = null;
       if (this.pingTimer) {
         clearInterval(this.pingTimer);
         this.pingTimer = null;
@@ -204,6 +206,7 @@ export class LiveSyncService {
         type?: string;
         peers?: LivePeer[];
         by?: string;
+        clientId?: string;
         iv?: string;
         ct?: string;
         ts?: number;
@@ -231,6 +234,7 @@ export class LiveSyncService {
         this.onOpCallback?.({
           op,
           by: msg.by?.trim() || 'Partner',
+          clientId: msg.clientId,
           ts: msg.ts ?? Date.now(),
           replay: Boolean(msg.replay),
         });

@@ -18,6 +18,15 @@ export class ThemeService {
         } else {
           document.documentElement.setAttribute('data-theme', m);
         }
+        const prefersDark =
+          typeof window !== 'undefined' &&
+          window.matchMedia &&
+          window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const isDark = m === 'dark' || (m === 'system' && prefersDark);
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) {
+          meta.setAttribute('content', isDark ? '#0F111A' : '#5A27D6');
+        }
       }
     });
   }

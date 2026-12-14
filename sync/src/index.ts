@@ -13,21 +13,14 @@ interface SocketMeta {
 }
 
 interface IncomingMessage {
-  type?: string;
-  name?: string;
-  editing?: boolean;
-  focusIndex?: number | null;
-  focusLine?: number | null;
-  by?: string;
-  iv?: string;
-  ct?: string;
+  type?: unknown;
+  name?: unknown;
+  editing?: unknown;
+  focusIndex?: unknown;
+  focusLine?: unknown;
+  iv?: unknown;
+  ct?: unknown;
 }
-
-const CORS_HEADERS: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-};
 
 interface BufferedEncryptedOp {
   seq: number;
@@ -38,15 +31,54 @@ interface BufferedEncryptedOp {
   ts: number;
 }
 
+interface RateWindow {
+  windowStart: number;
+  count: number;
+  lastUpdatedAt: number;
+}
+
+const CORS_HEADERS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+};
+
+const ALLOWED_ORIGINS = new Set<string>([
+  'https://samlist.app',
+  'https://www.samlist.app',
+  'http://localhost:4200',
+  'http://127.0.0.1:4200',
+]);
+
 const MAX_MESSAGE_BYTES = 65_536;
 const MAX_BUFFERED_OPS = 30;
 const MAX_BUFFER_AGE_MS = 5 * 60 * 1000;
+const MAX_ROOM_SOCKETS = 32;
+const MAX_MSGS_PER_SEC = 25;
+const MIN_UPDATED_INTERVAL_MS = 500;
+const BASE64_IV_REGEX = /^[A-Za-z0-9+/]{16}={0,2}$/;
+const BASE64_CT_REGEX = /^[A-Za-z0-9+/=]{20,64000}$/;
+const textEncoder = new TextEncoder();
+
+function sanitizeName(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback;
+  const cleaned = value.trim().slice(0, 40);
+  return cleaned.length > 0 ? cleaned : fallback;
+}
+
+function isOriginAllowed(origin: string | null): boolean {
+  // Native Android OkHttp clients do not send an Origin header
+  if (!origin) return true;
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+  // Allow Cloudflare Pages preview deploys for samlist
+  return /^https:\/\/[a-z0-9-]+\.samlist\.pages\.dev$/i.test(origin);
+}
 
 /**
  * Ephemeral presence & E2E-encrypted live-op relay for Samlist.
- * Stores ZERO user data, ZERO list contents, and ZERO OAuth tokens.
+ * Stores ZERO user data on disk, ZERO plaintext list contents, and ZERO OAuth tokens.
  * Live ops are AES-256-GCM encrypted client-side; this worker only broadcasts opaque ciphertext.
- * Uses Cloudflare Durable Objects WebSocket Hibernation (0 GB-s compute while idle).
+ * Uses Cloudflare Durable Objects WebSocket Hibernation with auto-response ping/pong.
  */
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -74,6 +106,10 @@ export default {
       return new Response('Expected WebSocket upgrade', { status: 426, headers: CORS_HEADERS });
     }
 
+    if (!isOriginAllowed(request.headers.get('Origin'))) {
+      return new Response('Forbidden origin', { status: 403, headers: CORS_HEADERS });
+    }
+
     const roomKey = match[1];
     const id = env.NOTE_ROOMS.idFromName(roomKey);
     const stub = env.NOTE_ROOMS.get(id);
@@ -83,10 +119,17 @@ export default {
 
 export class NoteRoom extends DurableObject<Env> {
   private lastSeq = 0;
+  private bufferFloorSeq: number;
   private recentOps: BufferedEncryptedOp[] = [];
+  private rateWindows = new WeakMap<WebSocket, RateWindow>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.bufferFloorSeq = Date.now();
+    // Respond to 25s web heartbeats inside Cloudflare's hibernation layer without waking the DO
+    this.ctx.setWebSocketAutoResponse(
+      new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}')
+    );
   }
 
   private nextSeq(): number {
@@ -94,12 +137,33 @@ export class NoteRoom extends DurableObject<Env> {
     return this.lastSeq;
   }
 
+  private pruneBuffer(now: number): void {
+    while (this.recentOps.length > 0 && now - this.recentOps[0].ts > MAX_BUFFER_AGE_MS) {
+      const evicted = this.recentOps.shift()!;
+      if (evicted.seq > this.bufferFloorSeq) {
+        this.bufferFloorSeq = evicted.seq;
+      }
+    }
+    while (this.recentOps.length > MAX_BUFFERED_OPS) {
+      const evicted = this.recentOps.shift()!;
+      if (evicted.seq > this.bufferFloorSeq) {
+        this.bufferFloorSeq = evicted.seq;
+      }
+    }
+  }
+
   override async fetch(request: Request): Promise<Response> {
+    if (this.ctx.getWebSockets().length >= MAX_ROOM_SOCKETS) {
+      return new Response('Room capacity reached', { status: 429, headers: CORS_HEADERS });
+    }
+
     const url = new URL(request.url);
-    const rawName = (url.searchParams.get('name') ?? 'Someone').trim().slice(0, 40) || 'Someone';
-    const clientId = (url.searchParams.get('clientId') ?? crypto.randomUUID()).trim().slice(0, 64);
+    const rawName = sanitizeName(url.searchParams.get('name'), 'Someone');
+    const rawClientId = (url.searchParams.get('clientId') ?? '').trim().slice(0, 64);
+    const clientId = rawClientId.length > 0 ? rawClientId : crypto.randomUUID();
     const sinceSeqRaw = Number(url.searchParams.get('sinceSeq') ?? '0');
-    const sinceSeq = Number.isFinite(sinceSeqRaw) && sinceSeqRaw > 0 ? Math.floor(sinceSeqRaw) : 0;
+    const sinceSeq =
+      Number.isFinite(sinceSeqRaw) && sinceSeqRaw > 0 ? Math.floor(sinceSeqRaw) : 0;
 
     const pair = new WebSocketPair();
     const client = pair[0];
@@ -115,38 +179,33 @@ export class NoteRoom extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(meta);
 
-    const welcomeSeq = Math.max(Date.now(), this.lastSeq);
+    const now = Date.now();
+    const welcomeSeq = Math.max(now, this.lastSeq);
     this.lastSeq = welcomeSeq;
-    // Tell the client the latest monotonic timestamp seq so it survives hibernation restarts
     this.safeSend(server, JSON.stringify({ type: 'welcome', seq: welcomeSeq }));
 
     // Replay missed E2E-encrypted ops if reconnecting after a brief signal drop
     if (sinceSeq > 0) {
-      const now = Date.now();
-      this.recentOps = this.recentOps.filter((entry) => now - entry.ts <= MAX_BUFFER_AGE_MS);
-      const bufferCoversGap =
-        this.recentOps.length > 0 && this.recentOps[0].seq <= sinceSeq;
-      if (this.recentOps.length > 0) {
-        for (const entry of this.recentOps) {
-          if (entry.seq > sinceSeq && entry.clientId !== clientId) {
-            this.safeSend(
-              server,
-              JSON.stringify({
-                type: 'op',
-                seq: entry.seq,
-                by: entry.by,
-                clientId: entry.clientId,
-                iv: entry.iv,
-                ct: entry.ct,
-                ts: entry.ts,
-                replay: true,
-              })
-            );
-          }
+      this.pruneBuffer(now);
+      const bufferCoversGap = sinceSeq >= this.bufferFloorSeq;
+      for (const entry of this.recentOps) {
+        if (entry.seq > sinceSeq && entry.clientId !== clientId) {
+          this.safeSend(
+            server,
+            JSON.stringify({
+              type: 'op',
+              seq: entry.seq,
+              by: entry.by,
+              clientId: entry.clientId,
+              iv: entry.iv,
+              ct: entry.ct,
+              ts: entry.ts,
+              replay: true,
+            })
+          );
         }
       }
-      // If the room hibernated or overflowed the 30-op RAM buffer, tell client to pull once from Drive
-      if (!bufferCoversGap && now - sinceSeq > 3_000) {
+      if (!bufferCoversGap) {
         this.safeSend(server, JSON.stringify({ type: 'resync_needed' }));
       }
     }
@@ -156,14 +215,40 @@ export class NoteRoom extends DurableObject<Env> {
   }
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    if (typeof message !== 'string' || message.length > MAX_MESSAGE_BYTES) return;
+    if (typeof message !== 'string') return;
+    if (message.length > MAX_MESSAGE_BYTES || textEncoder.encode(message).byteLength > MAX_MESSAGE_BYTES) {
+      return;
+    }
 
-    let parsed: IncomingMessage;
+    const now = Date.now();
+    const rw = this.rateWindows.get(ws) ?? { windowStart: now, count: 0, lastUpdatedAt: 0 };
+    if (now - rw.windowStart >= 1000) {
+      rw.windowStart = now;
+      rw.count = 1;
+    } else {
+      rw.count += 1;
+      if (rw.count > MAX_MSGS_PER_SEC) {
+        try {
+          ws.close(1008, 'Rate limit exceeded');
+        } catch {
+          // ignore
+        }
+        this.broadcastPeers(ws);
+        return;
+      }
+    }
+    this.rateWindows.set(ws, rw);
+
+    let rawParsed: unknown;
     try {
-      parsed = JSON.parse(message) as IncomingMessage;
+      rawParsed = JSON.parse(message);
     } catch {
       return;
     }
+    if (!rawParsed || typeof rawParsed !== 'object' || Array.isArray(rawParsed)) {
+      return;
+    }
+    const parsed = rawParsed as IncomingMessage;
 
     const current = (ws.deserializeAttachment() as SocketMeta | null) ?? {
       clientId: crypto.randomUUID(),
@@ -175,22 +260,28 @@ export class NoteRoom extends DurableObject<Env> {
 
     switch (parsed.type) {
       case 'ping': {
-        this.safeSend(ws, JSON.stringify({ type: 'pong' }));
+        this.safeSend(ws, '{"type":"pong"}');
         break;
       }
       case 'presence': {
         const focusIndex =
-          typeof parsed.focusIndex === 'number' && Number.isInteger(parsed.focusIndex) && parsed.focusIndex >= 0
+          typeof parsed.focusIndex === 'number' &&
+          Number.isInteger(parsed.focusIndex) &&
+          parsed.focusIndex >= 0 &&
+          parsed.focusIndex < 10_000
             ? parsed.focusIndex
             : null;
         const focusLine =
-          typeof parsed.focusLine === 'number' && Number.isInteger(parsed.focusLine) && parsed.focusLine >= 1
+          typeof parsed.focusLine === 'number' &&
+          Number.isInteger(parsed.focusLine) &&
+          parsed.focusLine >= 1 &&
+          parsed.focusLine < 100_000
             ? parsed.focusLine
             : null;
 
         const next: SocketMeta = {
           clientId: current.clientId,
-          name: (parsed.name ?? current.name).trim().slice(0, 40) || current.name,
+          name: sanitizeName(parsed.name, current.name),
           editing: Boolean(parsed.editing),
           focusIndex,
           focusLine,
@@ -201,8 +292,8 @@ export class NoteRoom extends DurableObject<Env> {
       }
       case 'op': {
         if (typeof parsed.iv !== 'string' || typeof parsed.ct !== 'string') return;
-        const by = (parsed.by ?? current.name).trim().slice(0, 40) || current.name;
-        const ts = Date.now();
+        if (!BASE64_IV_REGEX.test(parsed.iv) || !BASE64_CT_REGEX.test(parsed.ct)) return;
+        const by = current.name;
         const opSeq = this.nextSeq();
         const entry: BufferedEncryptedOp = {
           seq: opSeq,
@@ -210,12 +301,10 @@ export class NoteRoom extends DurableObject<Env> {
           clientId: current.clientId,
           iv: parsed.iv,
           ct: parsed.ct,
-          ts,
+          ts: now,
         };
         this.recentOps.push(entry);
-        if (this.recentOps.length > MAX_BUFFERED_OPS) {
-          this.recentOps.splice(0, this.recentOps.length - MAX_BUFFERED_OPS);
-        }
+        this.pruneBuffer(now);
 
         const payload = JSON.stringify({
           type: 'op',
@@ -224,7 +313,7 @@ export class NoteRoom extends DurableObject<Env> {
           clientId: current.clientId,
           iv: parsed.iv,
           ct: parsed.ct,
-          ts,
+          ts: now,
         });
         for (const peer of this.ctx.getWebSockets()) {
           if (peer !== ws) {
@@ -234,12 +323,15 @@ export class NoteRoom extends DurableObject<Env> {
         break;
       }
       case 'updated': {
-        const by = (parsed.by ?? current.name).trim().slice(0, 40) || current.name;
+        if (now - rw.lastUpdatedAt < MIN_UPDATED_INTERVAL_MS) return;
+        rw.lastUpdatedAt = now;
+        this.rateWindows.set(ws, rw);
+        const by = current.name;
         const payload = JSON.stringify({
           type: 'updated',
           by,
           clientId: current.clientId,
-          ts: Date.now(),
+          ts: now,
         });
         for (const peer of this.ctx.getWebSockets()) {
           if (peer !== ws) {
@@ -274,6 +366,7 @@ export class NoteRoom extends DurableObject<Env> {
     if (sockets.length === 0) {
       // Wipe ephemeral in-memory encrypted buffer as soon as the room is empty
       this.recentOps = [];
+      this.bufferFloorSeq = Date.now();
       return;
     }
     const metas = sockets.map((s) => ({
@@ -289,7 +382,7 @@ export class NoteRoom extends DurableObject<Env> {
 
     for (const target of metas) {
       const others = metas
-        .filter((other) => other.ws !== target.ws && other.meta.clientId !== target.meta.clientId)
+        .filter((other) => other.ws !== target.ws)
         .map((other) => ({
           id: other.meta.clientId,
           name: other.meta.name,
@@ -305,7 +398,11 @@ export class NoteRoom extends DurableObject<Env> {
     try {
       ws.send(payload);
     } catch {
-      // Socket already closed
+      try {
+        ws.close(1011, 'send failed');
+      } catch {
+        // already closed
+      }
     }
   }
 }

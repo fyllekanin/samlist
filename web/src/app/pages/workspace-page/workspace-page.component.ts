@@ -38,7 +38,10 @@ import { SamlistStoreService } from '../../services/samlist-store.service';
 
         <div class="landing-wrap">
           <section class="landing-hero">
-            <span class="pill pill-primary">{{ i18n.t().landingEyebrow }}</span>
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <img src="/icon.svg" alt="Samlist" style="width: 48px; height: 48px; border-radius: 13px; box-shadow: 0 6px 18px rgba(90, 39, 214, 0.18);" />
+              <span class="pill pill-primary">{{ i18n.t().landingEyebrow }}</span>
+            </div>
             <h1>{{ i18n.t().landingTitle }}</h1>
             <p class="landing-subtitle">{{ i18n.t().landingSubtitle }}</p>
             <div class="landing-actions">
@@ -85,35 +88,28 @@ import { SamlistStoreService } from '../../services/samlist-store.service';
         </div>
       </main>
     } @else {
-      @if (!store.activeCollection()) {
-        <nav class="desktop-tabs">
-          <button
-            type="button"
-            class="tab-pill"
-            [class.active]="store.tab() === 'shared'"
-            (click)="store.tab.set('shared')"
-          >
-            👥 {{ i18n.t().tabShared }}
-            @if (store.sharedCount() > 0) {
+      @if (!store.activeCollection() && (store.sharedCount() > 0 || store.isConnected())) {
+        <nav class="workspace-filter-bar">
+          @if (store.sharedCount() > 0) {
+            <button
+              type="button"
+              class="tab-pill"
+              [class.active]="store.tab() === 'all'"
+              (click)="store.tab.set('all')"
+            >
+              📂 {{ i18n.t().tabAll }}
+              <span class="badge-count badge-count-muted">{{ store.totalCount() }}</span>
+            </button>
+            <button
+              type="button"
+              class="tab-pill"
+              [class.active]="store.tab() === 'shared'"
+              (click)="store.tab.set(store.tab() === 'shared' ? 'all' : 'shared')"
+            >
+              👥 {{ i18n.t().tabShared }}
               <span class="badge-count">{{ store.sharedCount() }}</span>
-            }
-          </button>
-          <button
-            type="button"
-            class="tab-pill"
-            [class.active]="store.tab() === 'personal'"
-            (click)="store.tab.set('personal')"
-          >
-            👤 {{ i18n.t().tabPersonal }}
-          </button>
-          <button
-            type="button"
-            class="tab-pill"
-            [class.active]="store.tab() === 'all'"
-            (click)="store.tab.set('all')"
-          >
-            📂 {{ i18n.t().tabAll }}
-          </button>
+            </button>
+          }
           @if (store.isConnected()) {
             <button
               type="button"
@@ -291,38 +287,6 @@ import { SamlistStoreService } from '../../services/samlist-store.service';
           }
         }
       </main>
-
-      @if (!store.activeCollection()) {
-        <nav class="mobile-bottom-nav">
-          <button
-            type="button"
-            class="mobile-nav-btn"
-            [class.active]="store.tab() === 'shared'"
-            (click)="store.tab.set('shared')"
-          >
-            <span>👥</span>
-            <span>{{ i18n.t().tabShared }}</span>
-          </button>
-          <button
-            type="button"
-            class="mobile-nav-btn"
-            [class.active]="store.tab() === 'personal'"
-            (click)="store.tab.set('personal')"
-          >
-            <span>👤</span>
-            <span>{{ i18n.t().tabPersonal }}</span>
-          </button>
-          <button
-            type="button"
-            class="mobile-nav-btn"
-            [class.active]="store.tab() === 'all'"
-            (click)="store.tab.set('all')"
-          >
-            <span>📂</span>
-            <span>{{ i18n.t().tabAll }}</span>
-          </button>
-        </nav>
-      }
     }
   `,
 })

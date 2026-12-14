@@ -21,36 +21,9 @@ import kotlinx.coroutines.launch
 
 /**
  * Interactive Android Home Screen Widget displaying your top pinned or grocery checklist
- * at a glance, with direct 1-tap check-off right on the home screen + quick-open header.
+ * at a glance, with direct 1-tap check-off via non-exported [WidgetToggleReceiver].
  */
 class SamlistWidgetProvider : AppWidgetProvider() {
-
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == ACTION_TOGGLE_ITEM) {
-            val noteId = intent.getStringExtra(NotificationHelper.EXTRA_NOTE_ID)
-            val position = intent.getIntExtra(EXTRA_UNCHECKED_POS, -1)
-            if (!noteId.isNullOrBlank() && position >= 0) {
-                val pendingResult = goAsync()
-                CoroutineScope(Dispatchers.IO).launch {
-                    try {
-                        val app = context.applicationContext as? SamlistApplication
-                        app?.noteRepository?.toggleChecklistItemByTextOrIndex(noteId, position)
-                        val manager = AppWidgetManager.getInstance(context.applicationContext)
-                        val ids = manager.getAppWidgetIds(
-                            ComponentName(context.applicationContext, SamlistWidgetProvider::class.java)
-                        )
-                        if (ids.isNotEmpty()) {
-                            updateWidgetsInternal(context.applicationContext, manager, ids)
-                        }
-                    } finally {
-                        pendingResult.finish()
-                    }
-                }
-                return
-            }
-        }
-        super.onReceive(context, intent)
-    }
 
     override fun onUpdate(
         context: Context,
@@ -61,6 +34,8 @@ class SamlistWidgetProvider : AppWidgetProvider() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 updateWidgetsInternal(context, appWidgetManager, appWidgetIds)
+            } catch (_: Throwable) {
+                // Guard BroadcastReceiver process
             } finally {
                 pendingResult.finish()
             }
@@ -68,9 +43,6 @@ class SamlistWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        const val ACTION_TOGGLE_ITEM = "app.samlist.widget.ACTION_TOGGLE_ITEM"
-        private const val EXTRA_UNCHECKED_POS = "extra_unchecked_pos"
-
         private val ITEM_VIEW_IDS = intArrayOf(
             R.id.widget_item_0,
             R.id.widget_item_1,
@@ -143,21 +115,27 @@ class SamlistWidgetProvider : AppWidgetProvider() {
                                 val visibleCount = minOf(unchecked.size, ITEM_VIEW_IDS.size)
                                 for (i in 0 until visibleCount) {
                                     val viewId = ITEM_VIEW_IDS[i]
+                                    val item = unchecked[i]
                                     views.setViewVisibility(viewId, View.VISIBLE)
-                                    views.setTextViewText(viewId, "☐  ${unchecked[i].text}")
+                                    views.setTextViewText(viewId, "☐  ${item.text}")
 
-                                    val toggleIntent = Intent(context, SamlistWidgetProvider::class.java).apply {
-                                        action = ACTION_TOGGLE_ITEM
-                                        putExtra(NotificationHelper.EXTRA_NOTE_ID, featured.id)
-                                        putExtra(EXTRA_UNCHECKED_POS, i)
+                                    if (featured.canEdit) {
+                                        val toggleIntent = Intent(context, WidgetToggleReceiver::class.java).apply {
+                                            action = WidgetToggleReceiver.ACTION_TOGGLE_ITEM
+                                            putExtra(NotificationHelper.EXTRA_NOTE_ID, featured.id)
+                                            putExtra(WidgetToggleReceiver.EXTRA_ITEM_TEXT, item.text)
+                                            putExtra(WidgetToggleReceiver.EXTRA_UNCHECKED_POS, i)
+                                        }
+                                        val togglePending = PendingIntent.getBroadcast(
+                                            context,
+                                            widgetId * 100 + i + 1,
+                                            toggleIntent,
+                                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                                        )
+                                        views.setOnClickPendingIntent(viewId, togglePending)
+                                    } else {
+                                        views.setOnClickPendingIntent(viewId, openPending)
                                     }
-                                    val togglePending = PendingIntent.getBroadcast(
-                                        context,
-                                        widgetId * 100 + i + 1,
-                                        toggleIntent,
-                                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                                    )
-                                    views.setOnClickPendingIntent(viewId, togglePending)
                                 }
                                 if (unchecked.size > ITEM_VIEW_IDS.size) {
                                     views.setViewVisibility(R.id.widget_footer, View.VISIBLE)

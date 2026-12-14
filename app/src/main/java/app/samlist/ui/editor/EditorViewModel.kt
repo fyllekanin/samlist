@@ -80,6 +80,7 @@ data class EditorUiState(
     val isRawMode: Boolean = false,
     val isPinned: Boolean = false,
     val isArchived: Boolean = false,
+    val canEdit: Boolean = true,
     val shareDirection: ShareDirection = ShareDirection.PERSONAL,
     val ownerName: String? = null,
     val sharedWith: List<String> = emptyList(),
@@ -120,7 +121,8 @@ data class EditorUiState(
 
 class EditorViewModel(
     private val noteId: String,
-    private val repository: NoteRepository
+    private val repository: NoteRepository,
+    livePresenceClientFactory: () -> LivePresenceClient = { LivePresenceClient() }
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -145,8 +147,8 @@ class EditorViewModel(
     private var activeDriveFileId: String? = null
     private var focusedItemIndex: Int? = null
     private var focusedPlainText: Boolean = false
-    private var lastRemovedItemsSnapshot: List<ListItem>? = null
-    private val livePresenceClient = LivePresenceClient()
+    private var lastRemovedItems: List<ListItem> = emptyList()
+    private val livePresenceClient = livePresenceClientFactory()
 
     init {
         viewModelScope.launch {
@@ -541,8 +543,9 @@ class EditorViewModel(
                     }
                     changed = true
                     val list = state.items.toMutableList()
-                    val moved = list.removeAt(fromIdx)
-                    list.add(toIdx, moved)
+                    val temp = list[fromIdx]
+                    list[fromIdx] = list[toIdx]
+                    list[toIdx] = temp
                     val raw = MarkdownNoteParser.serialize(
                         type = state.type,
                         items = list,
@@ -583,6 +586,19 @@ class EditorViewModel(
                 else -> state
             }
         }
+        if (changed) {
+            val latestState = _uiState.value
+            viewModelScope.launch {
+                repository.applyRemoteLiveSnapshot(
+                    noteId = noteId,
+                    title = latestState.title,
+                    type = latestState.type,
+                    color = latestState.color,
+                    category = latestState.category,
+                    rawMarkdown = latestState.rawMarkdown
+                )
+            }
+        }
         val activeWhisper = whisper
         if (activeWhisper != null && !incoming.isReplay) {
             showLiveWhisper(activeWhisper)
@@ -621,6 +637,7 @@ class EditorViewModel(
 
     private fun emitLiveOpIfShared(op: LiveOp) {
         val state = _uiState.value
+        if (!state.canEdit) return
         val isShared = state.shareDirection != ShareDirection.PERSONAL || state.sharedWith.isNotEmpty()
         if (repository.isDriveConnected && isShared && livePresenceClient.isConnected.value) {
             livePresenceClient.sendOp(op)
@@ -740,6 +757,7 @@ class EditorViewModel(
                 rawMarkdown = note.rawMarkdown,
                 isPinned = note.isPinned,
                 isArchived = note.isArchived,
+                canEdit = note.canEdit,
                 shareDirection = note.shareDirection,
                 ownerName = note.ownerName,
                 sharedWith = note.sharedWith,
@@ -872,24 +890,25 @@ class EditorViewModel(
     }
 
     fun undoLastItemsRemoval() {
-        val snapshot = lastRemovedItemsSnapshot ?: return
-        lastRemovedItemsSnapshot = null
+        val toRestore = lastRemovedItems
+        if (toRestore.isEmpty()) return
+        lastRemovedItems = emptyList()
         _uiState.update { state ->
+            // Merge restored items into current items rather than clobbering concurrent partner edits
+            val existingNorm = state.items.map { it.text.trim().lowercase() }.toSet()
+            val merged = state.items + toRestore.filter { it.text.trim().lowercase() !in existingNorm }
             val raw = MarkdownNoteParser.serialize(
                 type = state.type,
-                items = snapshot,
+                items = merged,
                 color = state.color,
                 category = state.category,
                 isArchived = state.isArchived
             )
-            state.copy(items = snapshot, rawMarkdown = raw, editorFeedback = null)
+            state.copy(items = merged, rawMarkdown = raw, editorFeedback = null)
         }
-        emitLiveOpIfShared(
-            LiveOp(
-                op = "replace_items",
-                items = snapshot.map { LiveOpItem(text = it.text, checked = it.isChecked) }
-            )
-        )
+        toRestore.forEach { item ->
+            emitLiveOpIfShared(LiveOp(op = "add", text = item.text, checked = item.isChecked))
+        }
         saveImmediately()
     }
 
@@ -957,7 +976,7 @@ class EditorViewModel(
 
     fun toggleArchive(onArchived: () -> Unit = {}) {
         viewModelScope.launch {
-            flushSave()
+            flushSaveSuspend()
             val archived = repository.toggleArchive(noteId)
             _uiState.update {
                 it.copy(
@@ -982,7 +1001,7 @@ class EditorViewModel(
 
     fun duplicateNote(copySuffix: String, onCreated: (String) -> Unit) {
         viewModelScope.launch {
-            flushSave()
+            flushSaveSuspend()
             val copy = repository.duplicateNote(noteId, copySuffix)
             if (copy != null) {
                 onCreated(copy.id)
@@ -1248,6 +1267,8 @@ class EditorViewModel(
     }
 
     private fun moveItem(itemId: String, direction: Int) {
+        var movedFrom = -1
+        var movedTo = -1
         _uiState.update { state ->
             val list = state.items.toMutableList()
             val index = list.indexOfFirst { it.id == itemId }
@@ -1263,9 +1284,10 @@ class EditorViewModel(
             }
             if (swapIndex !in list.indices) return@update state
 
+            movedFrom = index
+            movedTo = swapIndex
             list[index] = list[swapIndex]
             list[swapIndex] = targetItem
-            emitLiveOpIfShared(LiveOp(op = "reorder", from = index, to = swapIndex))
             val raw = MarkdownNoteParser.serialize(
                 type = state.type,
                 items = list,
@@ -1275,16 +1297,18 @@ class EditorViewModel(
             )
             state.copy(items = list, rawMarkdown = raw)
         }
-        saveImmediately()
+        if (movedFrom >= 0 && movedTo >= 0) {
+            emitLiveOpIfShared(LiveOp(op = "reorder", from = movedFrom, to = movedTo))
+            saveImmediately()
+        }
     }
 
     fun removeListItem(itemId: String) {
         var removedIndex = -1
-        var removedText: String? = null
+        var removedItem: ListItem? = null
         _uiState.update { state ->
-            lastRemovedItemsSnapshot = state.items
             removedIndex = state.items.indexOfFirst { it.id == itemId }
-            removedText = state.items.getOrNull(removedIndex)?.text
+            removedItem = state.items.getOrNull(removedIndex)
             val updatedItems = state.items.filterNot { it.id == itemId }
             val raw = MarkdownNoteParser.serialize(
                 type = state.type,
@@ -1299,18 +1323,21 @@ class EditorViewModel(
                 editorFeedback = EditorFeedback.ItemRemoved(count = 1, isClearedChecked = false)
             )
         }
-        if (removedIndex >= 0) {
-            emitLiveOpIfShared(LiveOp(op = "delete", index = removedIndex, text = removedText))
+        removedItem?.let { item ->
+            lastRemovedItems = listOf(item)
+            if (removedIndex >= 0) {
+                emitLiveOpIfShared(LiveOp(op = "delete", index = removedIndex, text = item.text))
+            }
         }
         saveImmediately()
     }
 
     fun clearCheckedItems() {
-        var clearedCount = 0
+        var cleared: List<ListItem> = emptyList()
         _uiState.update { state ->
-            clearedCount = state.items.count { it.isChecked }
-            if (clearedCount == 0) return@update state
-            lastRemovedItemsSnapshot = state.items
+            val checkedItems = state.items.filter { it.isChecked }
+            if (checkedItems.isEmpty()) return@update state
+            cleared = checkedItems
             val remaining = state.items.filterNot { it.isChecked }
             val raw = MarkdownNoteParser.serialize(
                 type = state.type,
@@ -1322,10 +1349,11 @@ class EditorViewModel(
             state.copy(
                 items = remaining,
                 rawMarkdown = raw,
-                editorFeedback = EditorFeedback.ItemRemoved(count = clearedCount, isClearedChecked = true)
+                editorFeedback = EditorFeedback.ItemRemoved(count = checkedItems.size, isClearedChecked = true)
             )
         }
-        if (clearedCount > 0) {
+        if (cleared.isNotEmpty()) {
+            lastRemovedItems = cleared
             emitLiveOpIfShared(LiveOp(op = "clear_checked"))
             saveImmediately()
         }
@@ -1388,6 +1416,8 @@ class EditorViewModel(
     }
 
     fun updateRawMarkdown(raw: String) {
+        lastLocalEditAtMs = System.currentTimeMillis()
+        hasPendingChanges = true
         _uiState.update { it.copy(rawMarkdown = raw) }
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
@@ -1496,6 +1526,16 @@ class EditorViewModel(
             )
         }
         emitLiveOpIfShared(LiveOp(op = "meta", noteType = newType.markdownTag))
+        if (newType == NoteType.TEXT) {
+            emitLiveOpIfShared(LiveOp(op = "text", text = newPlainText))
+        } else {
+            emitLiveOpIfShared(
+                LiveOp(
+                    op = "replace_items",
+                    items = newItems.map { LiveOpItem(text = it.text, checked = it.isChecked) }
+                )
+            )
+        }
         saveImmediately()
     }
 
@@ -1527,12 +1567,17 @@ class EditorViewModel(
                 onFailure = { err -> ShareFeedback.ShareFailed(err.message.orEmpty()) }
             )
             _uiState.update {
+                val nextShared = refreshed?.sharedWith ?: it.sharedWith
+                val nextDir = refreshed?.shareDirection ?: it.shareDirection
                 it.copy(
-                    shareDirection = refreshed?.shareDirection ?: it.shareDirection,
-                    sharedWith = refreshed?.sharedWith ?: it.sharedWith,
+                    shareDirection = nextDir,
+                    sharedWith = nextShared,
+                    liveSyncActive = repository.isDriveConnected &&
+                        (nextDir != ShareDirection.PERSONAL || nextShared.isNotEmpty()),
                     shareFeedback = feedback
                 )
             }
+            refreshed?.let { connectLivePresenceIfEligible(it) }
         }
     }
 
@@ -1545,12 +1590,17 @@ class EditorViewModel(
                 onFailure = { err -> ShareFeedback.RemoveFailed(err.message.orEmpty()) }
             )
             _uiState.update {
+                val nextShared = refreshed?.sharedWith ?: it.sharedWith
+                val nextDir = refreshed?.shareDirection ?: it.shareDirection
                 it.copy(
-                    shareDirection = refreshed?.shareDirection ?: it.shareDirection,
-                    sharedWith = refreshed?.sharedWith ?: it.sharedWith,
+                    shareDirection = nextDir,
+                    sharedWith = nextShared,
+                    liveSyncActive = repository.isDriveConnected &&
+                        (nextDir != ShareDirection.PERSONAL || nextShared.isNotEmpty()),
                     shareFeedback = feedback
                 )
             }
+            refreshed?.let { connectLivePresenceIfEligible(it) }
         }
     }
 
@@ -1569,18 +1619,47 @@ class EditorViewModel(
     fun flushSave() {
         saveJob?.cancel()
         val state = _uiState.value
-        if (!hasPendingChanges || !state.isLoaded || state.isCorrupted) return
+        if (!hasPendingChanges || !state.isLoaded) return
+        if (!state.isRawMode && state.isCorrupted) return
         hasPendingChanges = false
-        viewModelScope.launch {
+        // Run on repository's app-scoped IO dispatcher so ViewModel.onCleared() never cancels an exit save
+        repository.launchNonCancellable {
             if (state.isRawMode) {
-                persistRaw()
-            } else {
-                persistStructured()
+                repository.saveRawMarkdown(
+                    noteId = noteId,
+                    title = state.title,
+                    rawMarkdown = state.rawMarkdown
+                )
+            } else if (state.canEdit) {
+                repository.saveStructuredNote(
+                    noteId = noteId,
+                    title = state.title,
+                    type = state.type,
+                    color = state.color,
+                    category = state.category,
+                    plainText = state.plainText,
+                    items = state.items,
+                    isArchived = state.isArchived
+                )
             }
         }
     }
 
+    private suspend fun flushSaveSuspend() {
+        saveJob?.cancel()
+        val state = _uiState.value
+        if (!hasPendingChanges || !state.isLoaded) return
+        if (!state.isRawMode && state.isCorrupted) return
+        hasPendingChanges = false
+        if (state.isRawMode) {
+            persistRaw()
+        } else if (state.canEdit) {
+            persistStructured()
+        }
+    }
+
     private fun scheduleSave() {
+        if (!_uiState.value.canEdit) return
         lastLocalEditAtMs = System.currentTimeMillis()
         hasPendingChanges = true
         saveJob?.cancel()
@@ -1591,19 +1670,21 @@ class EditorViewModel(
     }
 
     private fun saveImmediately() {
+        if (!_uiState.value.canEdit) return
         lastLocalEditAtMs = System.currentTimeMillis()
         hasPendingChanges = true
         saveJob?.cancel()
-        viewModelScope.launch {
+        saveJob = viewModelScope.launch {
             persistStructured()
         }
     }
 
     private fun saveRawImmediately() {
+        if (!_uiState.value.canEdit) return
         lastLocalEditAtMs = System.currentTimeMillis()
         hasPendingChanges = true
         saveJob?.cancel()
-        viewModelScope.launch {
+        saveJob = viewModelScope.launch {
             persistRaw()
         }
     }
@@ -1645,11 +1726,12 @@ class EditorViewModel(
 
     class Factory(
         private val noteId: String,
-        private val repository: NoteRepository
+        private val repository: NoteRepository,
+        private val livePresenceClientFactory: () -> LivePresenceClient = { LivePresenceClient() }
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return EditorViewModel(noteId, repository) as T
+            return EditorViewModel(noteId, repository, livePresenceClientFactory) as T
         }
     }
 }

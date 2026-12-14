@@ -55,11 +55,12 @@ sealed interface HomeEntry {
 }
 
 data class HomeUiState(
-    val selectedTab: HomeTab = HomeTab.SHARED,
+    val selectedTab: HomeTab = HomeTab.ALL,
     val searchQuery: String = "",
     val isSearchActive: Boolean = false,
     val entries: List<HomeEntry> = emptyList(),
     val archivedNotes: List<Note> = emptyList(),
+    val totalCount: Int = 0,
     val sharedCount: Int = 0,
     val personalCount: Int = 0,
     val allNotes: List<Note> = emptyList(),
@@ -76,7 +77,7 @@ class HomeViewModel(
     private val repository: NoteRepository
 ) : ViewModel() {
 
-    private val selectedTab = MutableStateFlow(HomeTab.SHARED)
+    private val selectedTab = MutableStateFlow(HomeTab.ALL)
     private val searchQuery = MutableStateFlow("")
     private val isSearchActive = MutableStateFlow(false)
 
@@ -157,7 +158,14 @@ class HomeViewModel(
                 }
             }
             val matchingArchived = archivedNotes
-                .filter { matchesNote(it, q) }
+                .filter { note ->
+                    val matchesTab = when (filter.tab) {
+                        HomeTab.SHARED -> note.isShared
+                        HomeTab.PERSONAL -> !note.isShared
+                        HomeTab.ALL -> true
+                    }
+                    matchesTab && matchesNote(note, q)
+                }
                 .map { HomeEntry.NoteEntry(it) }
             matchingActive + matchingArchived
         }
@@ -168,6 +176,7 @@ class HomeViewModel(
             isSearchActive = filter.isSearchActive,
             entries = visibleEntries,
             archivedNotes = archivedNotes,
+            totalCount = allEntries.size,
             sharedCount = sharedEntries.size,
             personalCount = personalEntries.size,
             allNotes = activeNotes.sortedWith(
@@ -201,9 +210,13 @@ class HomeViewModel(
         searchQuery.value = query
     }
 
-    fun syncNow() {
+    fun syncNow(onComplete: () -> Unit = {}) {
         viewModelScope.launch {
-            repository.syncNow()
+            try {
+                repository.syncNow()
+            } finally {
+                onComplete()
+            }
         }
     }
 

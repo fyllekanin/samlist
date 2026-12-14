@@ -6,7 +6,11 @@ import { I18nService } from '../../services/i18n.service';
   selector: 'sl-note-card',
   standalone: true,
   template: `
-    <article class="card" [class]="'card card-color-' + note().color" (click)="open.emit()">
+    <article
+      class="card"
+      [class]="'card card-color-' + note().color + (isShared() ? ' card-shared' : '')"
+      (click)="open.emit()"
+    >
       <div class="card-header">
         <span style="color: var(--primary); font-size: 1rem;">
           @switch (note().type) {
@@ -58,11 +62,7 @@ import { I18nService } from '../../services/i18n.service';
       <div class="card-footer">
         <div class="chip-row">
           @if (isShared()) {
-            <span
-              class="pill"
-              [class.pill-primary]="note().shareDirection === 'shared_with_me'"
-              [class.pill-secondary]="note().shareDirection !== 'shared_with_me'"
-            >
+            <span class="pill pill-primary">
               👥
               @if (note().shareDirection === 'shared_with_me') {
                 {{ i18n.t().sharedBy(note().ownerName || 'Collaborator') }}

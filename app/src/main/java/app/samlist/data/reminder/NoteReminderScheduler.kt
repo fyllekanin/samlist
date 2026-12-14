@@ -74,8 +74,11 @@ class NoteReminderReceiver : BroadcastReceiver() {
                 if (entity.isDeletedLocally) return@launch
                 val note = entity.toDomain()
                 NotificationHelper.showTimeReminderNotification(context, note)
-                // Clear fired one-shot reminder timestamp
-                app.database.noteDao().upsert(entity.copy(reminderAt = null))
+                // Clear fired one-shot reminder timestamp without clobbering concurrent edits
+                val latest = app.database.noteDao().getNoteById(noteId) ?: return@launch
+                app.database.noteDao().upsert(latest.copy(reminderAt = null))
+            } catch (_: Throwable) {
+                // Guard BroadcastReceiver process from unexpected errors
             } finally {
                 pendingResult.finish()
             }
@@ -85,7 +88,9 @@ class NoteReminderReceiver : BroadcastReceiver() {
 
 class BootRescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED &&
+            intent.action != Intent.ACTION_MY_PACKAGE_REPLACED
+        ) return
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -93,9 +98,13 @@ class BootRescheduleReceiver : BroadcastReceiver() {
                 val now = System.currentTimeMillis()
                 val upcoming = app.database.noteDao().getNotesWithUpcomingReminders(now)
                 for (note in upcoming) {
-                    note.reminderAt?.let { app.reminderScheduler.schedule(note.id, it) }
+                    if (!note.toDomain().isArchived) {
+                        note.reminderAt?.let { app.reminderScheduler.schedule(note.id, it) }
+                    }
                 }
                 app.storeGeofenceManager.refreshGeofences()
+            } catch (_: Throwable) {
+                // Guard BroadcastReceiver process from unexpected errors
             } finally {
                 pendingResult.finish()
             }

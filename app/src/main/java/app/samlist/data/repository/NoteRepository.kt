@@ -30,10 +30,16 @@ import app.samlist.data.reminder.NoOpReminderScheduler
 import app.samlist.data.reminder.ReminderScheduler
 import app.samlist.data.remote.DriveSyncGateway
 import app.samlist.data.sync.NoteConflictMerger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
 class NoteRepository(
@@ -47,6 +53,41 @@ class NoteRepository(
     private val onLocalChangeTriggerSync: () -> Unit = {},
     private val onNotesChanged: () -> Unit = {}
 ) {
+    private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val widgetToggleMutex = Mutex()
+    private val deletedCollectionChildren = mutableMapOf<String, List<String>>()
+
+    fun launchNonCancellable(block: suspend () -> Unit) {
+        repoScope.launch {
+            runCatching { block() }
+        }
+    }
+
+    suspend fun clearDriveMetadataOnDisconnect() {
+        driveSyncGateway.clearCachedAccountState()
+        for (note in noteDao.getAllNotesSnapshot()) {
+            if (!note.driveFileId.isNullOrBlank()) {
+                noteDao.upsert(
+                    note.copy(
+                        driveFileId = null,
+                        driveModifiedTime = null,
+                        driveMd5Checksum = null,
+                        syncStatus = SyncStatus.LOCAL_ONLY.name
+                    )
+                )
+            }
+        }
+        collectionDao?.getAllSnapshot()?.forEach { col ->
+            if (!col.driveFolderId.isNullOrBlank()) {
+                collectionDao.upsert(
+                    col.copy(
+                        driveFolderId = null,
+                        syncStatus = SyncStatus.LOCAL_ONLY.name
+                    )
+                )
+            }
+        }
+    }
     val accountState: StateFlow<DriveAccountState>
         get() = driveSyncGateway.accountState
 
@@ -166,7 +207,11 @@ class NoteRepository(
             )
         )
         return if (driveSyncGateway.isConnected) {
-            driveSyncGateway.shareCollectionWithEmail(collectionId, cleanEmail, role)
+            val result = driveSyncGateway.shareCollectionWithEmail(collectionId, cleanEmail, role)
+            if (result.isFailure) {
+                dao.upsert(existing)
+            }
+            result
         } else {
             Result.success(Unit)
         }
@@ -203,14 +248,30 @@ class NoteRepository(
         val existing = dao.getById(collectionId) ?: return null
         val snapshot = existing.toDomain()
 
-        // Detach child notes to standalone rather than destroying user's notes silently,
-        // or trash folder remotely while keeping notes safe if user restores
+        // Detach child notes to standalone AND move them out of the Drive folder BEFORE trashing
+        // so Google Drive does not trash every list inside the collection
         val childNotes = noteDao.getAllNotesSnapshot().filter { it.collectionId == collectionId }
+        deletedCollectionChildren[collectionId] = childNotes.map { it.id }
         for (child in childNotes) {
-            noteDao.upsert(child.copy(collectionId = null))
+            noteDao.upsert(
+                child.copy(
+                    collectionId = null,
+                    syncStatus = if (driveSyncGateway.isConnected) SyncStatus.PENDING_UPLOAD.name else SyncStatus.LOCAL_ONLY.name
+                )
+            )
+            if (!child.driveFileId.isNullOrBlank() && driveSyncGateway.isConnected) {
+                driveSyncGateway.moveRemoteNoteToCollection(
+                    driveFileId = child.driveFileId,
+                    targetCollectionId = null,
+                    previousCollectionId = collectionId
+                )
+            }
         }
 
-        if (!existing.driveFolderId.isNullOrBlank() && driveSyncGateway.isConnected) {
+        if (!existing.driveFolderId.isNullOrBlank() &&
+            driveSyncGateway.isConnected &&
+            existing.shareDirection != ShareDirection.SHARED_WITH_ME.name
+        ) {
             dao.upsert(existing.copy(isDeletedLocally = true))
             val result = driveSyncGateway.deleteRemoteCollection(existing.driveFolderId)
             if (result.isSuccess) {
@@ -221,6 +282,7 @@ class NoteRepository(
         } else {
             dao.deleteById(collectionId)
         }
+        onNotesChanged()
         return snapshot
     }
 
@@ -231,6 +293,18 @@ class NoteRepository(
             updatedAt = System.currentTimeMillis()
         )
         collectionDao?.upsert(entity)
+        val childIds = deletedCollectionChildren.remove(collection.id).orEmpty()
+        for (childId in childIds) {
+            val child = noteDao.getNoteById(childId) ?: continue
+            if (!child.isDeletedLocally) {
+                noteDao.upsert(
+                    child.copy(
+                        collectionId = collection.id,
+                        syncStatus = if (driveSyncGateway.isConnected) SyncStatus.PENDING_UPLOAD.name else SyncStatus.LOCAL_ONLY.name
+                    )
+                )
+            }
+        }
         triggerBackgroundSyncIfConnected()
     }
 
@@ -363,7 +437,9 @@ class NoteRepository(
     }
 
     suspend fun syncNow(explicitAccessToken: String? = null): Result<Unit> {
-        return driveSyncGateway.syncAll(explicitAccessToken)
+        return driveSyncGateway.syncAll(explicitAccessToken).onSuccess {
+            onNotesChanged()
+        }
     }
 
     suspend fun pushSingleNote(noteId: String): Result<Unit> {
@@ -373,7 +449,32 @@ class NoteRepository(
 
     suspend fun pullSingleNote(noteId: String): Result<Boolean> {
         if (!driveSyncGateway.isConnected) return Result.success(false)
-        return driveSyncGateway.pullSingleNote(noteId)
+        return driveSyncGateway.pullSingleNote(noteId).onSuccess { changed ->
+            if (changed) onNotesChanged()
+        }
+    }
+
+    suspend fun applyRemoteLiveSnapshot(
+        noteId: String,
+        title: String,
+        type: NoteType,
+        color: NoteColor,
+        category: NoteCategory,
+        rawMarkdown: String
+    ) {
+        val existing = noteDao.getNoteById(noteId) ?: return
+        if (existing.isDeletedLocally) return
+        noteDao.upsert(
+            existing.copy(
+                title = title,
+                type = type.name,
+                colorKey = color.key,
+                categoryKey = category.key,
+                rawMarkdown = rawMarkdown,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        onNotesChanged()
     }
 
     suspend fun createNote(
@@ -626,14 +727,18 @@ class NoteRepository(
             localMarkdown = existing.rawMarkdown,
             remoteMarkdown = remoteMd
         )
+        val mergedParsed = MarkdownNoteParser.parse(mergedMd, fallbackType = noteType)
         noteDao.upsert(
             existing.copy(
                 rawMarkdown = mergedMd,
+                colorKey = mergedParsed.color.key,
+                categoryKey = mergedParsed.category.key,
                 syncStatus = if (driveSyncGateway.isConnected) SyncStatus.PENDING_UPLOAD.name else SyncStatus.LOCAL_ONLY.name,
                 conflictRemoteMarkdown = null,
                 updatedAt = System.currentTimeMillis()
             )
         )
+        onNotesChanged()
         return if (driveSyncGateway.isConnected) {
             driveSyncGateway.pushSingleNote(noteId, forceOverwrite = true)
         } else {
@@ -649,6 +754,7 @@ class NoteRepository(
                 updatedAt = System.currentTimeMillis()
             )
         )
+        onNotesChanged()
     }
 
     suspend fun addCollaborator(noteId: String, email: String, role: String = "writer"): Result<Unit> {
@@ -674,7 +780,11 @@ class NoteRepository(
             )
         )
         return if (driveSyncGateway.isConnected) {
-            driveSyncGateway.shareNoteWithEmail(noteId, cleanEmail, role)
+            val result = driveSyncGateway.shareNoteWithEmail(noteId, cleanEmail, role)
+            if (result.isFailure) {
+                noteDao.upsert(existing)
+            }
+            result
         } else {
             Result.success(Unit)
         }
@@ -709,7 +819,10 @@ class NoteRepository(
         val existing = noteDao.getNoteById(noteId) ?: return null
         val snapshot = existing.toDomain()
         reminderScheduler.cancel(noteId)
-        if (!existing.driveFileId.isNullOrBlank() && driveSyncGateway.isConnected) {
+        if (!existing.driveFileId.isNullOrBlank() &&
+            driveSyncGateway.isConnected &&
+            existing.shareDirection != ShareDirection.SHARED_WITH_ME.name
+        ) {
             noteDao.upsert(existing.copy(isDeletedLocally = true))
             val result = driveSyncGateway.deleteRemoteNote(existing.driveFileId)
             if (result.isSuccess) {
@@ -717,9 +830,16 @@ class NoteRepository(
             } else {
                 triggerBackgroundSyncIfConnected()
             }
+        } else if (!existing.driveFileId.isNullOrBlank() &&
+            driveSyncGateway.isConnected &&
+            existing.shareDirection == ShareDirection.SHARED_WITH_ME.name
+        ) {
+            noteDao.upsert(existing.copy(isDeletedLocally = true))
+            triggerBackgroundSyncIfConnected()
         } else {
             noteDao.deleteById(noteId)
         }
+        onNotesChanged()
         return snapshot
     }
 
@@ -742,18 +862,30 @@ class NoteRepository(
         val now = System.currentTimeMillis()
         val uncheckedItems = source.parsedContent.items.map { it.copy(id = UUID.randomUUID().toString(), isChecked = false) }
         val newTitle = buildString {
-            append(source.title.trim().ifBlank { "Untitled" })
-            append(" (")
-            append(copySuffix)
-            append(")")
+            append(source.title.trim().ifBlank { copySuffix })
+            if (source.title.isNotBlank()) {
+                append(" (")
+                append(copySuffix)
+                append(")")
+            }
         }
-        val rawMarkdown = MarkdownNoteParser.serialize(
-            type = source.type,
-            plainText = source.parsedContent.plainText,
-            items = uncheckedItems,
-            color = source.color,
-            category = source.category
-        )
+        val rawMarkdown = if (source.parsedContent.isCorrupted) {
+            source.rawMarkdown
+        } else {
+            MarkdownNoteParser.serialize(
+                type = source.type,
+                plainText = source.parsedContent.plainText,
+                items = uncheckedItems,
+                color = source.color,
+                category = source.category
+            )
+        }
+        val parentCol = source.collectionId?.let { collectionDao?.getById(it)?.toDomain() }
+        val safeCollectionId = if (parentCol != null && parentCol.canEdit && parentCol.shareDirection != ShareDirection.SHARED_WITH_ME) {
+            source.collectionId
+        } else {
+            null
+        }
         val entity = NoteEntity(
             id = UUID.randomUUID().toString(),
             title = newTitle,
@@ -761,9 +893,11 @@ class NoteRepository(
             rawMarkdown = rawMarkdown,
             colorKey = source.color.key,
             categoryKey = source.category.key,
-            collectionId = source.collectionId,
+            collectionId = safeCollectionId,
             locationAlertEnabled = source.locationAlertEnabled,
+            targetPlaceId = source.targetPlaceId,
             isPinned = false,
+            canEdit = true,
             shareDirection = ShareDirection.PERSONAL.name,
             ownerName = "You",
             sharedWithCsv = "",
@@ -781,6 +915,7 @@ class NoteRepository(
         if (cleaned.isEmpty()) return
         val existing = noteDao.getNoteById(noteId)?.takeUnless { it.isDeletedLocally } ?: return
         val domain = existing.toDomain()
+        if (!domain.canEdit || domain.parsedContent.isCorrupted) return
         val isGrocery = domain.type == NoteType.CHECKLIST && domain.category == NoteCategory.GROCERY
 
         val formattedLines = cleaned.map { line ->
@@ -805,23 +940,30 @@ class NoteRepository(
                 color = domain.color,
                 category = domain.category,
                 plainText = combined,
-                items = emptyList()
+                items = emptyList(),
+                isArchived = domain.isArchived
             )
             return
         }
 
         val currentItems = domain.parsedContent.items.toMutableList()
+        val normKey: (String) -> String = { text ->
+            if (isGrocery) GroceryItemFormatter.normalizeName(text) else text.trim().lowercase()
+        }
+        val addedForHistory = mutableListOf<String>()
         for (line in formattedLines) {
-            val norm = GroceryItemFormatter.normalizeName(line)
-            val checkedIdx = currentItems.indexOfFirst {
-                it.isChecked && GroceryItemFormatter.normalizeName(it.text) == norm
-            }
-            val alreadyActive = currentItems.any {
-                !it.isChecked && GroceryItemFormatter.normalizeName(it.text) == norm
-            }
+            val norm = normKey(line)
+            val checkedIdx = currentItems.indexOfFirst { it.isChecked && normKey(it.text) == norm }
+            val alreadyActive = currentItems.any { !it.isChecked && normKey(it.text) == norm }
             when {
-                checkedIdx >= 0 -> currentItems[checkedIdx] = currentItems[checkedIdx].copy(text = line, isChecked = false)
-                !alreadyActive -> currentItems += ListItem(text = line, isChecked = false)
+                checkedIdx >= 0 -> {
+                    currentItems[checkedIdx] = currentItems[checkedIdx].copy(text = line, isChecked = false)
+                    addedForHistory += line
+                }
+                !alreadyActive -> {
+                    currentItems += ListItem(text = line, isChecked = false)
+                    addedForHistory += line
+                }
             }
         }
         saveStructuredNote(
@@ -831,13 +973,18 @@ class NoteRepository(
             color = domain.color,
             category = domain.category,
             plainText = "",
-            items = currentItems
+            items = currentItems,
+            isArchived = domain.isArchived
         )
+        if (isGrocery) {
+            addedForHistory.forEach { recordGroceryItemAdded(it) }
+        }
     }
 
     suspend fun toggleArchive(noteId: String): Boolean {
         val existing = noteDao.getNoteById(noteId)?.takeUnless { it.isDeletedLocally } ?: return false
         val domain = existing.toDomain()
+        if (domain.parsedContent.isCorrupted) return domain.isArchived
         val nextArchived = !domain.isArchived
         val raw = MarkdownNoteParser.serialize(
             type = domain.type,
@@ -847,10 +994,14 @@ class NoteRepository(
             category = domain.category,
             isArchived = nextArchived
         )
+        if (nextArchived) {
+            reminderScheduler.cancel(noteId)
+        }
         noteDao.upsert(
             existing.copy(
                 rawMarkdown = raw,
                 isPinned = if (nextArchived) false else existing.isPinned,
+                reminderAt = if (nextArchived) null else existing.reminderAt,
                 syncStatus = if (driveSyncGateway.isConnected) SyncStatus.PENDING_UPLOAD.name else SyncStatus.LOCAL_ONLY.name,
                 updatedAt = System.currentTimeMillis()
             )
@@ -859,13 +1010,23 @@ class NoteRepository(
         return nextArchived
     }
 
-    suspend fun toggleChecklistItemByTextOrIndex(noteId: String, uncheckedPosition: Int) {
-        val existing = noteDao.getNoteById(noteId)?.takeUnless { it.isDeletedLocally } ?: return
+    suspend fun toggleChecklistItemByTextOrIndex(
+        noteId: String,
+        itemText: String? = null,
+        uncheckedPosition: Int = -1
+    ) = widgetToggleMutex.withLock {
+        val existing = noteDao.getNoteById(noteId)?.takeUnless { it.isDeletedLocally } ?: return@withLock
         val domain = existing.toDomain()
-        if (domain.type != NoteType.CHECKLIST) return
+        if (domain.type != NoteType.CHECKLIST || !domain.canEdit) return@withLock
         val items = domain.parsedContent.items.toMutableList()
-        val uncheckedIndices = items.indices.filter { !items[it].isChecked }
-        val targetIdx = uncheckedIndices.getOrNull(uncheckedPosition) ?: return
+        val targetIdx = if (!itemText.isNullOrBlank()) {
+            items.indexOfFirst { !it.isChecked && it.text == itemText }
+        } else {
+            -1
+        }.takeIf { it >= 0 } ?: run {
+            val uncheckedIndices = items.indices.filter { !items[it].isChecked }
+            uncheckedIndices.getOrNull(uncheckedPosition) ?: return@withLock
+        }
         val toggled = items[targetIdx].copy(isChecked = true)
         items[targetIdx] = toggled
         saveStructuredNote(

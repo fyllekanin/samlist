@@ -1,6 +1,8 @@
-import { Component, inject, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { I18nService } from '../../services/i18n.service';
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 @Component({
   selector: 'sl-share-modal',
@@ -8,7 +10,7 @@ import { I18nService } from '../../services/i18n.service';
   imports: [FormsModule],
   template: `
     <div class="modal-backdrop" (click)="close.emit()">
-      <div class="modal-panel card-color-default" style="max-width: 460px;" (click)="$event.stopPropagation()">
+      <div class="modal-panel card-color-default" style="max-width: 480px;" (click)="$event.stopPropagation()">
         <div class="modal-header">
           <strong style="flex: 1;">{{ title() }}</strong>
           <button type="button" class="btn btn-icon" (click)="close.emit()">✕</button>
@@ -17,52 +19,74 @@ import { I18nService } from '../../services/i18n.service';
           @if (hint()) {
             <p class="muted" style="margin: 0;">{{ hint() }}</p>
           }
-          <div style="display: flex; gap: 6px;">
-            <button
-              type="button"
-              class="btn"
-              [class.btn-primary]="role() === 'writer'"
-              style="padding: 5px 10px; font-size: 0.82rem;"
-              (click)="role.set('writer')"
-            >
-              ✎ {{ i18n.t().shareRoleEditor }}
-            </button>
-            <button
-              type="button"
-              class="btn"
-              [class.btn-primary]="role() === 'reader'"
-              style="padding: 5px 10px; font-size: 0.82rem;"
-              (click)="role.set('reader')"
-            >
-              👁 {{ i18n.t().shareRoleViewer }}
-            </button>
-          </div>
-          <form (ngSubmit)="submit()" style="display: flex; gap: 8px;">
-            <input
-              type="email"
-              class="input-field"
-              name="email"
-              [ngModel]="email()"
-              (ngModelChange)="email.set($event)"
-              [placeholder]="i18n.t().emailPlaceholder"
-            />
-            <button
-              type="submit"
-              class="btn btn-primary"
-              [disabled]="!email().includes('@')"
-            >
-              {{ i18n.t().share }}
-            </button>
-          </form>
+          @if (!readOnly()) {
+            <div style="display: flex; gap: 6px;">
+              <button
+                type="button"
+                class="btn"
+                [class.btn-primary]="role() === 'writer'"
+                style="padding: 5px 10px; font-size: 0.82rem;"
+                (click)="role.set('writer')"
+              >
+                ✎ {{ i18n.t().shareRoleEditor }}
+              </button>
+              <button
+                type="button"
+                class="btn"
+                [class.btn-primary]="role() === 'reader'"
+                style="padding: 5px 10px; font-size: 0.82rem;"
+                (click)="role.set('reader')"
+              >
+                👁 {{ i18n.t().shareRoleViewer }}
+              </button>
+            </div>
+            <form (ngSubmit)="submit()" style="display: flex; gap: 8px;">
+              <input
+                type="email"
+                class="input-field"
+                name="email"
+                [ngModel]="email()"
+                (ngModelChange)="email.set($event)"
+                [placeholder]="i18n.t().emailPlaceholder"
+              />
+              <button
+                type="submit"
+                class="btn btn-primary"
+                [disabled]="!isEmailValid()"
+              >
+                {{ i18n.t().share }}
+              </button>
+            </form>
+
+            @if (filteredSuggestions().length > 0) {
+              <div style="display: flex; flex-direction: column; gap: 6px;">
+                <span class="muted" style="font-size: 0.78rem;">{{ i18n.t().shareRecentRecipients }}</span>
+                <div class="chip-row">
+                  @for (addr of filteredSuggestions(); track addr) {
+                    <button
+                      type="button"
+                      class="btn"
+                      style="padding: 4px 10px; font-size: 0.82rem; border-radius: 999px;"
+                      (click)="quickShare(addr)"
+                    >
+                      + {{ addr }}
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          }
 
           @if (sharedWith().length === 0) {
             <span class="muted">{{ i18n.t().onlyYou }}</span>
           } @else {
             <div style="display: flex; flex-direction: column; gap: 6px;">
               @for (addr of sharedWith(); track addr) {
-                <div style="display: flex; align-items: center; justify-content: space-between;">
-                  <span>{{ addr }}</span>
-                  <button type="button" class="btn btn-icon" (click)="removeEmail.emit(addr)">✕</button>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                  <span style="overflow: hidden; text-overflow: ellipsis;">{{ addr }}</span>
+                  @if (!readOnly()) {
+                    <button type="button" class="btn btn-icon" (click)="removeEmail.emit(addr)">✕</button>
+                  }
                 </div>
               }
             </div>
@@ -80,6 +104,8 @@ export class ShareModalComponent {
   readonly title = input.required<string>();
   readonly hint = input<string | null>(null);
   readonly sharedWith = input.required<string[]>();
+  readonly suggestedEmails = input<string[]>([]);
+  readonly readOnly = input(false);
 
   readonly addEmail = output<{ email: string; role: 'writer' | 'reader' }>();
   readonly removeEmail = output<string>();
@@ -89,9 +115,26 @@ export class ShareModalComponent {
   readonly role = signal<'writer' | 'reader'>('writer');
   readonly copied = signal(false);
 
+  readonly isEmailValid = computed(() => EMAIL_REGEX.test(this.email().trim()));
+
+  readonly filteredSuggestions = computed(() => {
+    const existing = new Set(this.sharedWith().map((e) => e.trim().toLowerCase()));
+    const q = this.email().trim().toLowerCase();
+    return this.suggestedEmails()
+      .filter((addr) => !existing.has(addr.toLowerCase()) && (!q || addr.toLowerCase().includes(q)))
+      .slice(0, 8);
+  });
+
   submit(): void {
     const clean = this.email().trim().toLowerCase();
-    if (!clean.includes('@')) return;
+    if (!EMAIL_REGEX.test(clean)) return;
+    this.addEmail.emit({ email: clean, role: this.role() });
+    this.email.set('');
+  }
+
+  quickShare(addr: string): void {
+    const clean = addr.trim().toLowerCase();
+    if (!EMAIL_REGEX.test(clean)) return;
     this.addEmail.emit({ email: clean, role: this.role() });
     this.email.set('');
   }

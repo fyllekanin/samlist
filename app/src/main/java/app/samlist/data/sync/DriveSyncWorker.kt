@@ -11,6 +11,8 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.samlist.SamlistApplication
+import app.samlist.data.remote.DriveApiException
+import app.samlist.widget.SamlistWidgetProvider
 import java.util.concurrent.TimeUnit
 
 class DriveSyncWorker(
@@ -23,8 +25,19 @@ class DriveSyncWorker(
         if (!app.driveSyncGateway.isConnected) return Result.success()
 
         return app.driveSyncGateway.syncAll().fold(
-            onSuccess = { Result.success() },
-            onFailure = { Result.retry() }
+            onSuccess = {
+                SamlistWidgetProvider.requestRefresh(applicationContext)
+                Result.success()
+            },
+            onFailure = { err ->
+                val isAuthOrPermError = err is DriveApiException && (err.statusCode == 401 || err.statusCode == 403)
+                val isMissingToken = err is IllegalStateException
+                if (isAuthOrPermError || isMissingToken || runAttemptCount >= 4) {
+                    Result.failure()
+                } else {
+                    Result.retry()
+                }
+            }
         )
     }
 }
@@ -54,9 +67,10 @@ object DriveSyncScheduler {
             .setConstraints(connectedConstraints)
             .build()
 
+        // APPEND_OR_REPLACE queues a follow-up sync instead of cancelling an in-flight upload mid-POST
         WorkManager.getInstance(context).enqueueUniqueWork(
             IMMEDIATE_WORK_NAME,
-            ExistingWorkPolicy.REPLACE,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             request
         )
     }

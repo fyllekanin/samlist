@@ -69,6 +69,9 @@ export interface Translations {
   atStoreMessage: (title: string) => string;
   shareRoleEditor: string;
   shareRoleViewer: string;
+  shareRecentRecipients: string;
+  viewOnlyBanner: string;
+  applyRawMode: string;
   sendToList: string;
   sentToList: (count: number, target: string) => string;
   archive: string;
@@ -207,6 +210,9 @@ const DICTIONARY: Record<Lang, Translations> = {
     atStoreMessage: (title) => `I'm at the store! Add anything you need to "${title}" in Samlist 🛒`,
     shareRoleEditor: 'Can edit',
     shareRoleViewer: 'View only',
+    shareRecentRecipients: 'Previously shared with',
+    viewOnlyBanner: 'View only — you can read this list, but only editors can make changes.',
+    applyRawMode: 'Apply & exit raw mode',
     sendToList: 'Send items to…',
     sentToList: (count, target) => `Sent ${count} items to ${target}`,
     archive: 'Archive',
@@ -273,7 +279,7 @@ const DICTIONARY: Record<Lang, Translations> = {
       {
         icon: '👥',
         title: 'Crystal-clear sharing',
-        body: 'Dedicated Shared, Personal, and All tabs with unmistakable badges showing who shared each list.',
+        body: 'All your lists together in one clean view, with unmistakable badges and highlights showing who shares each list.',
       },
       {
         icon: '📁',
@@ -300,7 +306,7 @@ const DICTIONARY: Record<Lang, Translations> = {
     privacySections: [
       {
         heading: '1. Serverless by Design (No Developer Database)',
-        body: 'Samlist ("we", "the app") is a client-side application for Web (samlist.app) and Android (app.samlist). We do not operate a user database, analytics tracker, or ad network, and we never store, sell, or inspect your list contents. An optional ephemeral WebSocket relay (sync.samlist.app) relays only active presence ("viewing/editing") and client-side AES-256-GCM end-to-end encrypted live edits in memory — zero plaintext list contents or Google tokens are ever readable or stored on Cloudflare.',
+        body: 'Samlist ("we", "the app") is a client-side application for Web (samlist.app) and Android (app.samlist). We do not operate a user database, analytics tracker, or ad network, and we never store, sell, or inspect your list contents. An optional ephemeral WebSocket relay (sync.samlist.app) relays active presence ("viewing/editing") and client-side AES-256-GCM end-to-end encrypted live edits in memory (keeping up to 30 encrypted ops for up to 5 minutes in RAM for reconnect catch-up) — zero plaintext list contents or Google tokens are ever readable or persisted on Cloudflare.',
       },
       {
         heading: '2. Google Drive Data Usage & Limited Use Compliance',
@@ -308,11 +314,11 @@ const DICTIONARY: Record<Lang, Translations> = {
       },
       {
         heading: '3. Local Device Storage',
-        body: 'To support fast offline editing, Samlist caches your lists locally on your device (Room database on Android; browser localStorage in local demo mode on Web). Clearing app data or disconnecting your account removes local session state.',
+        body: 'To support fast offline editing, Samlist caches your lists, recently shared recipient emails, and pending offline edits locally on your device (Room database & preferences on Android; browser localStorage on Web). Clearing app data or disconnecting your account removes local session state and cached Drive lists.',
       },
       {
         heading: '4. Optional Location & Store Alerts (Android Only)',
-        body: 'The Android app offers optional store arrival reminders using Android geofencing and OpenStreetMap store lookups. If you explicitly opt in and grant foreground or background location permission, geofencing runs strictly on your device to notify you when you arrive at a tagged store. Your GPS location is never stored on any developer server or shared with third parties.',
+        body: 'The Android app offers optional store arrival reminders using Android geofencing and optional OpenStreetMap Overpass store lookups. When you explicitly tap "Find nearby stores", only approximate coordinates (rounded to ~110 m) are sent to OpenStreetMap to list nearby supermarkets. If you grant foreground or background location permission, geofencing runs strictly on your device to notify you when you arrive at a tagged store. Your GPS location is never stored on any developer server or shared for advertising.',
       },
       {
         heading: '5. Revoking Access & Deletion',
@@ -403,7 +409,7 @@ const DICTIONARY: Record<Lang, Translations> = {
     checkedHeader: 'Avbockade',
     uncheckAll: 'Avmarkera alla',
     clearChecked: 'Rensa avbockade',
-    groupByAisle: 'Gruppera avdelning',
+    groupByAisle: 'Gruppera per avdelning',
     rawMd: 'Rå .md',
     share: 'Dela',
     shareNoteTitle: 'Dela anteckningen',
@@ -446,7 +452,10 @@ const DICTIONARY: Record<Lang, Translations> = {
     atStoreMessage: (title) => `Jag är i affären! Lägg till om du behöver något i "${title}" i Samlist 🛒`,
     shareRoleEditor: 'Kan redigera',
     shareRoleViewer: 'Endast läsa',
-    sendToList: 'Skicka varor till…',
+    shareRecentRecipients: 'Tidigare delade med',
+    viewOnlyBanner: 'Endast läsa — du kan se listan, men bara redigerare kan ändra den.',
+    applyRawMode: 'Använd & stäng råläge',
+    sendToList: 'Skicka rader till…',
     sentToList: (count, target) => `Skickade ${count} rader till ${target}`,
     archive: 'Arkivera',
     unarchive: 'Avarkivera',
@@ -495,7 +504,8 @@ const DICTIONARY: Record<Lang, Translations> = {
     liveConflictRowTitle: (name) => `${name} ändrade också denna rad`,
     liveConflictTextTitle: (name) => `${name} ändrade också anteckningen`,
     liveConflictKeepMine: 'Behåll min',
-    liveConflictUseTheirs: (name) => `Använd ${name}s`,
+    liveConflictUseTheirs: (name) =>
+      /[sxz]$/i.test(name.trim()) ? `Använd ${name}` : `Använd ${name}s`,
     liveConflictKeepBoth: 'Behåll båda',
     footerPrivacy: 'Integritetspolicy',
     footerTerms: 'Användarvillkor',
@@ -512,7 +522,7 @@ const DICTIONARY: Record<Lang, Translations> = {
       {
         icon: '👥',
         title: 'Tydlig delning',
-        body: 'Egna flikar för Delade, Personliga och Alla med tydliga etiketter som visar vem som delat varje lista.',
+        body: 'Alla dina listor samlade i en enda översikt, med tydliga etiketter och markeringar som direkt visar vad som är delat.',
       },
       {
         icon: '📁',
@@ -539,7 +549,7 @@ const DICTIONARY: Record<Lang, Translations> = {
     privacySections: [
       {
         heading: '1. Serverlös arkitektur (ingen användardatabas)',
-        body: 'Samlist är en klientapplikation för webb (samlist.app) och Android (app.samlist). Vi driver ingen databas, spårning eller annonsering och lagrar, säljer eller läser aldrig innehållet i dina listor. En valfri tillfällig WebSocket-relätjänst (sync.samlist.app) skickar enbart närvarosignaler ("tittar/redigerar") och klientkrypterade (AES-256-GCM) live-ändringar i arbetsminnet — ingen klartext eller Google-token kan någonsin läsas eller lagras hos Cloudflare.',
+        body: 'Samlist är en klientapplikation för webb (samlist.app) och Android (app.samlist). Vi driver ingen databas, spårning eller annonsering och lagrar, säljer eller läser aldrig innehållet i dina listor. En valfri tillfällig WebSocket-relätjänst (sync.samlist.app) skickar närvarosignaler ("tittar/redigerar") och klientkrypterade (AES-256-GCM) live-ändringar i arbetsminnet (högst 30 krypterade ändringar i max 5 minuter i RAM för återanslutning) — ingen klartext eller Google-token kan någonsin läsas eller sparas permanent hos Cloudflare.',
       },
       {
         heading: '2. Användning av Google Drive-data (Limited Use)',
@@ -547,11 +557,11 @@ const DICTIONARY: Record<Lang, Translations> = {
       },
       {
         heading: '3. Lokal lagring på enheten',
-        body: 'För snabb offline-redigering lagrar Samlist dina listor lokalt på enheten (Room-databas på Android; webbläsarens localStorage i lokalt demoläge på webben). Du kan rensa detta när som helst genom att koppla från kontot eller rensa appdata.',
+        body: 'För snabb offline-redigering lagrar Samlist dina listor, tidigare delade e-postadresser och väntande offline-ändringar lokalt på enheten (Room-databas & inställningar på Android; webbläsarens localStorage på webben). Du kan rensa detta när som helst genom att koppla från kontot eller rensa appdata.',
       },
       {
         heading: '4. Valfria plats- och butikspåminnelser (endast Android)',
-        body: 'Android-appen erbjuder valfria butikspåminnelser via Androids geofencing och butikssökning via OpenStreetMap. Om du aktivt slår på funktionen och ger platsbehörighet i förgrunden eller bakgrunden sker geofencing helt lokalt på din enhet för att påminna dig när du kommer till en taggad butik. Din GPS-position lagras aldrig på någon server och delas aldrig med tredje part.',
+        body: 'Android-appen erbjuder valfria butikspåminnelser via Androids geofencing och valfri butikssökning via OpenStreetMap Overpass. När du själv trycker på "Hitta butiker nära mig" skickas enbart ungefärliga koordinater (avrundade till ~110 m) till OpenStreetMap. Om du ger platsbehörighet i förgrunden eller bakgrunden sker geofencing helt lokalt på din enhet. Din GPS-position lagras aldrig på någon server och används aldrig för annonsering.',
       },
       {
         heading: '5. Återkalla åtkomst och radera data',
@@ -628,7 +638,11 @@ export class I18nService {
 
   constructor() {
     effect(() => {
-      localStorage.setItem('samlist_lang', this.lang());
+      const currentLang = this.lang();
+      localStorage.setItem('samlist_lang', currentLang);
+      if (typeof document !== 'undefined') {
+        document.documentElement.lang = currentLang;
+      }
     });
   }
 

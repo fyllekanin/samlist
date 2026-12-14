@@ -242,7 +242,7 @@
     <string name="grocery_item_sheet_title">Item details</string>
     <string name="grocery_item_name_label">Item name</string>
     <string name="grocery_quantity_label">Quantity &amp; unit</string>
-    <string name="grocery_quantity_placeholder">e.g. 2 liter, 800 g, 3 paket</string>
+    <string name="grocery_quantity_placeholder">e.g. 2 liter, 800 g, 3 packs</string>
     <string name="grocery_comment_label">Brand or comment</string>
     <string name="grocery_comment_placeholder">e.g. Organic, Arla, not too ripe</string>
     <string name="grocery_aisle_label">Store aisle</string>
@@ -372,4 +372,17 @@
     <string name="shortcut_new_note_long">Create a new text note</string>
     <string name="shortcut_grocery_short">Grocery list</string>
     <string name="shortcut_grocery_long">Open your pinned or grocery list</string>
+
+    <!-- v1.3.0: Accessibility, read-only, delete confirmation, unified view & share history -->
+    <string name="action_close">Close</string>
+    <string name="filter_all_lists">All (%1$d)</string>
+    <string name="filter_shared_only">Shared (%1$d)</string>
+    <string name="share_recent_recipients">Previously shared with</string>
+    <string name="editor_view_only_banner">View only — you can read this list, but only editors can make changes.</string>
+    <string name="editor_archived_banner">This note is archived.</string>
+    <string name="editor_apply_raw_mode">Apply &amp; exit raw mode</string>
+    <string name="confirm_delete_title">Delete this note?</string>
+    <string name="confirm_delete_note_body">This will permanently remove the note from Samlist and move its Google Drive file to trash.</string>
+    <string name="confirm_delete_collection_title">Delete this collection?</string>
+    <string name="confirm_delete_collection_body">The collection folder will be removed, and any lists inside will be kept as standalone lists.</string>
 </resources>

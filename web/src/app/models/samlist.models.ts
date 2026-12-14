@@ -25,6 +25,7 @@ export interface ParsedNoteContent {
   color: NoteColor;
   category: NoteCategory;
   isArchived?: boolean;
+  isPinned?: boolean;
   plainText: string;
   items: ListItem[];
   rawMarkdown: string;
@@ -41,6 +42,7 @@ export interface Note {
   rawMarkdown: string;
   parsed: ParsedNoteContent;
   isPinned: boolean;
+  canEdit?: boolean;
   shareDirection: ShareDirection;
   ownerName: string | null;
   sharedWith: string[];
@@ -53,6 +55,7 @@ export interface NoteCollection {
   title: string;
   color: NoteColor;
   isPinned: boolean;
+  canEdit?: boolean;
   shareDirection: ShareDirection;
   ownerName: string | null;
   sharedWith: string[];

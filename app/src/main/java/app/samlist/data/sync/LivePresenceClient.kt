@@ -70,6 +70,7 @@ data class LiveOp(
 data class IncomingLiveOp(
     val op: LiveOp,
     val byName: String,
+    val clientId: String = "",
     val timestampMs: Long,
     val isReplay: Boolean = false
 )
@@ -79,6 +80,7 @@ private data class WireMessage(
     val type: String = "",
     val peers: List<WirePeer> = emptyList(),
     val by: String? = null,
+    val clientId: String? = null,
     val iv: String? = null,
     val ct: String? = null,
     val ts: Long? = null,
@@ -294,6 +296,9 @@ class LivePresenceClient(
                                 IncomingLiveOp(
                                     op = op,
                                     byName = wire.by?.takeIf { it.isNotBlank() } ?: "Partner",
+                                    clientId = wire.clientId?.takeIf { it.isNotBlank() }
+                                        ?: wire.by?.takeIf { it.isNotBlank() }
+                                        ?: "partner",
                                     timestampMs = wire.ts ?: System.currentTimeMillis(),
                                     isReplay = wire.replay
                                 )
@@ -334,9 +339,9 @@ class LivePresenceClient(
     }
 
     private fun handleSocketDrop(dropped: WebSocket) {
-        if (activeSocket === dropped) {
-            activeSocket = null
-        }
+        // Ignore stale callbacks from an older socket that was already replaced
+        if (activeSocket !== dropped) return
+        activeSocket = null
         _isConnected.value = false
         _peers.value = emptyList()
 

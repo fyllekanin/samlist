@@ -9,7 +9,7 @@ const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const SAMLIST_ROOT_FOLDER_NAME = 'Samlist';
 const PICKER_MIME_TYPES = 'text/markdown,text/plain,application/vnd.google-apps.folder';
 const FILE_FIELDS =
-  'id,name,mimeType,modifiedTime,md5Checksum,ownedByMe,shared,trashed,parents,owners(displayName,emailAddress),permissions(id,emailAddress,displayName,role,type),properties';
+  'id,name,mimeType,modifiedTime,md5Checksum,ownedByMe,shared,trashed,parents,capabilities(canEdit),owners(displayName,emailAddress),permissions(id,emailAddress,displayName,role,type),properties';
 
 interface DrivePermissionDto {
   id?: string;
@@ -26,6 +26,7 @@ interface DriveFileDto {
   ownedByMe?: boolean;
   shared?: boolean;
   parents?: string[];
+  capabilities?: { canEdit?: boolean };
   owners?: DriveUser[];
   permissions?: DrivePermissionDto[];
   properties?: Record<string, string>;
@@ -294,6 +295,7 @@ export class DriveApiService {
         title: dto.name || 'Untitled Collection',
         color,
         isPinned: false,
+        canEdit: dto.capabilities?.canEdit !== false,
         shareDirection: share.shareDirection,
         ownerName: share.ownerName,
         sharedWith: share.sharedWith,
@@ -307,37 +309,54 @@ export class DriveApiService {
       if (c.driveFolderId) colIdByFolderId.set(c.driveFolderId, c.id);
     });
 
-    const notes: Note[] = await Promise.all(
-      fileDtos.map(async (dto) => {
-        const contentRes = await this.driveFetch(token, `${DRIVE_BASE}/files/${dto.id}?alt=media`);
-        const rawMarkdown = await contentRes.text();
-        const parsed = parseMarkdown(rawMarkdown);
-        const share = this.extractShareInfo(dto, currentUserEmail);
-        const parentColId =
-          dto.parents?.map((p) => colIdByFolderId.get(p)).find(Boolean) ??
-          dto.properties?.['samlist_collection_id'] ??
-          null;
+    const notesById = new Map<string, Note>();
+    const BATCH_SIZE = 6;
+    for (let i = 0; i < fileDtos.length; i += BATCH_SIZE) {
+      const batch = fileDtos.slice(i, i + BATCH_SIZE);
+      const results = await Promise.allSettled(
+        batch.map(async (dto): Promise<Note> => {
+          const contentRes = await this.driveFetch(token, `${DRIVE_BASE}/files/${dto.id}?alt=media`);
+          const rawMarkdown = await contentRes.text();
+          const parsed = parseMarkdown(rawMarkdown);
+          const share = this.extractShareInfo(dto, currentUserEmail);
+          const parentColId =
+            dto.parents?.map((p) => colIdByFolderId.get(p)).find(Boolean) ??
+            dto.properties?.['samlist_collection_id'] ??
+            null;
 
-        return {
-          id: dto.properties?.['samlist_note_id'] || dto.id,
-          title: dto.name.replace(/\.md$/i, '').trim(),
-          type: parsed.type,
-          color: parsed.color,
-          category: parsed.category,
-          collectionId: parentColId,
-          rawMarkdown,
-          parsed,
-          isPinned: false,
-          shareDirection: share.shareDirection,
-          ownerName: share.ownerName,
-          sharedWith: share.sharedWith,
-          driveFileId: dto.id,
-          updatedAt: dto.modifiedTime ? Date.parse(dto.modifiedTime) : Date.now(),
-        };
-      })
-    );
+          return {
+            id: dto.properties?.['samlist_note_id'] || dto.id,
+            title: dto.name.replace(/\.md$/i, '').trim(),
+            type: parsed.type,
+            color: parsed.color,
+            category: parsed.category,
+            collectionId: parentColId,
+            rawMarkdown,
+            parsed,
+            isPinned: Boolean(parsed.isPinned),
+            canEdit: dto.capabilities?.canEdit !== false,
+            shareDirection: share.shareDirection,
+            ownerName: share.ownerName,
+            sharedWith: share.sharedWith,
+            driveFileId: dto.id,
+            updatedAt: dto.modifiedTime ? Date.parse(dto.modifiedTime) : Date.now(),
+          };
+        })
+      );
+      for (const r of results) {
+        if (r.status === 'fulfilled') {
+          const n = r.value;
+          const prev = notesById.get(n.id);
+          if (!prev || n.updatedAt >= prev.updatedAt) {
+            notesById.set(n.id, n);
+          }
+        } else if (r.reason instanceof DriveAuthExpiredError) {
+          throw r.reason;
+        }
+      }
+    }
 
-    return { collections, notes };
+    return { collections, notes: Array.from(notesById.values()) };
   }
 
   async fetchSingleNote(
@@ -364,6 +383,8 @@ export class DriveApiService {
       category: parsed.category,
       rawMarkdown,
       parsed,
+      isPinned: parsed.isPinned !== undefined ? parsed.isPinned : existing.isPinned,
+      canEdit: dto.capabilities?.canEdit !== false,
       shareDirection: share.shareDirection,
       ownerName: share.ownerName,
       sharedWith: share.sharedWith,
@@ -470,11 +491,17 @@ export class DriveApiService {
   }
 
   async trashItem(token: string, fileOrFolderId: string): Promise<void> {
-    await this.driveFetch(token, `${DRIVE_BASE}/files/${fileOrFolderId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json; charset=UTF-8' },
-      body: JSON.stringify({ trashed: true }),
-    });
+    try {
+      await this.driveFetch(token, `${DRIVE_BASE}/files/${fileOrFolderId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+        body: JSON.stringify({ trashed: true }),
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('HTTP 403') || msg.includes('HTTP 404')) return;
+      throw err;
+    }
   }
 
   async untrashItem(token: string, fileOrFolderId: string): Promise<void> {
@@ -489,21 +516,38 @@ export class DriveApiService {
     token: string,
     driveFileId: string,
     targetFolderId: string | null,
-    previousFolderId: string | null
+    previousFolderId: string | null,
+    targetCollectionId: string | null = null
   ): Promise<void> {
     const rootFolderId = await this.getOrCreateSamlistRootFolder(token);
     const addParent = targetFolderId || rootFolderId;
-    const removeParent = previousFolderId || rootFolderId;
-    if (addParent === removeParent) return;
-    const params = new URLSearchParams({
-      addParents: addParent,
-      removeParents: removeParent,
-      fields: 'id,parents',
-    });
+
+    let currentParents: string[] = [];
+    try {
+      const metaRes = await this.driveFetch(token, `${DRIVE_BASE}/files/${driveFileId}?fields=parents`);
+      const meta = (await metaRes.json()) as { parents?: string[] };
+      currentParents = meta.parents ?? [];
+    } catch {
+      if (previousFolderId) currentParents = [previousFolderId];
+    }
+
+    const toRemove = currentParents.filter((p) => p !== addParent);
+    const params = new URLSearchParams({ fields: 'id,parents' });
+    if (!currentParents.includes(addParent)) {
+      params.set('addParents', addParent);
+    }
+    if (toRemove.length > 0) {
+      params.set('removeParents', toRemove.join(','));
+    }
+
     await this.driveFetch(token, `${DRIVE_BASE}/files/${driveFileId}?${params.toString()}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json; charset=UTF-8' },
-      body: JSON.stringify({}),
+      body: JSON.stringify({
+        properties: {
+          samlist_collection_id: targetCollectionId ?? null,
+        },
+      }),
     });
   }
 

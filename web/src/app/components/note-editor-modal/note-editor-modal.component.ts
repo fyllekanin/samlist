@@ -1,4 +1,4 @@
-import { Component, HostListener, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   GROCERY_AISLES,
@@ -32,12 +32,12 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
       <div class="modal-panel" [class]="'modal-panel card-color-' + color()" (click)="$event.stopPropagation()">
         <div class="modal-header">
           <span class="pill pill-neutral">
-            {{ rawMode() ? i18n.t().rawMd : i18n.t().types[note().type] }}
+            {{ rawMode() ? i18n.t().rawMd : i18n.t().types[noteType()] }}
           </span>
           @if (primaryPeer(); as peer) {
             <span [class]="peer.editing ? 'pill pill-tertiary' : 'pill pill-secondary'">
               ●
-              @if (peer.focusLine !== null && note().type === 'text') {
+              @if (peer.focusLine !== null && noteType() === 'text') {
                 {{ i18n.t().peerEditingLine(peer.name, peer.focusLine) }}
               } @else if (peer.editing) {
                 {{ i18n.t().peerEditing(peer.name) }}
@@ -105,9 +105,11 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
             >
               &lt;/&gt;
             </button>
-            <button type="button" class="btn btn-icon btn-danger" (click)="deleteNote.emit()" [title]="i18n.t().delete">
-              🗑
-            </button>
+            @if (canEdit()) {
+              <button type="button" class="btn btn-icon btn-danger" (click)="deleteNote.emit()" [title]="i18n.t().delete">
+                🗑
+              </button>
+            }
             <button type="button" class="btn btn-icon" (click)="close.emit()" [title]="i18n.t().close">
               ✕
             </button>
@@ -115,6 +117,11 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
         </div>
 
         <div class="modal-body">
+          @if (!canEdit()) {
+            <div class="info-banner" style="padding: 8px 12px; margin-bottom: 4px; font-size: 0.86rem;">
+              <span>👁 {{ i18n.t().viewOnlyBanner }}</span>
+            </div>
+          }
           @if (!isOnline()) {
             <div class="pill pill-neutral" style="align-self: flex-start;">
               📡 {{ i18n.t().offlineLabel }}
@@ -170,57 +177,60 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
 
           <input
             class="title-input"
+            [disabled]="!canEdit()"
             [ngModel]="title()"
             (ngModelChange)="onTitleChange($event)"
             [placeholder]="i18n.t().titlePlaceholder"
           />
 
           <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
-            <div style="display: flex; gap: 6px; align-items: center;">
-              @for (c of allColors; track c) {
-                <button
-                  type="button"
-                  [class]="'swatch card-color-' + c + (color() === c ? ' selected' : '')"
-                  [title]="i18n.t().colors[c]"
-                  (click)="onColorChange(c)"
-                ></button>
-              }
-            </div>
+            @if (canEdit()) {
+              <div style="display: flex; gap: 6px; align-items: center;">
+                @for (c of allColors; track c) {
+                  <button
+                    type="button"
+                    [class]="'swatch card-color-' + c + (color() === c ? ' selected' : '')"
+                    [title]="i18n.t().colors[c]"
+                    (click)="onColorChange(c)"
+                  ></button>
+                }
+              </div>
 
-            <select
-              class="btn"
-              style="padding: 5px 10px; font-size: 0.82rem;"
-              [ngModel]="noteType()"
-              (ngModelChange)="onTypeChange($event)"
-            >
-              @for (tp of allTypes; track tp) {
-                <option [value]="tp">{{ i18n.t().convertType }}: {{ i18n.t().types[tp] }}</option>
-              }
-            </select>
-
-            <select
-              class="btn"
-              style="padding: 5px 10px; font-size: 0.82rem;"
-              [ngModel]="category()"
-              (ngModelChange)="onCategoryChange($event)"
-            >
-              @for (cat of allCategories; track cat) {
-                <option [value]="cat">{{ i18n.t().category }}: {{ i18n.t().categories[cat] }}</option>
-              }
-            </select>
-
-            @if (collections().length > 0) {
               <select
                 class="btn"
                 style="padding: 5px 10px; font-size: 0.82rem;"
-                [ngModel]="note().collectionId ?? ''"
-                (ngModelChange)="moveCollection.emit($event || null)"
+                [ngModel]="noteType()"
+                (ngModelChange)="onTypeChange($event)"
               >
-                <option value="">{{ i18n.t().collectionLabel }}: {{ i18n.t().noCollection }}</option>
-                @for (col of collections(); track col.id) {
-                  <option [value]="col.id">📁 {{ col.title }}</option>
+                @for (tp of allTypes; track tp) {
+                  <option [value]="tp">{{ i18n.t().convertType }}: {{ i18n.t().types[tp] }}</option>
                 }
               </select>
+
+              <select
+                class="btn"
+                style="padding: 5px 10px; font-size: 0.82rem;"
+                [ngModel]="category()"
+                (ngModelChange)="onCategoryChange($event)"
+              >
+                @for (cat of allCategories; track cat) {
+                  <option [value]="cat">{{ i18n.t().category }}: {{ i18n.t().categories[cat] }}</option>
+                }
+              </select>
+
+              @if (collections().length > 0) {
+                <select
+                  class="btn"
+                  style="padding: 5px 10px; font-size: 0.82rem;"
+                  [ngModel]="note().collectionId ?? ''"
+                  (ngModelChange)="moveCollection.emit($event || null)"
+                >
+                  <option value="">{{ i18n.t().collectionLabel }}: {{ i18n.t().noCollection }}</option>
+                  @for (col of collections(); track col.id) {
+                    <option [value]="col.id">📁 {{ col.title }}</option>
+                  }
+                </select>
+              }
             }
 
             @if (isGroceryMode()) {
@@ -243,7 +253,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               </button>
             }
 
-            @if (noteType() !== 'text' && items().length >= 2) {
+            @if (canEdit() && noteType() !== 'text' && items().length >= 2) {
               <button
                 type="button"
                 class="btn"
@@ -258,8 +268,8 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               <select
                 class="btn"
                 style="padding: 5px 10px; font-size: 0.82rem;"
-                [ngModel]="''"
-                (ngModelChange)="onSendToTarget($event)"
+                [value]="''"
+                (change)="onSendToSelect($event)"
               >
                 <option value="">↗ {{ i18n.t().sendToList }}</option>
                 @for (target of otherNotes(); track target.id) {
@@ -286,8 +296,14 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
           }
 
           @if (rawMode()) {
+            <div style="display: flex; justify-content: flex-end;">
+              <button type="button" class="btn btn-primary" style="padding: 5px 12px; font-size: 0.84rem;" (click)="toggleRawMode()">
+                {{ i18n.t().applyRawMode }}
+              </button>
+            </div>
             <textarea
               class="mono-editor"
+              [readOnly]="!canEdit()"
               [ngModel]="rawDraft()"
               (ngModelChange)="onRawChange($event)"
             ></textarea>
@@ -309,6 +325,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
             }
             <textarea
               class="text-editor"
+              [readOnly]="!canEdit()"
               [ngModel]="plainText()"
               (ngModelChange)="onPlainTextChange($event)"
               (keyup)="onTextCursorEvent($event)"
@@ -334,11 +351,11 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                   </div>
                   @for (item of group.list; track item.id) {
                     <div class="list-row" [class.list-row-peer-focused]="peerForItemId(item.id) !== null">
-                      <input type="checkbox" [checked]="item.isChecked" (change)="toggleItem(item.id)" />
+                      <input type="checkbox" [disabled]="!canEdit()" [checked]="item.isChecked" (change)="toggleItem(item.id)" />
                       @if (editingItemId() !== item.id && hasBadges(item.text)) {
                         <div
                           style="flex: 1; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; cursor: text;"
-                          (click)="startEditingItem(item.id)"
+                          (click)="canEdit() && startEditingItem(item.id)"
                         >
                           <span>{{ parseItem(item.text).name }}</span>
                           @if (parseItem(item.text).quantity; as qty) {
@@ -351,6 +368,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                       } @else {
                         <input
                           class="list-row-input"
+                          [readOnly]="!canEdit()"
                           [ngModel]="item.text"
                           (ngModelChange)="updateItemText(item.id, $event)"
                           (focus)="emitRowFocus(item.id)"
@@ -360,7 +378,9 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                       @if (peerForItemId(item.id); as peerName) {
                         <span class="peer-row-badge">{{ peerName }}</span>
                       }
-                      <button type="button" class="btn btn-ghost" (click)="removeItem(item.id)">✕</button>
+                      @if (canEdit()) {
+                        <button type="button" class="btn btn-ghost" (click)="removeItem(item.id)">✕</button>
+                      }
                     </div>
                   }
                 }
@@ -368,12 +388,13 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                 @for (item of uncheckedItems(); track item.id; let idx = $index; let last = $last) {
                   <div class="list-row" [class.list-row-peer-focused]="peerForItemId(item.id) !== null">
                     @if (noteType() === 'checklist') {
-                      <input type="checkbox" [checked]="item.isChecked" (change)="toggleItem(item.id)" />
+                      <input type="checkbox" [disabled]="!canEdit()" [checked]="item.isChecked" (change)="toggleItem(item.id)" />
                     } @else {
                       <span style="color: var(--primary); font-weight: 700;">•</span>
                     }
                     <input
                       class="list-row-input"
+                      [readOnly]="!canEdit()"
                       [ngModel]="item.text"
                       (ngModelChange)="updateItemText(item.id, $event)"
                       (focus)="emitRowFocus(item.id)"
@@ -382,7 +403,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                     @if (peerForItemId(item.id); as peerName) {
                       <span class="peer-row-badge">{{ peerName }}</span>
                     }
-                    @if (uncheckedItems().length > 1) {
+                    @if (canEdit() && !findQuery().trim() && uncheckedItems().length > 1) {
                       <button
                         type="button"
                         class="btn btn-ghost"
@@ -402,12 +423,14 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                         ↓
                       </button>
                     }
-                    <button type="button" class="btn btn-ghost" (click)="removeItem(item.id)">✕</button>
+                    @if (canEdit()) {
+                      <button type="button" class="btn btn-ghost" (click)="removeItem(item.id)">✕</button>
+                    }
                   </div>
                 }
               }
 
-              @for (entry of peerDraftEntries(); track entry.name) {
+              @for (entry of peerDraftEntries(); track entry.key) {
                 <div class="list-row list-row-peer-focused" style="margin-top: 4px;">
                   <span style="color: var(--primary); font-weight: 700;">+</span>
                   <span class="list-row-input" style="font-style: italic; opacity: 0.85;">{{ entry.text }}</span>
@@ -415,28 +438,30 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                 </div>
               }
 
-              <form (ngSubmit)="addItem()" class="list-row" style="margin-top: 8px;">
-                <span style="color: var(--primary); font-weight: 700; font-size: 1.1rem;">+</span>
-                <input
-                  class="list-row-input"
-                  name="draftItem"
-                  [ngModel]="draftItem()"
-                  (ngModelChange)="onDraftItemChange($event)"
-                  (paste)="onDraftPaste($event)"
-                  (focus)="onDraftFocus(true)"
-                  (blur)="onDraftFocus(false)"
-                  [placeholder]="isGroceryMode() ? i18n.t().addGroceryPlaceholder : i18n.t().addItemPlaceholder"
-                />
-                @if (draftItem().trim().length > 0) {
-                  <button type="submit" class="btn btn-primary" style="padding: 5px 10px;">
-                    {{ i18n.t().add }}
-                  </button>
-                }
-              </form>
+              @if (canEdit()) {
+                <form (ngSubmit)="addItem()" class="list-row" style="margin-top: 8px;">
+                  <span style="color: var(--primary); font-weight: 700; font-size: 1.1rem;">+</span>
+                  <input
+                    class="list-row-input"
+                    name="draftItem"
+                    [ngModel]="draftItem()"
+                    (ngModelChange)="onDraftItemChange($event)"
+                    (paste)="onDraftPaste($event)"
+                    (focus)="onDraftFocus(true)"
+                    (blur)="onDraftFocus(false)"
+                    [placeholder]="isGroceryMode() ? i18n.t().addGroceryPlaceholder : i18n.t().addItemPlaceholder"
+                  />
+                  @if (draftItem().trim().length > 0) {
+                    <button type="submit" class="btn btn-primary" style="padding: 5px 10px;">
+                      {{ i18n.t().add }}
+                    </button>
+                  }
+                </form>
+              }
 
-              @if (note().type === 'checklist' && checkedItems().length > 0) {
+              @if (noteType() === 'checklist' && checkedItems().length > 0) {
                 <div style="margin-top: 16px;">
-                  <div style="display: flex; align-items: center; justify-content: space-between;">
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
                     <button
                       type="button"
                       class="btn btn-ghost muted"
@@ -444,31 +469,35 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                     >
                       {{ checkedExpanded() || findQuery().trim().length > 0 ? '▾' : '▸' }} {{ i18n.t().checkedHeader }} ({{ checkedItems().length }})
                     </button>
-                    <div style="display: flex; gap: 6px;">
-                      <button
-                        type="button"
-                        class="btn"
-                        style="padding: 4px 10px; font-size: 0.8rem;"
-                        (click)="uncheckAll()"
-                      >
-                        {{ i18n.t().uncheckAll }}
-                      </button>
-                      <button
-                        type="button"
-                        class="btn"
-                        style="padding: 4px 10px; font-size: 0.8rem;"
-                        (click)="clearChecked()"
-                      >
-                        {{ i18n.t().clearChecked }}
-                      </button>
-                    </div>
+                    @if (canEdit()) {
+                      <div style="display: flex; gap: 6px;">
+                        <button
+                          type="button"
+                          class="btn"
+                          style="padding: 4px 10px; font-size: 0.8rem;"
+                          (click)="uncheckAll()"
+                        >
+                          {{ i18n.t().uncheckAll }}
+                        </button>
+                        <button
+                          type="button"
+                          class="btn"
+                          style="padding: 4px 10px; font-size: 0.8rem;"
+                          (click)="clearChecked()"
+                        >
+                          {{ i18n.t().clearChecked }}
+                        </button>
+                      </div>
+                    }
                   </div>
                   @if (checkedExpanded() || findQuery().trim().length > 0) {
                     @for (item of checkedItems(); track item.id) {
                       <div class="list-row">
-                        <input type="checkbox" checked (change)="toggleItem(item.id)" />
+                        <input type="checkbox" [disabled]="!canEdit()" checked (change)="toggleItem(item.id)" />
                         <span class="list-row-input preview-item done">{{ item.text }}</span>
-                        <button type="button" class="btn btn-ghost" (click)="removeItem(item.id)">✕</button>
+                        @if (canEdit()) {
+                          <button type="button" class="btn btn-ghost" (click)="removeItem(item.id)">✕</button>
+                        }
                       </div>
                     }
                   }
@@ -483,6 +512,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
 })
 export class NoteEditorModalComponent {
   readonly i18n = inject(I18nService);
+  private readonly destroyRef = inject(DestroyRef);
   readonly note = input.required<Note>();
   readonly collections = input<NoteCollection[]>([]);
   readonly otherNotes = input<Note[]>([]);
@@ -490,15 +520,17 @@ export class NoteEditorModalComponent {
   readonly showLiveUpdatedBadge = input(false);
   readonly updatedBy = input<string | null>(null);
   readonly activePeers = input<LivePeer[]>([]);
-  readonly peerDrafts = input<Record<string, string>>({});
+  readonly peerDrafts = input<Record<string, { name: string; text: string }>>({});
   readonly liveConflict = input<LiveRowConflict | null>(null);
   readonly liveWhisper = input<LiveWhisper | null>(null);
   readonly isOnline = input(true);
 
+  readonly canEdit = computed(() => this.note().canEdit !== false);
+
   readonly peerDraftEntries = computed(() =>
     Object.entries(this.peerDrafts())
-      .filter(([, text]) => text.trim().length > 0)
-      .map(([name, text]) => ({ name, text }))
+      .filter(([, entry]) => entry.text.trim().length > 0)
+      .map(([key, entry]) => ({ key, name: entry.name, text: entry.text }))
   );
 
   readonly primaryPeer = computed<LivePeer | null>(() => {
@@ -528,7 +560,7 @@ export class NoteEditorModalComponent {
   private editOpTimer: ReturnType<typeof setTimeout> | null = null;
   private draftOpTimer: ReturnType<typeof setTimeout> | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
-  private undoItemsSnapshot: ListItem[] | null = null;
+  private undoRemovedItems: ListItem[] = [];
 
   readonly editorToast = signal<{ message: string; canUndo: boolean } | null>(null);
 
@@ -589,6 +621,14 @@ export class NoteEditorModalComponent {
   });
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      if (this.titleOpTimer) clearTimeout(this.titleOpTimer);
+      if (this.textOpTimer) clearTimeout(this.textOpTimer);
+      if (this.editOpTimer) clearTimeout(this.editOpTimer);
+      if (this.draftOpTimer) clearTimeout(this.draftOpTimer);
+      if (this.toastTimer) clearTimeout(this.toastTimer);
+    });
+
     effect(() => {
       const n = this.note();
       const version = this.remoteUpdateVersion();
@@ -601,11 +641,34 @@ export class NoteEditorModalComponent {
         this.color.set(n.color);
         this.category.set(n.category);
         this.plainText.set(n.parsed.plainText);
-        this.items.set(n.parsed.items);
-        this.rawDraft.set(n.rawMarkdown);
         if (isDifferentNote) {
+          this.items.set(n.parsed.items);
           this.groupByAisle.set(n.category === 'grocery');
+        } else {
+          // Preserve existing item IDs where possible so inputs never lose focus on remote sync
+          const existing = this.items();
+          const usedIds = new Set<string>();
+          const reconciled = n.parsed.items.map((remoteItem, idx) => {
+            const byId = existing.find((e) => e.id === remoteItem.id && !usedIds.has(e.id));
+            if (byId) {
+              usedIds.add(byId.id);
+              return remoteItem;
+            }
+            const byIndex = existing[idx];
+            if (byIndex && !usedIds.has(byIndex.id) && byIndex.text === remoteItem.text) {
+              usedIds.add(byIndex.id);
+              return { ...remoteItem, id: byIndex.id };
+            }
+            const byText = existing.find((e) => e.text === remoteItem.text && !usedIds.has(e.id));
+            if (byText) {
+              usedIds.add(byText.id);
+              return { ...remoteItem, id: byText.id };
+            }
+            return remoteItem;
+          });
+          this.items.set(reconciled);
         }
+        this.rawDraft.set(n.rawMarkdown);
       }
     });
   }
@@ -670,6 +733,11 @@ export class NoteEditorModalComponent {
     this.plainText.set(nextPlain);
     this.items.set(nextItems);
     this.liveOp.emit({ op: 'meta', noteType: nextType });
+    if (nextType === 'text') {
+      this.liveOp.emit({ op: 'text', text: nextPlain });
+    } else {
+      this.liveOp.emit({ op: 'replace_items', items: nextItems.map((i) => ({ text: i.text, checked: i.isChecked })) });
+    }
     this.emitCommit({ type: nextType, plainText: nextPlain, items: nextItems }, true);
   }
 
@@ -706,6 +774,14 @@ export class NoteEditorModalComponent {
     this.liveOp.emit({ op: 'replace_items', items: next.map((i) => ({ text: i.text, checked: i.isChecked })) });
     this.emitCommit({ items: next }, true);
     this.showToast(this.i18n.t().sortedAZ, false);
+  }
+
+  onSendToSelect(event: Event): void {
+    const select = event.target as HTMLSelectElement | null;
+    if (!select) return;
+    const targetNoteId = select.value;
+    select.value = '';
+    this.onSendToTarget(targetNoteId);
   }
 
   onSendToTarget(targetNoteId: string): void {
@@ -794,13 +870,17 @@ export class NoteEditorModalComponent {
       this.plainText.set(parsed.plainText);
       this.items.set(parsed.items);
       this.rawMode.set(false);
-      this.emitCommit({ type: parsed.type, rawMarkdown: this.rawDraft() }, true);
+      if (this.canEdit()) {
+        this.emitCommit({ type: parsed.type, rawMarkdown: this.rawDraft() }, true);
+      }
     } else {
       const latest = serializeMarkdown(this.noteType(), {
         plainText: this.plainText(),
         items: this.items(),
         color: this.color(),
         category: this.category(),
+        isArchived: Boolean(this.note().parsed.isArchived),
+        isPinned: this.note().isPinned,
       });
       this.rawDraft.set(latest);
       this.rawMode.set(true);
@@ -868,8 +948,12 @@ export class NoteEditorModalComponent {
       const activeExists = current.some((it) => !it.isChecked && normalizeKey(it.text) === key);
 
       if (checkedIdx >= 0) {
+        const prevText = current[checkedIdx].text;
         current[checkedIdx] = { ...current[checkedIdx], text: itemText, isChecked: false };
-        this.liveOp.emit({ op: 'toggle', index: checkedIdx, text: itemText, checked: false });
+        this.liveOp.emit({ op: 'toggle', index: checkedIdx, text: prevText, checked: false });
+        if (prevText !== itemText) {
+          this.liveOp.emit({ op: 'edit', index: checkedIdx, text: itemText });
+        }
         uncheckedName = itemText;
         addedCount++;
       } else if (activeExists) {
@@ -902,19 +986,23 @@ export class NoteEditorModalComponent {
     this.editorToast.set({ message, canUndo });
     this.toastTimer = setTimeout(() => {
       this.editorToast.set(null);
-      this.undoItemsSnapshot = null;
+      this.undoRemovedItems = [];
     }, 5000);
   }
 
   undoItemsChange(): void {
-    const snap = this.undoItemsSnapshot;
-    if (!snap) return;
-    this.undoItemsSnapshot = null;
+    const toRestore = this.undoRemovedItems;
+    if (toRestore.length === 0) return;
+    this.undoRemovedItems = [];
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.editorToast.set(null);
-    this.items.set(snap);
-    this.liveOp.emit({ op: 'replace_items', items: snap.map((i) => ({ text: i.text, checked: i.isChecked })) });
-    this.emitCommit({ items: snap }, true);
+    const current = [...this.items()];
+    for (const item of toRestore) {
+      current.push(item);
+      this.liveOp.emit({ op: 'add', text: item.text, checked: item.isChecked });
+    }
+    this.items.set(current);
+    this.emitCommit({ items: current }, true);
   }
 
   toggleItem(id: string): void {
@@ -944,7 +1032,7 @@ export class NoteEditorModalComponent {
     const idx = prev.findIndex((i) => i.id === id);
     const target = idx >= 0 ? prev[idx] : null;
     const next = prev.filter((i) => i.id !== id);
-    this.undoItemsSnapshot = prev;
+    this.undoRemovedItems = target ? [target] : [];
     this.items.set(next);
     if (target) {
       this.liveOp.emit({ op: 'delete', index: idx, text: target.text });
@@ -955,14 +1043,14 @@ export class NoteEditorModalComponent {
 
   clearChecked(): void {
     const prev = [...this.items()];
-    const removedCount = prev.filter((i) => i.isChecked).length;
-    if (removedCount === 0) return;
+    const removed = prev.filter((i) => i.isChecked);
+    if (removed.length === 0) return;
     const next = prev.filter((i) => !i.isChecked);
-    this.undoItemsSnapshot = prev;
+    this.undoRemovedItems = removed;
     this.items.set(next);
     this.liveOp.emit({ op: 'clear_checked' });
     this.emitCommit({ items: next }, true);
-    this.showToast(this.i18n.t().checkedCleared(removedCount), true);
+    this.showToast(this.i18n.t().checkedCleared(removed.length), true);
   }
 
   uncheckAll(): void {
@@ -984,6 +1072,7 @@ export class NoteEditorModalComponent {
     },
     immediate: boolean
   ): void {
+    if (!this.canEdit()) return;
     const current = this.note();
     const nextTitle = overrides.title ?? this.title();
     const nextType = overrides.type ?? this.noteType();
@@ -999,8 +1088,22 @@ export class NoteEditorModalComponent {
         color: nextColor,
         category: nextCategory,
         isArchived: Boolean(current.parsed.isArchived),
+        isPinned: current.isPinned,
       });
-    const parsed = parseMarkdown(raw, nextType);
+    // Preserve stable item IDs on structured edits so focus never jumps while typing
+    const parsed = overrides.rawMarkdown
+      ? parseMarkdown(raw, nextType)
+      : {
+          type: nextType,
+          color: nextColor,
+          category: nextCategory,
+          isArchived: Boolean(current.parsed.isArchived),
+          isPinned: current.isPinned,
+          plainText: nextPlain,
+          items: nextItems,
+          rawMarkdown: raw,
+          warnings: [],
+        };
     this.save.emit({
       note: {
         ...current,

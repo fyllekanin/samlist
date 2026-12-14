@@ -18,6 +18,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import android.util.Patterns
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import app.samlist.ui.common.ShareHistoryPreferences
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -113,6 +120,7 @@ fun CollectionDetailScreen(
     var showColorSheet by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val screenBg by animateColorAsState(
         targetValue = (collection?.color ?: NoteColor.DEFAULT).cardContainerColor(),
@@ -203,7 +211,7 @@ fun CollectionDetailScreen(
                             },
                             onClick = {
                                 showMoreMenu = false
-                                viewModel.deleteCollection(onNavigateBack)
+                                showDeleteConfirm = true
                             }
                         )
                     }
@@ -453,6 +461,29 @@ fun CollectionDetailScreen(
         }
     }
 
+    if (showDeleteConfirm && collection != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text(stringResource(R.string.confirm_delete_collection_title)) },
+            text = { Text(stringResource(R.string.confirm_delete_collection_body)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteConfirm = false
+                        viewModel.deleteCollection(onNavigateBack)
+                    }
+                ) {
+                    Text(stringResource(R.string.collection_menu_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
     if (showRenameDialog && collection != null) {
         var draftTitle by remember(collection.title) { mutableStateOf(collection.title) }
         AlertDialog(
@@ -487,7 +518,7 @@ fun CollectionDetailScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ShareCollectionBottomSheet(
     collectionTitle: String,
@@ -503,6 +534,19 @@ private fun ShareCollectionBottomSheet(
     val context = LocalContext.current
     var emailInput by remember { mutableStateOf("") }
     var selectedRole by remember { mutableStateOf("writer") }
+    var recentEmails by remember { mutableStateOf(ShareHistoryPreferences.loadEmails(context)) }
+    val isSharedWithMe = shareDirection == ShareDirection.SHARED_WITH_ME
+    val alreadySharedSet = remember(sharedWith) { sharedWith.map { it.lowercase() }.toSet() }
+    val suggestedEmails = remember(recentEmails, alreadySharedSet, emailInput) {
+        val q = emailInput.trim().lowercase()
+        recentEmails.filter { email ->
+            email !in alreadySharedSet && (q.isEmpty() || email.contains(q))
+        }.take(6)
+    }
+    val isEmailValid = remember(emailInput) {
+        val trimmed = emailInput.trim()
+        trimmed.isNotEmpty() && Patterns.EMAIL_ADDRESS.matcher(trimmed).matches()
+    }
 
     val feedbackMessage = when (feedback) {
         is ShareFeedback.SharedViaDrive -> stringResource(R.string.share_feedback_shared_drive, feedback.email)
@@ -517,6 +561,8 @@ private fun ShareCollectionBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -532,7 +578,7 @@ private fun ShareCollectionBottomSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            if (shareDirection == ShareDirection.SHARED_WITH_ME) {
+            if (isSharedWithMe) {
                 Text(
                     text = stringResource(
                         R.string.share_owned_by,
@@ -572,42 +618,79 @@ private fun ShareCollectionBottomSheet(
                 }
             }
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilterChip(
-                    selected = selectedRole == "writer",
-                    onClick = { selectedRole = "writer" },
-                    label = { Text(stringResource(R.string.share_role_editor)) }
-                )
-                FilterChip(
-                    selected = selectedRole == "reader",
-                    onClick = { selectedRole = "reader" },
-                    label = { Text(stringResource(R.string.share_role_viewer)) }
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = emailInput,
-                    onValueChange = { emailInput = it },
-                    placeholder = { Text(stringResource(R.string.share_email_placeholder)) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                Button(
-                    onClick = {
-                        onAddEmail(emailInput, selectedRole)
-                        emailInput = ""
-                    },
-                    enabled = emailInput.contains("@") && emailInput.trim().length > 3
+            if (!isSharedWithMe) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(stringResource(R.string.action_share))
+                    FilterChip(
+                        selected = selectedRole == "writer",
+                        onClick = { selectedRole = "writer" },
+                        label = { Text(stringResource(R.string.share_role_editor)) }
+                    )
+                    FilterChip(
+                        selected = selectedRole == "reader",
+                        onClick = { selectedRole = "reader" },
+                        label = { Text(stringResource(R.string.share_role_viewer)) }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = emailInput,
+                        onValueChange = { emailInput = it },
+                        placeholder = { Text(stringResource(R.string.share_email_placeholder)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            val clean = emailInput.trim().lowercase()
+                            ShareHistoryPreferences.recordEmail(context, clean)
+                            recentEmails = ShareHistoryPreferences.loadEmails(context)
+                            onAddEmail(clean, selectedRole)
+                            emailInput = ""
+                        },
+                        enabled = isEmailValid
+                    ) {
+                        Text(stringResource(R.string.action_share))
+                    }
+                }
+
+                if (suggestedEmails.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.share_recent_recipients),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        suggestedEmails.forEach { email ->
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    ShareHistoryPreferences.recordEmail(context, email)
+                                    recentEmails = ShareHistoryPreferences.loadEmails(context)
+                                    onAddEmail(email, selectedRole)
+                                    emailInput = ""
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text(email) }
+                            )
+                        }
+                    }
                 }
             }
 
@@ -630,12 +713,14 @@ private fun ShareCollectionBottomSheet(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(text = email, style = MaterialTheme.typography.bodyMedium)
-                        IconButton(onClick = { onRemoveEmail(email) }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = stringResource(R.string.cd_remove_collaborator),
-                                modifier = Modifier.size(18.dp)
-                            )
+                        if (!isSharedWithMe) {
+                            IconButton(onClick = { onRemoveEmail(email) }) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.cd_remove_collaborator),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }

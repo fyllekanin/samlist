@@ -4,6 +4,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -36,6 +39,10 @@ class DriveRestClient(
 
     @Volatile
     private var cachedRootFolderId: String? = null
+
+    override fun clearRootFolderCache() {
+        cachedRootFolderId = null
+    }
 
     override suspend fun getOrCreateSamlistRootFolder(accessToken: String): String = withContext(Dispatchers.IO) {
         cachedRootFolderId?.let { cached ->
@@ -268,21 +275,46 @@ class DriveRestClient(
         fileId: String,
         addParentId: String?,
         removeParentId: String?
+    ) = moveFileParents(accessToken, fileId, addParentId, removeParentId, null)
+
+    override suspend fun moveFileParents(
+        accessToken: String,
+        fileId: String,
+        addParentId: String?,
+        removeParentId: String?,
+        targetCollectionId: String?
     ) = withContext(Dispatchers.IO) {
-        if (addParentId.isNullOrBlank() && removeParentId.isNullOrBlank()) return@withContext
+        val currentMeta = runCatching { getFileMetadata(accessToken, fileId) }.getOrNull()
+        val actualRemoveParents = currentMeta?.parents
+            ?.filter { it != addParentId }
+            ?.takeIf { it.isNotEmpty() }
+            ?.joinToString(",")
+            ?: removeParentId?.takeIf { it.isNotBlank() && it != addParentId }
+
         val urlBuilder = "$DRIVE_BASE_URL/files/$fileId".toHttpUrl().newBuilder()
-            .addQueryParameter("fields", "id,parents")
-        if (!addParentId.isNullOrBlank()) {
+            .addQueryParameter("fields", "id,parents,properties")
+        if (!addParentId.isNullOrBlank() && (currentMeta == null || addParentId !in currentMeta.parents)) {
             urlBuilder.addQueryParameter("addParents", addParentId)
         }
-        if (!removeParentId.isNullOrBlank()) {
-            urlBuilder.addQueryParameter("removeParents", removeParentId)
+        if (!actualRemoveParents.isNullOrBlank()) {
+            urlBuilder.addQueryParameter("removeParents", actualRemoveParents)
         }
+        val bodyJson = buildJsonObject {
+            put(
+                "properties",
+                buildJsonObject {
+                    put(
+                        PROP_COLLECTION_ID_KEY,
+                        if (targetCollectionId.isNullOrBlank()) JsonNull else JsonPrimitive(targetCollectionId)
+                    )
+                }
+            )
+        }.toString()
         executeForString(
             Request.Builder()
                 .url(urlBuilder.build())
                 .header("Authorization", "Bearer $accessToken")
-                .patch("{}".toRequestBody(JSON_MEDIA_TYPE))
+                .patch(bodyJson.toRequestBody(JSON_MEDIA_TYPE))
                 .build()
         )
         Unit
@@ -384,8 +416,8 @@ class DriveRestClient(
                     .build()
             )
         } catch (e: DriveApiException) {
-            // Already deleted or inaccessible remotely
-            if (e.statusCode != 404) throw e
+            // Already deleted, unshared, or not owner (403 on shared_with_me)
+            if (e.statusCode != 404 && e.statusCode != 403) throw e
         }
         Unit
     }
@@ -408,15 +440,38 @@ class DriveRestClient(
     }
 
     private fun executeForString(request: Request): String {
-        httpClient.newCall(request).execute().use { response ->
-            val responseText = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                throw DriveApiException(
-                    statusCode = response.code,
-                    message = "Google Drive HTTP ${response.code}: ${responseText.take(240)}"
-                )
+        var attempt = 0
+        while (true) {
+            attempt++
+            httpClient.newCall(request).execute().use { response ->
+                val responseText = response.body?.string().orEmpty()
+                if (response.isSuccessful) {
+                    return responseText
+                }
+                val isTransient = response.code == 429 || response.code in 500..504
+                if (isTransient && attempt < 3) {
+                    val retryAfterSec = response.header("Retry-After")?.toLongOrNull()
+                    val sleepMs = if (retryAfterSec != null && retryAfterSec in 1L..10L) {
+                        retryAfterSec * 1000L
+                    } else {
+                        500L * attempt
+                    }
+                    try {
+                        Thread.sleep(sleepMs)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        throw DriveApiException(
+                            statusCode = response.code,
+                            message = "Google Drive HTTP ${response.code}: ${responseText.take(240)}"
+                        )
+                    }
+                } else {
+                    throw DriveApiException(
+                        statusCode = response.code,
+                        message = "Google Drive HTTP ${response.code}: ${responseText.take(240)}"
+                    )
+                }
             }
-            return responseText
         }
     }
 
@@ -434,7 +489,7 @@ class DriveRestClient(
         private const val DRIVE_BASE_URL = "https://www.googleapis.com/drive/v3"
         private const val DRIVE_UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3"
         private const val FILE_FIELDS =
-            "id,name,mimeType,modifiedTime,md5Checksum,ownedByMe,shared,trashed,parents,owners(displayName,emailAddress),permissions(id,emailAddress,displayName,role,type),properties"
+            "id,name,mimeType,modifiedTime,md5Checksum,ownedByMe,shared,trashed,parents,owners(displayName,emailAddress),permissions(id,emailAddress,displayName,role,type),properties,capabilities(canEdit)"
 
         private val JSON_MEDIA_TYPE = "application/json; charset=UTF-8".toMediaType()
 
@@ -447,7 +502,7 @@ class DriveRestClient(
         }
 
         fun stripMarkdownExtension(filename: String): String {
-            return filename.removeSuffix(".md").removeSuffix(".MD").trim()
+            return filename.replace(Regex("""\.md$""", RegexOption.IGNORE_CASE), "").trim()
         }
     }
 }

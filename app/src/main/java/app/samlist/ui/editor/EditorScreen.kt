@@ -7,6 +7,7 @@ import android.app.TimePickerDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.util.Patterns
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,12 +29,15 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -154,6 +158,7 @@ import app.samlist.data.model.SavedPlace
 import app.samlist.data.model.ShareDirection
 import app.samlist.data.reminder.NotificationHelper
 import app.samlist.data.repository.NoteRepository
+import app.samlist.ui.common.ShareHistoryPreferences
 import app.samlist.ui.common.cardContainerColor
 import app.samlist.ui.common.formatReminderTime
 import app.samlist.ui.common.icon
@@ -184,9 +189,11 @@ fun EditorScreen(
     var showMoveCollectionSheet by remember { mutableStateOf(false) }
     var showSendToListSheet by remember { mutableStateOf(false) }
     var showConflictDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showFindBar by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf("") }
     var editingGroceryItemId by remember { mutableStateOf<String?>(null) }
+    val isEditable = uiState.canEdit && !uiState.isCorrupted
 
     val screenBg by animateColorAsState(
         targetValue = uiState.color.cardContainerColor(),
@@ -424,26 +431,28 @@ fun EditorScreen(
                                 viewModel.toggleRawMode()
                             }
                         )
-                        HorizontalDivider()
-                        NoteType.entries
-                            .filter { it != uiState.type }
-                            .forEach { targetType ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            stringResource(
-                                                R.string.menu_convert_to,
-                                                stringResource(targetType.labelRes())
+                        if (uiState.canEdit) {
+                            HorizontalDivider()
+                            NoteType.entries
+                                .filter { it != uiState.type }
+                                .forEach { targetType ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                stringResource(
+                                                    R.string.menu_convert_to,
+                                                    stringResource(targetType.labelRes())
+                                                )
                                             )
-                                        )
-                                    },
-                                    onClick = {
-                                        showMoreMenu = false
-                                        viewModel.convertToType(targetType)
-                                    }
-                                )
-                            }
-                        if (uiState.availableCollections.isNotEmpty() || uiState.collectionId != null) {
+                                        },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            viewModel.convertToType(targetType)
+                                        }
+                                    )
+                                }
+                        }
+                        if (uiState.canEdit && (uiState.availableCollections.isNotEmpty() || uiState.collectionId != null)) {
                             HorizontalDivider()
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.menu_move_to_collection)) },
@@ -467,7 +476,7 @@ fun EditorScreen(
                                 if (!showFindBar) findQuery = ""
                             }
                         )
-                        if (uiState.type != NoteType.TEXT && uiState.items.size >= 2) {
+                        if (uiState.canEdit && uiState.type != NoteType.TEXT && uiState.items.size >= 2) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.menu_sort_az)) },
                                 leadingIcon = {
@@ -558,7 +567,7 @@ fun EditorScreen(
                             },
                             onClick = {
                                 showMoreMenu = false
-                                viewModel.deleteNote(onNavigateBack)
+                                showDeleteConfirmDialog = true
                             }
                         )
                     }
@@ -570,8 +579,51 @@ fun EditorScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
                 .padding(horizontal = 16.dp)
         ) {
+            AnimatedVisibility(visible = !uiState.canEdit) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.editor_view_only_banner),
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = uiState.isArchived) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(R.string.editor_archived_banner),
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { viewModel.toggleArchive() }) {
+                            Text(stringResource(R.string.menu_unarchive_note))
+                        }
+                    }
+                }
+            }
             AnimatedVisibility(visible = !isOnline) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant,
@@ -761,7 +813,7 @@ fun EditorScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
-                                        contentDescription = null,
+                                        contentDescription = stringResource(R.string.action_close),
                                         modifier = Modifier.size(14.dp)
                                     )
                                 }
@@ -831,7 +883,7 @@ fun EditorScreen(
             BasicTextField(
                 value = uiState.title,
                 onValueChange = viewModel::updateTitle,
-                enabled = !uiState.isCorrupted,
+                enabled = isEditable,
                 textStyle = MaterialTheme.typography.headlineSmall.copy(
                     color = MaterialTheme.colorScheme.onSurface
                 ),
@@ -894,7 +946,7 @@ fun EditorScreen(
                         showFindBar = false
                         findQuery = ""
                     }) {
-                        Icon(Icons.Default.Close, contentDescription = null)
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
                     }
                 }
             }
@@ -903,7 +955,9 @@ fun EditorScreen(
                 uiState.isRawMode -> {
                     RawMarkdownEditor(
                         rawMarkdown = uiState.rawMarkdown,
+                        enabled = uiState.canEdit,
                         onRawChanged = viewModel::updateRawMarkdown,
+                        onApplyAndExit = viewModel::toggleRawMode,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -955,6 +1009,7 @@ fun EditorScreen(
                         }
                         PlainTextEditor(
                             text = uiState.plainText,
+                            enabled = isEditable,
                             onTextChanged = viewModel::updatePlainText,
                             onCursorLineChanged = viewModel::onPlainTextCursorLineChanged,
                             modifier = Modifier.weight(1f)
@@ -970,6 +1025,7 @@ fun EditorScreen(
                     }
                     BulletListEditor(
                         items = uiState.items,
+                        enabled = isEditable,
                         filterQuery = findQuery,
                         peerByIndex = peerByIndex,
                         peerDrafts = uiState.peerDrafts,
@@ -1001,6 +1057,7 @@ fun EditorScreen(
                     }
                     ChecklistEditor(
                         items = uiState.items,
+                        enabled = isEditable,
                         filterQuery = findQuery,
                         peerByIndex = peerByIndex,
                         peerDrafts = uiState.peerDrafts,
@@ -1120,7 +1177,9 @@ fun EditorScreen(
             targets = uiState.otherNotes,
             onSelectTarget = { target ->
                 showSendToListSheet = false
-                val targetTitle = target.title.ifBlank { context.getString(R.string.untitled_note) }
+                val targetTitle = target.title.ifBlank {
+                    context.getString(R.string.untitled_note, context.getString(target.type.labelRes()).lowercase())
+                }
                 viewModel.sendItemsToNote(target.id, targetTitle)
             },
             onDismiss = { showSendToListSheet = false }
@@ -1129,7 +1188,12 @@ fun EditorScreen(
 
     if (showMoveCollectionSheet) {
         ModalBottomSheet(onDismissRequest = { showMoveCollectionSheet = false }) {
-            Column(modifier = Modifier.padding(bottom = 28.dp)) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .imePadding()
+                    .padding(bottom = 28.dp)
+            ) {
                 Text(
                     text = stringResource(R.string.move_to_collection_title),
                     style = MaterialTheme.typography.titleMedium,
@@ -1200,12 +1264,42 @@ fun EditorScreen(
         )
     }
 
+    if (showDeleteConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmDialog = false },
+            title = { Text(stringResource(R.string.confirm_delete_title)) },
+            text = { Text(stringResource(R.string.confirm_delete_note_body)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteConfirmDialog = false
+                        viewModel.deleteNote(onNavigateBack)
+                    }
+                ) {
+                    Text(stringResource(R.string.menu_delete_note))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
     if (showShareSheet) {
+        val knownEmails = remember(uiState.otherNotes, uiState.availableCollections) {
+            (uiState.otherNotes.flatMap { it.sharedWith } + uiState.availableCollections.flatMap { it.sharedWith })
+                .map { it.trim().lowercase() }
+                .filter { it.isNotBlank() && it.contains("@") }
+                .distinct()
+        }
         ShareNoteBottomSheet(
             noteTitle = uiState.title,
             shareDirection = uiState.shareDirection,
             ownerName = uiState.ownerName,
             sharedWith = uiState.sharedWith,
+            knownEmails = knownEmails,
             isDriveConnected = uiState.isDriveConnected,
             feedback = uiState.shareFeedback,
             onAddEmail = viewModel::addCollaborator,
@@ -1316,7 +1410,11 @@ private fun ReminderAndCategoryBottomSheet(
                     FilterChip(
                         selected = category == option,
                         onClick = {
-                            ensureNotificationPerm { onSelectCategory(option) }
+                            if (option == NoteCategory.NONE) {
+                                onSelectCategory(option)
+                            } else {
+                                ensureNotificationPerm { onSelectCategory(option) }
+                            }
                         },
                         leadingIcon = {
                             Icon(
@@ -1353,7 +1451,11 @@ private fun ReminderAndCategoryBottomSheet(
                     Switch(
                         checked = locationAlertEnabled,
                         onCheckedChange = { checked ->
-                            ensureNotificationPerm { onToggleLocationAlert(checked) }
+                            if (checked) {
+                                ensureNotificationPerm { onToggleLocationAlert(true) }
+                            } else {
+                                onToggleLocationAlert(false)
+                            }
                         }
                     )
                 }
@@ -1738,18 +1840,22 @@ private fun ManualEditWarningBanner(
 @Composable
 private fun PlainTextEditor(
     text: String,
+    enabled: Boolean = true,
     onTextChanged: (String) -> Unit,
     onCursorLineChanged: (Int?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var fieldValue by remember { mutableStateOf(TextFieldValue(text = text, selection = TextRange(text.length))) }
-    if (fieldValue.text != text) {
-        val clamped = fieldValue.selection.end.coerceIn(0, text.length)
-        fieldValue = fieldValue.copy(text = text, selection = TextRange(clamped))
+    LaunchedEffect(text) {
+        if (fieldValue.text != text) {
+            val clamped = fieldValue.selection.end.coerceIn(0, text.length)
+            fieldValue = TextFieldValue(text = text, selection = TextRange(clamped), composition = null)
+        }
     }
 
     BasicTextField(
         value = fieldValue,
+        enabled = enabled,
         onValueChange = { next ->
             val prevText = fieldValue.text
             fieldValue = next
@@ -1792,18 +1898,32 @@ private fun PlainTextEditor(
 @Composable
 private fun RawMarkdownEditor(
     rawMarkdown: String,
+    enabled: Boolean = true,
     onRawChanged: (String) -> Unit,
+    onApplyAndExit: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxSize()) {
-        Text(
-            text = stringResource(R.string.editor_raw_hint),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = stringResource(R.string.editor_raw_hint),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onApplyAndExit) {
+                Text(stringResource(R.string.editor_apply_raw_mode))
+            }
+        }
         OutlinedTextField(
             value = rawMarkdown,
+            enabled = enabled,
             onValueChange = onRawChanged,
             textStyle = TextStyle(
                 fontFamily = FontFamily.Monospace,
@@ -1820,6 +1940,7 @@ private fun RawMarkdownEditor(
 @Composable
 private fun BulletListEditor(
     items: List<ListItem>,
+    enabled: Boolean = true,
     filterQuery: String = "",
     peerByIndex: Map<Int, String>,
     peerDrafts: Map<String, String>,
@@ -1878,6 +1999,7 @@ private fun BulletListEditor(
                 )
                 BasicTextField(
                     value = item.text,
+                    enabled = enabled,
                     onValueChange = { onUpdateItem(item.id, it) },
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = MaterialTheme.colorScheme.onSurface
@@ -1893,7 +2015,7 @@ private fun BulletListEditor(
                 if (focusedPeer != null) {
                     PeerRowBadge(name = focusedPeer)
                 }
-                if (items.size > 1) {
+                if (enabled && q.isEmpty() && items.size > 1) {
                     ReorderButtons(
                         canMoveUp = index > 0,
                         canMoveDown = index < items.lastIndex,
@@ -1901,45 +2023,49 @@ private fun BulletListEditor(
                         onMoveDown = { onMoveDown(item.id) }
                     )
                 }
-                IconButton(
-                    onClick = { onRemoveItem(item.id) },
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.cd_remove_item),
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                if (enabled) {
+                    IconButton(
+                        onClick = { onRemoveItem(item.id) },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.cd_remove_item),
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
 
-        item(key = "add_bullet_row") {
-            Column {
-                peerDrafts.forEach { (peerName, draftText) ->
-                    PeerDraftPreviewRow(peerName = peerName, draftText = draftText)
-                }
-                AddListItemRow(
-                    value = draft,
-                    placeholder = stringResource(R.string.editor_add_bullet),
-                    onValueChange = {
-                        if (it.contains("\n")) {
-                            onAddItem(it)
+        if (enabled) {
+            item(key = "add_bullet_row") {
+                Column {
+                    peerDrafts.forEach { (peerName, draftText) ->
+                        PeerDraftPreviewRow(peerName = peerName, draftText = draftText)
+                    }
+                    AddListItemRow(
+                        value = draft,
+                        placeholder = stringResource(R.string.editor_add_bullet),
+                        onValueChange = {
+                            if (it.contains("\n")) {
+                                onAddItem(it)
+                                draft = ""
+                                onDraftActivity("", true)
+                            } else {
+                                draft = it
+                                onDraftActivity(it, true)
+                            }
+                        },
+                        onFocusChanged = { focused -> onDraftActivity(if (focused) draft else "", focused) },
+                        onSubmit = {
+                            onAddItem(draft)
                             draft = ""
                             onDraftActivity("", true)
-                        } else {
-                            draft = it
-                            onDraftActivity(it, true)
                         }
-                    },
-                    onFocusChanged = { focused -> onDraftActivity(if (focused) draft else "", focused) },
-                    onSubmit = {
-                        onAddItem(draft)
-                        draft = ""
-                        onDraftActivity("", true)
-                    }
-                )
+                    )
+                }
             }
         }
     }
@@ -1948,6 +2074,7 @@ private fun BulletListEditor(
 @Composable
 private fun ChecklistEditor(
     items: List<ListItem>,
+    enabled: Boolean = true,
     filterQuery: String = "",
     peerByIndex: Map<Int, String>,
     peerDrafts: Map<String, String>,
@@ -2207,6 +2334,7 @@ private fun ChecklistEditor(
                     val fullIndex = items.indexOfFirst { it.id == item.id }
                     ChecklistRow(
                         item = item,
+                        enabled = enabled,
                         focusedPeerName = peerByIndex[fullIndex],
                         onFocusChanged = { focused -> if (fullIndex >= 0) onFocusIndexChanged(fullIndex, focused) },
                         isGroceryMode = true,
@@ -2236,11 +2364,12 @@ private fun ChecklistEditor(
                 val fullIndex = items.indexOfFirst { it.id == item.id }
                 ChecklistRow(
                     item = item,
+                    enabled = enabled,
                     focusedPeerName = peerByIndex[fullIndex],
                     onFocusChanged = { focused -> if (fullIndex >= 0) onFocusIndexChanged(fullIndex, focused) },
                     isGroceryMode = isGroceryMode,
                     isFavorite = hist?.isFavorite == true,
-                    showReorder = unchecked.size > 1,
+                    showReorder = enabled && q.isEmpty() && unchecked.size > 1,
                     canMoveUp = index > 0,
                     canMoveDown = index < unchecked.lastIndex,
                     onToggle = { onToggleItem(item.id) },
@@ -2259,57 +2388,60 @@ private fun ChecklistEditor(
             }
         }
 
-        item(key = "add_checklist_row") {
-            Column {
-                peerDrafts.forEach { (peerName, draftText) ->
-                    PeerDraftPreviewRow(peerName = peerName, draftText = draftText)
-                }
-                AddListItemRow(
-                    value = draft,
-                    placeholder = stringResource(
-                        if (isGroceryMode) R.string.grocery_add_placeholder else R.string.editor_add_checklist
-                    ),
-                    onValueChange = {
-                        if (it.contains("\n")) {
-                            onAddItem(it)
+        if (enabled) {
+            item(key = "add_checklist_row") {
+                Column {
+                    peerDrafts.forEach { (peerName, draftText) ->
+                        PeerDraftPreviewRow(peerName = peerName, draftText = draftText)
+                    }
+                    AddListItemRow(
+                        value = draft,
+                        placeholder = stringResource(
+                            if (isGroceryMode) R.string.grocery_add_placeholder else R.string.editor_add_checklist
+                        ),
+                        onValueChange = {
+                            if (it.contains("\n")) {
+                                onAddItem(it)
+                                draft = ""
+                                onDraftActivity("", true)
+                            } else {
+                                draft = it
+                                onDraftActivity(it, true)
+                            }
+                        },
+                        onFocusChanged = { focused -> onDraftActivity(if (focused) draft else "", focused) },
+                        onSubmit = {
+                            onAddItem(draft)
                             draft = ""
                             onDraftActivity("", true)
-                        } else {
-                            draft = it
-                            onDraftActivity(it, true)
                         }
-                    },
-                    onFocusChanged = { focused -> onDraftActivity(if (focused) draft else "", focused) },
-                    onSubmit = {
-                        onAddItem(draft)
-                        draft = ""
-                        onDraftActivity("", true)
-                    }
-                )
-                if (autocompleteMatches.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(start = 40.dp, top = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        autocompleteMatches.forEach { suggestion ->
-                            SuggestionChip(
-                                onClick = {
-                                    onAddFromHistory(suggestion)
-                                    draft = ""
-                                },
-                                label = {
-                                    Text(
-                                        if (suggestion.defaultQuantity != null) {
-                                            "${suggestion.displayName} · ${suggestion.defaultQuantity}"
-                                        } else {
-                                            suggestion.displayName
-                                        }
-                                    )
-                                }
-                            )
+                    )
+                    if (autocompleteMatches.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(start = 40.dp, top = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            autocompleteMatches.forEach { suggestion ->
+                                SuggestionChip(
+                                    onClick = {
+                                        onAddFromHistory(suggestion)
+                                        draft = ""
+                                        onDraftActivity("", true)
+                                    },
+                                    label = {
+                                        Text(
+                                            if (suggestion.defaultQuantity != null) {
+                                                "${suggestion.displayName} · ${suggestion.defaultQuantity}"
+                                            } else {
+                                                suggestion.displayName
+                                            }
+                                        )
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -2344,12 +2476,14 @@ private fun ChecklistEditor(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = onUncheckAll) {
-                            Text(stringResource(R.string.action_uncheck_all))
-                        }
-                        TextButton(onClick = onClearChecked) {
-                            Text(stringResource(R.string.action_clear_checked))
+                    if (enabled) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = onUncheckAll) {
+                                Text(stringResource(R.string.action_uncheck_all))
+                            }
+                            TextButton(onClick = onClearChecked) {
+                                Text(stringResource(R.string.action_clear_checked))
+                            }
                         }
                     }
                 }
@@ -2365,6 +2499,7 @@ private fun ChecklistEditor(
                         val fullIndex = items.indexOfFirst { it.id == item.id }
                         ChecklistRow(
                             item = item,
+                            enabled = enabled,
                             focusedPeerName = peerByIndex[fullIndex],
                             onFocusChanged = { focused -> if (fullIndex >= 0) onFocusIndexChanged(fullIndex, focused) },
                             isGroceryMode = isGroceryMode,
@@ -2413,6 +2548,7 @@ private fun PeerRowBadge(name: String) {
 @Composable
 private fun ChecklistRow(
     item: ListItem,
+    enabled: Boolean = true,
     focusedPeerName: String? = null,
     onFocusChanged: (Boolean) -> Unit = {},
     isGroceryMode: Boolean,
@@ -2428,8 +2564,9 @@ private fun ChecklistRow(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val structured = remember(item.text, isGroceryMode) {
-        if (isGroceryMode) {
+    var isEditingInline by remember { mutableStateOf(false) }
+    val structured = remember(item.text, isGroceryMode, isEditingInline) {
+        if (isGroceryMode && !isEditingInline) {
             GroceryItemFormatter.parseExisting(item.text)
                 .takeIf { !it.quantity.isNullOrBlank() || !it.note.isNullOrBlank() }
         } else {
@@ -2458,13 +2595,14 @@ private fun ChecklistRow(
     ) {
         Checkbox(
             checked = item.isChecked,
-            onCheckedChange = { onToggle() }
+            enabled = enabled,
+            onCheckedChange = { if (enabled) onToggle() }
         )
         if (structured != null) {
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable(onClick = onEditDetails)
+                    .clickable(enabled = enabled, onClick = onEditDetails)
                     .padding(vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
@@ -2521,6 +2659,7 @@ private fun ChecklistRow(
         } else {
             BasicTextField(
                 value = item.text,
+                enabled = enabled,
                 onValueChange = onUpdateText,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     color = if (item.isChecked) {
@@ -2537,7 +2676,10 @@ private fun ChecklistRow(
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 modifier = Modifier
                     .weight(1f)
-                    .onFocusChanged { focus -> onFocusChanged(focus.isFocused) }
+                    .onFocusChanged { focus ->
+                        isEditingInline = focus.isFocused
+                        onFocusChanged(focus.isFocused)
+                    }
                     .padding(vertical = 8.dp)
             )
             if (isFavorite && !item.isChecked) {
@@ -2554,7 +2696,7 @@ private fun ChecklistRow(
             PeerRowBadge(name = focusedPeerName)
         }
 
-        if (isGroceryMode && !item.isChecked) {
+        if (enabled && isGroceryMode && !item.isChecked) {
             IconButton(
                 onClick = onEditDetails,
                 modifier = Modifier.size(34.dp)
@@ -2575,16 +2717,18 @@ private fun ChecklistRow(
                 onMoveDown = onMoveDown
             )
         }
-        IconButton(
-            onClick = onRemove,
-            modifier = Modifier.size(34.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Close,
-                contentDescription = stringResource(R.string.cd_remove_item),
-                modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        if (enabled) {
+            IconButton(
+                onClick = onRemove,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.cd_remove_item),
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -2726,13 +2870,14 @@ private fun AddListItemRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ShareNoteBottomSheet(
     noteTitle: String,
     shareDirection: ShareDirection,
     ownerName: String?,
     sharedWith: List<String>,
+    knownEmails: List<String>,
     isDriveConnected: Boolean,
     feedback: ShareFeedback?,
     onAddEmail: (String, String) -> Unit,
@@ -2742,6 +2887,20 @@ private fun ShareNoteBottomSheet(
     val context = LocalContext.current
     var emailInput by remember { mutableStateOf("") }
     var selectedRole by remember { mutableStateOf("writer") }
+    var recentEmails by remember { mutableStateOf(ShareHistoryPreferences.loadEmails(context)) }
+    val isSharedWithMe = shareDirection == ShareDirection.SHARED_WITH_ME
+    val alreadySharedSet = remember(sharedWith) { sharedWith.map { it.lowercase() }.toSet() }
+    val suggestedEmails = remember(recentEmails, knownEmails, alreadySharedSet, emailInput) {
+        val q = emailInput.trim().lowercase()
+        (recentEmails + knownEmails)
+            .distinct()
+            .filter { email -> email !in alreadySharedSet && (q.isEmpty() || email.contains(q)) }
+            .take(6)
+    }
+    val isEmailValid = remember(emailInput) {
+        val trimmed = emailInput.trim()
+        trimmed.isNotEmpty() && Patterns.EMAIL_ADDRESS.matcher(trimmed).matches()
+    }
 
     val feedbackMessage = when (feedback) {
         is ShareFeedback.SharedViaDrive -> stringResource(R.string.share_feedback_shared_drive, feedback.email)
@@ -2756,6 +2915,8 @@ private fun ShareNoteBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -2765,7 +2926,7 @@ private fun ShareNoteBottomSheet(
                 style = MaterialTheme.typography.titleMedium
             )
 
-            if (shareDirection == ShareDirection.SHARED_WITH_ME) {
+            if (isSharedWithMe) {
                 Text(
                     text = stringResource(
                         R.string.share_owned_by,
@@ -2805,42 +2966,79 @@ private fun ShareNoteBottomSheet(
                 }
             }
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilterChip(
-                    selected = selectedRole == "writer",
-                    onClick = { selectedRole = "writer" },
-                    label = { Text(stringResource(R.string.share_role_editor)) }
-                )
-                FilterChip(
-                    selected = selectedRole == "reader",
-                    onClick = { selectedRole = "reader" },
-                    label = { Text(stringResource(R.string.share_role_viewer)) }
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = emailInput,
-                    onValueChange = { emailInput = it },
-                    placeholder = { Text(stringResource(R.string.share_email_placeholder)) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                Button(
-                    onClick = {
-                        onAddEmail(emailInput, selectedRole)
-                        emailInput = ""
-                    },
-                    enabled = emailInput.contains("@") && emailInput.trim().length > 3
+            if (!isSharedWithMe) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(stringResource(R.string.action_share))
+                    FilterChip(
+                        selected = selectedRole == "writer",
+                        onClick = { selectedRole = "writer" },
+                        label = { Text(stringResource(R.string.share_role_editor)) }
+                    )
+                    FilterChip(
+                        selected = selectedRole == "reader",
+                        onClick = { selectedRole = "reader" },
+                        label = { Text(stringResource(R.string.share_role_viewer)) }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = emailInput,
+                        onValueChange = { emailInput = it },
+                        placeholder = { Text(stringResource(R.string.share_email_placeholder)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            val clean = emailInput.trim().lowercase()
+                            ShareHistoryPreferences.recordEmail(context, clean)
+                            recentEmails = ShareHistoryPreferences.loadEmails(context)
+                            onAddEmail(clean, selectedRole)
+                            emailInput = ""
+                        },
+                        enabled = isEmailValid
+                    ) {
+                        Text(stringResource(R.string.action_share))
+                    }
+                }
+
+                if (suggestedEmails.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.share_recent_recipients),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        suggestedEmails.forEach { email ->
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    ShareHistoryPreferences.recordEmail(context, email)
+                                    recentEmails = ShareHistoryPreferences.loadEmails(context)
+                                    onAddEmail(email, selectedRole)
+                                    emailInput = ""
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text(email) }
+                            )
+                        }
+                    }
                 }
             }
 
@@ -2863,12 +3061,14 @@ private fun ShareNoteBottomSheet(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(text = email, style = MaterialTheme.typography.bodyMedium)
-                        IconButton(onClick = { onRemoveEmail(email) }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = stringResource(R.string.cd_remove_collaborator),
-                                modifier = Modifier.size(18.dp)
-                            )
+                        if (!isSharedWithMe) {
+                            IconButton(onClick = { onRemoveEmail(email) }) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.cd_remove_collaborator),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -2927,7 +3127,12 @@ private fun SendToListBottomSheet(
                     ListItem(
                         headlineContent = {
                             Text(
-                                text = target.title.ifBlank { stringResource(R.string.untitled_note) },
+                                text = target.title.ifBlank {
+                                    stringResource(
+                                        R.string.untitled_note,
+                                        stringResource(target.type.labelRes()).lowercase()
+                                    )
+                                },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
