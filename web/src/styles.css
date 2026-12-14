@@ -178,6 +178,43 @@ select {
   margin-left: auto;
 }
 
+.show-mobile-inline {
+  display: none;
+}
+
+@media (max-width: 680px) {
+  .topbar-inner {
+    padding: 10px var(--container-pad);
+    gap: 8px;
+  }
+  .brand-text,
+  .hide-mobile {
+    display: none;
+  }
+  .show-mobile-inline {
+    display: inline;
+  }
+  .topbar-actions {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .topbar-btn {
+    padding: 7px 10px;
+    font-size: 0.84rem;
+    min-height: 34px;
+  }
+  .topbar-btn.btn-icon {
+    padding: 7px 8px;
+    min-width: 34px;
+  }
+  .search-wrap {
+    order: 3;
+    flex: 1 0 100%;
+    max-width: 100%;
+    padding: 6px 11px;
+  }
+}
+
 .btn {
   display: inline-flex;
   align-items: center;

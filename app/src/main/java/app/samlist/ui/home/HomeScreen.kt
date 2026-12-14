@@ -196,6 +196,8 @@ fun HomeScreen(
         }
     }
 
+    val currentThemeMode by themePreferences.themeMode.collectAsStateWithLifecycle()
+
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
@@ -216,15 +218,10 @@ fun HomeScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Image(
                                 painter = painterResource(R.drawable.ic_launcher_foreground),
-                                contentDescription = null,
-                                modifier = Modifier.size(34.dp)
+                                contentDescription = stringResource(R.string.app_name),
+                                modifier = Modifier.size(36.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.headlineSmall
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             DriveStatusPill(
                                 accountState = uiState.driveAccount,
                                 onClick = { showDriveSheet = true }
@@ -245,6 +242,25 @@ fun HomeScreen(
                         }
                     }
                     if (!uiState.isSearchActive) {
+                        IconButton(
+                            onClick = {
+                                val nextMode = when (currentThemeMode) {
+                                    AppThemeMode.SYSTEM -> AppThemeMode.LIGHT
+                                    AppThemeMode.LIGHT -> AppThemeMode.DARK
+                                    AppThemeMode.DARK -> AppThemeMode.SYSTEM
+                                }
+                                themePreferences.setThemeMode(nextMode)
+                            }
+                        ) {
+                            Icon(
+                                imageVector = when (currentThemeMode) {
+                                    AppThemeMode.LIGHT -> Icons.Default.LightMode
+                                    AppThemeMode.DARK -> Icons.Default.DarkMode
+                                    AppThemeMode.SYSTEM -> Icons.Default.SettingsBrightness
+                                },
+                                contentDescription = stringResource(R.string.theme_sheet_title)
+                            )
+                        }
                         IconButton(onClick = { showStoresSheet = true }) {
                             Icon(
                                 imageVector = Icons.Default.Storefront,
@@ -764,7 +780,6 @@ fun HomeScreen(
     }
 
     if (showLanguageSheet) {
-        val currentThemeMode by themePreferences.themeMode.collectAsStateWithLifecycle()
         AppearanceAndLanguageBottomSheet(
             currentThemeMode = currentThemeMode,
             onSelectTheme = { themePreferences.setThemeMode(it) },

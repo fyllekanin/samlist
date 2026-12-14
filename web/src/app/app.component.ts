@@ -22,9 +22,9 @@ import { ThemeService } from './services/theme.service';
     <div class="app-shell">
       <header class="topbar">
         <div class="topbar-inner">
-          <div class="brand" (click)="goHome()">
-            <img src="/icon.svg" alt="Samlist" />
-            <span>{{ i18n.t().appName }}</span>
+          <div class="brand" (click)="goHome()" [title]="i18n.t().appName">
+            <img src="/icon.svg" [alt]="i18n.t().appName" />
+            <span class="brand-text">{{ i18n.t().appName }}</span>
           </div>
 
           @if (isHomeRoute() && store.showWorkspace() && !store.activeCollection()) {
@@ -41,27 +41,33 @@ import { ThemeService } from './services/theme.service';
 
           <div class="topbar-actions">
             @if (!store.isOnline()) {
-              <span class="pill pill-neutral" [title]="i18n.t().offlineLabel">
-                📡 {{ i18n.t().offlineLabel }}
+              <span class="pill pill-neutral topbar-offline-pill" [title]="i18n.t().offlineLabel">
+                📡 <span class="hide-mobile">{{ i18n.t().offlineLabel }}</span>
               </span>
             }
             @if (store.isConnected()) {
               <button
                 type="button"
-                class="btn"
+                class="btn topbar-btn"
                 [disabled]="store.syncing()"
-                [title]="store.driveUser()?.emailAddress || ''"
+                [title]="(store.driveUser()?.emailAddress || '') + ' · ' + i18n.t().syncNow"
                 (click)="store.refreshDrive()"
               >
-                ☁ {{ i18n.t().syncNow }}
+                ☁ <span class="hide-mobile">{{ i18n.t().syncNow }}</span>
               </button>
-              <button type="button" class="btn" (click)="store.disconnectDrive()">
-                {{ i18n.t().disconnect }}
+              <button
+                type="button"
+                class="btn topbar-btn"
+                [title]="i18n.t().disconnect"
+                (click)="store.disconnectDrive()"
+              >
+                <span class="show-mobile-inline" aria-hidden="true">⎋</span>
+                <span class="hide-mobile">{{ i18n.t().disconnect }}</span>
               </button>
             } @else {
               <button
                 type="button"
-                class="btn btn-primary"
+                class="btn btn-primary topbar-btn"
                 [disabled]="store.syncing()"
                 (click)="connectAndGoHome()"
               >
@@ -71,7 +77,7 @@ import { ThemeService } from './services/theme.service';
 
             <button
               type="button"
-              class="btn btn-icon"
+              class="btn btn-icon topbar-btn"
               (click)="theme.cycle()"
               [title]="i18n.t().themeLabel(theme.mode())"
             >
@@ -80,15 +86,16 @@ import { ThemeService } from './services/theme.service';
 
             <button
               type="button"
-              class="btn btn-icon"
+              class="btn btn-icon topbar-btn"
               (click)="i18n.toggleLang()"
               title="Switch language (SV / EN)"
             >
-              🌐 <strong style="font-size: 0.78rem;">{{ i18n.lang().toUpperCase() }}</strong>
+              <span class="hide-mobile">🌐</span>
+              <strong style="font-size: 0.78rem;">{{ i18n.lang().toUpperCase() }}</strong>
             </button>
 
             @if (isHomeRoute() && store.showWorkspace()) {
-              <button type="button" class="btn btn-primary" (click)="showCreateMenu.set(true)">
+              <button type="button" class="btn btn-primary topbar-btn" (click)="showCreateMenu.set(true)">
                 + {{ store.activeCollection() ? i18n.t().newList : i18n.t().newBtn }}
               </button>
             }
