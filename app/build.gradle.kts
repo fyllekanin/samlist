@@ -8,14 +8,14 @@ plugins {
 
 android {
     namespace = "app.samlist"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.samlist"
         minSdk = 26
-        targetSdk = 35
-        versionCode = (project.findProperty("samlistVersionCode") as String?)?.toIntOrNull() ?: 10402
-        versionName = (project.findProperty("samlistVersionName") as String?)?.takeIf { it.isNotBlank() } ?: "1.4.2"
+        targetSdk = 36
+        versionCode = (project.findProperty("samlistVersionCode") as String?)?.toIntOrNull() ?: 10403
+        versionName = (project.findProperty("samlistVersionName") as String?)?.takeIf { it.isNotBlank() } ?: "1.4.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
