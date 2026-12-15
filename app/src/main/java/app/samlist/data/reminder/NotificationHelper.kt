@@ -21,6 +21,7 @@ object NotificationHelper {
     const val EXTRA_NOTE_ID = "extra_note_id"
     const val CHANNEL_REMINDERS = "samlist_reminders"
     const val CHANNEL_STORE_ALERTS = "samlist_store_alerts"
+    const val CHANNEL_SHARED_UPDATES = "samlist_shared_updates"
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -42,8 +43,17 @@ object NotificationHelper {
             description = context.getString(R.string.notif_channel_stores_desc)
         }
 
+        val sharedUpdatesChannel = NotificationChannel(
+            CHANNEL_SHARED_UPDATES,
+            context.getString(R.string.notif_channel_shared_updates_name),
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = context.getString(R.string.notif_channel_shared_updates_desc)
+        }
+
         manager.createNotificationChannel(reminderChannel)
         manager.createNotificationChannel(storeChannel)
+        manager.createNotificationChannel(sharedUpdatesChannel)
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -110,6 +120,57 @@ object NotificationHelper {
 
         NotificationManagerCompat.from(context).notify(
             ("store_" + note.id).hashCode(),
+            notification
+        )
+        return true
+    }
+
+    fun showSharedListChangedNotification(
+        context: Context,
+        note: Note,
+        diff: NoteChangeDiff
+    ): Boolean {
+        if (!hasNotificationPermission(context)) return false
+        if (!diff.hasMeaningfulChange) return false
+        ensureChannels(context)
+
+        val noteTitle = note.title.ifBlank { context.getString(R.string.app_name) }
+        val title = context.getString(R.string.notif_shared_update_title, noteTitle)
+        val parts = buildList {
+            if (diff.added.isNotEmpty()) {
+                val preview = diff.added.take(3).joinToString(", ")
+                val extra = if (diff.added.size > 3) " +${diff.added.size - 3}" else ""
+                add("+ $preview$extra")
+            }
+            if (diff.removed.isNotEmpty()) {
+                val preview = diff.removed.take(2).joinToString(", ")
+                val extra = if (diff.removed.size > 2) " +${diff.removed.size - 2}" else ""
+                add("− $preview$extra")
+            }
+            if (diff.checked.isNotEmpty()) {
+                val preview = diff.checked.take(2).joinToString(", ")
+                val extra = if (diff.checked.size > 2) " +${diff.checked.size - 2}" else ""
+                add("✓ $preview$extra")
+            }
+        }
+        val body = if (parts.isNotEmpty()) {
+            parts.joinToString(" · ")
+        } else {
+            context.getString(R.string.notif_shared_update_generic)
+        }
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_SHARED_UPDATES)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(createOpenNotePendingIntent(context, note.id))
+            .build()
+
+        NotificationManagerCompat.from(context).notify(
+            ("shared_update_" + note.id).hashCode(),
             notification
         )
         return true

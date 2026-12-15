@@ -392,4 +392,12 @@
     <string name="action_open">Öppna</string>
     <string name="cd_quick_add">Snabblägg rad</string>
     <string name="confirm_disconnect_drive_body">Dina listor ligger kvar säkert på Google Drive, men synkning och livedelning pausas tills du ansluter igen.</string>
+
+    <!-- v1.5.0: Shared list change notifications -->
+    <string name="notif_channel_shared_updates_name">Ändringar i delade listor</string>
+    <string name="notif_channel_shared_updates_desc">Notiser när någon annan ändrar i en delad lista som du följer</string>
+    <string name="notif_shared_update_title">%1$s uppdaterades</string>
+    <string name="notif_shared_update_generic">Någon har ändrat den här delade listan</string>
+    <string name="reminder_shared_changes_title">Meddela vid ändringar</string>
+    <string name="reminder_shared_changes_subtitle">Få en notis när någon annan ändrar den här delade listan (synk var ~15:e min)</string>
 </resources>

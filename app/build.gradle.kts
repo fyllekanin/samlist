@@ -14,8 +14,8 @@ android {
         applicationId = "app.samlist"
         minSdk = 26
         targetSdk = 36
-        versionCode = (project.findProperty("samlistVersionCode") as String?)?.toIntOrNull() ?: 10403
-        versionName = (project.findProperty("samlistVersionName") as String?)?.takeIf { it.isNotBlank() } ?: "1.4.3"
+        versionCode = (project.findProperty("samlistVersionCode") as String?)?.toIntOrNull() ?: 10500
+        versionName = (project.findProperty("samlistVersionName") as String?)?.takeIf { it.isNotBlank() } ?: "1.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

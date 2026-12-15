@@ -57,6 +57,9 @@ class SamlistApplication : Application() {
     lateinit var storeAlertPreferences: StoreAlertPreferences
         private set
 
+    lateinit var changeAlertPreferences: app.samlist.data.reminder.ChangeAlertPreferences
+        private set
+
     lateinit var nearbyStoreFinder: NearbyStoreFinder
         private set
 
@@ -88,6 +91,7 @@ class SamlistApplication : Application() {
         driveAuthManager = DriveAuthManager(this)
         reminderScheduler = NoteReminderScheduler(this)
         storeAlertPreferences = StoreAlertPreferences(this)
+        changeAlertPreferences = app.samlist.data.reminder.ChangeAlertPreferences(this)
         storeGeofenceManager = StoreGeofenceManager(this, database.savedPlaceDao())
         nearbyStoreFinder = NearbyStoreFinder(
             httpClient = sharedHttpClient.newBuilder()
@@ -114,6 +118,21 @@ class SamlistApplication : Application() {
             collectionDao = database.collectionDao(),
             onDataChanged = {
                 SamlistWidgetProvider.requestRefresh(this)
+            },
+            onRemoteNoteUpdated = { previous, updated ->
+                if (changeAlertPreferences.isEnabled(updated.id) && !updated.isDeletedLocally) {
+                    val domain = updated.toDomain()
+                    if (domain.isShared && !domain.isArchived) {
+                        val diff = app.samlist.data.reminder.ChangeAlertDiff.compute(
+                            oldRaw = previous.rawMarkdown,
+                            newRaw = updated.rawMarkdown,
+                            type = domain.type
+                        )
+                        if (diff.hasMeaningfulChange) {
+                            NotificationHelper.showSharedListChangedNotification(this, domain, diff)
+                        }
+                    }
+                }
             }
         )
         themePreferences = ThemePreferences(this)

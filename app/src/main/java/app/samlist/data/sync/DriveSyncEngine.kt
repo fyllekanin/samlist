@@ -39,7 +39,8 @@ class DriveSyncEngine(
     private val remoteClient: DriveRemoteClient,
     private val tokenProvider: DriveTokenProvider,
     private val collectionDao: CollectionDao? = null,
-    private val onDataChanged: () -> Unit = {}
+    private val onDataChanged: () -> Unit = {},
+    private val onRemoteNoteUpdated: (previous: NoteEntity, updated: NoteEntity) -> Unit = { _, _ -> }
 ) : DriveSyncGateway {
 
     private val syncMutex = Mutex()
@@ -616,27 +617,29 @@ class DriveSyncEngine(
 
         val fallbackType = runCatching { NoteType.valueOf(latestAfterDownload.type) }.getOrDefault(NoteType.TEXT)
         val parsed = MarkdownNoteParser.parse(remoteContent, fallbackType = fallbackType)
-        noteDao.upsert(
-            latestAfterDownload.copy(
-                title = remoteTitle.ifBlank { latestAfterDownload.title },
-                type = parsed.type.name,
-                rawMarkdown = remoteContent,
-                colorKey = parsed.color.key,
-                categoryKey = parsed.category.key,
-                isPinned = parsed.isPinned,
-                canEdit = remoteCanEdit,
-                collectionId = effectiveCollectionId,
-                shareDirection = shareDirection.name,
-                ownerName = ownerName,
-                sharedWithCsv = collaborators.joinToString(","),
-                driveFileId = remote.id,
-                driveModifiedTime = remoteModifiedMs,
-                driveMd5Checksum = remote.md5Checksum,
-                syncStatus = if (parsed.isCorrupted) SyncStatus.FORMAT_ERROR.name else SyncStatus.SYNCED.name,
-                conflictRemoteMarkdown = null,
-                updatedAt = remoteModifiedMs ?: System.currentTimeMillis()
-            )
+        val updatedEntity = latestAfterDownload.copy(
+            title = remoteTitle.ifBlank { latestAfterDownload.title },
+            type = parsed.type.name,
+            rawMarkdown = remoteContent,
+            colorKey = parsed.color.key,
+            categoryKey = parsed.category.key,
+            isPinned = parsed.isPinned,
+            canEdit = remoteCanEdit,
+            collectionId = effectiveCollectionId,
+            shareDirection = shareDirection.name,
+            ownerName = ownerName,
+            sharedWithCsv = collaborators.joinToString(","),
+            driveFileId = remote.id,
+            driveModifiedTime = remoteModifiedMs,
+            driveMd5Checksum = remote.md5Checksum,
+            syncStatus = if (parsed.isCorrupted) SyncStatus.FORMAT_ERROR.name else SyncStatus.SYNCED.name,
+            conflictRemoteMarkdown = null,
+            updatedAt = remoteModifiedMs ?: System.currentTimeMillis()
         )
+        noteDao.upsert(updatedEntity)
+        if (remoteContent.trim() != latestAfterDownload.rawMarkdown.trim()) {
+            onRemoteNoteUpdated(latestAfterDownload, updatedEntity)
+        }
     }
 
     private suspend fun pushLocalEntity(

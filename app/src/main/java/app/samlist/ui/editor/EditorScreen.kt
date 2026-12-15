@@ -1157,12 +1157,25 @@ fun EditorScreen(
     }
 
     if (showReminderSheet) {
+        val changePrefs = remember(context) {
+            (context.applicationContext as? app.samlist.SamlistApplication)?.changeAlertPreferences
+        }
+        val enabledChangeIds by (changePrefs?.enabledNoteIds
+            ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptySet()) }).collectAsStateWithLifecycle()
+        val isSharedNote = uiState.shareDirection != ShareDirection.PERSONAL || uiState.sharedWith.isNotEmpty()
+        val notifyOnChanges = uiState.noteId in enabledChangeIds
+
         ReminderAndCategoryBottomSheet(
             category = uiState.category,
             locationAlertEnabled = uiState.locationAlertEnabled,
             targetPlaceId = uiState.targetPlaceId,
             reminderAt = uiState.reminderAt,
             savedPlaces = uiState.savedPlaces,
+            isShared = isSharedNote,
+            notifyOnChanges = notifyOnChanges,
+            onToggleNotifyOnChanges = { enabled ->
+                changePrefs?.setEnabled(uiState.noteId, enabled)
+            },
             onSelectCategory = viewModel::updateCategory,
             onToggleLocationAlert = viewModel::toggleLocationAlert,
             onSelectTargetPlace = viewModel::updateTargetPlace,
@@ -1334,6 +1347,9 @@ private fun ReminderAndCategoryBottomSheet(
     targetPlaceId: String?,
     reminderAt: Long?,
     savedPlaces: List<SavedPlace>,
+    isShared: Boolean = false,
+    notifyOnChanges: Boolean = false,
+    onToggleNotifyOnChanges: (Boolean) -> Unit = {},
     onSelectCategory: (NoteCategory) -> Unit,
     onToggleLocationAlert: (Boolean) -> Unit,
     onSelectTargetPlace: (String?) -> Unit,
@@ -1410,6 +1426,37 @@ private fun ReminderAndCategoryBottomSheet(
                 text = stringResource(R.string.reminder_sheet_title),
                 style = MaterialTheme.typography.titleMedium
             )
+
+            if (isShared) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.reminder_shared_changes_title),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            text = stringResource(R.string.reminder_shared_changes_subtitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Switch(
+                        checked = notifyOnChanges,
+                        onCheckedChange = { checked ->
+                            if (checked) {
+                                ensureNotificationPerm { onToggleNotifyOnChanges(true) }
+                            } else {
+                                onToggleNotifyOnChanges(false)
+                            }
+                        }
+                    )
+                }
+                HorizontalDivider()
+            }
 
             Text(
                 text = stringResource(R.string.reminder_category_label),
