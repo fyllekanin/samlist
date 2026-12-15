@@ -134,9 +134,18 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
             }
           </button>
 
-          <button type="button" class="nx-icon-btn nx-lang-btn" (click)="i18n.toggleLang()" [title]="i18n.lang() === 'sv' ? 'Byt språk (SV / EN)' : 'Switch language (SV / EN)'" [attr.aria-label]="i18n.lang() === 'sv' ? 'Byt språk' : 'Switch language'">
-            {{ i18n.lang().toUpperCase() }}
-          </button>
+          <select
+            class="nx-icon-btn nx-lang-btn"
+            [value]="i18n.lang()"
+            (change)="i18n.setLang($any($event.target).value)"
+            [title]="i18n.lang() === 'sv' ? 'Byt språk' : 'Change language'"
+            [attr.aria-label]="i18n.lang() === 'sv' ? 'Byt språk' : 'Change language'"
+            style="text-align: center; appearance: none; -webkit-appearance: none; padding: 0 8px;"
+          >
+            @for (opt of i18n.supportedLangs; track opt.code) {
+              <option [value]="opt.code">{{ opt.code === i18n.lang() ? opt.code.toUpperCase() : opt.label }}</option>
+            }
+          </select>
         </div>
       </header>
 

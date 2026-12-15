@@ -45,14 +45,18 @@ import { SeoService } from './services/seo.service';
                 }
               </button>
 
-              <button
-                type="button"
+              <select
                 class="btn btn-icon topbar-btn"
-                (click)="i18n.toggleLang()"
-                title="Switch language (SV / EN)"
+                [value]="i18n.lang()"
+                (change)="i18n.setLang($any($event.target).value)"
+                title="Language"
+                aria-label="Language"
+                style="font-size: 0.78rem; font-weight: 700; width: auto; padding: 0 8px; appearance: none; -webkit-appearance: none; text-align: center;"
               >
-                <strong style="font-size: 0.78rem;">{{ i18n.lang().toUpperCase() }}</strong>
-              </button>
+                @for (opt of i18n.supportedLangs; track opt.code) {
+                  <option [value]="opt.code">{{ opt.code === i18n.lang() ? opt.code.toUpperCase() : opt.label }}</option>
+                }
+              </select>
             </div>
           </div>
         </header>

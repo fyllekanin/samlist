@@ -1,0 +1,403 @@
+<resources>
+    <string name="app_name">Samlist</string>
+
+    <!-- Tabs & Home -->
+    <string name="tab_shared">Condivise</string>
+    <string name="tab_personal">Personali</string>
+    <string name="tab_all">Tutte</string>
+    <string name="action_new">Nuova</string>
+    <string name="action_search">Cerca</string>
+    <string name="action_close_search">Chiudi ricerca</string>
+    <string name="search_placeholder">Cerca note, articoli, persone…</string>
+    <string name="action_sync_drive">Sincronizza con Google Drive</string>
+    <string name="action_language">Lingua</string>
+
+    <!-- Drive Status & Sync Sheet -->
+    <string name="drive_status_syncing">Sincronizzazione…</string>
+    <string name="drive_status_issue">Errore di sync</string>
+    <string name="drive_status_connected">Drive</string>
+    <string name="drive_status_connect">Collega Drive</string>
+    <string name="drive_sheet_title">Sincronizzazione Google Drive</string>
+    <string name="drive_connected_plain">Collegato</string>
+    <string name="drive_connected_as">Collegato come %1$s</string>
+    <string name="drive_last_synced">Ultima sincronizzazione: %1$s</string>
+    <string name="drive_connect_description">Collega il tuo account Google per sincronizzare note Markdown (.md) personali e condivise direttamente con Google Drive — senza server esterni.</string>
+    <string name="action_sync_now">Sincronizza ora</string>
+    <string name="action_disconnect">Scollega</string>
+    <string name="action_connect_drive">Collega Google Drive</string>
+
+    <!-- Language Sheet -->
+    <string name="language_sheet_title">Lingua dell\'app</string>
+    <string name="language_system">Segui lingua del telefono</string>
+    <string name="language_swedish">Svenska</string>
+    <string name="language_english">English</string>
+
+    <!-- Note Types & Create Sheet -->
+    <string name="note_type_checklist">Lista di controllo</string>
+    <string name="note_type_bullet">Elenco puntato</string>
+    <string name="note_type_text">Testo semplice</string>
+    <string name="create_sheet_title">Crea nuova nota</string>
+    <string name="create_checklist_subtitle">Spunta spesa, attività o cose da mettere in valigia</string>
+    <string name="create_bullet_subtitle">Elenco semplice di idee, film o promemoria</string>
+    <string name="create_text_subtitle">Nota libera salvata in modo pulito in Markdown</string>
+    <string name="untitled_note">%1$s senza titolo</string>
+
+    <!-- Note Card Preview & Badges -->
+    <string name="empty_checklist">Lista vuota</string>
+    <string name="empty_list">Elenco vuoto</string>
+    <string name="empty_note">Nota vuota</string>
+    <string name="checklist_done_summary">%1$d/%2$d completati</string>
+    <string name="checklist_more_and_done">+%1$d altri • %2$d/%3$d completati</string>
+    <string name="more_items_count">+%1$d altri articoli</string>
+    <string name="corrupted_preview">Impossibile leggere correttamente il file esterno. Apri per controllarlo in sicurezza.</string>
+    <string name="badge_shared_by">Condivisa da %1$s</string>
+    <string name="badge_shared_with_one">Condivisa con %1$s</string>
+    <string name="badge_shared_with_more">Condivisa con %1$s +%2$d</string>
+    <string name="badge_shared_generic">Condivisa</string>
+    <string name="badge_collaborator_fallback">Collaboratore</string>
+    <string name="badge_sync_conflict">Conflitto di sync</string>
+    <string name="badge_format_warning">Avviso di formato</string>
+    <string name="cd_pending_sync">In attesa di sincronizzazione</string>
+    <string name="cd_pinned">Fissata</string>
+
+    <!-- Swipe & Snackbar -->
+    <string name="swipe_pin">Fissa</string>
+    <string name="swipe_unpin">Rimuovi</string>
+    <string name="swipe_delete">Elimina</string>
+    <string name="snackbar_note_deleted">Nota eliminata</string>
+    <string name="snackbar_note_pinned">Fissata in alto</string>
+    <string name="snackbar_note_unpinned">Rimossa dai fissati</string>
+    <string name="action_undo">Annulla</string>
+
+    <!-- Relative Timestamps -->
+    <string name="time_just_now">Adesso</string>
+    <string name="time_minutes_ago">%1$d min fa</string>
+    <string name="time_hours_ago">%1$dh fa</string>
+    <string name="time_yesterday">Ieri</string>
+    <string name="time_days_ago">%1$dg fa</string>
+
+    <!-- Empty States -->
+    <string name="empty_search_title">Nessuna nota trovata</string>
+    <string name="empty_search_body">Prova un\'altra parola chiave o cancella la ricerca.</string>
+    <string name="empty_shared_title">Nessuna nota condivisa</string>
+    <string name="empty_shared_body">Le note condivise con te o da te appariranno proprio qui.</string>
+    <string name="empty_personal_title">Nessuna nota personale</string>
+    <string name="empty_all_title">Ancora nessuna nota</string>
+    <string name="empty_create_body">Tocca + Nuova per creare una lista di controllo, un elenco puntato o una nota di testo.</string>
+
+    <!-- Editor -->
+    <string name="cd_back">Indietro</string>
+    <string name="editor_raw_title">.md grezzo</string>
+    <string name="cd_pin">Fissa</string>
+    <string name="cd_unpin">Rimuovi dai fissati</string>
+    <string name="cd_share_note">Condividi nota</string>
+    <string name="cd_color_picker">Colore scheda</string>
+    <string name="cd_toggle_raw">Mostra/nascondi Markdown grezzo</string>
+    <string name="cd_more_options">Altre opzioni</string>
+    <string name="menu_convert_to">Converti in %1$s</string>
+    <string name="menu_delete_note">Elimina nota</string>
+    <string name="editor_title_placeholder">Titolo</string>
+    <string name="editor_text_placeholder">Inizia a scrivere…</string>
+    <string name="editor_add_bullet">Aggiungi voce…</string>
+    <string name="editor_add_checklist">Aggiungi articolo…</string>
+    <string name="action_add">Aggiungi</string>
+    <string name="checked_section_header">Completati (%1$d)</string>
+    <string name="action_clear_checked">Cancella completati</string>
+    <string name="cd_remove_item">Rimuovi articolo</string>
+    <string name="cd_move_up">Sposta su</string>
+    <string name="cd_move_down">Sposta giù</string>
+    <string name="editor_raw_hint">Stai modificando direttamente il file .md grezzo. Torna indietro per verificare come Samlist gestisce le modifiche manuali.</string>
+    <string name="editor_corrupted_readonly">Questo file è bloccato in modalità sicura di sola lettura per evitare perdite di dati. Tocca \"Esamina .md grezzo\" qui sopra per controllarlo.</string>
+
+    <!-- Color Picker -->
+    <string name="color_sheet_title">Colore nota</string>
+    <string name="color_default">Predefinito</string>
+    <string name="color_sage">Salvia</string>
+    <string name="color_sand">Sabbia</string>
+    <string name="color_sky">Cielo</string>
+    <string name="color_blossom">Pesca</string>
+    <string name="color_lavender">Lavanda</string>
+
+    <!-- Conflicts & Manual Edit Banners -->
+    <string name="conflict_banner_title">Conflitto di sincronizzazione rilevato</string>
+    <string name="conflict_banner_body">Questa nota è stata modificata sia su questo dispositivo che su Google Drive. Nessuna modifica è andata persa.</string>
+    <string name="action_merge_both">Unisci entrambe</string>
+    <string name="action_compare">Confronta</string>
+    <string name="conflict_dialog_title">Risolvi conflitto di sincronizzazione</string>
+    <string name="conflict_local_label">La tua versione locale:</string>
+    <string name="conflict_remote_label">Versione Google Drive:</string>
+    <string name="action_keep_mine">Tieni la mia</string>
+    <string name="action_keep_drive">Tieni Drive</string>
+    <string name="manual_edit_corrupted_title">Rilevato file esterno danneggiato</string>
+    <string name="manual_edit_warning_title">Rilevata modifica manuale esterna</string>
+    <string name="action_inspect_raw">Esamina .md grezzo</string>
+    <string name="action_clean_save">Pulisci &amp; salva</string>
+    <string name="action_as_text">Come testo</string>
+
+    <!-- Share Bottom Sheet -->
+    <string name="share_sheet_title">Condividi questa nota</string>
+    <string name="share_owned_by">Di proprietà di %1$s e condivisa con te.</string>
+    <string name="share_another_person">un\'altra persona</string>
+    <string name="share_drive_not_connected">Collega Google Drive dalla schermata principale per condividere in tempo reale con altri account Google. Le email aggiunte qui vengono salvate in locale e condivise automaticamente una volta collegato.</string>
+    <string name="share_email_placeholder">nome@gmail.com</string>
+    <string name="action_share">Condividi</string>
+    <string name="share_only_you">Solo tu hai accesso a questa nota.</string>
+    <string name="share_people_with_access">Persone con accesso</string>
+    <string name="cd_remove_collaborator">Rimuovi collaboratore</string>
+    <string name="share_feedback_shared_drive">Condivisa con %1$s tramite Google Drive.</string>
+    <string name="share_feedback_shared_local">%1$s aggiunto in locale (verrà condivisa quando Drive sarà collegato).</string>
+    <string name="share_feedback_share_failed">Salvata in locale, ma condivisione Drive non riuscita: %1$s</string>
+    <string name="share_feedback_removed">%1$s rimosso.</string>
+    <string name="share_feedback_remove_failed">Rimosso in locale, ma aggiornamento Drive non riuscito: %1$s</string>
+
+    <!-- Categories -->
+    <string name="category_none">Nessuna</string>
+    <string name="category_grocery">Supermercato</string>
+    <string name="category_pharmacy">Farmacia</string>
+    <string name="category_hardware">Ferramenta</string>
+    <string name="category_home">Casa</string>
+    <string name="category_errand">Commissione</string>
+
+    <!-- Reminders & Store Alerts -->
+    <string name="cd_reminder_button">Promemoria &amp; avviso negozio</string>
+    <string name="action_saved_stores">Negozi salvati</string>
+    <string name="reminder_sheet_title">Promemoria &amp; avviso negozio</string>
+    <string name="reminder_category_label">Categoria lista</string>
+    <string name="reminder_store_toggle_title">Avvisa all\'arrivo in negozio</string>
+    <string name="reminder_store_toggle_subtitle">Ti avvisa quando entri in un %1$s salvato (solo se restano articoli da prendere).</string>
+    <string name="reminder_store_pick_category_hint">Scegli una categoria qui sopra (es. Supermercato) per attivare gli avvisi all\'arrivo.</string>
+    <string name="reminder_manage_stores_button">Gestisci negozi salvati (%1$d)</string>
+    <string name="reminder_time_section_title">Promemoria orario</string>
+    <string name="reminder_preset_1h">Tra 1 ora</string>
+    <string name="reminder_preset_tonight">Stasera 18:00</string>
+    <string name="reminder_preset_tomorrow">Domani 09:00</string>
+    <string name="reminder_pick_custom">Scegli data &amp; ora…</string>
+    <string name="reminder_scheduled_for">Programmato: %1$s</string>
+    <string name="reminder_clear">Rimuovi promemoria</string>
+    <string name="reminder_active_chip">Avviso negozio attivo</string>
+
+    <!-- Saved Stores Sheet -->
+    <string name="stores_sheet_title">Avvisi all\'arrivo in negozio</string>
+    <string name="stores_sheet_subtitle">Salva i tuoi negozi abituali così Samlist ti avvisa quando entri e hai ancora articoli in lista.</string>
+    <string name="stores_find_nearby">Trova negozi vicini</string>
+    <string name="stores_searching">Ricerca negozi vicini…</string>
+    <string name="stores_save_here">Salva qui</string>
+    <string name="stores_nearby_results">Luoghi trovati nelle vicinanze</string>
+    <string name="stores_add_all">Aggiungi tutti</string>
+    <string name="stores_none_found">Nessun negozio trovato entro 3 km. Prova invece con \"Salva qui\".</string>
+    <string name="stores_saved_section">I tuoi luoghi salvati (%1$d)</string>
+    <string name="stores_empty">Nessun luogo salvato. Tocca \"Trova negozi vicini\" per trovare automaticamente Esselunga, Coop, Conad, Lidl e altri!</string>
+    <string name="stores_permission_needed">È necessaria l\'autorizzazione alla posizione per trovare i negozi vicini e rilevare l\'arrivo.</string>
+    <string name="stores_background_permission_hint">Consiglio: consenti l\'accesso alla posizione \"Sempre\" così Samlist può avvisarti anche ad app chiusa.</string>
+    <string name="stores_grant_background">Attiva rilevamento in background</string>
+    <string name="stores_test_alert">Prova avviso</string>
+    <string name="stores_test_sent">Notifica di prova inviata!</string>
+    <string name="stores_test_no_lists">Nessuna lista attiva corrisponde a questa categoria. Apri una lista, tocca la campanella e impostala come %1$s.</string>
+    <string name="stores_distance_m">A %1$d m</string>
+    <string name="stores_distance_km">A %1$.1f km</string>
+    <string name="stores_save_here_dialog_title">Salva posizione attuale</string>
+    <string name="stores_name_placeholder">Nome negozio (es. Esselunga)</string>
+    <string name="action_save">Salva</string>
+    <string name="action_cancel">Annulla</string>
+
+    <!-- Notification Channels & Copy -->
+    <string name="notif_channel_reminders_name">Promemoria note</string>
+    <string name="notif_channel_reminders_desc">Promemoria programmati per le tue note e liste Samlist</string>
+    <string name="notif_channel_stores_name">Avvisi arrivo in negozio</string>
+    <string name="notif_channel_stores_desc">Ti ricorda le liste corrispondenti quando arrivi in un negozio salvato</string>
+    <string name="notif_reminder_title">Promemoria: %1$s</string>
+    <string name="notif_store_title">Non dimenticare %1$s!</string>
+    <string name="notif_store_title_at_place">Da %1$s? Non dimenticare %2$s</string>
+    <string name="notif_items_left">%1$d rimasti: %2$s</string>
+    <string name="notif_open_list_fallback">Tocca per aprire la tua lista in Samlist.</string>
+
+    <!-- Smart Store Guards (Active Hours, Exclude, Specific Store) -->
+    <string name="stores_active_hours_title">Orari attivi</string>
+    <string name="stores_active_hours_range">%1$s – %2$s</string>
+    <string name="stores_active_hours_hint">Silenzioso fuori da questi orari (es. turni alle 5 del mattino). Il passaggio in auto viene ignorato automaticamente (sosta di 2 min + controllo velocità).</string>
+    <string name="stores_excluded_badge">Escluso (silenziato)</string>
+    <string name="cd_exclude_store">Escludi negozio (es. luogo di lavoro)</string>
+    <string name="cd_unexclude_store">Riattiva negozio</string>
+    <string name="reminder_target_store_label">Negozio associato</string>
+    <string name="reminder_target_any_store">Qualsiasi %1$s</string>
+
+    <!-- Smart Grocery Mode (Aisles, Quantity/Brand, Favorites & Recurring) -->
+    <string name="aisle_produce">Frutta &amp; verdura</string>
+    <string name="aisle_bakery">Panetteria</string>
+    <string name="aisle_dairy">Latticini &amp; freschi</string>
+    <string name="aisle_meat_fish">Carne &amp; pesce</string>
+    <string name="aisle_pantry">Dispensa</string>
+    <string name="aisle_frozen">Surgelati</string>
+    <string name="aisle_drinks">Bevande</string>
+    <string name="aisle_hygiene_home">Igiene &amp; casa</string>
+    <string name="aisle_other">Altro</string>
+
+    <string name="grocery_group_by_aisle">Raggruppa per reparto</string>
+    <string name="grocery_quick_add_toggle">Preferiti &amp; in scadenza</string>
+    <string name="grocery_running_low_label">Sta finendo?</string>
+    <string name="grocery_favorites_label">Preferiti</string>
+    <string name="grocery_suggestions_label">Suggerimenti</string>
+    <string name="grocery_add_placeholder">Aggiungi articolo (es. 2 litri latte)…</string>
+    <string name="cd_edit_item_details">Modifica quantità, marca, reparto &amp; ricorrenza</string>
+    <string name="grocery_item_sheet_title">Dettagli articolo</string>
+    <string name="grocery_item_name_label">Nome articolo</string>
+    <string name="grocery_quantity_label">Quantità &amp; unità</string>
+    <string name="grocery_quantity_placeholder">es. 2 litri, 800 g, 3 confezioni</string>
+    <string name="grocery_comment_label">Marca o nota</string>
+    <string name="grocery_comment_placeholder">es. Bio, Granarolo, non troppo maturo</string>
+    <string name="grocery_aisle_label">Reparto</string>
+    <string name="grocery_favorite_toggle">Articolo preferito</string>
+    <string name="grocery_favorite_subtitle">Fissa nella barra rapida sulle liste della spesa</string>
+    <string name="grocery_recurrence_label">Rifornimento ricorrente</string>
+    <string name="grocery_recurrence_none">Disattivato</string>
+    <string name="grocery_recurrence_weekly">Ogni settimana</string>
+    <string name="grocery_recurrence_biweekly">Ogni 2 settimane</string>
+    <string name="grocery_recurrence_monthly">Ogni mese</string>
+
+    <!-- Collections -->
+    <string name="create_collection_title">Raccolta</string>
+    <string name="create_collection_subtitle">Raggruppa più liste (es. Settimana bianca 2026) e condividile tutte insieme</string>
+    <string name="collection_create_dialog_title">Nuova raccolta</string>
+    <string name="collection_name_placeholder">Nome raccolta (es. Settimana bianca 2026)</string>
+    <string name="collection_rename_dialog_title">Rinomina raccolta</string>
+    <string name="collection_lists_count_one">1 lista</string>
+    <string name="collection_lists_count_many">%1$d liste</string>
+    <string name="collection_empty_card">Nessuna lista</string>
+    <string name="collection_empty_screen_title">Questa raccolta è vuota</string>
+    <string name="collection_empty_screen_body">Tocca + Nuova lista per aggiungere liste di controllo, elenchi puntati o note in questa raccolta.</string>
+    <string name="action_new_list">Nuova lista</string>
+    <string name="collection_share_sheet_title">Condividi l\'intera raccolta</string>
+    <string name="collection_share_banner">Tutte le liste in questa raccolta vengono condivise automaticamente con chiunque abbia accesso.</string>
+    <string name="collection_share_drive_not_connected">Collega Google Drive dalla schermata principale per condividere questa cartella in tempo reale. Le email aggiunte qui verranno condivise automaticamente una volta collegato.</string>
+    <string name="collection_only_you">Solo tu hai accesso a questa raccolta.</string>
+    <string name="collection_menu_rename">Rinomina raccolta</string>
+    <string name="collection_menu_delete">Elimina raccolta</string>
+    <string name="snackbar_collection_deleted">Raccolta eliminata</string>
+    <string name="menu_move_to_collection">Sposta nella raccolta…</string>
+    <string name="move_to_collection_title">Sposta nota nella raccolta</string>
+    <string name="move_to_standalone">Autonoma (nessuna raccolta)</string>
+    <string name="cd_share_collection">Condividi raccolta</string>
+
+    <!-- Background Location Prominent Disclosure (Google Play Policy) -->
+    <string name="bg_location_disclosure_title">Posizione in background per avvisi negozio</string>
+    <string name="bg_location_disclosure_body">Samlist accede ai dati di posizione per attivare gli avvisi all\'arrivo in negozio quando entri in un negozio salvato, anche quando l\'app è chiusa o non in uso.\n\nLa tua posizione viene elaborata al 100% sul dispositivo tramite il geofencing di Android e non viene mai inviata a server né condivisa con terze parti. Puoi disattivarla in qualsiasi momento nelle impostazioni di sistema.</string>
+    <string name="bg_location_disclosure_accept">Continua</string>
+    <string name="bg_location_disclosure_decline">Non ora</string>
+
+    <!-- Live sync & real-time presence -->
+    <string name="editor_live_updated_from_drive">Aggiornata ora</string>
+    <string name="editor_live_updated_by">Aggiornata da %1$s</string>
+    <string name="editor_live_sync_active">Live</string>
+    <string name="editor_peer_viewing">%1$s sta guardando questa lista</string>
+    <string name="editor_peer_editing">%1$s sta modificando…</string>
+    <string name="editor_peer_editing_line">%1$s sta modificando la riga %2$d</string>
+    <string name="live_conflict_row_title">Anche %1$s ha modificato questa riga</string>
+    <string name="live_conflict_text_title">Anche %1$s ha modificato questa nota</string>
+    <string name="live_conflict_keep_mine">Tieni la mia</string>
+    <string name="live_conflict_use_theirs">Usa quella di %1$s</string>
+    <string name="live_conflict_keep_both">Tieni entrambe</string>
+
+    <!-- Partner-friendly conveniences -->
+    <string name="action_uncheck_all">Deseleziona tutto</string>
+    <string name="share_send_invite_btn">Invia link d\'invito (SMS / WhatsApp)</string>
+    <string name="share_invite_message">Ho condiviso \"%1$s\" con te su Samlist! Tocca qui per aggiungerla: https://samlist.app/?import=1</string>
+    <string name="update_available_banner">Nuova versione disponibile (%1$s)</string>
+    <string name="update_download_action">Aggiorna</string>
+
+    <!-- drive.file Shared Import -->
+    <string name="import_shared_title">Importa lista condivisa da Drive</string>
+    <string name="import_shared_body">Scegli una volta su samlist.app una lista condivisa con te, poi trascina verso il basso qui per aggiornare — resterà sincronizzata automaticamente.</string>
+    <string name="import_shared_button">Importa da Drive</string>
+    <string name="onboarding_drive_title">Sincronizza &amp; condividi con Google Drive</string>
+    <string name="onboarding_drive_body">Collega il tuo account Google per mantenere le tue liste al sicuro e condivise in tempo reale con chi vuoi.</string>
+    <string name="onboarding_drive_connect">Collega Google Drive</string>
+
+    <!-- QoL: Paste, Duplicate, Share Text, Undo, Offline, Theme, Share-to-Samlist -->
+    <string name="menu_share_as_text">Condividi come testo</string>
+    <string name="menu_duplicate_note">Duplica lista</string>
+    <string name="duplicate_suffix">copia</string>
+    <string name="snackbar_already_on_list">“%1$s” è già nella lista</string>
+    <string name="snackbar_items_pasted">Aggiunti %1$d articoli</string>
+    <string name="snackbar_item_removed">Articolo rimosso</string>
+    <string name="snackbar_checked_cleared">Cancellati %1$d articoli completati</string>
+    <string name="snackbar_unchecked_readded">“%1$s” rimesso nella lista</string>
+    <string name="offline_pill_label">Offline · salvato in locale</string>
+    <string name="theme_sheet_title">Aspetto</string>
+    <string name="theme_system">Predefinito di sistema</string>
+    <string name="theme_light">Chiaro</string>
+    <string name="theme_dark">Scuro</string>
+    <string name="action_appearance">Aspetto &amp; lingua</string>
+    <string name="receive_share_title">Aggiungi a Samlist</string>
+    <string name="receive_share_subtitle_one">1 articolo pronto da aggiungere</string>
+    <string name="receive_share_subtitle_many">%1$d articoli pronti da aggiungere</string>
+    <string name="receive_share_new_checklist">Crea nuova lista di controllo</string>
+    <string name="receive_share_new_text">Crea nota di testo semplice</string>
+    <string name="receive_share_add_to_existing">Oppure aggiungi a una lista esistente</string>
+    <string name="widget_description">Mostra la tua lista fissata o della spesa a colpo d\'occhio</string>
+    <string name="widget_empty">Tocca per aprire Samlist</string>
+    <string name="widget_all_done">Tutto fatto!</string>
+
+    <!-- v1.2.0: Live whispers, At-the-store nudge, View-only share, Send to list, Archive, Find, Sort, Shortcuts -->
+    <string name="live_activity_added">%1$s ha aggiunto %2$s</string>
+    <string name="live_activity_checked">%1$s ha spuntato %2$s</string>
+    <string name="live_activity_unchecked">%1$s ha deselezionato %2$s</string>
+    <string name="live_activity_deleted">%1$s ha rimosso %2$s</string>
+    <string name="live_activity_updated">%1$s ha aggiornato la lista</string>
+    <string name="live_nudge_at_store">%1$s è al supermercato — aggiungi subito se serve altro!</string>
+    <string name="action_at_store_nudge">Sono in negozio!</string>
+    <string name="at_store_sms_message">Sono in negozio! Aggiungi tutto quello che ti serve a \"%1$s\" su Samlist 🛒</string>
+    <string name="snackbar_nudge_sent">Avvisati tutti quelli che stanno guardando la lista!</string>
+    <string name="share_role_editor">Può modificare</string>
+    <string name="share_role_viewer">Solo lettura</string>
+    <string name="menu_send_to_list">Invia articoli a una lista…</string>
+    <string name="send_to_list_title">Invia articoli a una lista</string>
+    <string name="send_to_list_subtitle">Gli articoli non spuntati verranno uniti in modo pulito alla lista scelta.</string>
+    <string name="snackbar_sent_to_list">Inviati %1$d articoli a %2$s</string>
+    <string name="menu_archive_note">Archivia</string>
+    <string name="menu_unarchive_note">Ripristina dall\'archivio</string>
+    <string name="snackbar_note_archived">Spostata nell\'archivio</string>
+    <string name="snackbar_note_unarchived">Ripristinata dall\'archivio</string>
+    <string name="home_archived_header">Archiviate (%1$d)</string>
+    <string name="menu_find_in_note">Trova nella nota</string>
+    <string name="find_in_note_placeholder">Cerca in questa nota…</string>
+    <string name="find_matches_count">%1$d risultati</string>
+    <string name="menu_sort_az">Ordina A–Z</string>
+    <string name="snackbar_sorted_az">Ordinata in ordine alfabetico</string>
+    <string name="checklist_all_done_title">Tutto fatto! 🎉</string>
+    <string name="checklist_all_done_subtitle">Tutti gli articoli di questa lista sono stati spuntati.</string>
+    <string name="links_detected_label">Link</string>
+    <string name="shortcut_new_checklist_short">Nuova lista</string>
+    <string name="shortcut_new_checklist_long">Crea una nuova lista di controllo</string>
+    <string name="shortcut_new_note_short">Nuova nota</string>
+    <string name="shortcut_new_note_long">Crea una nuova nota di testo</string>
+    <string name="shortcut_grocery_short">Lista della spesa</string>
+    <string name="shortcut_grocery_long">Apri la tua lista fissata o della spesa</string>
+
+    <!-- v1.3.0: Accessibility, read-only, delete confirmation, unified view & share history -->
+    <string name="action_close">Chiudi</string>
+    <string name="filter_all_lists">Tutte (%1$d)</string>
+    <string name="filter_shared_only">Condivise (%1$d)</string>
+    <string name="share_recent_recipients">Condivisa in precedenza con</string>
+    <string name="editor_view_only_banner">Solo lettura — puoi leggere questa lista, ma solo chi ha i permessi di modifica può cambiarla.</string>
+    <string name="editor_archived_banner">Questa nota è archiviata.</string>
+    <string name="editor_apply_raw_mode">Applica &amp; esci dalla modalità grezza</string>
+    <string name="confirm_delete_title">Eliminare questa nota?</string>
+    <string name="confirm_delete_note_body">La nota verrà rimossa definitivamente da Samlist e il relativo file su Google Drive verrà spostato nel cestino.</string>
+    <string name="confirm_delete_collection_title">Eliminare questa raccolta?</string>
+    <string name="confirm_delete_collection_body">La cartella della raccolta verrà rimossa e le liste al suo interno resteranno come liste autonome.</string>
+
+    <!-- v2 Compact Home & Quick-Capture -->
+    <string name="quick_capture_placeholder">Aggiungi subito a %1$s…</string>
+    <string name="snackbar_quick_added">Aggiunto a %1$s</string>
+    <string name="action_open">Apri</string>
+    <string name="cd_quick_add">Aggiunta rapida</string>
+    <string name="confirm_disconnect_drive_body">Le tue liste restano al sicuro su Google Drive, ma la sincronizzazione e la condivisione in tempo reale si fermeranno finché non ti ricolleghi.</string>
+
+    <!-- v1.5.0: Shared list change notifications -->
+    <string name="notif_channel_shared_updates_name">Aggiornamenti liste condivise</string>
+    <string name="notif_channel_shared_updates_desc">Notifiche quando qualcun altro modifica una lista condivisa che segui</string>
+    <string name="notif_shared_update_title">%1$s aggiornata</string>
+    <string name="notif_shared_update_generic">Qualcuno ha aggiornato questa lista condivisa</string>
+    <string name="reminder_shared_changes_title">Avvisa in caso di modifiche</string>
+    <string name="reminder_shared_changes_subtitle">Ricevi una notifica quando qualcun altro modifica questa lista condivisa (sync in background ~15 min)</string>
+</resources>

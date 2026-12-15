@@ -1,0 +1,403 @@
+<resources>
+    <string name="app_name">Samlist</string>
+
+    <!-- Tabs & Home -->
+    <string name="tab_shared">Gedeeld</string>
+    <string name="tab_personal">Persoonlijk</string>
+    <string name="tab_all">Alles</string>
+    <string name="action_new">Nieuw</string>
+    <string name="action_search">Zoeken</string>
+    <string name="action_close_search">Zoeken sluiten</string>
+    <string name="search_placeholder">Zoek notities, items, personen…</string>
+    <string name="action_sync_drive">Synchroniseren met Google Drive</string>
+    <string name="action_language">Taal</string>
+
+    <!-- Drive Status & Sync Sheet -->
+    <string name="drive_status_syncing">Synchroniseren…</string>
+    <string name="drive_status_issue">Sync-probleem</string>
+    <string name="drive_status_connected">Drive</string>
+    <string name="drive_status_connect">Koppel Drive</string>
+    <string name="drive_sheet_title">Google Drive-synchronisatie</string>
+    <string name="drive_connected_plain">Gekoppeld</string>
+    <string name="drive_connected_as">Gekoppeld als %1$s</string>
+    <string name="drive_last_synced">Laatst gesynchroniseerd: %1$s</string>
+    <string name="drive_connect_description">Koppel je Google-account om persoonlijke en gedeelde Markdown-notities (.md) direct met Google Drive te synchroniseren — zonder eigen server.</string>
+    <string name="action_sync_now">Nu synchroniseren</string>
+    <string name="action_disconnect">Ontkoppelen</string>
+    <string name="action_connect_drive">Google Drive koppelen</string>
+
+    <!-- Language Sheet -->
+    <string name="language_sheet_title">App-taal</string>
+    <string name="language_system">Telefoontaal volgen</string>
+    <string name="language_swedish">Svenska</string>
+    <string name="language_english">English</string>
+
+    <!-- Note Types & Create Sheet -->
+    <string name="note_type_checklist">Checklist</string>
+    <string name="note_type_bullet">Opsomming</string>
+    <string name="note_type_text">Tekstnotitie</string>
+    <string name="create_sheet_title">Nieuwe notitie maken</string>
+    <string name="create_checklist_subtitle">Vink boodschappen, taken of inpakspullen af</string>
+    <string name="create_bullet_subtitle">Eenvoudige lijst met ideeën, films of herinneringen</string>
+    <string name="create_text_subtitle">Vrije notitie, netjes opgeslagen als Markdown</string>
+    <string name="untitled_note">Naamloze %1$s</string>
+
+    <!-- Note Card Preview & Badges -->
+    <string name="empty_checklist">Lege checklist</string>
+    <string name="empty_list">Lege lijst</string>
+    <string name="empty_note">Lege notitie</string>
+    <string name="checklist_done_summary">%1$d/%2$d afgevinkt</string>
+    <string name="checklist_more_and_done">+%1$d meer • %2$d/%3$d afgevinkt</string>
+    <string name="more_items_count">+%1$d meer items</string>
+    <string name="corrupted_preview">Extern bestand kon niet goed worden gelezen. Open om het veilig te bekijken.</string>
+    <string name="badge_shared_by">Gedeeld door %1$s</string>
+    <string name="badge_shared_with_one">Gedeeld met %1$s</string>
+    <string name="badge_shared_with_more">Gedeeld met %1$s +%2$d</string>
+    <string name="badge_shared_generic">Gedeeld</string>
+    <string name="badge_collaborator_fallback">Deelnemer</string>
+    <string name="badge_sync_conflict">Sync-conflict</string>
+    <string name="badge_format_warning">Opmaakwaarschuwing</string>
+    <string name="cd_pending_sync">Wacht op synchronisatie</string>
+    <string name="cd_pinned">Vastgezet</string>
+
+    <!-- Swipe & Snackbar -->
+    <string name="swipe_pin">Vastzetten</string>
+    <string name="swipe_unpin">Losmaken</string>
+    <string name="swipe_delete">Verwijderen</string>
+    <string name="snackbar_note_deleted">Notitie verwijderd</string>
+    <string name="snackbar_note_pinned">Bovenaan vastgezet</string>
+    <string name="snackbar_note_unpinned">Losgemaakt</string>
+    <string name="action_undo">Ongedaan maken</string>
+
+    <!-- Relative Timestamps -->
+    <string name="time_just_now">Zojuist</string>
+    <string name="time_minutes_ago">%1$d min geleden</string>
+    <string name="time_hours_ago">%1$du geleden</string>
+    <string name="time_yesterday">Gisteren</string>
+    <string name="time_days_ago">%1$dd geleden</string>
+
+    <!-- Empty States -->
+    <string name="empty_search_title">Geen overeenkomende notities</string>
+    <string name="empty_search_body">Probeer een ander zoekwoord of wis je zoekopdracht.</string>
+    <string name="empty_shared_title">Nog geen gedeelde notities</string>
+    <string name="empty_shared_body">Notities die met jou of door jou zijn gedeeld verschijnen hier.</string>
+    <string name="empty_personal_title">Nog geen persoonlijke notities</string>
+    <string name="empty_all_title">Nog geen notities</string>
+    <string name="empty_create_body">Tik op + Nieuw om een checklist, opsomming of tekstnotitie te maken.</string>
+
+    <!-- Editor -->
+    <string name="cd_back">Terug</string>
+    <string name="editor_raw_title">Ruwe .md</string>
+    <string name="cd_pin">Vastzetten</string>
+    <string name="cd_unpin">Losmaken</string>
+    <string name="cd_share_note">Notitie delen</string>
+    <string name="cd_color_picker">Kaartkleur</string>
+    <string name="cd_toggle_raw">Ruwe Markdown wisselen</string>
+    <string name="cd_more_options">Meer opties</string>
+    <string name="menu_convert_to">Omzetten naar %1$s</string>
+    <string name="menu_delete_note">Notitie verwijderen</string>
+    <string name="editor_title_placeholder">Titel</string>
+    <string name="editor_text_placeholder">Begin met typen…</string>
+    <string name="editor_add_bullet">Punt toevoegen…</string>
+    <string name="editor_add_checklist">Item toevoegen…</string>
+    <string name="action_add">Toevoegen</string>
+    <string name="checked_section_header">Afgevinkt (%1$d)</string>
+    <string name="action_clear_checked">Afgevinkte wissen</string>
+    <string name="cd_remove_item">Item verwijderen</string>
+    <string name="cd_move_up">Omhoog verplaatsen</string>
+    <string name="cd_move_down">Omlaag verplaatsen</string>
+    <string name="editor_raw_hint">Je bewerkt het ruwe .md-bestand direct. Schakel terug om te controleren hoe Samlist handmatige wijzigingen verwerkt.</string>
+    <string name="editor_corrupted_readonly">Dit bestand is vergrendeld in veilige alleen-lezenmodus om gegevensverlies te voorkomen. Tik hierboven op \"Ruwe .md bekijken\" om het te controleren.</string>
+
+    <!-- Color Picker -->
+    <string name="color_sheet_title">Notitiekleur</string>
+    <string name="color_default">Standaard</string>
+    <string name="color_sage">Salie</string>
+    <string name="color_sand">Zand</string>
+    <string name="color_sky">Hemel</string>
+    <string name="color_blossom">Bloesem</string>
+    <string name="color_lavender">Lavendel</string>
+
+    <!-- Conflicts & Manual Edit Banners -->
+    <string name="conflict_banner_title">Sync-conflict gedetecteerd</string>
+    <string name="conflict_banner_body">Deze notitie is zowel op dit apparaat als in Google Drive bewerkt. Er zijn geen wijzigingen verloren gegaan.</string>
+    <string name="action_merge_both">Beide samenvoegen</string>
+    <string name="action_compare">Vergelijken</string>
+    <string name="conflict_dialog_title">Sync-conflict oplossen</string>
+    <string name="conflict_local_label">Jouw lokale versie:</string>
+    <string name="conflict_remote_label">Google Drive-versie:</string>
+    <string name="action_keep_mine">Mijne behouden</string>
+    <string name="action_keep_drive">Drive behouden</string>
+    <string name="manual_edit_corrupted_title">Beschadigd extern bestand gedetecteerd</string>
+    <string name="manual_edit_warning_title">Externe handmatige bewerking gedetecteerd</string>
+    <string name="action_inspect_raw">Ruwe .md bekijken</string>
+    <string name="action_clean_save">Opschonen &amp; opslaan</string>
+    <string name="action_as_text">Als tekst</string>
+
+    <!-- Share Bottom Sheet -->
+    <string name="share_sheet_title">Deze notitie delen</string>
+    <string name="share_owned_by">Eigendom van %1$s en met jou gedeeld.</string>
+    <string name="share_another_person">iemand anders</string>
+    <string name="share_drive_not_connected">Koppel Google Drive op het startscherm om live te delen met andere Google-accounts. E-mailadressen die je hier toevoegt worden lokaal opgeslagen en automatisch gedeeld zodra je bent gekoppeld.</string>
+    <string name="share_email_placeholder">naam@gmail.com</string>
+    <string name="action_share">Delen</string>
+    <string name="share_only_you">Alleen jij hebt toegang tot deze notitie.</string>
+    <string name="share_people_with_access">Mensen met toegang</string>
+    <string name="cd_remove_collaborator">Deelnemer verwijderen</string>
+    <string name="share_feedback_shared_drive">Gedeeld met %1$s via Google Drive.</string>
+    <string name="share_feedback_shared_local">%1$s lokaal toegevoegd (wordt gedeeld zodra Drive is gekoppeld).</string>
+    <string name="share_feedback_share_failed">Lokaal opgeslagen, maar delen via Drive mislukt: %1$s</string>
+    <string name="share_feedback_removed">%1$s verwijderd.</string>
+    <string name="share_feedback_remove_failed">Lokaal verwijderd, maar bijwerken van Drive mislukt: %1$s</string>
+
+    <!-- Categories -->
+    <string name="category_none">Geen</string>
+    <string name="category_grocery">Supermarkt</string>
+    <string name="category_pharmacy">Apotheek</string>
+    <string name="category_hardware">Bouwmarkt</string>
+    <string name="category_home">Thuis</string>
+    <string name="category_errand">Boodschap</string>
+
+    <!-- Reminders & Store Alerts -->
+    <string name="cd_reminder_button">Herinnering &amp; winkelmelding</string>
+    <string name="action_saved_stores">Opgeslagen winkels</string>
+    <string name="reminder_sheet_title">Herinneringen &amp; winkelmelding</string>
+    <string name="reminder_category_label">Lijstcategorie</string>
+    <string name="reminder_store_toggle_title">Melding bij aankomst in winkel</string>
+    <string name="reminder_store_toggle_subtitle">Geeft een melding als je een opgeslagen %1$s binnenloopt (alleen als er nog items over zijn).</string>
+    <string name="reminder_store_pick_category_hint">Kies hierboven een categorie (zoals Supermarkt) om aankomstmeldingen in te schakelen.</string>
+    <string name="reminder_manage_stores_button">Opgeslagen winkels beheren (%1$d)</string>
+    <string name="reminder_time_section_title">Tijdherinnering</string>
+    <string name="reminder_preset_1h">Over 1 uur</string>
+    <string name="reminder_preset_tonight">Vanavond 18:00</string>
+    <string name="reminder_preset_tomorrow">Morgen 09:00</string>
+    <string name="reminder_pick_custom">Datum &amp; tijd kiezen…</string>
+    <string name="reminder_scheduled_for">Gepland: %1$s</string>
+    <string name="reminder_clear">Herinnering wissen</string>
+    <string name="reminder_active_chip">Winkelmelding aan</string>
+
+    <!-- Saved Stores Sheet -->
+    <string name="stores_sheet_title">Aankomstmeldingen voor winkels</string>
+    <string name="stores_sheet_subtitle">Sla je vaste winkels op zodat Samlist je herinnert wanneer je binnenloopt met nog openstaande items.</string>
+    <string name="stores_find_nearby">Winkels in de buurt zoeken</string>
+    <string name="stores_searching">Winkels in de buurt zoeken…</string>
+    <string name="stores_save_here">Hier opslaan</string>
+    <string name="stores_nearby_results">Plekken in de buurt gevonden</string>
+    <string name="stores_add_all">Alles toevoegen</string>
+    <string name="stores_none_found">Geen passende winkels gevonden binnen 3 km. Probeer in plaats daarvan \"Hier opslaan\".</string>
+    <string name="stores_saved_section">Jouw opgeslagen plekken (%1$d)</string>
+    <string name="stores_empty">Nog geen opgeslagen plekken. Tik op \"Winkels in de buurt zoeken\" om automatisch Albert Heijn, Jumbo, Lidl, Aldi en meer te vinden!</string>
+    <string name="stores_permission_needed">Locatietoestemming is nodig om winkels in de buurt te vinden en aankomst te detecteren.</string>
+    <string name="stores_background_permission_hint">Tip: Sta locatietoegang \"Altijd\" toe zodat Samlist je ook kan waarschuwen als de app gesloten is.</string>
+    <string name="stores_grant_background">Achtergronddetectie inschakelen</string>
+    <string name="stores_test_alert">Melding testen</string>
+    <string name="stores_test_sent">Testmelding voor winkel verzonden!</string>
+    <string name="stores_test_no_lists">Nog geen actieve lijst met deze categorie. Open een lijst, tik op het belletje en kies %1$s.</string>
+    <string name="stores_distance_m">Op %1$d m</string>
+    <string name="stores_distance_km">Op %1$.1f km</string>
+    <string name="stores_save_here_dialog_title">Huidige locatie opslaan</string>
+    <string name="stores_name_placeholder">Winkelnaam (bijv. Albert Heijn)</string>
+    <string name="action_save">Opslaan</string>
+    <string name="action_cancel">Annuleren</string>
+
+    <!-- Notification Channels & Copy -->
+    <string name="notif_channel_reminders_name">Notitieherinneringen</string>
+    <string name="notif_channel_reminders_desc">Geplande herinneringen voor je Samlist-notities en -lijsten</string>
+    <string name="notif_channel_stores_name">Winkelaankomstmeldingen</string>
+    <string name="notif_channel_stores_desc">Herinnert je aan bijbehorende lijsten als je bij een opgeslagen winkel aankomt</string>
+    <string name="notif_reminder_title">Herinnering: %1$s</string>
+    <string name="notif_store_title">Vergeet %1$s niet!</string>
+    <string name="notif_store_title_at_place">Bij %1$s? Vergeet %2$s niet</string>
+    <string name="notif_items_left">Nog %1$d: %2$s</string>
+    <string name="notif_open_list_fallback">Tik om je lijst te openen in Samlist.</string>
+
+    <!-- Smart Store Guards (Active Hours, Exclude, Specific Store) -->
+    <string name="stores_active_hours_title">Actieve uren</string>
+    <string name="stores_active_hours_range">%1$s – %2$s</string>
+    <string name="stores_active_hours_hint">Stil buiten deze uren (bijv. vroege diensten). Langsrijden wordt automatisch genegeerd (2 min verblijf + snelheidscheck).</string>
+    <string name="stores_excluded_badge">Uitgesloten (gedempt)</string>
+    <string name="cd_exclude_store">Winkel uitsluiten (bijv. werkplek)</string>
+    <string name="cd_unexclude_store">Winkel weer inschakelen</string>
+    <string name="reminder_target_store_label">Winkel koppelen</string>
+    <string name="reminder_target_any_store">Elke %1$s</string>
+
+    <!-- Smart Grocery Mode (Aisles, Quantity/Brand, Favorites & Recurring) -->
+    <string name="aisle_produce">Groente &amp; fruit</string>
+    <string name="aisle_bakery">Bakkerij</string>
+    <string name="aisle_dairy">Zuivel &amp; gekoeld</string>
+    <string name="aisle_meat_fish">Vlees &amp; vis</string>
+    <string name="aisle_pantry">Voorraadkast</string>
+    <string name="aisle_frozen">Diepvries</string>
+    <string name="aisle_drinks">Dranken</string>
+    <string name="aisle_hygiene_home">Verzorging &amp; huishouden</string>
+    <string name="aisle_other">Overig</string>
+
+    <string name="grocery_group_by_aisle">Groepeer op gangpad</string>
+    <string name="grocery_quick_add_toggle">Favorieten &amp; weer nodig</string>
+    <string name="grocery_running_low_label">Bijna op?</string>
+    <string name="grocery_favorites_label">Favorieten</string>
+    <string name="grocery_suggestions_label">Suggesties</string>
+    <string name="grocery_add_placeholder">Item toevoegen (bijv. 2 liter melk)…</string>
+    <string name="cd_edit_item_details">Aantal, merk, gangpad &amp; herhaling bewerken</string>
+    <string name="grocery_item_sheet_title">Itemdetails</string>
+    <string name="grocery_item_name_label">Naam van item</string>
+    <string name="grocery_quantity_label">Aantal &amp; eenheid</string>
+    <string name="grocery_quantity_placeholder">bijv. 2 liter, 800 g, 3 pakken</string>
+    <string name="grocery_comment_label">Merk of opmerking</string>
+    <string name="grocery_comment_placeholder">bijv. Biologisch, Campina, niet te rijp</string>
+    <string name="grocery_aisle_label">Gangpad</string>
+    <string name="grocery_favorite_toggle">Favoriet item</string>
+    <string name="grocery_favorite_subtitle">Vastzetten in de snelle balk op boodschappenlijsten</string>
+    <string name="grocery_recurrence_label">Automatisch aanvullen</string>
+    <string name="grocery_recurrence_none">Uit</string>
+    <string name="grocery_recurrence_weekly">Wekelijks</string>
+    <string name="grocery_recurrence_biweekly">Om de 2 weken</string>
+    <string name="grocery_recurrence_monthly">Maandelijks</string>
+
+    <!-- Collections -->
+    <string name="create_collection_title">Collectie</string>
+    <string name="create_collection_subtitle">Groepeer meerdere lijsten (bijv. Wintersport 2026) en deel ze in één keer</string>
+    <string name="collection_create_dialog_title">Nieuwe collectie</string>
+    <string name="collection_name_placeholder">Collectienaam (bijv. Wintersport 2026)</string>
+    <string name="collection_rename_dialog_title">Collectie hernoemen</string>
+    <string name="collection_lists_count_one">1 lijst</string>
+    <string name="collection_lists_count_many">%1$d lijsten</string>
+    <string name="collection_empty_card">Nog geen lijsten</string>
+    <string name="collection_empty_screen_title">Deze collectie is leeg</string>
+    <string name="collection_empty_screen_body">Tik op + Nieuwe lijst om checklists, opsommingen of notities aan deze collectie toe te voegen.</string>
+    <string name="action_new_list">Nieuwe lijst</string>
+    <string name="collection_share_sheet_title">Hele collectie delen</string>
+    <string name="collection_share_banner">Alle lijsten in deze collectie worden automatisch gedeeld met iedereen die toegang heeft.</string>
+    <string name="collection_share_drive_not_connected">Koppel Google Drive op het startscherm om deze collectiemap live te delen. E-mailadressen die je hier toevoegt worden automatisch gedeeld zodra je bent gekoppeld.</string>
+    <string name="collection_only_you">Alleen jij hebt toegang tot deze collectie.</string>
+    <string name="collection_menu_rename">Collectie hernoemen</string>
+    <string name="collection_menu_delete">Collectie verwijderen</string>
+    <string name="snackbar_collection_deleted">Collectie verwijderd</string>
+    <string name="menu_move_to_collection">Verplaatsen naar collectie…</string>
+    <string name="move_to_collection_title">Notitie naar collectie verplaatsen</string>
+    <string name="move_to_standalone">Losstaand (geen collectie)</string>
+    <string name="cd_share_collection">Collectie delen</string>
+
+    <!-- Background Location Prominent Disclosure (Google Play Policy) -->
+    <string name="bg_location_disclosure_title">Achtergrondlocatie voor winkelmeldingen</string>
+    <string name="bg_location_disclosure_body">Samlist gebruikt locatiegegevens om winkelaankomstmeldingen te tonen wanneer je een getagde winkel binnenloopt, ook als de app is gesloten of niet in gebruik is.\n\nJe locatie wordt 100% op je eigen apparaat verwerkt via Android-geofencing en wordt nooit naar een server gestuurd of met derden gedeeld. Je kunt dit op elk moment uitschakelen in de systeeminstellingen.</string>
+    <string name="bg_location_disclosure_accept">Doorgaan</string>
+    <string name="bg_location_disclosure_decline">Niet nu</string>
+
+    <!-- Live sync & real-time presence -->
+    <string name="editor_live_updated_from_drive">Zojuist bijgewerkt</string>
+    <string name="editor_live_updated_by">Bijgewerkt door %1$s</string>
+    <string name="editor_live_sync_active">Live</string>
+    <string name="editor_peer_viewing">%1$s bekijkt deze lijst</string>
+    <string name="editor_peer_editing">%1$s is aan het bewerken…</string>
+    <string name="editor_peer_editing_line">%1$s bewerkt regel %2$d</string>
+    <string name="live_conflict_row_title">%1$s heeft deze regel ook bewerkt</string>
+    <string name="live_conflict_text_title">%1$s heeft deze notitie ook bewerkt</string>
+    <string name="live_conflict_keep_mine">Mijne behouden</string>
+    <string name="live_conflict_use_theirs">Die van %1$s gebruiken</string>
+    <string name="live_conflict_keep_both">Beide behouden</string>
+
+    <!-- Partner-friendly conveniences -->
+    <string name="action_uncheck_all">Alles uitvinken</string>
+    <string name="share_send_invite_btn">Uitnodigingslink sturen (SMS / WhatsApp)</string>
+    <string name="share_invite_message">Ik heb \"%1$s\" met je gedeeld in Samlist! Tik hier om de lijst toe te voegen: https://samlist.app/?import=1</string>
+    <string name="update_available_banner">Nieuwe versie beschikbaar (%1$s)</string>
+    <string name="update_download_action">Updaten</string>
+
+    <!-- drive.file Shared Import -->
+    <string name="import_shared_title">Gedeelde lijst uit Drive importeren</string>
+    <string name="import_shared_body">Kies eenmalig een lijst die met jou is gedeeld op samlist.app en trek hier omlaag om te vernieuwen — daarna blijft hij automatisch gesynchroniseerd.</string>
+    <string name="import_shared_button">Importeren uit Drive</string>
+    <string name="onboarding_drive_title">Synchroniseer &amp; deel met Google Drive</string>
+    <string name="onboarding_drive_body">Koppel je Google-account zodat je lijsten veilig geback-upt blijven en live worden gedeeld met je partner of gezin.</string>
+    <string name="onboarding_drive_connect">Google Drive koppelen</string>
+
+    <!-- QoL: Paste, Duplicate, Share Text, Undo, Offline, Theme, Share-to-Samlist -->
+    <string name="menu_share_as_text">Delen als tekst</string>
+    <string name="menu_duplicate_note">Lijst dupliceren</string>
+    <string name="duplicate_suffix">kopie</string>
+    <string name="snackbar_already_on_list">“%1$s” staat al op de lijst</string>
+    <string name="snackbar_items_pasted">%1$d items toegevoegd</string>
+    <string name="snackbar_item_removed">Item verwijderd</string>
+    <string name="snackbar_checked_cleared">%1$d afgevinkte items gewist</string>
+    <string name="snackbar_unchecked_readded">“%1$s” weer terug op de lijst gezet</string>
+    <string name="offline_pill_label">Offline · lokaal opgeslagen</string>
+    <string name="theme_sheet_title">Weergave</string>
+    <string name="theme_system">Systeemstandaard</string>
+    <string name="theme_light">Licht</string>
+    <string name="theme_dark">Donker</string>
+    <string name="action_appearance">Weergave &amp; taal</string>
+    <string name="receive_share_title">Toevoegen aan Samlist</string>
+    <string name="receive_share_subtitle_one">1 item klaar om toe te voegen</string>
+    <string name="receive_share_subtitle_many">%1$d items klaar om toe te voegen</string>
+    <string name="receive_share_new_checklist">Nieuwe checklist maken</string>
+    <string name="receive_share_new_text">Nieuwe tekstnotitie maken</string>
+    <string name="receive_share_add_to_existing">Of toevoegen aan een bestaande lijst</string>
+    <string name="widget_description">Toont je vastgezette lijst of boodschappenlijst in één oogopslag</string>
+    <string name="widget_empty">Tik om Samlist te openen</string>
+    <string name="widget_all_done">Helemaal klaar!</string>
+
+    <!-- v1.2.0: Live whispers, At-the-store nudge, View-only share, Send to list, Archive, Find, Sort, Shortcuts -->
+    <string name="live_activity_added">%1$s voegde %2$s toe</string>
+    <string name="live_activity_checked">%1$s vinkte %2$s af</string>
+    <string name="live_activity_unchecked">%1$s vinkte %2$s uit</string>
+    <string name="live_activity_deleted">%1$s verwijderde %2$s</string>
+    <string name="live_activity_updated">%1$s heeft de lijst bijgewerkt</string>
+    <string name="live_nudge_at_store">%1$s is in de winkel — zet er nu nog snel iets bij!</string>
+    <string name="action_at_store_nudge">In de winkel!</string>
+    <string name="at_store_sms_message">Ik ben in de winkel! Zet alles wat je nog nodig hebt op \"%1$s\" in Samlist 🛒</string>
+    <string name="snackbar_nudge_sent">Iedereen die deze lijst bekijkt heeft een seintje gekregen!</string>
+    <string name="share_role_editor">Mag bewerken</string>
+    <string name="share_role_viewer">Alleen lezen</string>
+    <string name="menu_send_to_list">Items naar lijst sturen…</string>
+    <string name="send_to_list_title">Items naar lijst sturen</string>
+    <string name="send_to_list_subtitle">Niet-afgevinkte items worden netjes samengevoegd met de gekozen lijst.</string>
+    <string name="snackbar_sent_to_list">%1$d items gestuurd naar %2$s</string>
+    <string name="menu_archive_note">Archiveren</string>
+    <string name="menu_unarchive_note">Uit archief halen</string>
+    <string name="snackbar_note_archived">Verplaatst naar archief</string>
+    <string name="snackbar_note_unarchived">Hersteld uit archief</string>
+    <string name="home_archived_header">Gearchiveerd (%1$d)</string>
+    <string name="menu_find_in_note">Zoeken in notitie</string>
+    <string name="find_in_note_placeholder">Zoek in deze notitie…</string>
+    <string name="find_matches_count">%1$d resultaten</string>
+    <string name="menu_sort_az">Sorteren A–Z</string>
+    <string name="snackbar_sorted_az">Alfabetisch gesorteerd</string>
+    <string name="checklist_all_done_title">Helemaal klaar! 🎉</string>
+    <string name="checklist_all_done_subtitle">Elk item op deze lijst is afgevinkt.</string>
+    <string name="links_detected_label">Links</string>
+    <string name="shortcut_new_checklist_short">Nieuwe checklist</string>
+    <string name="shortcut_new_checklist_long">Een nieuwe checklist maken</string>
+    <string name="shortcut_new_note_short">Nieuwe notitie</string>
+    <string name="shortcut_new_note_long">Een nieuwe tekstnotitie maken</string>
+    <string name="shortcut_grocery_short">Boodschappenlijst</string>
+    <string name="shortcut_grocery_long">Open je vastgezette lijst of boodschappenlijst</string>
+
+    <!-- v1.3.0: Accessibility, read-only, delete confirmation, unified view & share history -->
+    <string name="action_close">Sluiten</string>
+    <string name="filter_all_lists">Alles (%1$d)</string>
+    <string name="filter_shared_only">Gedeeld (%1$d)</string>
+    <string name="share_recent_recipients">Eerder gedeeld met</string>
+    <string name="editor_view_only_banner">Alleen lezen — je kunt deze lijst bekijken, maar alleen bewerkers kunnen wijzigingen aanbrengen.</string>
+    <string name="editor_archived_banner">Deze notitie is gearchiveerd.</string>
+    <string name="editor_apply_raw_mode">Toepassen &amp; ruwe modus sluiten</string>
+    <string name="confirm_delete_title">Deze notitie verwijderen?</string>
+    <string name="confirm_delete_note_body">Hiermee wordt de notitie permanent uit Samlist verwijderd en gaat het bestand in Google Drive naar de prullenbak.</string>
+    <string name="confirm_delete_collection_title">Deze collectie verwijderen?</string>
+    <string name="confirm_delete_collection_body">De collectiemap wordt verwijderd, maar de lijsten erin blijven bewaard als losse lijsten.</string>
+
+    <!-- v2 Compact Home & Quick-Capture -->
+    <string name="quick_capture_placeholder">Snel toevoegen aan %1$s…</string>
+    <string name="snackbar_quick_added">Toegevoegd aan %1$s</string>
+    <string name="action_open">Openen</string>
+    <string name="cd_quick_add">Snel item toevoegen</string>
+    <string name="confirm_disconnect_drive_body">Je lijsten blijven veilig in Google Drive staan, maar synchronisatie en live delen worden gepauzeerd totdat je weer koppelt.</string>
+
+    <!-- v1.5.0: Shared list change notifications -->
+    <string name="notif_channel_shared_updates_name">Updates van gedeelde lijsten</string>
+    <string name="notif_channel_shared_updates_desc">Meldingen wanneer iemand anders een gedeelde lijst bewerkt die je volgt</string>
+    <string name="notif_shared_update_title">%1$s bijgewerkt</string>
+    <string name="notif_shared_update_generic">Iemand heeft deze gedeelde lijst bijgewerkt</string>
+    <string name="reminder_shared_changes_title">Melding bij wijzigingen</string>
+    <string name="reminder_shared_changes_subtitle">Ontvang een melding als iemand anders deze gedeelde lijst bewerkt (~15 min achtergrondsync)</string>
+</resources>

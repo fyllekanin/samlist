@@ -1,7 +1,20 @@
 import { Injectable, computed, effect, signal } from '@angular/core';
 import { GroceryAisle, NoteCategory, NoteColor, NoteType } from '../models/samlist.models';
 
-export type Lang = 'sv' | 'en';
+export type Lang = 'en' | 'sv' | 'nb' | 'da' | 'fi' | 'de' | 'es' | 'fr' | 'nl' | 'it';
+
+export const SUPPORTED_LANGS: { code: Lang; label: string }[] = [
+  { code: 'en', label: 'EN · English' },
+  { code: 'sv', label: 'SV · Svenska' },
+  { code: 'nb', label: 'NB · Norsk' },
+  { code: 'da', label: 'DA · Dansk' },
+  { code: 'fi', label: 'FI · Suomi' },
+  { code: 'de', label: 'DE · Deutsch' },
+  { code: 'es', label: 'ES · Español' },
+  { code: 'fr', label: 'FR · Français' },
+  { code: 'nl', label: 'NL · Nederlands' },
+  { code: 'it', label: 'IT · Italiano' },
+];
 
 export interface Translations {
   appName: string;
@@ -153,7 +166,7 @@ export interface Translations {
   types: Record<NoteType, string>;
 }
 
-const DICTIONARY: Record<Lang, Translations> = {
+const DICTIONARY: Record<'en' | 'sv', Translations> = {
   en: {
     appName: 'Samlist',
     tabShared: 'Shared',
@@ -661,19 +674,52 @@ const DICTIONARY: Record<Lang, Translations> = {
   },
 };
 
+const LOCALE_LOADERS: Partial<Record<Lang, () => Promise<{ TRANSLATIONS: Translations }>>> = {
+  nb: () => import('./i18n-locales/nb'),
+  da: () => import('./i18n-locales/da'),
+  fi: () => import('./i18n-locales/fi'),
+  de: () => import('./i18n-locales/de'),
+  es: () => import('./i18n-locales/es'),
+  fr: () => import('./i18n-locales/fr'),
+  nl: () => import('./i18n-locales/nl'),
+  it: () => import('./i18n-locales/it'),
+};
+
+const VALID_LANGS = new Set<string>(SUPPORTED_LANGS.map((l) => l.code));
+
 @Injectable({ providedIn: 'root' })
 export class I18nService {
+  readonly supportedLangs = SUPPORTED_LANGS;
   readonly lang = signal<Lang>(this.detectInitialLang());
-  readonly t = computed(() => DICTIONARY[this.lang()]);
+  private readonly loaded = signal<Partial<Record<Lang, Translations>>>(DICTIONARY);
+  readonly t = computed(() => this.loaded()[this.lang()] ?? DICTIONARY.en);
 
   constructor() {
     effect(() => {
       const currentLang = this.lang();
-      localStorage.setItem('samlist_lang', currentLang);
+      try {
+        localStorage.setItem('samlist_lang', currentLang);
+      } catch {
+        // ignore storage errors
+      }
       if (typeof document !== 'undefined') {
         document.documentElement.lang = currentLang;
       }
+      if (!this.loaded()[currentLang]) {
+        const loader = LOCALE_LOADERS[currentLang];
+        if (loader) {
+          void loader().then((mod) => {
+            this.loaded.update((prev) => ({ ...prev, [currentLang]: mod.TRANSLATIONS }));
+          });
+        }
+      }
     });
+  }
+
+  setLang(next: Lang): void {
+    if (VALID_LANGS.has(next)) {
+      this.lang.set(next);
+    }
   }
 
   toggleLang(): void {
@@ -681,8 +727,22 @@ export class I18nService {
   }
 
   private detectInitialLang(): Lang {
-    const saved = localStorage.getItem('samlist_lang');
-    if (saved === 'sv' || saved === 'en') return saved;
-    return navigator.language.toLowerCase().startsWith('sv') ? 'sv' : 'en';
+    try {
+      const saved = localStorage.getItem('samlist_lang');
+      if (saved && VALID_LANGS.has(saved)) return saved as Lang;
+    } catch {
+      // ignore
+    }
+    const nav = (typeof navigator !== 'undefined' ? navigator.language : 'en').toLowerCase();
+    if (nav.startsWith('sv')) return 'sv';
+    if (nav.startsWith('nb') || nav.startsWith('no') || nav.startsWith('nn')) return 'nb';
+    if (nav.startsWith('da')) return 'da';
+    if (nav.startsWith('fi')) return 'fi';
+    if (nav.startsWith('de')) return 'de';
+    if (nav.startsWith('es')) return 'es';
+    if (nav.startsWith('fr')) return 'fr';
+    if (nav.startsWith('nl')) return 'nl';
+    if (nav.startsWith('it')) return 'it';
+    return 'en';
   }
 }

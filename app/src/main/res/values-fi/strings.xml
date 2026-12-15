@@ -1,0 +1,403 @@
+<resources>
+    <string name="app_name">Samlist</string>
+
+    <!-- Tabs & Home -->
+    <string name="tab_shared">Jaetut</string>
+    <string name="tab_personal">Omat</string>
+    <string name="tab_all">Kaikki</string>
+    <string name="action_new">Uusi</string>
+    <string name="action_search">Haku</string>
+    <string name="action_close_search">Sulje haku</string>
+    <string name="search_placeholder">Hae muistiinpanoja, rivejä, henkilöitä…</string>
+    <string name="action_sync_drive">Synkronoi Google Driven kanssa</string>
+    <string name="action_language">Kieli</string>
+
+    <!-- Drive Status & Sync Sheet -->
+    <string name="drive_status_syncing">Synkronoidaan…</string>
+    <string name="drive_status_issue">Synkronointiongelma</string>
+    <string name="drive_status_connected">Drive</string>
+    <string name="drive_status_connect">Yhdistä Drive</string>
+    <string name="drive_sheet_title">Google Drive -synkronointi</string>
+    <string name="drive_connected_plain">Yhdistetty</string>
+    <string name="drive_connected_as">Yhdistetty tilillä %1$s</string>
+    <string name="drive_last_synced">Viimeksi synkronoitu: %1$s</string>
+    <string name="drive_connect_description">Yhdistä Google-tilisi synkronoidaksesi omat ja jaetut Markdown (.md) -muistiinpanot suoraan Google Driveen — ilman erillistä palvelinta.</string>
+    <string name="action_sync_now">Synkronoi nyt</string>
+    <string name="action_disconnect">Katkaise yhteys</string>
+    <string name="action_connect_drive">Yhdistä Google Drive</string>
+
+    <!-- Language Sheet -->
+    <string name="language_sheet_title">Sovelluksen kieli</string>
+    <string name="language_system">Seuraa puhelimen kieltä</string>
+    <string name="language_swedish">Svenska</string>
+    <string name="language_english">English</string>
+
+    <!-- Note Types & Create Sheet -->
+    <string name="note_type_checklist">Tarkistuslista</string>
+    <string name="note_type_bullet">Luettelolista</string>
+    <string name="note_type_text">Tekstimuistiinpano</string>
+    <string name="create_sheet_title">Luo uusi muistiinpano</string>
+    <string name="create_checklist_subtitle">Merkitse ostokset, tehtävät tai pakattavat tavarat tehdyiksi</string>
+    <string name="create_bullet_subtitle">Selkeä lista ideoille, elokuville tai muistutuksille</string>
+    <string name="create_text_subtitle">Vapaamuotoinen muistiinpano siistinä Markdown-tiedostona</string>
+    <string name="untitled_note">Nimetön %1$s</string>
+
+    <!-- Note Card Preview & Badges -->
+    <string name="empty_checklist">Tyhjä tarkistuslista</string>
+    <string name="empty_list">Tyhjä lista</string>
+    <string name="empty_note">Tyhjä muistiinpano</string>
+    <string name="checklist_done_summary">%1$d/%2$d valmis</string>
+    <string name="checklist_more_and_done">+%1$d lisää • %2$d/%3$d valmis</string>
+    <string name="more_items_count">+%1$d riviä lisää</string>
+    <string name="corrupted_preview">Ulkoista tiedostoa ei voitu lukea puhtaasti. Avaa tarkastaaksesi sen turvallisesti.</string>
+    <string name="badge_shared_by">Jakanut %1$s</string>
+    <string name="badge_shared_with_one">Jaettu: %1$s</string>
+    <string name="badge_shared_with_more">Jaettu: %1$s +%2$d</string>
+    <string name="badge_shared_generic">Jaettu</string>
+    <string name="badge_collaborator_fallback">Osallistuja</string>
+    <string name="badge_sync_conflict">Synkronointiristiriita</string>
+    <string name="badge_format_warning">Muotovaroitus</string>
+    <string name="cd_pending_sync">Odottaa synkronointia</string>
+    <string name="cd_pinned">Kiinnitetty</string>
+
+    <!-- Swipe & Snackbar -->
+    <string name="swipe_pin">Kiinnitä</string>
+    <string name="swipe_unpin">Irrota</string>
+    <string name="swipe_delete">Poista</string>
+    <string name="snackbar_note_deleted">Muistiinpano poistettu</string>
+    <string name="snackbar_note_pinned">Kiinnitetty ylös</string>
+    <string name="snackbar_note_unpinned">Kiinnitys poistettu</string>
+    <string name="action_undo">Kumoa</string>
+
+    <!-- Relative Timestamps -->
+    <string name="time_just_now">Juuri nyt</string>
+    <string name="time_minutes_ago">%1$d min sitten</string>
+    <string name="time_hours_ago">%1$d t sitten</string>
+    <string name="time_yesterday">Eilen</string>
+    <string name="time_days_ago">%1$d pv sitten</string>
+
+    <!-- Empty States -->
+    <string name="empty_search_title">Ei hakutuloksia</string>
+    <string name="empty_search_body">Kokeile toista hakusanaa tai tyhjennä haku.</string>
+    <string name="empty_shared_title">Ei vielä jaettuja muistiinpanoja</string>
+    <string name="empty_shared_body">Sinulle jaetut tai jakamasi muistiinpanot näkyvät täällä.</string>
+    <string name="empty_personal_title">Ei vielä omia muistiinpanoja</string>
+    <string name="empty_all_title">Ei vielä muistiinpanoja</string>
+    <string name="empty_create_body">Napauta + Uusi luodaksesi tarkistuslistan, luettelolistan tai tekstimuistiinpanon.</string>
+
+    <!-- Editor -->
+    <string name="cd_back">Takaisin</string>
+    <string name="editor_raw_title">Raaka .md</string>
+    <string name="cd_pin">Kiinnitä</string>
+    <string name="cd_unpin">Poista kiinnitys</string>
+    <string name="cd_share_note">Jaa muistiinpano</string>
+    <string name="cd_color_picker">Kortin väri</string>
+    <string name="cd_toggle_raw">Vaihda raakaan Markdowniin</string>
+    <string name="cd_more_options">Lisää vaihtoehtoja</string>
+    <string name="menu_convert_to">Muunna: %1$s</string>
+    <string name="menu_delete_note">Poista muistiinpano</string>
+    <string name="editor_title_placeholder">Otsikko</string>
+    <string name="editor_text_placeholder">Aloita kirjoittaminen…</string>
+    <string name="editor_add_bullet">Lisää luettelokohta…</string>
+    <string name="editor_add_checklist">Lisää rivi listalle…</string>
+    <string name="action_add">Lisää</string>
+    <string name="checked_section_header">Merkitty (%1$d)</string>
+    <string name="action_clear_checked">Tyhjennä merkityt</string>
+    <string name="cd_remove_item">Poista rivi</string>
+    <string name="cd_move_up">Siirrä ylös</string>
+    <string name="cd_move_down">Siirrä alas</string>
+    <string name="editor_raw_hint">Muokkaat suoraan raakaa .md-tiedostoa. Palaa takaisin tarkistaaksesi, miten Samlist käsittelee käsin tehdyt muutokset.</string>
+    <string name="editor_corrupted_readonly">Tämä tiedosto on lukittu turvalliseen vain luku -tilaan tietojen katoamisen estämiseksi. Napauta yllä \"Tarkasta raaka .md\" nähdäksesi sen.</string>
+
+    <!-- Color Picker -->
+    <string name="color_sheet_title">Muistiinpanon väri</string>
+    <string name="color_default">Oletus</string>
+    <string name="color_sage">Salvia</string>
+    <string name="color_sand">Hiekka</string>
+    <string name="color_sky">Taivas</string>
+    <string name="color_blossom">Kukka</string>
+    <string name="color_lavender">Laventeli</string>
+
+    <!-- Conflicts & Manual Edit Banners -->
+    <string name="conflict_banner_title">Synkronointiristiriita havaittu</string>
+    <string name="conflict_banner_body">Tätä muistiinpanoa on muokattu sekä tällä laitteella että Google Drivessa. Kumpikaan muutos ei kadonnut.</string>
+    <string name="action_merge_both">Yhdistä molemmat</string>
+    <string name="action_compare">Vertaile</string>
+    <string name="conflict_dialog_title">Ratkaise synkronointiristiriita</string>
+    <string name="conflict_local_label">Oma paikallinen versiosi:</string>
+    <string name="conflict_remote_label">Google Drive -versio:</string>
+    <string name="action_keep_mine">Säilytä omani</string>
+    <string name="action_keep_drive">Säilytä Drive</string>
+    <string name="manual_edit_corrupted_title">Vioittunut ulkoinen tiedosto havaittu</string>
+    <string name="manual_edit_warning_title">Ulkoinen manuaalinen muokkaus havaittu</string>
+    <string name="action_inspect_raw">Tarkasta raaka .md</string>
+    <string name="action_clean_save">Siisti &amp; tallenna</string>
+    <string name="action_as_text">Tekstinä</string>
+
+    <!-- Share Bottom Sheet -->
+    <string name="share_sheet_title">Jaa tämä muistiinpano</string>
+    <string name="share_owned_by">Omistaja on %1$s ja muistiinpano on jaettu sinulle.</string>
+    <string name="share_another_person">toinen henkilö</string>
+    <string name="share_drive_not_connected">Yhdistä Google Drive aloitusnäytöstä jakaaksesi reaaliajassa muiden Google-tilien kanssa. Tähän lisätyt sähköpostit tallennetaan paikallisesti ja jaetaan automaattisesti, kun yhteys on muodostettu.</string>
+    <string name="share_email_placeholder">nimi@gmail.com</string>
+    <string name="action_share">Jaa</string>
+    <string name="share_only_you">Vain sinulla on pääsy tähän muistiinpanoon.</string>
+    <string name="share_people_with_access">Henkilöt, joilla on pääsy</string>
+    <string name="cd_remove_collaborator">Poista osallistuja</string>
+    <string name="share_feedback_shared_drive">Jaettu henkilölle %1$s Google Driven kautta.</string>
+    <string name="share_feedback_shared_local">Lisätty %1$s paikallisesti (jaetaan, kun Drive on yhdistetty).</string>
+    <string name="share_feedback_share_failed">Tallennettu paikallisesti, mutta Drive-jako epäonnistui: %1$s</string>
+    <string name="share_feedback_removed">Poistettu %1$s.</string>
+    <string name="share_feedback_remove_failed">Poistettu paikallisesti, mutta Drive-päivitys epäonnistui: %1$s</string>
+
+    <!-- Categories -->
+    <string name="category_none">Ei mitään</string>
+    <string name="category_grocery">Ruokakauppa</string>
+    <string name="category_pharmacy">Apteekki</string>
+    <string name="category_hardware">Rautakauppa</string>
+    <string name="category_home">Koti</string>
+    <string name="category_errand">Asiointi</string>
+
+    <!-- Reminders & Store Alerts -->
+    <string name="cd_reminder_button">Muistutus &amp; kauppahälytys</string>
+    <string name="action_saved_stores">Tallennetut kaupat</string>
+    <string name="reminder_sheet_title">Muistutukset &amp; kauppahälytys</string>
+    <string name="reminder_category_label">Listan kategoria</string>
+    <string name="reminder_store_toggle_title">Ilmoita saapuessasi kauppaan</string>
+    <string name="reminder_store_toggle_subtitle">Ilmoittaa, kun saavut tallennettuun kohteeseen (%1$s), jos listalla on vielä rivejä.</string>
+    <string name="reminder_store_pick_category_hint">Valitse yllä kategoria (esim. Ruokakauppa) ottaaksesi saapumisilmoitukset käyttöön.</string>
+    <string name="reminder_manage_stores_button">Hallitse tallennettuja kauppoja (%1$d)</string>
+    <string name="reminder_time_section_title">Aikamuistutus</string>
+    <string name="reminder_preset_1h">1 tunnin päästä</string>
+    <string name="reminder_preset_tonight">Tänään klo 18.00</string>
+    <string name="reminder_preset_tomorrow">Huomenna klo 09.00</string>
+    <string name="reminder_pick_custom">Valitse päivä &amp; aika…</string>
+    <string name="reminder_scheduled_for">Ajastettu: %1$s</string>
+    <string name="reminder_clear">Poista muistutus</string>
+    <string name="reminder_active_chip">Kauppahälytys päällä</string>
+
+    <!-- Saved Stores Sheet -->
+    <string name="stores_sheet_title">Kauppaan saapumisilmoitukset</string>
+    <string name="stores_sheet_subtitle">Tallenna vakikauppasi, jotta Samlist muistuttaa sinua astuessasi sisään, kun sopivalla listalla on vielä ostettavaa.</string>
+    <string name="stores_find_nearby">Etsi lähikaupat</string>
+    <string name="stores_searching">Etsitään lähikauppoja…</string>
+    <string name="stores_save_here">Tallenna tämä paikka</string>
+    <string name="stores_nearby_results">Lähellä olevia paikkoja löytyi</string>
+    <string name="stores_add_all">Lisää kaikki</string>
+    <string name="stores_none_found">Sopivia kauppoja ei löytynyt 3 km säteeltä. Kokeile sen sijaan \"Tallenna tämä paikka\".</string>
+    <string name="stores_saved_section">Tallennetut paikkasi (%1$d)</string>
+    <string name="stores_empty">Ei vielä tallennettuja paikkoja. Napauta \"Etsi lähikaupat\" löytääksesi automaattisesti K-Market, S-Market, Prisma, Lidl ja muut!</string>
+    <string name="stores_permission_needed">Sijaintilupa tarvitaan lähikauppojen etsimiseen ja saapumisen tunnistamiseen.</string>
+    <string name="stores_background_permission_hint">Vinkki: Salli sijainti \"Aina\", jotta Samlist voi ilmoittaa myös ollessaan suljettuna.</string>
+    <string name="stores_grant_background">Ota taustatunnistus käyttöön</string>
+    <string name="stores_test_alert">Testaa ilmoitus</string>
+    <string name="stores_test_sent">Kauppatesti-ilmoitus lähetetty!</string>
+    <string name="stores_test_no_lists">Yksikään aktiivinen lista ei vielä kuulu tähän kategoriaan. Avaa lista, napauta kelloikonia ja merkitse kategoriaksi %1$s.</string>
+    <string name="stores_distance_m">%1$d m päässä</string>
+    <string name="stores_distance_km">%1$.1f km päässä</string>
+    <string name="stores_save_here_dialog_title">Tallenna nykyinen sijainti</string>
+    <string name="stores_name_placeholder">Kaupan nimi (esim. Prisma)</string>
+    <string name="action_save">Tallenna</string>
+    <string name="action_cancel">Peruuta</string>
+
+    <!-- Notification Channels & Copy -->
+    <string name="notif_channel_reminders_name">Muistiinpanomuistutukset</string>
+    <string name="notif_channel_reminders_desc">Ajastetut muistutukset Samlist-muistiinpanoillesi ja listoillesi</string>
+    <string name="notif_channel_stores_name">Kauppaan saapumisilmoitukset</string>
+    <string name="notif_channel_stores_desc">Muistuttaa sopivista listoista, kun saavut tallennettuun kauppaan</string>
+    <string name="notif_reminder_title">Muistutus: %1$s</string>
+    <string name="notif_store_title">Älä unohda: %1$s!</string>
+    <string name="notif_store_title_at_place">Paikassa %1$s? Älä unohda: %2$s</string>
+    <string name="notif_items_left">%1$d jäljellä: %2$s</string>
+    <string name="notif_open_list_fallback">Napauta avataksesi listan Samlistissa.</string>
+
+    <!-- Smart Store Guards (Active Hours, Exclude, Specific Store) -->
+    <string name="stores_active_hours_title">Aktiiviset tunnit</string>
+    <string name="stores_active_hours_range">%1$s – %2$s</string>
+    <string name="stores_active_hours_hint">Hiljainen näiden tuntien ulkopuolella (esim. aamuvuorot klo 5). Ohiajo jätetään automaattisesti huomiotta (2 min viipymä + nopeustarkistus).</string>
+    <string name="stores_excluded_badge">Ohitettu (mykistetty)</string>
+    <string name="cd_exclude_store">Ohita kauppa (esim. työpaikka)</string>
+    <string name="cd_unexclude_store">Ota kauppa takaisin käyttöön</string>
+    <string name="reminder_target_store_label">Vastaava kauppa</string>
+    <string name="reminder_target_any_store">Mikä tahansa %1$s</string>
+
+    <!-- Smart Grocery Mode (Aisles, Quantity/Brand, Favorites & Recurring) -->
+    <string name="aisle_produce">Hedelmät &amp; vihannekset</string>
+    <string name="aisle_bakery">Leipomo</string>
+    <string name="aisle_dairy">Maito &amp; kylmätuotteet</string>
+    <string name="aisle_meat_fish">Liha &amp; kala</string>
+    <string name="aisle_pantry">Kuivatuotteet</string>
+    <string name="aisle_frozen">Pakasteet</string>
+    <string name="aisle_drinks">Juomat</string>
+    <string name="aisle_hygiene_home">Hygienia &amp; koti</string>
+    <string name="aisle_other">Muut</string>
+
+    <string name="grocery_group_by_aisle">Ryhmittele osastoittain</string>
+    <string name="grocery_quick_add_toggle">Suosikit &amp; ajankohtaiset</string>
+    <string name="grocery_running_low_label">Loppumassa?</string>
+    <string name="grocery_favorites_label">Suosikit</string>
+    <string name="grocery_suggestions_label">Ehdotukset</string>
+    <string name="grocery_add_placeholder">Lisää tuote (esim. 2 litraa maitoa)…</string>
+    <string name="cd_edit_item_details">Muokkaa määrää, merkkiä, osastoa &amp; toistuvuutta</string>
+    <string name="grocery_item_sheet_title">Tuotteen tiedot</string>
+    <string name="grocery_item_name_label">Tuotteen nimi</string>
+    <string name="grocery_quantity_label">Määrä &amp; yksikkö</string>
+    <string name="grocery_quantity_placeholder">esim. 2 litraa, 800 g, 3 pkt</string>
+    <string name="grocery_comment_label">Merkki tai kommentti</string>
+    <string name="grocery_comment_placeholder">esim. Luomu, Valio, ei liian kypsä</string>
+    <string name="grocery_aisle_label">Kaupan osasto</string>
+    <string name="grocery_favorite_toggle">Suosikkituote</string>
+    <string name="grocery_favorite_subtitle">Kiinnitä ostoslistojen pikalisäyspalkkiin</string>
+    <string name="grocery_recurrence_label">Toistuva täydennys</string>
+    <string name="grocery_recurrence_none">Pois</string>
+    <string name="grocery_recurrence_weekly">Viikoittain</string>
+    <string name="grocery_recurrence_biweekly">Joka 2. viikko</string>
+    <string name="grocery_recurrence_monthly">Kuukausittain</string>
+
+    <!-- Collections -->
+    <string name="create_collection_title">Kokoelma</string>
+    <string name="create_collection_subtitle">Yhdistä useita listoja (esim. Laskettelu 2026) ja jaa ne kerralla</string>
+    <string name="collection_create_dialog_title">Uusi kokoelma</string>
+    <string name="collection_name_placeholder">Kokoelman nimi (esim. Laskettelu 2026)</string>
+    <string name="collection_rename_dialog_title">Nimeä kokoelma uudelleen</string>
+    <string name="collection_lists_count_one">1 lista</string>
+    <string name="collection_lists_count_many">%1$d listaa</string>
+    <string name="collection_empty_card">Ei vielä listoja</string>
+    <string name="collection_empty_screen_title">Tämä kokoelma on tyhjä</string>
+    <string name="collection_empty_screen_body">Napauta + Uusi lista lisätäksesi tarkistuslistoja, luettelolistoja tai muistiinpanoja tähän kokoelmaan.</string>
+    <string name="action_new_list">Uusi lista</string>
+    <string name="collection_share_sheet_title">Jaa koko kokoelma</string>
+    <string name="collection_share_banner">Kaikki tämän kokoelman listat jaetaan automaattisesti kaikille, joilla on pääsy.</string>
+    <string name="collection_share_drive_not_connected">Yhdistä Google Drive aloitusnäytöstä jakaaksesi tämän kokoelmakansion reaaliajassa. Tähän lisätyt sähköpostit jaetaan automaattisesti, kun yhteys on muodostettu.</string>
+    <string name="collection_only_you">Vain sinulla on pääsy tähän kokoelmaan.</string>
+    <string name="collection_menu_rename">Nimeä kokoelma uudelleen</string>
+    <string name="collection_menu_delete">Poista kokoelma</string>
+    <string name="snackbar_collection_deleted">Kokoelma poistettu</string>
+    <string name="menu_move_to_collection">Siirrä kokoelmaan…</string>
+    <string name="move_to_collection_title">Siirrä muistiinpano kokoelmaan</string>
+    <string name="move_to_standalone">Erillinen (ei kokoelmaa)</string>
+    <string name="cd_share_collection">Jaa kokoelma</string>
+
+    <!-- Background Location Prominent Disclosure (Google Play Policy) -->
+    <string name="bg_location_disclosure_title">Taustasijainti kauppahälytyksille</string>
+    <string name="bg_location_disclosure_body">Samlist käyttää sijaintitietoja kauppaan saapumisilmoitusten lähettämiseen, kun saavut merkittyyn kauppaan — myös silloin, kun sovellus on suljettu tai ei ole käytössä.\n\nSijaintisi käsitellään 100 % laitteellasi Androidin geoaitauksen avulla, eikä sitä koskaan lähetetä millekään palvelimelle tai jaeta kolmansille osapuolille. Voit poistaa tämän käytöstä milloin tahansa järjestelmäasetuksista.</string>
+    <string name="bg_location_disclosure_accept">Jatka</string>
+    <string name="bg_location_disclosure_decline">Ei nyt</string>
+
+    <!-- Live sync & real-time presence -->
+    <string name="editor_live_updated_from_drive">Päivitetty juuri nyt</string>
+    <string name="editor_live_updated_by">Päivittänyt %1$s</string>
+    <string name="editor_live_sync_active">Live</string>
+    <string name="editor_peer_viewing">%1$s katsoo tätä listaa</string>
+    <string name="editor_peer_editing">%1$s muokkaa…</string>
+    <string name="editor_peer_editing_line">%1$s muokkaa riviä %2$d</string>
+    <string name="live_conflict_row_title">%1$s muokkasi myös tätä riviä</string>
+    <string name="live_conflict_text_title">%1$s muokkasi myös tätä muistiinpanoa</string>
+    <string name="live_conflict_keep_mine">Säilytä omani</string>
+    <string name="live_conflict_use_theirs">Käytä: %1$s</string>
+    <string name="live_conflict_keep_both">Säilytä molemmat</string>
+
+    <!-- Partner-friendly conveniences -->
+    <string name="action_uncheck_all">Poista kaikki merkinnät</string>
+    <string name="share_send_invite_btn">Lähetä kutsulinkki (SMS / WhatsApp)</string>
+    <string name="share_invite_message">Jaoin listan \"%1$s\" sinulle Samlistissa! Lisää se napauttamalla tätä: https://samlist.app/?import=1</string>
+    <string name="update_available_banner">Uusi versio saatavilla (%1$s)</string>
+    <string name="update_download_action">Päivitä</string>
+
+    <!-- drive.file Shared Import -->
+    <string name="import_shared_title">Tuo jaettu lista Drivesta</string>
+    <string name="import_shared_body">Valitse sinulle jaettu lista kerran osoitteessa samlist.app ja vedä sitten täällä alaspäin päivittääksesi — se pysyy synkronoituna automaattisesti.</string>
+    <string name="import_shared_button">Tuo Drivesta</string>
+    <string name="onboarding_drive_title">Synkronoi &amp; jaa Google Drivella</string>
+    <string name="onboarding_drive_body">Yhdistä Google-tilisi, jotta listasi pysyvät varmuuskopioituina ja jaettuina reaaliajassa kumppanisi kanssa.</string>
+    <string name="onboarding_drive_connect">Yhdistä Google Drive</string>
+
+    <!-- QoL: Paste, Duplicate, Share Text, Undo, Offline, Theme, Share-to-Samlist -->
+    <string name="menu_share_as_text">Jaa tekstinä</string>
+    <string name="menu_duplicate_note">Monista lista</string>
+    <string name="duplicate_suffix">kopio</string>
+    <string name="snackbar_already_on_list">”%1$s” on jo listalla</string>
+    <string name="snackbar_items_pasted">Lisätty %1$d riviä</string>
+    <string name="snackbar_item_removed">Rivi poistettu</string>
+    <string name="snackbar_checked_cleared">Tyhjennetty %1$d merkittyä riviä</string>
+    <string name="snackbar_unchecked_readded">Siirretty ”%1$s” takaisin listalle</string>
+    <string name="offline_pill_label">Offline · tallennettu paikallisesti</string>
+    <string name="theme_sheet_title">Ulkoasu</string>
+    <string name="theme_system">Järjestelmän oletus</string>
+    <string name="theme_light">Vaalea</string>
+    <string name="theme_dark">Tumma</string>
+    <string name="action_appearance">Ulkoasu &amp; kieli</string>
+    <string name="receive_share_title">Lisää Samlistiin</string>
+    <string name="receive_share_subtitle_one">1 rivi valmiina lisättäväksi</string>
+    <string name="receive_share_subtitle_many">%1$d riviä valmiina lisättäväksi</string>
+    <string name="receive_share_new_checklist">Luo uusi tarkistuslista</string>
+    <string name="receive_share_new_text">Luo tekstimuistiinpano</string>
+    <string name="receive_share_add_to_existing">Tai lisää olemassa olevaan listaan</string>
+    <string name="widget_description">Näyttää kiinnitetyn tai ostoslistasi yhdellä silmäyksellä</string>
+    <string name="widget_empty">Avaa Samlist napauttamalla</string>
+    <string name="widget_all_done">Kaikki valmista!</string>
+
+    <!-- v1.2.0: Live whispers, At-the-store nudge, View-only share, Send to list, Archive, Find, Sort, Shortcuts -->
+    <string name="live_activity_added">%1$s lisäsi: %2$s</string>
+    <string name="live_activity_checked">%1$s merkkasi: %2$s</string>
+    <string name="live_activity_unchecked">%1$s poisti merkinnän: %2$s</string>
+    <string name="live_activity_deleted">%1$s poisti: %2$s</string>
+    <string name="live_activity_updated">%1$s päivitti listaa</string>
+    <string name="live_nudge_at_store">%1$s on kaupassa — lisää tarvitsemasi nyt!</string>
+    <string name="action_at_store_nudge">Kaupassa!</string>
+    <string name="at_store_sms_message">Olen kaupassa! Lisää tarvitsemasi listalle \"%1$s\" Samlistissa 🛒</string>
+    <string name="snackbar_nudge_sent">Ilmoitettu kaikille tätä listaa katsoville!</string>
+    <string name="share_role_editor">Voi muokata</string>
+    <string name="share_role_viewer">Vain luku</string>
+    <string name="menu_send_to_list">Lähetä rivit listalle…</string>
+    <string name="send_to_list_title">Lähetä rivit listalle</string>
+    <string name="send_to_list_subtitle">Merkitsemättömät rivit yhdistetään siististi valittuun listaan.</string>
+    <string name="snackbar_sent_to_list">Lähetetty %1$d riviä listalle %2$s</string>
+    <string name="menu_archive_note">Arkistoi</string>
+    <string name="menu_unarchive_note">Palauta arkistosta</string>
+    <string name="snackbar_note_archived">Siirretty arkistoon</string>
+    <string name="snackbar_note_unarchived">Palautettu arkistosta</string>
+    <string name="home_archived_header">Arkistoidut (%1$d)</string>
+    <string name="menu_find_in_note">Etsi muistiinpanosta</string>
+    <string name="find_in_note_placeholder">Etsi tästä muistiinpanosta…</string>
+    <string name="find_matches_count">%1$d osumaa</string>
+    <string name="menu_sort_az">Lajittele A–Ö</string>
+    <string name="snackbar_sorted_az">Lajiteltu aakkosjärjestykseen</string>
+    <string name="checklist_all_done_title">Kaikki valmista! 🎉</string>
+    <string name="checklist_all_done_subtitle">Jokainen rivi tältä listalta on merkitty tehdyksi.</string>
+    <string name="links_detected_label">Linkit</string>
+    <string name="shortcut_new_checklist_short">Uusi lista</string>
+    <string name="shortcut_new_checklist_long">Luo uusi tarkistuslista</string>
+    <string name="shortcut_new_note_short">Uusi muistiinpano</string>
+    <string name="shortcut_new_note_long">Luo uusi tekstimuistiinpano</string>
+    <string name="shortcut_grocery_short">Ostoslista</string>
+    <string name="shortcut_grocery_long">Avaa kiinnitetty tai ostoslistasi</string>
+
+    <!-- v1.3.0: Accessibility, read-only, delete confirmation, unified view & share history -->
+    <string name="action_close">Sulje</string>
+    <string name="filter_all_lists">Kaikki (%1$d)</string>
+    <string name="filter_shared_only">Jaetut (%1$d)</string>
+    <string name="share_recent_recipients">Aiemmin jaettu</string>
+    <string name="editor_view_only_banner">Vain luku — voit lukea tätä listaa, mutta vain muokkaajat voivat tehdä muutoksia.</string>
+    <string name="editor_archived_banner">Tämä muistiinpano on arkistoitu.</string>
+    <string name="editor_apply_raw_mode">Ota käyttöön &amp; poistu raakatilasta</string>
+    <string name="confirm_delete_title">Poistetaanko tämä muistiinpano?</string>
+    <string name="confirm_delete_note_body">Tämä poistaa muistiinpanon pysyvästi Samlistista ja siirtää sen Google Drive -tiedoston roskakoriin.</string>
+    <string name="confirm_delete_collection_title">Poistetaanko tämä kokoelma?</string>
+    <string name="confirm_delete_collection_body">Kokoelmakansio poistetaan, ja sen sisällä olevat listat säilytetään erillisinä listoina.</string>
+
+    <!-- v2 Compact Home & Quick-Capture -->
+    <string name="quick_capture_placeholder">Pikalisäys listalle %1$s…</string>
+    <string name="snackbar_quick_added">Lisätty listalle %1$s</string>
+    <string name="action_open">Avaa</string>
+    <string name="cd_quick_add">Pikalisää rivi</string>
+    <string name="confirm_disconnect_drive_body">Listasi säilyvät turvassa Google Drivessa, mutta synkronointi ja reaaliaikainen jakaminen keskeytyvät, kunnes yhdistät uudelleen.</string>
+
+    <!-- v1.5.0: Shared list change notifications -->
+    <string name="notif_channel_shared_updates_name">Jaettujen listojen päivitykset</string>
+    <string name="notif_channel_shared_updates_desc">Ilmoitukset, kun joku muu muokkaa seuraamaasi jaettua listaa</string>
+    <string name="notif_shared_update_title">%1$s päivitetty</string>
+    <string name="notif_shared_update_generic">Joku päivitti tätä jaettua listaa</string>
+    <string name="reminder_shared_changes_title">Ilmoita muutoksista</string>
+    <string name="reminder_shared_changes_subtitle">Saa ilmoitus, kun joku muu muokkaa tätä jaettua listaa (~15 min taustasynkronointi)</string>
+</resources>

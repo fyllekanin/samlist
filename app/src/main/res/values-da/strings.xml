@@ -1,0 +1,403 @@
+<resources>
+    <string name="app_name">Samlist</string>
+
+    <!-- Tabs & Home -->
+    <string name="tab_shared">Delt</string>
+    <string name="tab_personal">Personlig</string>
+    <string name="tab_all">Alle</string>
+    <string name="action_new">Ny</string>
+    <string name="action_search">Søg</string>
+    <string name="action_close_search">Luk søgning</string>
+    <string name="search_placeholder">Søg i noter, varer, personer…</string>
+    <string name="action_sync_drive">Synkroniser med Google Drive</string>
+    <string name="action_language">Sprog</string>
+
+    <!-- Drive Status & Sync Sheet -->
+    <string name="drive_status_syncing">Synkroniserer…</string>
+    <string name="drive_status_issue">Synk-problem</string>
+    <string name="drive_status_connected">Drive</string>
+    <string name="drive_status_connect">Forbind Drive</string>
+    <string name="drive_sheet_title">Google Drive-synkronisering</string>
+    <string name="drive_connected_plain">Forbundet</string>
+    <string name="drive_connected_as">Forbundet som %1$s</string>
+    <string name="drive_last_synced">Sidst synkroniseret: %1$s</string>
+    <string name="drive_connect_description">Forbind din Google-konto for at synkronisere personlige og delte Markdown-noter (.md) direkte med Google Drive – helt uden egen server.</string>
+    <string name="action_sync_now">Synkroniser nu</string>
+    <string name="action_disconnect">Afbryd forbindelse</string>
+    <string name="action_connect_drive">Forbind Google Drive</string>
+
+    <!-- Language Sheet -->
+    <string name="language_sheet_title">Appsprog</string>
+    <string name="language_system">Følg telefonens sprog</string>
+    <string name="language_swedish">Svenska</string>
+    <string name="language_english">English</string>
+
+    <!-- Note Types & Create Sheet -->
+    <string name="note_type_checklist">Tjekliste</string>
+    <string name="note_type_bullet">Punktliste</string>
+    <string name="note_type_text">Ren tekst</string>
+    <string name="create_sheet_title">Opret ny note</string>
+    <string name="create_checklist_subtitle">Afkryds indkøb, opgaver eller pakkelister</string>
+    <string name="create_bullet_subtitle">Enkel liste med idéer, film eller huskesedler</string>
+    <string name="create_text_subtitle">Fri note gemt pænt som Markdown</string>
+    <string name="untitled_note">Uden titel (%1$s)</string>
+
+    <!-- Note Card Preview & Badges -->
+    <string name="empty_checklist">Tom tjekliste</string>
+    <string name="empty_list">Tom liste</string>
+    <string name="empty_note">Tom note</string>
+    <string name="checklist_done_summary">%1$d/%2$d klaret</string>
+    <string name="checklist_more_and_done">+%1$d mere • %2$d/%3$d klaret</string>
+    <string name="more_items_count">+%1$d flere punkter</string>
+    <string name="corrupted_preview">Ekstern fil kunne ikke læses rent. Åbn for at inspicere sikkert.</string>
+    <string name="badge_shared_by">Delt af %1$s</string>
+    <string name="badge_shared_with_one">Delt med %1$s</string>
+    <string name="badge_shared_with_more">Delt med %1$s +%2$d</string>
+    <string name="badge_shared_generic">Delt</string>
+    <string name="badge_collaborator_fallback">Samarbejdspartner</string>
+    <string name="badge_sync_conflict">Synk-konflikt</string>
+    <string name="badge_format_warning">Formatadvarsel</string>
+    <string name="cd_pending_sync">Afventer synkronisering</string>
+    <string name="cd_pinned">Fastgjort</string>
+
+    <!-- Swipe & Snackbar -->
+    <string name="swipe_pin">Fastgør</string>
+    <string name="swipe_unpin">Frigør</string>
+    <string name="swipe_delete">Slet</string>
+    <string name="snackbar_note_deleted">Note slettet</string>
+    <string name="snackbar_note_pinned">Fastgjort øverst</string>
+    <string name="snackbar_note_unpinned">Frigjort</string>
+    <string name="action_undo">Fortryd</string>
+
+    <!-- Relative Timestamps -->
+    <string name="time_just_now">Lige nu</string>
+    <string name="time_minutes_ago">%1$d min siden</string>
+    <string name="time_hours_ago">%1$d t siden</string>
+    <string name="time_yesterday">I går</string>
+    <string name="time_days_ago">%1$d d siden</string>
+
+    <!-- Empty States -->
+    <string name="empty_search_title">Ingen matchende noter</string>
+    <string name="empty_search_body">Prøv et andet søgeord eller ryd søgningen.</string>
+    <string name="empty_shared_title">Ingen delte noter endnu</string>
+    <string name="empty_shared_body">Noter, der deles med dig eller af dig, vises lige her.</string>
+    <string name="empty_personal_title">Ingen personlige noter endnu</string>
+    <string name="empty_all_title">Ingen noter endnu</string>
+    <string name="empty_create_body">Tryk på + Ny for at oprette en tjekliste, punktliste eller tekstnote.</string>
+
+    <!-- Editor -->
+    <string name="cd_back">Tilbage</string>
+    <string name="editor_raw_title">Rå .md</string>
+    <string name="cd_pin">Fastgør</string>
+    <string name="cd_unpin">Frigør</string>
+    <string name="cd_share_note">Del note</string>
+    <string name="cd_color_picker">Kortfarve</string>
+    <string name="cd_toggle_raw">Skift rå Markdown</string>
+    <string name="cd_more_options">Flere valg</string>
+    <string name="menu_convert_to">Konverter til %1$s</string>
+    <string name="menu_delete_note">Slet note</string>
+    <string name="editor_title_placeholder">Titel</string>
+    <string name="editor_text_placeholder">Begynd at skrive…</string>
+    <string name="editor_add_bullet">Tilføj punkt…</string>
+    <string name="editor_add_checklist">Tilføj til tjekliste…</string>
+    <string name="action_add">Tilføj</string>
+    <string name="checked_section_header">Afkrydset (%1$d)</string>
+    <string name="action_clear_checked">Ryd afkrydsede</string>
+    <string name="cd_remove_item">Fjern punkt</string>
+    <string name="cd_move_up">Flyt op</string>
+    <string name="cd_move_down">Flyt ned</string>
+    <string name="editor_raw_hint">Redigerer rå .md-fil direkte. Skift tilbage for at se, hvordan Samlist håndterer manuelle ændringer.</string>
+    <string name="editor_corrupted_readonly">Denne fil er låst i sikker skrivebeskyttet tilstand for at undgå datatab. Tryk på \"Inspicer rå .md\" ovenfor for at gennemgå den.</string>
+
+    <!-- Color Picker -->
+    <string name="color_sheet_title">Notefarve</string>
+    <string name="color_default">Standard</string>
+    <string name="color_sage">Salvie</string>
+    <string name="color_sand">Sand</string>
+    <string name="color_sky">Himmel</string>
+    <string name="color_blossom">Blomst</string>
+    <string name="color_lavender">Lavendel</string>
+
+    <!-- Conflicts & Manual Edit Banners -->
+    <string name="conflict_banner_title">Synk-konflikt opdaget</string>
+    <string name="conflict_banner_body">Denne note blev redigeret både på denne enhed og i Google Drive. Ingen ændringer gik tabt.</string>
+    <string name="action_merge_both">Flet begge</string>
+    <string name="action_compare">Sammenlign</string>
+    <string name="conflict_dialog_title">Løs synk-konflikt</string>
+    <string name="conflict_local_label">Din lokale version:</string>
+    <string name="conflict_remote_label">Google Drive-version:</string>
+    <string name="action_keep_mine">Behold min</string>
+    <string name="action_keep_drive">Behold Drive</string>
+    <string name="manual_edit_corrupted_title">Beskadiget ekstern fil opdaget</string>
+    <string name="manual_edit_warning_title">Ekstern manuel ændring opdaget</string>
+    <string name="action_inspect_raw">Inspicer rå .md</string>
+    <string name="action_clean_save">Ryd op &amp; gem</string>
+    <string name="action_as_text">Som tekst</string>
+
+    <!-- Share Bottom Sheet -->
+    <string name="share_sheet_title">Del denne note</string>
+    <string name="share_owned_by">Ejes af %1$s og delt med dig.</string>
+    <string name="share_another_person">en anden person</string>
+    <string name="share_drive_not_connected">Forbind Google Drive fra startskærmen for at dele live med andre Google-konti. E-mails tilføjet her gemmes lokalt og deles automatisk, når du forbinder.</string>
+    <string name="share_email_placeholder">navn@gmail.com</string>
+    <string name="action_share">Del</string>
+    <string name="share_only_you">Kun du har adgang til denne note.</string>
+    <string name="share_people_with_access">Personer med adgang</string>
+    <string name="cd_remove_collaborator">Fjern samarbejdspartner</string>
+    <string name="share_feedback_shared_drive">Delt med %1$s via Google Drive.</string>
+    <string name="share_feedback_shared_local">Tilføjede %1$s lokalt (deles, når Drive er forbundet).</string>
+    <string name="share_feedback_share_failed">Gemt lokalt, men Drive-deling mislykkedes: %1$s</string>
+    <string name="share_feedback_removed">Fjernede %1$s.</string>
+    <string name="share_feedback_remove_failed">Fjernet lokalt, men Drive-opdatering mislykkedes: %1$s</string>
+
+    <!-- Categories -->
+    <string name="category_none">Ingen</string>
+    <string name="category_grocery">Supermarked</string>
+    <string name="category_pharmacy">Apotek</string>
+    <string name="category_hardware">Byggemarked</string>
+    <string name="category_home">Hjemme</string>
+    <string name="category_errand">Ærinde</string>
+
+    <!-- Reminders & Store Alerts -->
+    <string name="cd_reminder_button">Påmindelse &amp; butiksadvarsel</string>
+    <string name="action_saved_stores">Gemte butikker</string>
+    <string name="reminder_sheet_title">Påmindelser &amp; butiksadvarsel</string>
+    <string name="reminder_category_label">Listekategori</string>
+    <string name="reminder_store_toggle_title">Giv besked ved ankomst til butik</string>
+    <string name="reminder_store_toggle_subtitle">Giver dig besked, når du går ind i en gemt %1$s (kun hvis der er varer tilbage).</string>
+    <string name="reminder_store_pick_category_hint">Vælg en kategori ovenfor (f.eks. Supermarked) for at slå ankomstbeskeder til.</string>
+    <string name="reminder_manage_stores_button">Administrer gemte butikker (%1$d)</string>
+    <string name="reminder_time_section_title">Tidspåmindelse</string>
+    <string name="reminder_preset_1h">Om 1 time</string>
+    <string name="reminder_preset_tonight">I aften 18:00</string>
+    <string name="reminder_preset_tomorrow">I morgen 09:00</string>
+    <string name="reminder_pick_custom">Vælg dato &amp; tid…</string>
+    <string name="reminder_scheduled_for">Planlagt: %1$s</string>
+    <string name="reminder_clear">Fjern påmindelse</string>
+    <string name="reminder_active_chip">Butiksadvarsel til</string>
+
+    <!-- Saved Stores Sheet -->
+    <string name="stores_sheet_title">Besked ved ankomst til butik</string>
+    <string name="stores_sheet_subtitle">Gem dine faste butikker, så Samlist minder dig om det, når du går ind med varer tilbage på en matchende liste.</string>
+    <string name="stores_find_nearby">Find butikker i nærheden</string>
+    <string name="stores_searching">Søger efter butikker i nærheden…</string>
+    <string name="stores_save_here">Gem her</string>
+    <string name="stores_nearby_results">Steder fundet i nærheden</string>
+    <string name="stores_add_all">Tilføj alle</string>
+    <string name="stores_none_found">Ingen matchende butikker fundet inden for 3 km. Prøv \"Gem her\" i stedet.</string>
+    <string name="stores_saved_section">Dine gemte steder (%1$d)</string>
+    <string name="stores_empty">Ingen gemte steder endnu. Tryk på \"Find butikker i nærheden\" for automatisk at finde Netto, Rema 1000, Føtex, Coop og flere!</string>
+    <string name="stores_permission_needed">Placeringstilladelse er nødvendig for at finde butikker i nærheden og registrere ankomst.</string>
+    <string name="stores_background_permission_hint">Tip: Vælg \"Tillad altid\" for placering, så Samlist kan give dig besked, selv når appen er lukket.</string>
+    <string name="stores_grant_background">Slå baggrundsregistrering til</string>
+    <string name="stores_test_alert">Testbesked</string>
+    <string name="stores_test_sent">Sendte en testbesked for butik!</string>
+    <string name="stores_test_no_lists">Ingen aktiv liste passer til denne kategori endnu. Åbn en liste, tryk på klokkeikonet, og mærk den som %1$s.</string>
+    <string name="stores_distance_m">%1$d m væk</string>
+    <string name="stores_distance_km">%1$.1f km væk</string>
+    <string name="stores_save_here_dialog_title">Gem nuværende sted</string>
+    <string name="stores_name_placeholder">Butiksnavn (f.eks. Netto)</string>
+    <string name="action_save">Gem</string>
+    <string name="action_cancel">Annuller</string>
+
+    <!-- Notification Channels & Copy -->
+    <string name="notif_channel_reminders_name">Notepåmindelser</string>
+    <string name="notif_channel_reminders_desc">Planlagte påmindelser til dine noter og lister i Samlist</string>
+    <string name="notif_channel_stores_name">Butiksbeskeder</string>
+    <string name="notif_channel_stores_desc">Minder dig om matchende lister, når du ankommer til en gemt butik</string>
+    <string name="notif_reminder_title">Påmindelse: %1$s</string>
+    <string name="notif_store_title">Glem ikke %1$s!</string>
+    <string name="notif_store_title_at_place">I %1$s? Glem ikke %2$s</string>
+    <string name="notif_items_left">%1$d tilbage: %2$s</string>
+    <string name="notif_open_list_fallback">Tryk for at åbne din liste i Samlist.</string>
+
+    <!-- Smart Store Guards (Active Hours, Exclude, Specific Store) -->
+    <string name="stores_active_hours_title">Aktive timer</string>
+    <string name="stores_active_hours_range">%1$s – %2$s</string>
+    <string name="stores_active_hours_hint">Stille uden for disse tidspunkter (f.eks. tidlige vagter). Forbikørsel ignoreres automatisk (2 min ophold + hastighedstjek).</string>
+    <string name="stores_excluded_badge">Udelukket (lydløs)</string>
+    <string name="cd_exclude_store">Udeluk butik (f.eks. arbejdsplads)</string>
+    <string name="cd_unexclude_store">Aktiver butik igen</string>
+    <string name="reminder_target_store_label">Matchende butik</string>
+    <string name="reminder_target_any_store">Enhver %1$s</string>
+
+    <!-- Smart Grocery Mode (Aisles, Quantity/Brand, Favorites & Recurring) -->
+    <string name="aisle_produce">Frugt &amp; grønt</string>
+    <string name="aisle_bakery">Bageri</string>
+    <string name="aisle_dairy">Mejeri &amp; køl</string>
+    <string name="aisle_meat_fish">Kød &amp; fisk</string>
+    <string name="aisle_pantry">Kolonial</string>
+    <string name="aisle_frozen">Frost</string>
+    <string name="aisle_drinks">Drikkevarer</string>
+    <string name="aisle_hygiene_home">Hygiejne &amp; hjem</string>
+    <string name="aisle_other">Andet</string>
+
+    <string name="grocery_group_by_aisle">Gruppér efter afdeling</string>
+    <string name="grocery_quick_add_toggle">Favoritter &amp; mangler</string>
+    <string name="grocery_running_low_label">Ved at løbe tør?</string>
+    <string name="grocery_favorites_label">Favoritter</string>
+    <string name="grocery_suggestions_label">Forslag</string>
+    <string name="grocery_add_placeholder">Tilføj vare (f.eks. 2 liter mælk)…</string>
+    <string name="cd_edit_item_details">Rediger mængde, mærke, afdeling &amp; gentagelse</string>
+    <string name="grocery_item_sheet_title">Varedetaljer</string>
+    <string name="grocery_item_name_label">Varenavn</string>
+    <string name="grocery_quantity_label">Mængde &amp; enhed</string>
+    <string name="grocery_quantity_placeholder">f.eks. 2 liter, 800 g, 3 pk</string>
+    <string name="grocery_comment_label">Mærke eller kommentar</string>
+    <string name="grocery_comment_placeholder">f.eks. Økologisk, Arla, ikke for modne</string>
+    <string name="grocery_aisle_label">Butiksafdeling</string>
+    <string name="grocery_favorite_toggle">Favoritvare</string>
+    <string name="grocery_favorite_subtitle">Fastgør til hurtig-tilføj på indkøbslister</string>
+    <string name="grocery_recurrence_label">Fast genopfyldning</string>
+    <string name="grocery_recurrence_none">Fra</string>
+    <string name="grocery_recurrence_weekly">Ugentligt</string>
+    <string name="grocery_recurrence_biweekly">Hver 2. uge</string>
+    <string name="grocery_recurrence_monthly">Månedligt</string>
+
+    <!-- Collections -->
+    <string name="create_collection_title">Samling</string>
+    <string name="create_collection_subtitle">Saml flere lister (f.eks. Skiferie 2026) og del dem alle på én gang</string>
+    <string name="collection_create_dialog_title">Ny samling</string>
+    <string name="collection_name_placeholder">Samlingsnavn (f.eks. Skiferie 2026)</string>
+    <string name="collection_rename_dialog_title">Omdøb samling</string>
+    <string name="collection_lists_count_one">1 liste</string>
+    <string name="collection_lists_count_many">%1$d lister</string>
+    <string name="collection_empty_card">Ingen lister endnu</string>
+    <string name="collection_empty_screen_title">Denne samling er tom</string>
+    <string name="collection_empty_screen_body">Tryk på + Ny liste for at tilføje tjeklister, punktlister eller noter i denne samling.</string>
+    <string name="action_new_list">Ny liste</string>
+    <string name="collection_share_sheet_title">Del hele samlingen</string>
+    <string name="collection_share_banner">Alle lister i denne samling deles automatisk med alle, der har adgang.</string>
+    <string name="collection_share_drive_not_connected">Forbind Google Drive på startskærmen for at dele denne samlingsmappe live. E-mails tilføjet her deles automatisk, når du forbinder.</string>
+    <string name="collection_only_you">Kun du har adgang til denne samling.</string>
+    <string name="collection_menu_rename">Omdøb samling</string>
+    <string name="collection_menu_delete">Slet samling</string>
+    <string name="snackbar_collection_deleted">Samling slettet</string>
+    <string name="menu_move_to_collection">Flyt til samling…</string>
+    <string name="move_to_collection_title">Flyt note til samling</string>
+    <string name="move_to_standalone">Selvstændig (ingen samling)</string>
+    <string name="cd_share_collection">Del samling</string>
+
+    <!-- Background Location Prominent Disclosure (Google Play Policy) -->
+    <string name="bg_location_disclosure_title">Baggrundsplacering til butiksbeskeder</string>
+    <string name="bg_location_disclosure_body">Samlist bruger placeringsdata til at sende butiksbeskeder, når du går ind i en gemt butik, selv når appen er lukket eller ikke i brug.\n\nDin placering behandles 100 % lokalt på din enhed via Android-geofencing og sendes aldrig til nogen server eller deles med tredjeparter. Du kan slå dette fra når som helst i systemindstillingerne.</string>
+    <string name="bg_location_disclosure_accept">Fortsæt</string>
+    <string name="bg_location_disclosure_decline">Ikke nu</string>
+
+    <!-- Live sync & real-time presence -->
+    <string name="editor_live_updated_from_drive">Opdateret lige nu</string>
+    <string name="editor_live_updated_by">Opdateret af %1$s</string>
+    <string name="editor_live_sync_active">Live</string>
+    <string name="editor_peer_viewing">%1$s ser på denne liste</string>
+    <string name="editor_peer_editing">%1$s redigerer…</string>
+    <string name="editor_peer_editing_line">%1$s redigerer linje %2$d</string>
+    <string name="live_conflict_row_title">%1$s redigerede også denne række</string>
+    <string name="live_conflict_text_title">%1$s redigerede også denne note</string>
+    <string name="live_conflict_keep_mine">Behold min</string>
+    <string name="live_conflict_use_theirs">Brug %1$ss</string>
+    <string name="live_conflict_keep_both">Behold begge</string>
+
+    <!-- Partner-friendly conveniences -->
+    <string name="action_uncheck_all">Fjern alle afkrydsninger</string>
+    <string name="share_send_invite_btn">Send invitationslink (SMS / WhatsApp)</string>
+    <string name="share_invite_message">Jeg delte \"%1$s\" med dig i Samlist! Tryk her for at tilføje den: https://samlist.app/?import=1</string>
+    <string name="update_available_banner">Ny version tilgængelig (%1$s)</string>
+    <string name="update_download_action">Opdater</string>
+
+    <!-- drive.file Shared Import -->
+    <string name="import_shared_title">Importer delt liste fra Drive</string>
+    <string name="import_shared_body">Vælg en liste delt med dig én gang på samlist.app, og træk ned for at opdatere her – så synkroniseres den automatisk.</string>
+    <string name="import_shared_button">Importer fra Drive</string>
+    <string name="onboarding_drive_title">Synk &amp; del med Google Drive</string>
+    <string name="onboarding_drive_body">Forbind din Google-konto, så dine lister har sikkerhedskopi og deles live med din partner.</string>
+    <string name="onboarding_drive_connect">Forbind Google Drive</string>
+
+    <!-- QoL: Paste, Duplicate, Share Text, Undo, Offline, Theme, Share-to-Samlist -->
+    <string name="menu_share_as_text">Del som tekst</string>
+    <string name="menu_duplicate_note">Dupliker liste</string>
+    <string name="duplicate_suffix">kopi</string>
+    <string name="snackbar_already_on_list">“%1$s” er allerede på listen</string>
+    <string name="snackbar_items_pasted">Tilføjede %1$d punkter</string>
+    <string name="snackbar_item_removed">Punkt fjernet</string>
+    <string name="snackbar_checked_cleared">Ryddede %1$d afkrydsede punkter</string>
+    <string name="snackbar_unchecked_readded">Flyttede “%1$s” tilbage på listen</string>
+    <string name="offline_pill_label">Offline · gemt lokalt</string>
+    <string name="theme_sheet_title">Udseende</string>
+    <string name="theme_system">Systemstandard</string>
+    <string name="theme_light">Lyst</string>
+    <string name="theme_dark">Mørkt</string>
+    <string name="action_appearance">Udseende &amp; sprog</string>
+    <string name="receive_share_title">Tilføj til Samlist</string>
+    <string name="receive_share_subtitle_one">1 punkt klar til at tilføje</string>
+    <string name="receive_share_subtitle_many">%1$d punkter klar til at tilføje</string>
+    <string name="receive_share_new_checklist">Opret ny tjekliste</string>
+    <string name="receive_share_new_text">Opret ren tekstnote</string>
+    <string name="receive_share_add_to_existing">Eller tilføj til en eksisterende liste</string>
+    <string name="widget_description">Viser din fastgjorte liste eller indkøbsliste med ét blik</string>
+    <string name="widget_empty">Tryk for at åbne Samlist</string>
+    <string name="widget_all_done">Alt klaret!</string>
+
+    <!-- v1.2.0: Live whispers, At-the-store nudge, View-only share, Send to list, Archive, Find, Sort, Shortcuts -->
+    <string name="live_activity_added">%1$s tilføjede %2$s</string>
+    <string name="live_activity_checked">%1$s afkrydsede %2$s</string>
+    <string name="live_activity_unchecked">%1$s fjernede afkrydsning på %2$s</string>
+    <string name="live_activity_deleted">%1$s fjernede %2$s</string>
+    <string name="live_activity_updated">%1$s opdaterede listen</string>
+    <string name="live_nudge_at_store">%1$s er i butikken – tilføj hvad der mangler nu!</string>
+    <string name="action_at_store_nudge">I butikken!</string>
+    <string name="at_store_sms_message">Jeg er i butikken! Tilføj hvis du mangler noget på \"%1$s\" i Samlist 🛒</string>
+    <string name="snackbar_nudge_sent">Gav besked til alle, der ser på denne liste!</string>
+    <string name="share_role_editor">Kan redigere</string>
+    <string name="share_role_viewer">Kun visning</string>
+    <string name="menu_send_to_list">Send punkter til liste…</string>
+    <string name="send_to_list_title">Send punkter til liste</string>
+    <string name="send_to_list_subtitle">Ikke-afkrydsede punkter flettes pænt ind i den valgte liste.</string>
+    <string name="snackbar_sent_to_list">Sendte %1$d punkter til %2$s</string>
+    <string name="menu_archive_note">Arkiver</string>
+    <string name="menu_unarchive_note">Gendan fra arkiv</string>
+    <string name="snackbar_note_archived">Flyttet til arkivet</string>
+    <string name="snackbar_note_unarchived">Gendannet fra arkivet</string>
+    <string name="home_archived_header">Arkiveret (%1$d)</string>
+    <string name="menu_find_in_note">Find i note</string>
+    <string name="find_in_note_placeholder">Find i denne note…</string>
+    <string name="find_matches_count">%1$d træf</string>
+    <string name="menu_sort_az">Sortér A–Å</string>
+    <string name="snackbar_sorted_az">Sorteret alfabetisk</string>
+    <string name="checklist_all_done_title">Alt klaret! 🎉</string>
+    <string name="checklist_all_done_subtitle">Alle punkter på denne liste er krydset af.</string>
+    <string name="links_detected_label">Links</string>
+    <string name="shortcut_new_checklist_short">Ny tjekliste</string>
+    <string name="shortcut_new_checklist_long">Opret en ny tjekliste</string>
+    <string name="shortcut_new_note_short">Ny note</string>
+    <string name="shortcut_new_note_long">Opret en ny tekstnote</string>
+    <string name="shortcut_grocery_short">Indkøbsliste</string>
+    <string name="shortcut_grocery_long">Åbn din fastgjorte liste eller indkøbsliste</string>
+
+    <!-- v1.3.0: Accessibility, read-only, delete confirmation, unified view & share history -->
+    <string name="action_close">Luk</string>
+    <string name="filter_all_lists">Alle (%1$d)</string>
+    <string name="filter_shared_only">Delt (%1$d)</string>
+    <string name="share_recent_recipients">Tidligere delt med</string>
+    <string name="editor_view_only_banner">Kun visning – du kan læse denne liste, men kun redaktører kan foretage ændringer.</string>
+    <string name="editor_archived_banner">Denne note er arkiveret.</string>
+    <string name="editor_apply_raw_mode">Anvend &amp; afslut rå tilstand</string>
+    <string name="confirm_delete_title">Slet denne note?</string>
+    <string name="confirm_delete_note_body">Dette fjerner noten permanent fra Samlist og flytter Google Drive-filen til papirkurven.</string>
+    <string name="confirm_delete_collection_title">Slet denne samling?</string>
+    <string name="confirm_delete_collection_body">Samlingsmappen fjernes, og listerne indeni beholdes som selvstændige lister.</string>
+
+    <!-- v2 Compact Home & Quick-Capture -->
+    <string name="quick_capture_placeholder">Hurtig-tilføj til %1$s…</string>
+    <string name="snackbar_quick_added">Tilføjet til %1$s</string>
+    <string name="action_open">Åbn</string>
+    <string name="cd_quick_add">Hurtig-tilføj punkt</string>
+    <string name="confirm_disconnect_drive_body">Dine lister forbliver trygt i Google Drive, men synkronisering og live-deling sættes på pause, indtil du forbinder igen.</string>
+
+    <!-- v1.5.0: Shared list change notifications -->
+    <string name="notif_channel_shared_updates_name">Opdateringer i delte lister</string>
+    <string name="notif_channel_shared_updates_desc">Beskeder, når en anden redigerer en delt liste, du følger</string>
+    <string name="notif_shared_update_title">%1$s opdateret</string>
+    <string name="notif_shared_update_generic">Nogen opdaterede denne delte liste</string>
+    <string name="reminder_shared_changes_title">Giv besked ved ændringer</string>
+    <string name="reminder_shared_changes_subtitle">Få en besked, når en anden redigerer denne delte liste (~15 min baggrundssynk)</string>
+</resources>

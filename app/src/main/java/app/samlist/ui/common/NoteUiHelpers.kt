@@ -137,19 +137,24 @@ fun AppThemeMode.labelRes(): Int = when (this) {
     AppThemeMode.DARK -> R.string.theme_dark
 }
 
-enum class AppLanguage(val tag: String, @StringRes val labelRes: Int) {
-    SYSTEM("", R.string.language_system),
-    SWEDISH("sv", R.string.language_swedish),
-    ENGLISH("en", R.string.language_english);
+enum class AppLanguage(val tag: String, val nativeLabel: String, @StringRes val labelRes: Int? = null) {
+    SYSTEM("", "", R.string.language_system),
+    ENGLISH("en", "English"),
+    SWEDISH("sv", "Svenska"),
+    NORWEGIAN("nb", "Norsk (Bokmål)"),
+    DANISH("da", "Dansk"),
+    FINNISH("fi", "Suomi"),
+    GERMAN("de", "Deutsch"),
+    SPANISH("es", "Español"),
+    FRENCH("fr", "Français"),
+    DUTCH("nl", "Nederlands"),
+    ITALIAN("it", "Italiano");
 
     companion object {
         fun current(): AppLanguage {
-            val tags = AppCompatDelegate.getApplicationLocales().toLanguageTags()
-            return when {
-                tags.startsWith("sv", ignoreCase = true) -> SWEDISH
-                tags.startsWith("en", ignoreCase = true) -> ENGLISH
-                else -> SYSTEM
-            }
+            val tags = AppCompatDelegate.getApplicationLocales().toLanguageTags().lowercase()
+            if (tags.isBlank()) return SYSTEM
+            return entries.firstOrNull { it.tag.isNotEmpty() && tags.startsWith(it.tag) } ?: SYSTEM
         }
 
         fun apply(language: AppLanguage) {

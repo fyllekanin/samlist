@@ -17,6 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1303,7 +1304,11 @@ private fun AppearanceAndLanguageBottomSheet(
 ) {
     val currentLanguage = remember { AppLanguage.current() }
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(modifier = Modifier.padding(bottom = 28.dp)) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 28.dp)
+        ) {
             Text(
                 text = stringResource(R.string.theme_sheet_title),
                 style = MaterialTheme.typography.titleMedium,
@@ -1344,10 +1349,11 @@ private fun AppearanceAndLanguageBottomSheet(
             )
             AppLanguage.entries.forEach { option ->
                 val isSelected = option == currentLanguage
+                val label = option.labelRes?.let { stringResource(it) } ?: option.nativeLabel
                 ListItem(
                     headlineContent = {
                         Text(
-                            text = stringResource(option.labelRes),
+                            text = label,
                             style = MaterialTheme.typography.bodyLarge
                         )
                     },
@@ -1383,7 +1389,11 @@ private fun ReceiveSharedTextBottomSheet(
     val parsedItems = remember(shared.text) { ListInputParser.splitPastedItems(shared.text) }
     val itemCount = parsedItems.size.coerceAtLeast(1)
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(modifier = Modifier.padding(bottom = 28.dp)) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 28.dp)
+        ) {
             Text(
                 text = stringResource(R.string.receive_share_title),
                 style = MaterialTheme.typography.titleMedium,

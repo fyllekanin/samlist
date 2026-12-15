@@ -58,7 +58,7 @@ export class SeoService {
     this.router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)).subscribe((e) => {
       this.path.set(e.urlAfterRedirects.split(/[?#]/)[0] || '/');
     });
-    effect(() => this.apply(this.path(), this.i18n.lang()));
+    effect(() => this.apply(this.path(), this.i18n.lang() === 'sv' ? 'sv' : 'en'));
   }
 
   private apply(path: string, lang: 'en' | 'sv'): void {
