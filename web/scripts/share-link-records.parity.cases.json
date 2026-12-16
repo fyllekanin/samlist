@@ -2,29 +2,196 @@
   {
     "name": "tombstone beats an older record",
     "now": 1000000000,
-    "a": { "v": 1, "owned": [{ "roomId": "R1", "key": "k1", "ownerToken": "t1", "driveFileId": "f1", "noteId": "n1", "changedAt": 100 }], "joined": [], "removed": {} },
-    "b": { "v": 1, "owned": [], "joined": [], "removed": { "R1": 200 } },
-    "expected": { "v": 1, "owned": [], "joined": [], "removed": { "R1": 200 } }
+    "a": {
+      "v": 1,
+      "owned": [
+        {
+          "roomId": "R1",
+          "key": "k1",
+          "ownerToken": "t1",
+          "driveFileId": "f1",
+          "noteId": "n1",
+          "changedAt": 100
+        }
+      ],
+      "joined": [],
+      "removed": {}
+    },
+    "b": {
+      "v": 1,
+      "owned": [],
+      "joined": [],
+      "removed": {
+        "R1": 200
+      }
+    },
+    "expected": {
+      "v": 1,
+      "owned": [],
+      "joined": [],
+      "removed": {
+        "R1": 200
+      }
+    }
   },
   {
     "name": "rejoining after leaving survives the old tombstone",
     "now": 1000000000,
-    "a": { "v": 1, "owned": [], "joined": [{ "roomId": "R2", "key": "k2", "revoked": false, "changedAt": 300 }], "removed": {} },
-    "b": { "v": 1, "owned": [], "joined": [], "removed": { "R2": 200 } },
-    "expected": { "v": 1, "owned": [], "joined": [{ "roomId": "R2", "key": "k2", "revoked": false, "changedAt": 300 }], "removed": { "R2": 200 } }
+    "a": {
+      "v": 1,
+      "owned": [],
+      "joined": [
+        {
+          "roomId": "R2",
+          "key": "k2",
+          "revoked": false,
+          "changedAt": 300
+        }
+      ],
+      "removed": {}
+    },
+    "b": {
+      "v": 1,
+      "owned": [],
+      "joined": [],
+      "removed": {
+        "R2": 200
+      }
+    },
+    "expected": {
+      "v": 1,
+      "owned": [],
+      "joined": [
+        {
+          "roomId": "R2",
+          "key": "k2",
+          "revoked": false,
+          "changedAt": 300
+        }
+      ],
+      "removed": {
+        "R2": 200
+      }
+    }
   },
   {
     "name": "newest record wins and keeps a known driveFileId",
     "now": 1000000000,
-    "a": { "v": 1, "owned": [{ "roomId": "R3", "key": "k3", "ownerToken": "t3", "driveFileId": "f3", "noteId": "n3", "changedAt": 100 }], "joined": [], "removed": {} },
-    "b": { "v": 1, "owned": [{ "roomId": "R3", "key": "k3", "ownerToken": "t3", "driveFileId": null, "noteId": "dbx-3", "changedAt": 150 }], "joined": [], "removed": {} },
-    "expected": { "v": 1, "owned": [{ "roomId": "R3", "key": "k3", "ownerToken": "t3", "driveFileId": "f3", "noteId": "dbx-3", "changedAt": 150 }], "joined": [], "removed": {} }
+    "a": {
+      "v": 1,
+      "owned": [
+        {
+          "roomId": "R3",
+          "key": "k3",
+          "ownerToken": "t3",
+          "driveFileId": "f3",
+          "noteId": "n3",
+          "changedAt": 100
+        }
+      ],
+      "joined": [],
+      "removed": {}
+    },
+    "b": {
+      "v": 1,
+      "owned": [
+        {
+          "roomId": "R3",
+          "key": "k3",
+          "ownerToken": "t3",
+          "driveFileId": null,
+          "noteId": "dbx-3",
+          "changedAt": 150
+        }
+      ],
+      "joined": [],
+      "removed": {}
+    },
+    "expected": {
+      "v": 1,
+      "owned": [
+        {
+          "roomId": "R3",
+          "key": "k3",
+          "ownerToken": "t3",
+          "driveFileId": "f3",
+          "noteId": "dbx-3",
+          "changedAt": 150
+        }
+      ],
+      "joined": [],
+      "removed": {}
+    }
   },
   {
     "name": "tombstones expire after 180 days",
     "now": 20000000000,
-    "a": { "v": 1, "owned": [], "joined": [], "removed": { "R4": 1 } },
-    "b": { "v": 1, "owned": [], "joined": [], "removed": {} },
-    "expected": { "v": 1, "owned": [], "joined": [], "removed": {} }
+    "a": {
+      "v": 1,
+      "owned": [],
+      "joined": [],
+      "removed": {
+        "R4": 1
+      }
+    },
+    "b": {
+      "v": 1,
+      "owned": [],
+      "joined": [],
+      "removed": {}
+    },
+    "expected": {
+      "v": 1,
+      "owned": [],
+      "joined": [],
+      "removed": {}
+    }
+  },
+  {
+    "name": "a room you own is never also kept as joined",
+    "now": 1000000000,
+    "a": {
+      "v": 1,
+      "owned": [
+        {
+          "roomId": "R5",
+          "key": "k5",
+          "ownerToken": "t5",
+          "driveFileId": "f5",
+          "noteId": "n5",
+          "changedAt": 100
+        }
+      ],
+      "joined": [],
+      "removed": {}
+    },
+    "b": {
+      "v": 1,
+      "owned": [],
+      "joined": [
+        {
+          "roomId": "R5",
+          "key": "k5",
+          "revoked": false,
+          "changedAt": 200
+        }
+      ],
+      "removed": {}
+    },
+    "expected": {
+      "v": 1,
+      "owned": [
+        {
+          "roomId": "R5",
+          "key": "k5",
+          "ownerToken": "t5",
+          "driveFileId": "f5",
+          "noteId": "n5",
+          "changedAt": 100
+        }
+      ],
+      "joined": [],
+      "removed": {}
+    }
   }
 ]

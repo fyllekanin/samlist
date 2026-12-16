@@ -136,6 +136,19 @@ export class SamlistStoreService {
   private readonly dirtyNoteIds = new Set<string>(this.loadDirtyNoteIds());
   private deletedNoteWasDirty = false;
 
+  /** Suggestions minus people who already have access (directly, via the list's collection) and yourself. */
+  shareSuggestionsExcluding(alreadyShared: string[]): string[] {
+    const skip = new Set(alreadyShared.map((e) => e.trim().toLowerCase()));
+    const me = this.driveUser()?.emailAddress?.trim().toLowerCase();
+    if (me) skip.add(me);
+    return this.suggestedShareEmails().filter((e) => !skip.has(e));
+  }
+
+  noteShareSuggestions(note: Note): string[] {
+    const col = note.collectionId ? this.collections().find((c) => c.id === note.collectionId) : undefined;
+    return this.shareSuggestionsExcluding([...note.sharedWith, ...(col?.sharedWith ?? [])]);
+  }
+
   readonly suggestedShareEmails = computed(() => {
     const seen = new Set<string>();
     const out: string[] = [];
@@ -258,6 +271,7 @@ export class SamlistStoreService {
   constructor() {
     this.restoreSavedSession();
     void this.handleOAuthCallbackIfPresent();
+    this.pruneJoinedShareLinks();
     void this.handleIncomingShareLinkUrl();
     void this.syncAllShareLinks();
 
@@ -2436,6 +2450,7 @@ export class SamlistStoreService {
       await this.shareLinks.revokeShareRoom(existing.roomId, existing.ownerToken).catch(() => false);
       this.shareLinks.removeBase(noteId);
       this.shareLinks.addTombstone(existing.roomId);
+      this.removeJoinedTwins(new Set([existing.roomId]));
       this.scheduleShareRecordsSync();
       const nextMap = { ...this.ownedShareLinks() };
       delete nextMap[noteId];
@@ -2474,6 +2489,12 @@ export class SamlistStoreService {
 
   async joinShareLink(roomId: string, key: string): Promise<boolean> {
     this.syncError.set(null);
+    // Your own link: open your list instead of joining it as a second copy
+    const ownedNoteId = Object.values(this.ownedShareLinks()).find((l) => l.roomId === roomId)?.noteId;
+    if (ownedNoteId && this.notes().some((n) => n.id === ownedNoteId)) {
+      this.editingNoteId.set(ownedNoteId);
+      return true;
+    }
     this.syncing.set(true);
     try {
       const res = await this.shareLinks.fetchSnapshot(roomId, key);
@@ -2759,6 +2780,42 @@ export class SamlistStoreService {
     };
   }
 
+  /**
+   * Drops joined copies that shouldn't exist: a room you own, or a revoked room you already
+   * revoked/left yourself (cleans up duplicates created before owners were prevented from joining).
+   */
+  private pruneJoinedShareLinks(): void {
+    const ownedRooms = new Set(Object.values(this.ownedShareLinks()).map((l) => l.roomId));
+    const tombstones = this.shareLinks.loadTombstones();
+    const twins = new Set(
+      this.joinedShareLinks()
+        .filter((j) => ownedRooms.has(j.roomId) || (j.revoked && j.roomId in tombstones))
+        .map((j) => j.roomId)
+    );
+    if (twins.size === 0) return;
+    // Re-stamp tombstones for revoked twins so the cloud records file drops them too
+    for (const roomId of twins) {
+      if (!ownedRooms.has(roomId)) this.shareLinks.addTombstone(roomId);
+    }
+    this.removeJoinedTwins(twins);
+    this.scheduleShareRecordsSync();
+  }
+
+  private removeJoinedTwins(roomIds: Set<string>): void {
+    const drop = this.joinedShareLinks().filter((j) => roomIds.has(j.roomId));
+    if (drop.length === 0) return;
+    const dropIds = new Set(drop.map((j) => j.noteId));
+    for (const id of dropIds) this.shareLinks.removeBase(id);
+    const nextJoined = this.joinedShareLinks().filter((j) => !roomIds.has(j.roomId));
+    this.joinedShareLinks.set(nextJoined);
+    this.shareLinks.saveJoinedLinks(nextJoined);
+    this.notes.update((prev) => prev.filter((n) => !dropIds.has(n.id)));
+    if (this.editingNoteId() && dropIds.has(this.editingNoteId()!)) {
+      this.editingNoteId.set(null);
+      this.shareLinks.unwatchShareRoom();
+    }
+  }
+
   // ---- Share-link records synced across this user's devices via their own cloud -------------
 
   private shareRecordsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -2945,7 +3002,8 @@ export class SamlistStoreService {
 
   private markShareLinkRevoked(noteId: string): void {
     const nextJoined = this.joinedShareLinks().map((j) =>
-      j.noteId === noteId ? { ...j, revoked: true, changedAt: Date.now() } : j
+      // Not a user change: keep changedAt so a later revoke/leave tombstone still wins
+      j.noteId === noteId ? { ...j, revoked: true } : j
     );
     this.joinedShareLinks.set(nextJoined);
     this.shareLinks.saveJoinedLinks(nextJoined);

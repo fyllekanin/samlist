@@ -8,6 +8,7 @@ export const TRANSLATIONS: Translations = {
   tabAll: 'Kaikki',
   searchPlaceholder: 'Hae listoja, tuotteita, henkilöitä…',
   connectDrive: 'Yhdistä Drive',
+  connectCloud: 'Yhdistä pilvi',
   syncNow: 'Synkronoi',
   disconnect: 'Katkaise yhteys',
   newBtn: 'Uusi',

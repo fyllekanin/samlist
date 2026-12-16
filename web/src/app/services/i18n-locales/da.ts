@@ -8,6 +8,7 @@ export const TRANSLATIONS: Translations = {
   tabAll: 'Alle',
   searchPlaceholder: 'Søg i lister, varer, personer…',
   connectDrive: 'Forbind Drive',
+  connectCloud: 'Forbind sky',
   syncNow: 'Synk',
   disconnect: 'Afbryd',
   newBtn: 'Ny',

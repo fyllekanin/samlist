@@ -175,7 +175,8 @@ class ShareLinkClient(
 
     fun markJoinedRevoked(noteId: String) {
         val existing = _joinedLinks.value[noteId] ?: return
-        saveJoinedLink(existing.copy(revoked = true, changedAt = System.currentTimeMillis()))
+        // Not a user change: keep changedAt so a later revoke/leave tombstone still wins
+        saveJoinedLink(existing.copy(revoked = true))
     }
 
     /** Replaces all records at once (applying the merged cloud record set). */

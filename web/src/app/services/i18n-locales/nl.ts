@@ -8,6 +8,7 @@ export const TRANSLATIONS: Translations = {
   tabAll: 'Alle',
   searchPlaceholder: 'Zoek lijsten, items, personen…',
   connectDrive: 'Verbind Drive',
+  connectCloud: 'Cloud koppelen',
   syncNow: 'Synchroniseer',
   disconnect: 'Loskoppelen',
   newBtn: 'Nieuw',

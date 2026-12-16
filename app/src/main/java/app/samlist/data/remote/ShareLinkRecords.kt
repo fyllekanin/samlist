@@ -150,9 +150,12 @@ object ShareLinkRecords {
             val prev = joined[rec.roomId]
             if (prev == null || rec.changedAt > prev.changedAt) joined[rec.roomId] = rec
         }
+        val liveOwned = owned.values.filter { alive(it.roomId, it.changedAt) }
+        val ownedRooms = liveOwned.map { it.roomId }.toSet()
         return RecordSet(
-            owned = owned.values.filter { alive(it.roomId, it.changedAt) },
-            joined = joined.values.filter { alive(it.roomId, it.changedAt) },
+            owned = liveOwned,
+            // You can't be a guest in your own room: owned wins over a joined twin
+            joined = joined.values.filter { alive(it.roomId, it.changedAt) && it.roomId !in ownedRooms },
             removed = removed
         )
     }

@@ -112,10 +112,13 @@ export function mergeRecordSets(a: ShareLinkRecordSet, b: ShareLinkRecordSet, no
     const prev = joined.get(rec.roomId);
     if (!prev || rec.changedAt > prev.changedAt) joined.set(rec.roomId, rec);
   }
+  const liveOwned = [...owned.values()].filter((o) => alive(o.roomId, o.changedAt));
+  const ownedRooms = new Set(liveOwned.map((o) => o.roomId));
   return {
     v: 1,
-    owned: [...owned.values()].filter((o) => alive(o.roomId, o.changedAt)),
-    joined: [...joined.values()].filter((j) => alive(j.roomId, j.changedAt)),
+    owned: liveOwned,
+    // You can't be a guest in your own room: owned wins over a joined twin
+    joined: [...joined.values()].filter((j) => alive(j.roomId, j.changedAt) && !ownedRooms.has(j.roomId)),
     removed,
   };
 }

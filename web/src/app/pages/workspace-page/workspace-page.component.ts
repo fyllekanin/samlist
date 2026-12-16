@@ -105,7 +105,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
               </svg>
-              <span>{{ i18n.lang() === 'sv' ? 'Anslut moln' : 'Connect Cloud' }}</span>
+              <span>{{ i18n.t().connectCloud }}</span>
             </button>
           }
 
@@ -191,21 +191,14 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                 <button
                   type="button"
                   class="btn btn-primary btn-lg"
+                  data-testid="landing-connect-cloud"
                   [disabled]="store.syncing()"
-                  (click)="store.connectDrive()"
+                  (click)="cloudModalOpen.set(true)"
                 >
                   <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
                   </svg>
-                  {{ i18n.t().connectDrive }}
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-lg"
-                  [disabled]="store.syncing()"
-                  (click)="store.connectDropbox()"
-                >
-                  Dropbox
+                  {{ i18n.t().connectCloud }}
                 </button>
                 <a
                   href="https://github.com/fyllekanin/samlist/releases/latest"

@@ -24,6 +24,7 @@ export interface Translations {
   tabAll: string;
   searchPlaceholder: string;
   connectDrive: string;
+  connectCloud: string;
   syncNow: string;
   disconnect: string;
   newBtn: string;
@@ -175,6 +176,7 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     tabAll: 'All',
     searchPlaceholder: 'Search lists, items, people…',
     connectDrive: 'Connect Drive',
+    connectCloud: 'Connect cloud',
     syncNow: 'Sync',
     disconnect: 'Disconnect',
     newBtn: 'New',
@@ -427,6 +429,7 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     tabAll: 'Alla',
     searchPlaceholder: 'Sök listor, varor, personer…',
     connectDrive: 'Anslut Drive',
+    connectCloud: 'Anslut moln',
     syncNow: 'Synka',
     disconnect: 'Koppla från',
     newBtn: 'Ny',

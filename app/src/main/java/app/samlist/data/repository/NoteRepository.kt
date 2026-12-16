@@ -1267,8 +1267,10 @@ class NoteRepository(
 
     suspend fun revokeShareLink(noteId: String): Boolean {
         val client = shareLinkClient ?: return false
-        client.getOwnedLink(noteId)?.let { client.addTombstone(it.roomId) }
+        val revokedRoom = client.getOwnedLink(noteId)?.roomId
+        revokedRoom?.let { client.addTombstone(it) }
         val ok = client.revokeShareRoom(noteId)
+        revokedRoom?.let { removeJoinedTwins(setOf(it)) }
         client.removeBase(noteId)
         shareOverlays.remove(noteId)
         val existing = noteDao.getNoteById(noteId)
@@ -1284,6 +1286,10 @@ class NoteRepository(
         val client = shareLinkClient ?: return Result.failure(IllegalStateException("Share links unavailable"))
         val parsed = ShareLinkClient.parseShareLinkUrl(rawUrl)
             ?: return Result.failure(IllegalArgumentException("Invalid share link"))
+        // Your own link: open your list instead of joining it as a second copy
+        client.ownedLinks.value.values.firstOrNull { it.roomId == parsed.roomId }?.let { owned ->
+            if (noteDao.getNoteById(owned.noteId) != null) return Result.success(owned.noteId)
+        }
         return when (val fetched = client.fetchSnapshot(parsed.roomId, parsed.key)) {
             is ShareFetchResult.Revoked -> Result.failure(IllegalStateException("This shared list is no longer available."))
             is ShareFetchResult.Error -> Result.failure(IllegalStateException(fetched.message))
@@ -1517,8 +1523,41 @@ class NoteRepository(
         }
     }
 
+    /**
+     * Drops joined copies that shouldn't exist: a room you own, or a revoked room you already
+     * revoked/left yourself (cleans up duplicates created before owners were prevented from joining).
+     */
+    suspend fun pruneJoinedShareLinks() {
+        val client = shareLinkClient ?: return
+        val ownedRooms = client.ownedLinks.value.values.map { it.roomId }.toSet()
+        val tombstones = client.getTombstones()
+        val twins = client.joinedLinks.value.values
+            .filter { it.roomId in ownedRooms || (it.revoked && it.roomId in tombstones) }
+            .map { it.roomId }
+            .toSet()
+        if (twins.isEmpty()) return
+        // Re-stamp tombstones for revoked twins so the cloud records file drops them too
+        twins.filter { it !in ownedRooms }.forEach { client.addTombstone(it) }
+        removeJoinedTwins(twins)
+        onShareLinksChanged()
+    }
+
+    private suspend fun removeJoinedTwins(roomIds: Set<String>) {
+        val client = shareLinkClient ?: return
+        val drop = client.joinedLinks.value.values.filter { it.roomId in roomIds }
+        if (drop.isEmpty()) return
+        for (j in drop) {
+            client.removeJoinedLink(j.noteId)
+            client.removeBase(j.noteId)
+            shareOverlays.remove(j.noteId)
+            noteDao.deleteById(j.noteId)
+        }
+        onNotesChanged()
+    }
+
     suspend fun syncAllShareLinks() {
         val client = shareLinkClient ?: return
+        pruneJoinedShareLinks()
         val ids = client.ownedLinks.value.keys +
             client.joinedLinks.value.values.filter { !it.revoked }.map { it.noteId }
         for (id in ids) {
