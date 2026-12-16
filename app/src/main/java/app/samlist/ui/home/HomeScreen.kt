@@ -1578,8 +1578,11 @@ private fun DriveSyncBottomSheet(
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
                 )
+                val sheetContextHeader = LocalContext.current
+                val activeProviderName = (sheetContextHeader.applicationContext as? SamlistApplication)
+                    ?.cloudTokenRouter?.activeProvider?.value?.displayName ?: "Cloud"
                 Text(
-                    text = stringResource(R.string.drive_sheet_title),
+                    text = if (accountState.isConnected) activeProviderName else "Cloud Storage",
                     style = MaterialTheme.typography.titleMedium
                 )
             }
@@ -1746,6 +1749,64 @@ private fun DriveSyncBottomSheet(
                             }
                         )
                     }
+                }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            run {
+                val joinContext = LocalContext.current
+                val joinScope = rememberCoroutineScope()
+                val joinApp = joinContext.applicationContext as? SamlistApplication
+                var joinLinkText by remember { mutableStateOf("") }
+                var joinError by remember { mutableStateOf<String?>(null) }
+                var joinBusy by remember { mutableStateOf(false) }
+
+                Text(
+                    text = "Join a shared link",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = joinLinkText,
+                        onValueChange = {
+                            joinLinkText = it
+                            joinError = null
+                        },
+                        placeholder = { Text("https://samlist.app/s/...#...") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        enabled = joinLinkText.isNotBlank() && !joinBusy,
+                        onClick = {
+                            val clean = joinLinkText.trim()
+                            joinBusy = true
+                            joinError = null
+                            joinScope.launch {
+                                val res = joinApp?.noteRepository?.joinShareLink(clean)
+                                joinBusy = false
+                                res?.onSuccess {
+                                    joinLinkText = ""
+                                    onDismiss()
+                                }?.onFailure { err ->
+                                    joinError = err.message ?: "Invalid share link"
+                                }
+                            }
+                        }
+                    ) {
+                        Text(if (joinBusy) "…" else "Join")
+                    }
+                }
+                joinError?.let { err ->
+                    Text(
+                        text = err,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         }

@@ -145,6 +145,20 @@ class MainActivity : AppCompatActivity() {
     private fun captureIncomingIntent(intent: Intent?) {
         if (intent == null) return
         val dataUri = intent.data
+        if (intent.action == Intent.ACTION_VIEW && dataUri != null &&
+            ((dataUri.scheme == "https" && dataUri.host == "samlist.app" && dataUri.path?.startsWith("/s/") == true) ||
+                (dataUri.scheme == "app.samlist" && dataUri.host == "s"))
+        ) {
+            val rawLink = dataUri.toString()
+            setIntent(Intent(this, MainActivity::class.java))
+            val app = application as? SamlistApplication ?: return
+            lifecycleScope.launch {
+                app.noteRepository.joinShareLink(rawLink).onSuccess { joinedNoteId ->
+                    pendingOpenNoteId.value = joinedNoteId
+                }
+            }
+            return
+        }
         if (intent.action == Intent.ACTION_VIEW && dataUri?.scheme == "app.samlist" && dataUri.host == "oauth") {
             setIntent(Intent(this, MainActivity::class.java))
             val app = application as? SamlistApplication ?: return

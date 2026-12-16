@@ -28,6 +28,54 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
               <span>{{ error() }}</span>
             </div>
           }
+          @if (universalShareEnabled() && !readOnly()) {
+            <div style="padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-alt, rgba(128,128,128,0.06)); display: flex; flex-direction: column; gap: 8px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                <strong style="font-size: 0.9rem;">
+                  🔗 {{ i18n.lang() === 'sv' ? 'Dela via krypterad länk' : 'Universal Share Link (E2E)' }}
+                </strong>
+                @if (shareLinkUrl()) {
+                  <span class="pill" style="font-size: 0.72rem; padding: 2px 8px; background: rgba(34, 197, 94, 0.16); color: #16a34a;">
+                    {{ i18n.lang() === 'sv' ? 'Aktiv' : 'Active' }}
+                  </span>
+                }
+              </div>
+              <p class="muted" style="margin: 0; font-size: 0.8rem;">
+                {{ i18n.lang() === 'sv'
+                  ? 'Fungerar mellan Google Drive, Dropbox och gäster — krypterad ände-till-ände.'
+                  : 'Works across Google Drive, Dropbox & guests — end-to-end encrypted.' }}
+              </p>
+              @if (shareLinkUrl(); as url) {
+                <input
+                  type="text"
+                  class="input-field"
+                  readonly
+                  [value]="url"
+                  (focus)="$any($event.target).select()"
+                  style="font-size: 0.78rem; font-family: monospace;"
+                />
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                  <button type="button" class="btn btn-primary" style="flex: 1;" [disabled]="shareLinkBusy()" (click)="copyUniversalLink(url)">
+                    {{ universalCopied()
+                      ? (i18n.lang() === 'sv' ? '✓ Kopierad!' : '✓ Copied!')
+                      : (i18n.lang() === 'sv' ? 'Kopiera länk' : 'Copy link') }}
+                  </button>
+                  <button type="button" class="btn" [disabled]="shareLinkBusy()" (click)="confirmResetLink()">
+                    {{ i18n.lang() === 'sv' ? 'Ny länk' : 'Reset link' }}
+                  </button>
+                  <button type="button" class="btn" style="color: #dc2626;" [disabled]="shareLinkBusy()" (click)="confirmRevokeLink()">
+                    {{ i18n.lang() === 'sv' ? 'Sluta dela' : 'Stop sharing' }}
+                  </button>
+                </div>
+              } @else {
+                <button type="button" class="btn btn-primary" [disabled]="shareLinkBusy()" (click)="createShareLink.emit()">
+                  {{ shareLinkBusy()
+                    ? (i18n.lang() === 'sv' ? 'Skapar länk…' : 'Creating link…')
+                    : (i18n.lang() === 'sv' ? 'Skapa delningslänk' : 'Create share link') }}
+                </button>
+              }
+            </div>
+          }
           @if (hint()) {
             <p class="muted" style="margin: 0;">{{ hint() }}</p>
           }
@@ -119,14 +167,21 @@ export class ShareModalComponent {
   readonly suggestedEmails = input<string[]>([]);
   readonly readOnly = input(false);
   readonly error = input<string | null>(null);
+  readonly universalShareEnabled = input(false);
+  readonly shareLinkUrl = input<string | null>(null);
+  readonly shareLinkBusy = input(false);
 
   readonly addEmail = output<{ email: string; role: 'writer' | 'reader' }>();
   readonly removeEmail = output<string>();
+  readonly createShareLink = output<void>();
+  readonly resetShareLink = output<void>();
+  readonly revokeShareLink = output<void>();
   readonly close = output<void>();
 
   readonly email = signal('');
   readonly role = signal<'writer' | 'reader'>('writer');
   readonly copied = signal(false);
+  readonly universalCopied = signal(false);
   readonly copyFailed = signal(false);
 
   readonly isEmailValid = computed(() => EMAIL_REGEX.test(this.email().trim()));
@@ -159,6 +214,54 @@ export class ShareModalComponent {
       : `Remove sharing access for ${addr}?`;
     if (window.confirm(msg)) {
       this.removeEmail.emit(addr);
+    }
+  }
+
+  confirmResetLink(): void {
+    const msg = this.i18n.lang() === 'sv'
+      ? 'Skapa en ny länk? Den gamla länken slutar fungera direkt för alla som har den.'
+      : 'Generate a new link? The old link will immediately stop working for everyone who has it.';
+    if (window.confirm(msg)) {
+      this.resetShareLink.emit();
+    }
+  }
+
+  confirmRevokeLink(): void {
+    const msg = this.i18n.lang() === 'sv'
+      ? 'Sluta dela via länk? Alla som öppnat länken tappar direkt åtkomst till uppdateringar.'
+      : 'Stop sharing this link? Everyone with the link will immediately lose access.';
+    if (window.confirm(msg)) {
+      this.revokeShareLink.emit();
+    }
+  }
+
+  async copyUniversalLink(url: string): Promise<void> {
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok && typeof document !== 'undefined') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        ta.remove();
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
+      this.universalCopied.set(true);
+      setTimeout(() => this.universalCopied.set(false), 2500);
     }
   }
 

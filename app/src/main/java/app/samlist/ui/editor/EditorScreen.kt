@@ -1,11 +1,16 @@
 package app.samlist.ui.editor
 
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import android.Manifest
 import android.app.Activity
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import app.samlist.SamlistApplication
 import android.net.Uri
 import android.os.Build
 import android.util.Patterns
@@ -1322,6 +1327,7 @@ fun EditorScreen(
                 .distinct()
         }
         ShareNoteBottomSheet(
+            noteId = uiState.noteId,
             noteTitle = uiState.title,
             shareDirection = uiState.shareDirection,
             ownerName = uiState.ownerName,
@@ -3008,6 +3014,7 @@ private fun AddListItemRow(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ShareNoteBottomSheet(
+    noteId: String,
     noteTitle: String,
     shareDirection: ShareDirection,
     ownerName: String?,
@@ -3102,6 +3109,132 @@ private fun ShareNoteBottomSheet(
             }
 
             if (!isSharedWithMe) {
+                val shareApp = context.applicationContext as? SamlistApplication
+                val shareScope = rememberCoroutineScope()
+                var activeShareUrl by remember(noteId) {
+                    mutableStateOf(shareApp?.noteRepository?.getShareLinkUrl(noteId))
+                }
+                var shareLinkBusy by remember { mutableStateOf(false) }
+                var shareLinkCopied by remember { mutableStateOf(false) }
+                var shareLinkError by remember { mutableStateOf<String?>(null) }
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Universal Share Link (E2E)",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = "Works across Google Drive, Dropbox & guests — end-to-end encrypted.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        shareLinkError?.let { err ->
+                            Text(
+                                text = err,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        if (activeShareUrl != null) {
+                            OutlinedTextField(
+                                value = activeShareUrl!!,
+                                onValueChange = {},
+                                readOnly = true,
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    enabled = !shareLinkBusy,
+                                    onClick = {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cm?.setPrimaryClip(ClipData.newPlainText("Samlist Share Link", activeShareUrl))
+                                        shareLinkCopied = true
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(if (shareLinkCopied) "Copied!" else "Copy link")
+                                }
+                                OutlinedButton(
+                                    enabled = !shareLinkBusy,
+                                    onClick = {
+                                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, "$noteTitle\n$activeShareUrl")
+                                        }
+                                        context.startActivity(Intent.createChooser(sendIntent, null))
+                                    }
+                                ) {
+                                    Text("Send")
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                TextButton(
+                                    enabled = !shareLinkBusy,
+                                    onClick = {
+                                        shareLinkBusy = true
+                                        shareLinkError = null
+                                        shareScope.launch {
+                                            shareApp?.noteRepository?.resetShareLink(noteId)
+                                                ?.onSuccess { activeShareUrl = it; shareLinkCopied = false }
+                                                ?.onFailure { shareLinkError = it.message }
+                                            shareLinkBusy = false
+                                        }
+                                    }
+                                ) {
+                                    Text("Reset link")
+                                }
+                                TextButton(
+                                    enabled = !shareLinkBusy,
+                                    onClick = {
+                                        shareLinkBusy = true
+                                        shareLinkError = null
+                                        shareScope.launch {
+                                            shareApp?.noteRepository?.revokeShareLink(noteId)
+                                            activeShareUrl = null
+                                            shareLinkCopied = false
+                                            shareLinkBusy = false
+                                        }
+                                    }
+                                ) {
+                                    Text("Stop sharing", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        } else {
+                            Button(
+                                enabled = !shareLinkBusy,
+                                onClick = {
+                                    shareLinkBusy = true
+                                    shareLinkError = null
+                                    shareScope.launch {
+                                        shareApp?.noteRepository?.createOrGetShareLink(noteId)
+                                            ?.onSuccess { activeShareUrl = it }
+                                            ?.onFailure { shareLinkError = it.message }
+                                        shareLinkBusy = false
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (shareLinkBusy) "Creating link…" else "Create share link")
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically

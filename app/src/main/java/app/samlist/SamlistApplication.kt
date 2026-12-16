@@ -51,6 +51,9 @@ class SamlistApplication : Application() {
     lateinit var cloudTokenRouter: app.samlist.data.remote.CloudTokenRouter
         private set
 
+    lateinit var shareLinkClient: app.samlist.data.remote.ShareLinkClient
+        private set
+
     lateinit var driveSyncGateway: DriveSyncGateway
         private set
 
@@ -102,6 +105,7 @@ class SamlistApplication : Application() {
             .build()
         pkceOAuthManager = app.samlist.data.remote.PkceOAuthManager(this, cloudHttp)
         cloudTokenRouter = app.samlist.data.remote.CloudTokenRouter(this, driveAuthManager, pkceOAuthManager)
+        shareLinkClient = app.samlist.data.remote.ShareLinkClient(this, cloudHttp)
         reminderScheduler = NoteReminderScheduler(this)
         storeAlertPreferences = StoreAlertPreferences(this)
         changeAlertPreferences = app.samlist.data.reminder.ChangeAlertPreferences(this)
@@ -161,6 +165,7 @@ class SamlistApplication : Application() {
             collectionDao = database.collectionDao(),
             reminderScheduler = reminderScheduler,
             geofenceController = storeGeofenceManager,
+            shareLinkClient = shareLinkClient,
             onLocalChangeTriggerSync = {
                 DriveSyncScheduler.triggerImmediateSync(this)
             },

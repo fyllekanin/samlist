@@ -78,6 +78,17 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
           @if (store.isConnected()) {
             <button
               type="button"
+              class="nx-mini-pill"
+              [title]="store.providerDisplayName() + ' · ' + (store.driveUser()?.emailAddress || '')"
+              (click)="cloudModalOpen.set(true)"
+            >
+              <svg class="nx-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
+              </svg>
+              <span class="nx-desktop-only">{{ store.providerDisplayName() }}</span>
+            </button>
+            <button
+              type="button"
               class="nx-icon-btn"
               [disabled]="store.syncing()"
               [title]="store.providerDisplayName() + ' · ' + (store.driveUser()?.emailAddress || '') + ' · ' + i18n.t().syncNow"
@@ -89,28 +100,12 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                 <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>
               </svg>
             </button>
-            <button
-              type="button"
-              class="nx-icon-btn"
-              [title]="i18n.t().disconnect"
-              [attr.aria-label]="i18n.t().disconnect"
-              (click)="onDisconnectDrive()"
-            >
-              <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-                <polyline points="16 17 21 12 16 7"/>
-                <line x1="21" y1="12" x2="9" y2="12"/>
-              </svg>
-            </button>
           } @else {
-            <button type="button" class="nx-pill-cta" [disabled]="store.syncing()" (click)="store.connectDrive()">
+            <button type="button" class="nx-pill-cta" [disabled]="store.syncing()" (click)="cloudModalOpen.set(true)">
               <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
               </svg>
-              <span>{{ i18n.t().connectDrive }}</span>
-            </button>
-            <button type="button" class="nx-mini-pill nx-desktop-only" [disabled]="store.syncing()" (click)="store.connectDropbox()">
-              Dropbox
+              <span>{{ i18n.lang() === 'sv' ? 'Anslut moln' : 'Connect Cloud' }}</span>
             </button>
           }
 
@@ -749,13 +744,24 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                       <path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
                     </svg>
                   </button>
-                  <button type="button" class="nx-share-btn" (click)="store.sharingNoteId.set(note.id)">
-                    <svg class="nx-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
-                      <line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/>
-                    </svg>
-                    <span>{{ i18n.t().share }}</span>
-                  </button>
+                  @if (note.shareLinkRole === 'joined') {
+                    <button
+                      type="button"
+                      class="nx-mini-pill"
+                      style="color: #dc2626;"
+                      (click)="onLeaveSharedLink(note)"
+                    >
+                      {{ i18n.lang() === 'sv' ? 'Lämna lista' : 'Leave list' }}
+                    </button>
+                  } @else {
+                    <button type="button" class="nx-share-btn" (click)="store.sharingNoteId.set(note.id)">
+                      <svg class="nx-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
+                        <line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/>
+                      </svg>
+                      <span>{{ i18n.t().share }}</span>
+                    </button>
+                  }
                   <button
                     type="button"
                     class="nx-icon-btn"
@@ -773,7 +779,18 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               </div>
 
               <!-- Editor Status Banners -->
-              @if (note.canEdit === false) {
+              @if (note.shareLinkRevoked) {
+                <div class="nx-banner nx-banner-danger">
+                  <span>
+                    {{ i18n.lang() === 'sv'
+                      ? 'Ägaren har slutat dela den här listan.'
+                      : 'The owner stopped sharing this list.' }}
+                  </span>
+                  <button type="button" class="nx-mini-pill" (click)="store.leaveJoinedShareLink(note.id)">
+                    {{ i18n.lang() === 'sv' ? 'Ta bort' : 'Remove' }}
+                  </button>
+                </div>
+              } @else if (note.canEdit === false) {
                 <div class="nx-banner">{{ i18n.t().viewOnlyBanner }}</div>
               }
               @if (note.parsed.isArchived) {
@@ -1277,6 +1294,102 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
           </div>
         </div>
       }
+      }
+      @if (cloudModalOpen()) {
+        <div class="modal-backdrop" (click)="cloudModalOpen.set(false)">
+          <div
+            class="modal-panel card-color-default"
+            role="dialog"
+            aria-modal="true"
+            style="max-width: 460px;"
+            (click)="$event.stopPropagation()"
+          >
+            <div class="modal-header modal-header-nowrap">
+              <strong style="flex: 1;">
+                {{ i18n.lang() === 'sv' ? 'Molnlagring & delade länkar' : 'Cloud Storage & Shared Links' }}
+              </strong>
+              <button type="button" class="btn btn-icon" (click)="cloudModalOpen.set(false)">✕</button>
+            </div>
+            <div class="modal-body" style="display: flex; flex-direction: column; gap: 14px;">
+              @if (store.isConnected()) {
+                <div style="padding: 12px; border-radius: 12px; border: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px;">
+                  <div style="display: flex; align-items: center; justify-content: space-between;">
+                    <strong>{{ store.providerDisplayName() }}</strong>
+                    <span class="pill" style="font-size: 0.72rem; padding: 2px 8px; background: rgba(34, 197, 94, 0.16); color: #16a34a;">
+                      {{ i18n.lang() === 'sv' ? 'Ansluten' : 'Connected' }}
+                    </span>
+                  </div>
+                  @if (store.driveUser()?.emailAddress) {
+                    <span class="muted" style="font-size: 0.85rem;">{{ store.driveUser()?.emailAddress }}</span>
+                  }
+                  <div style="display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-primary" style="flex: 1;" [disabled]="store.syncing()" (click)="store.refreshDrive(); cloudModalOpen.set(false)">
+                      {{ i18n.t().syncNow }}
+                    </button>
+                    <button type="button" class="btn" style="color: #dc2626;" (click)="cloudModalOpen.set(false); onDisconnectDrive()">
+                      {{ i18n.t().disconnect }}
+                    </button>
+                  </div>
+                </div>
+              } @else {
+                <p class="muted" style="margin: 0; font-size: 0.88rem;">
+                  {{ i18n.lang() === 'sv'
+                    ? 'Välj var dina listor ska lagras som vanliga Markdown-filer (.md). Du kan dela listor via länk med alla, oavsett molntjänst.'
+                    : 'Choose where your lists are stored as plain Markdown (.md) files. You can share lists via link with anyone, regardless of cloud.' }}
+                </p>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                  <button
+                    type="button"
+                    class="btn btn-primary"
+                    style="flex-direction: column; padding: 14px 10px; gap: 6px; height: auto;"
+                    [disabled]="store.syncing()"
+                    (click)="cloudModalOpen.set(false); store.connectDrive()"
+                  >
+                    <strong>Google Drive</strong>
+                    <span style="font-size: 0.74rem; opacity: 0.88; font-weight: 400;">
+                      {{ i18n.lang() === 'sv' ? 'Bäst för Gmail / Android' : 'Best for Gmail / Android' }}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn"
+                    style="flex-direction: column; padding: 14px 10px; gap: 6px; height: auto; border: 1px solid var(--border);"
+                    [disabled]="store.syncing()"
+                    (click)="cloudModalOpen.set(false); store.connectDropbox()"
+                  >
+                    <strong>Dropbox</strong>
+                    <span style="font-size: 0.74rem; opacity: 0.75; font-weight: 400;">
+                      {{ i18n.lang() === 'sv' ? 'Sparas i /Samlist' : 'Saved in /Samlist' }}
+                    </span>
+                  </button>
+                </div>
+              }
+
+              <div style="border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 8px;">
+                <strong style="font-size: 0.88rem;">
+                  🔗 {{ i18n.lang() === 'sv' ? 'Öppna en delad länk' : 'Join a shared link' }}
+                </strong>
+                <div style="display: flex; gap: 8px;">
+                  <input
+                    type="url"
+                    class="input-field"
+                    [ngModel]="joinLinkInput()"
+                    (ngModelChange)="joinLinkInput.set($event)"
+                    placeholder="https://samlist.app/s/...#..."
+                  />
+                  <button
+                    type="button"
+                    class="btn btn-primary"
+                    [disabled]="!joinLinkInput().trim() || store.syncing()"
+                    (click)="onJoinSharedLink()"
+                  >
+                    {{ i18n.lang() === 'sv' ? 'Öppna' : 'Join' }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       }
     </div>
   `,
@@ -1892,6 +2005,29 @@ export class WorkspacePageComponent {
   private rankAtTop(noteId: string): void {
     this.stableOrder.set(noteId, --this.minOrder);
     this.orderRevision.update((v) => v + 1);
+  }
+
+  readonly cloudModalOpen = signal(false);
+  readonly joinLinkInput = signal('');
+
+  async onJoinSharedLink(): Promise<void> {
+    const raw = this.joinLinkInput().trim();
+    if (!raw) return;
+    const ok = await this.store.joinShareLinkFromUrl(raw);
+    if (ok) {
+      this.joinLinkInput.set('');
+      this.cloudModalOpen.set(false);
+    }
+  }
+
+  onLeaveSharedLink(note: Note): void {
+    const msg =
+      this.i18n.lang() === 'sv'
+        ? `Lämna "${note.title}"? Listan tas bort från din enhet men finns kvar hos ägaren.`
+        : `Leave "${note.title}"? It will be removed from your device while staying intact for the owner.`;
+    if (window.confirm(msg)) {
+      this.store.leaveJoinedShareLink(note.id);
+    }
   }
 
   onDisconnectDrive(): void {

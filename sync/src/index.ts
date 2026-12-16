@@ -39,8 +39,8 @@ interface RateWindow {
 
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Owner-Token',
 };
 
 const ALLOWED_ORIGINS = new Set<string>([
@@ -51,6 +51,8 @@ const ALLOWED_ORIGINS = new Set<string>([
 ]);
 
 const MAX_MESSAGE_BYTES = 65_536;
+const MAX_SNAPSHOT_BYTES = 262_144;
+const SHARE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_BUFFERED_OPS = 30;
 const MAX_BUFFER_AGE_MS = 5 * 60 * 1000;
 const MAX_ROOM_SOCKETS = 32;
@@ -58,7 +60,23 @@ const MAX_MSGS_PER_SEC = 25;
 const MIN_UPDATED_INTERVAL_MS = 500;
 const BASE64_IV_REGEX = /^[A-Za-z0-9+/]{16}={0,2}$/;
 const BASE64_CT_REGEX = /^[A-Za-z0-9+/=]{20,64000}$/;
+const BASE64_SNAPSHOT_CT_REGEX = /^[A-Za-z0-9+/=]{20,350000}$/;
+const OWNER_TOKEN_REGEX = /^[A-Za-z0-9_-]{16,128}$/;
 const textEncoder = new TextEncoder();
+
+async function sha256Hex(input: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', textEncoder.encode(input));
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+  });
+}
 
 function sanitizeName(value: unknown, fallback: string): string {
   if (typeof value !== 'string') return fallback;
@@ -95,6 +113,17 @@ export default {
           headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
         }
       );
+    }
+
+    const shareMatch = url.pathname.match(/^\/share\/([a-zA-Z0-9_-]{16,64})$/);
+    if (shareMatch) {
+      if (!isOriginAllowed(request.headers.get('Origin'))) {
+        return new Response('Forbidden origin', { status: 403, headers: CORS_HEADERS });
+      }
+      const shareRoomId = shareMatch[1];
+      const id = env.NOTE_ROOMS.idFromName(`s_${shareRoomId}`);
+      const stub = env.NOTE_ROOMS.get(id);
+      return stub.fetch(request);
     }
 
     const match = url.pathname.match(/^\/room\/([a-zA-Z0-9_-]{8,128})$/);
@@ -148,6 +177,15 @@ export class NoteRoom extends DurableObject<Env> {
           iv TEXT NOT NULL,
           ct TEXT NOT NULL,
           ts INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS shared_snapshot (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          owner_hash TEXT NOT NULL,
+          iv TEXT NOT NULL,
+          ct TEXT NOT NULL,
+          version INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          expires_at INTEGER NOT NULL
         );
       `);
       for (const row of sql.exec('SELECT k, v FROM room_meta')) {
@@ -248,6 +286,11 @@ export class NoteRoom extends DurableObject<Env> {
 
   override async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    const shareMatch = url.pathname.match(/^\/share\/([a-zA-Z0-9_-]{16,64})$/);
+    if (shareMatch) {
+      return this.handleShareHttp(request, shareMatch[1]);
+    }
+
     const rawName = sanitizeName(url.searchParams.get('name'), 'Someone');
     const rawClientId = (url.searchParams.get('clientId') ?? '').trim().slice(0, 64);
     const clientId = rawClientId.length > 0 ? rawClientId : crypto.randomUUID();
@@ -504,6 +547,171 @@ export class NoteRoom extends DurableObject<Env> {
         }));
       this.safeSend(target.ws, JSON.stringify({ type: 'peers', peers: others }));
     }
+  }
+
+  private async handleShareHttp(request: Request, roomId: string): Promise<Response> {
+    const sql = this.ctx.storage.sql;
+    const now = Date.now();
+
+    const readCurrent = (): {
+      ownerHash: string;
+      iv: string;
+      ct: string;
+      version: number;
+      updatedAt: number;
+      expiresAt: number;
+    } | null => {
+      for (const row of sql.exec(
+        'SELECT owner_hash, iv, ct, version, updated_at, expires_at FROM shared_snapshot WHERE id = 1'
+      )) {
+        const expiresAt = Number(row['expires_at']);
+        if (!Number.isFinite(expiresAt) || now > expiresAt) {
+          sql.exec('DELETE FROM shared_snapshot WHERE id = 1');
+          return null;
+        }
+        return {
+          ownerHash: String(row['owner_hash']),
+          iv: String(row['iv']),
+          ct: String(row['ct']),
+          version: Number(row['version']),
+          updatedAt: Number(row['updated_at']),
+          expiresAt,
+        };
+      }
+      return null;
+    };
+
+    if (request.method === 'GET') {
+      const current = readCurrent();
+      if (!current) {
+        return jsonResponse({ error: 'not_found' }, 404);
+      }
+      sql.exec('UPDATE shared_snapshot SET expires_at = ? WHERE id = 1', now + SHARE_TTL_MS);
+      return jsonResponse({
+        roomId,
+        iv: current.iv,
+        ct: current.ct,
+        version: current.version,
+        updatedAt: current.updatedAt,
+      });
+    }
+
+    if (request.method === 'DELETE') {
+      const ownerToken = (request.headers.get('X-Owner-Token') ?? '').trim();
+      if (!OWNER_TOKEN_REGEX.test(ownerToken)) {
+        return jsonResponse({ error: 'missing_owner_token' }, 403);
+      }
+      const current = readCurrent();
+      if (!current) {
+        return jsonResponse({ revoked: true, alreadyGone: true }, 200);
+      }
+      const providedHash = await sha256Hex(ownerToken);
+      if (providedHash !== current.ownerHash) {
+        return jsonResponse({ error: 'forbidden' }, 403);
+      }
+      sql.exec('DELETE FROM shared_snapshot WHERE id = 1');
+      this.recentOps = [];
+      this.wipePersistedOps();
+      const revokedPayload = JSON.stringify({ type: 'revoked', roomId });
+      for (const ws of this.ctx.getWebSockets()) {
+        this.safeSend(ws, revokedPayload);
+        try {
+          ws.close(1000, 'Share link revoked');
+        } catch {
+          // ignore
+        }
+      }
+      return jsonResponse({ revoked: true }, 200);
+    }
+
+    if (request.method !== 'POST' && request.method !== 'PUT') {
+      return jsonResponse({ error: 'method_not_allowed' }, 405);
+    }
+
+    const rawText = await request.text();
+    if (rawText.length > MAX_SNAPSHOT_BYTES || textEncoder.encode(rawText).byteLength > MAX_SNAPSHOT_BYTES) {
+      return jsonResponse({ error: 'payload_too_large' }, 413);
+    }
+    let body: {
+      iv?: unknown;
+      ct?: unknown;
+      updatedAt?: unknown;
+      clientId?: unknown;
+      by?: unknown;
+    };
+    try {
+      body = JSON.parse(rawText);
+    } catch {
+      return jsonResponse({ error: 'invalid_json' }, 400);
+    }
+    if (
+      typeof body.iv !== 'string' ||
+      typeof body.ct !== 'string' ||
+      !BASE64_IV_REGEX.test(body.iv) ||
+      !BASE64_SNAPSHOT_CT_REGEX.test(body.ct)
+    ) {
+      return jsonResponse({ error: 'invalid_ciphertext' }, 400);
+    }
+    const updatedAt =
+      typeof body.updatedAt === 'number' && Number.isFinite(body.updatedAt) && body.updatedAt > 0
+        ? Math.floor(body.updatedAt)
+        : now;
+
+    if (request.method === 'POST') {
+      const ownerToken = (request.headers.get('X-Owner-Token') ?? '').trim();
+      if (!OWNER_TOKEN_REGEX.test(ownerToken)) {
+        return jsonResponse({ error: 'missing_owner_token' }, 400);
+      }
+      const ownerHash = await sha256Hex(ownerToken);
+      const existing = readCurrent();
+      if (existing && existing.ownerHash !== ownerHash) {
+        return jsonResponse({ error: 'room_already_exists' }, 409);
+      }
+      const nextVersion = existing ? existing.version + 1 : 1;
+      sql.exec(
+        'INSERT OR REPLACE INTO shared_snapshot (id, owner_hash, iv, ct, version, updated_at, expires_at) VALUES (1, ?, ?, ?, ?, ?, ?)',
+        ownerHash,
+        body.iv,
+        body.ct,
+        nextVersion,
+        updatedAt,
+        now + SHARE_TTL_MS
+      );
+      return jsonResponse({ roomId, version: nextVersion, updatedAt }, existing ? 200 : 201);
+    }
+
+    // PUT: collaborative update by owner or any link holder
+    const existing = readCurrent();
+    if (!existing) {
+      return jsonResponse({ error: 'not_found' }, 404);
+    }
+    const nextVersion = existing.version + 1;
+    sql.exec(
+      'UPDATE shared_snapshot SET iv = ?, ct = ?, version = ?, updated_at = ?, expires_at = ? WHERE id = 1',
+      body.iv,
+      body.ct,
+      nextVersion,
+      updatedAt,
+      now + SHARE_TTL_MS
+    );
+
+    const senderClientId = typeof body.clientId === 'string' ? body.clientId.trim().slice(0, 64) : '';
+    const senderName = sanitizeName(body.by, 'Someone');
+    const notifyPayload = JSON.stringify({
+      type: 'snapshot_updated',
+      roomId,
+      version: nextVersion,
+      updatedAt,
+      clientId: senderClientId,
+      by: senderName,
+    });
+    for (const ws of this.ctx.getWebSockets()) {
+      const meta = ws.deserializeAttachment() as SocketMeta | null;
+      if (senderClientId && meta?.clientId === senderClientId) continue;
+      this.safeSend(ws, notifyPayload);
+    }
+
+    return jsonResponse({ roomId, version: nextVersion, updatedAt }, 200);
   }
 
   private safeSend(ws: WebSocket, payload: string): void {

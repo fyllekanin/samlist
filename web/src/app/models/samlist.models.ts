@@ -50,6 +50,9 @@ export interface Note {
   driveFileId: string | null;
   driveMd5Checksum?: string | null;
   conflictRemoteMarkdown?: string | null;
+  shareLinkRoomId?: string | null;
+  shareLinkRole?: 'owner' | 'joined' | null;
+  shareLinkRevoked?: boolean;
   updatedAt: number;
 }
 

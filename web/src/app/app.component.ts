@@ -88,8 +88,14 @@ import { SeoService } from './services/seo.service';
           [suggestedEmails]="store.suggestedShareEmails()"
           [readOnly]="note.shareDirection === 'shared_with_me'"
           [error]="store.syncError()"
+          [universalShareEnabled]="note.shareLinkRole !== 'joined'"
+          [shareLinkUrl]="store.getShareLinkUrlForNote(note.id)"
+          [shareLinkBusy]="store.shareLinkBusy()"
           (addEmail)="store.shareNoteWithEmail(note, $event.email, $event.role)"
           (removeEmail)="store.revokeNoteShare(note, $event)"
+          (createShareLink)="store.createOrGetShareLink(note.id)"
+          (resetShareLink)="store.resetShareLink(note.id)"
+          (revokeShareLink)="store.revokeShareLink(note.id)"
           (close)="store.sharingNoteId.set(null)"
         />
       }
@@ -132,6 +138,6 @@ export class AppComponent {
 
   isHomeRoute(): boolean {
     const path = this.router.url.split(/[?#]/)[0];
-    return path === '/' || path === '';
+    return path === '/' || path === '' || path.startsWith('/s/');
   }
 }
