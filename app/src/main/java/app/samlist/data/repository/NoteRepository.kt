@@ -66,7 +66,9 @@ class NoteRepository(
     private val geofenceController: GeofenceSyncController = NoOpGeofenceSyncController,
     private val shareLinkClient: ShareLinkClient? = null,
     private val onLocalChangeTriggerSync: () -> Unit = {},
-    private val onNotesChanged: () -> Unit = {}
+    private val onNotesChanged: () -> Unit = {},
+    /** Someone else's change arrived through a share link (previous → updated), e.g. for change notifications. */
+    private val onRemoteShareUpdate: (previous: NoteEntity, updated: NoteEntity) -> Unit = { _, _ -> }
 ) {
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val widgetToggleMutex = Mutex()
@@ -1489,8 +1491,7 @@ class NoteRepository(
         if (fresh.rawMarkdown != local.rawMarkdown || fresh.title != local.title) return false
         val fallbackType = runCatching { NoteType.valueOf(fresh.type) }.getOrDefault(NoteType.TEXT)
         val parsed = MarkdownNoteParser.parse(target.rawMarkdown, fallbackType = fallbackType)
-        noteDao.upsert(
-            fresh.copy(
+        val updated = fresh.copy(
                 title = target.title,
                 type = parsed.type.name,
                 colorKey = parsed.color.key,
@@ -1503,7 +1504,8 @@ class NoteRepository(
                 },
                 updatedAt = System.currentTimeMillis()
             )
-        )
+        noteDao.upsert(updated)
+        onRemoteShareUpdate(fresh, updated)
         shareOverlays[local.id] = ShareContent(fresh.title, fresh.rawMarkdown) to target
         _shareContentChanged.tryEmit(local.id)
         if (isOwner) triggerBackgroundSyncIfConnected() else onNotesChanged()

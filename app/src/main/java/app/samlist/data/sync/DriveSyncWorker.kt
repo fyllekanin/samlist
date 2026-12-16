@@ -22,7 +22,12 @@ class DriveSyncWorker(
 
     override suspend fun doWork(): Result {
         val app = applicationContext as? SamlistApplication ?: return Result.failure()
-        if (!app.driveSyncGateway.isConnected) return Result.success()
+        if (!app.driveSyncGateway.isConnected) {
+            // No cloud: only lists shared by link (a guest's joined lists) need refreshing
+            runCatching { app.noteRepository.syncAllShareLinks() }
+            SamlistWidgetProvider.requestRefresh(applicationContext)
+            return Result.success()
+        }
 
         val result = app.driveSyncGateway.syncAll()
         if (result.isSuccess) {

@@ -22,6 +22,9 @@ import app.samlist.widget.SamlistWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import app.samlist.data.local.NoteEntity
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -135,21 +138,7 @@ class SamlistApplication : Application() {
             onDataChanged = {
                 SamlistWidgetProvider.requestRefresh(this)
             },
-            onRemoteNoteUpdated = { previous, updated ->
-                if (changeAlertPreferences.isEnabled(updated.id) && !updated.isDeletedLocally) {
-                    val domain = updated.toDomain()
-                    if (domain.isShared && !domain.isArchived) {
-                        val diff = app.samlist.data.reminder.ChangeAlertDiff.compute(
-                            oldRaw = previous.rawMarkdown,
-                            newRaw = updated.rawMarkdown,
-                            type = domain.type
-                        )
-                        if (diff.hasMeaningfulChange) {
-                            NotificationHelper.showSharedListChangedNotification(this, domain, diff)
-                        }
-                    }
-                }
-            }
+            onRemoteNoteUpdated = ::notifyIfWatched
         )
         themePreferences = ThemePreferences(this)
         connectivityMonitor = ConnectivityMonitor(this) {
@@ -171,7 +160,8 @@ class SamlistApplication : Application() {
             },
             onNotesChanged = {
                 SamlistWidgetProvider.requestRefresh(this)
-            }
+            },
+            onRemoteShareUpdate = ::notifyIfWatched
         )
 
         appScope.launch {
@@ -184,9 +174,40 @@ class SamlistApplication : Application() {
             }
             storeGeofenceManager.refreshGeofences()
             if (cloudTokenRouter.accountState.value.isConnected) {
-                DriveSyncScheduler.schedulePeriodicSync(this@SamlistApplication)
                 DriveSyncScheduler.triggerImmediateSync(this@SamlistApplication)
             }
+        }
+        appScope.launch {
+            // Background sync runs while there is anything to sync: a connected cloud, or share links
+            // (guests without a cloud still need joined lists refreshed and change notifications).
+            combine(
+                cloudTokenRouter.accountState,
+                shareLinkClient.ownedLinks,
+                shareLinkClient.joinedLinks
+            ) { account, owned, joined ->
+                account.isConnected || owned.isNotEmpty() || joined.values.any { !it.revoked }
+            }.distinctUntilChanged().collect { needed ->
+                if (needed) {
+                    DriveSyncScheduler.schedulePeriodicSync(this@SamlistApplication)
+                } else {
+                    DriveSyncScheduler.cancelAll(this@SamlistApplication)
+                }
+            }
+        }
+    }
+
+    /** "Notify on changes" (opt-in per list): someone else changed a shared list, via cloud sync or a share link. */
+    private fun notifyIfWatched(previous: NoteEntity, updated: NoteEntity) {
+        if (!changeAlertPreferences.isEnabled(updated.id) || updated.isDeletedLocally) return
+        val domain = updated.toDomain()
+        if (!domain.isShared || domain.isArchived) return
+        val diff = app.samlist.data.reminder.ChangeAlertDiff.compute(
+            oldRaw = previous.rawMarkdown,
+            newRaw = updated.rawMarkdown,
+            type = domain.type
+        )
+        if (diff.hasMeaningfulChange) {
+            NotificationHelper.showSharedListChangedNotification(this, domain, diff)
         }
     }
 }

@@ -127,7 +127,8 @@ class MainActivity : AppCompatActivity() {
                         }
                     },
                     onDisconnectGoogleDrive = {
-                        DriveSyncScheduler.cancelAll(this@MainActivity)
+                        // Background sync is cancelled by SamlistApplication once nothing is left to sync
+                        // (share links keep it running without a cloud)
                         app.cloudTokenRouter.disconnectActive()
                         scope.launch {
                             app.noteRepository.clearDriveMetadataOnDisconnect()
