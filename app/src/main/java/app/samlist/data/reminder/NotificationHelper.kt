@@ -21,7 +21,8 @@ object NotificationHelper {
     const val EXTRA_NOTE_ID = "extra_note_id"
     const val CHANNEL_REMINDERS = "samlist_reminders"
     const val CHANNEL_STORE_ALERTS = "samlist_store_alerts"
-    const val CHANNEL_SHARED_UPDATES = "samlist_shared_updates"
+    private const val LEGACY_CHANNEL_SHARED_UPDATES = "samlist_shared_updates"
+    const val CHANNEL_SHARED_UPDATES = "samlist_shared_updates_v2"
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -33,6 +34,8 @@ object NotificationHelper {
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = context.getString(R.string.notif_channel_reminders_desc)
+            enableVibration(true)
+            lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
         }
 
         val storeChannel = NotificationChannel(
@@ -41,16 +44,21 @@ object NotificationHelper {
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = context.getString(R.string.notif_channel_stores_desc)
+            enableVibration(true)
+            lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
         }
 
         val sharedUpdatesChannel = NotificationChannel(
             CHANNEL_SHARED_UPDATES,
             context.getString(R.string.notif_channel_shared_updates_name),
-            NotificationManager.IMPORTANCE_DEFAULT
+            NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = context.getString(R.string.notif_channel_shared_updates_desc)
+            enableVibration(true)
+            lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
         }
 
+        manager.deleteNotificationChannel(LEGACY_CHANNEL_SHARED_UPDATES)
         manager.createNotificationChannel(reminderChannel)
         manager.createNotificationChannel(storeChannel)
         manager.createNotificationChannel(sharedUpdatesChannel)
@@ -80,7 +88,11 @@ object NotificationHelper {
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setLocalOnly(false)
             .setAutoCancel(true)
             .setContentIntent(createOpenNotePendingIntent(context, note.id))
             .build()
@@ -113,7 +125,11 @@ object NotificationHelper {
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setLocalOnly(false)
             .setAutoCancel(true)
             .setContentIntent(createOpenNotePendingIntent(context, note.id))
             .build()
@@ -164,7 +180,11 @@ object NotificationHelper {
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setLocalOnly(false)
             .setAutoCancel(true)
             .setContentIntent(createOpenNotePendingIntent(context, note.id))
             .build()

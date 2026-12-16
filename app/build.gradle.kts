@@ -14,8 +14,8 @@ android {
         applicationId = "app.samlist"
         minSdk = 26
         targetSdk = 36
-        versionCode = (project.findProperty("samlistVersionCode") as String?)?.toIntOrNull() ?: 10600
-        versionName = (project.findProperty("samlistVersionName") as String?)?.takeIf { it.isNotBlank() } ?: "1.6.0"
+        versionCode = (project.findProperty("samlistVersionCode") as String?)?.toIntOrNull() ?: 10601
+        versionName = (project.findProperty("samlistVersionName") as String?)?.takeIf { it.isNotBlank() } ?: "1.6.1"
 
         val dropboxAppKey = (System.getenv("DROPBOX_APP_KEY") ?: "").replace("\"", "")
         buildConfigField("String", "DROPBOX_APP_KEY", "\"$dropboxAppKey\"")
