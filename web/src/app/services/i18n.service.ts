@@ -300,9 +300,9 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     footerPrivacy: 'Privacy Policy',
     footerTerms: 'Terms of Service',
     footerDownloadAndroid: 'Android (.apk)',
-    footerServerless: '100% serverless · Stored in your Google Drive',
+    footerServerless: '100% serverless · Stored in your Google Drive or Dropbox',
     landingEyebrow: 'Serverless shared lists & notes',
-    landingTitle: 'Shared lists, collections & smart groceries — in your own Google Drive.',
+    landingTitle: 'Shared lists, collections & smart groceries — in your Google Drive or Dropbox.',
     landingSubtitle:
       'Samlist keeps your checklists, bullet lists, and shared collections synced between Web and Android as human-readable Markdown (.md) files. No custom servers, no lock-in.',
     landingDownloadAndroid: 'Download Android (.apk)',
@@ -317,7 +317,7 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
       {
         icon: '📁',
         title: 'Shared Collections',
-        body: 'Group related lists (e.g. Skiing 2026) into a Google Drive folder and share the whole trip in one tap.',
+        body: 'Group related lists (e.g. Skiing 2026) into a cloud folder and share the whole trip in one tap.',
       },
       {
         icon: '🛒',
@@ -327,12 +327,12 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
       {
         icon: '🔒',
         title: 'Your data stays yours',
-        body: 'Zero developer servers or tracking. Every list is a plain .md file living directly inside your own Google Drive.',
+        body: 'Zero developer servers or tracking. Every list is a plain .md file living directly inside your own Google Drive or Dropbox.',
       },
     ],
-    landingDriveTitle: 'Why does Samlist request Google Drive access?',
+    landingDriveTitle: 'Why does Samlist connect to Google Drive or Dropbox?',
     landingDriveBody:
-      'Because Samlist has no backend server, your browser and Android app talk directly to Google Drive using the privacy-focused drive.file scope — Samlist can only access the lists you create in Samlist or explicitly pick, never the rest of your Google Drive.',
+      'Because Samlist has no backend server, your browser and Android app talk directly to your chosen cloud storage. On Google Drive, Samlist uses the privacy-focused drive.file scope so it can only access lists you create or explicitly pick. On Dropbox, everything lives neatly inside your /Samlist folder.',
     landingPrivacyLink: 'Read our Privacy Policy',
     privacyTitle: 'Privacy Policy',
     privacyUpdated: 'Last updated: December 2026',
@@ -553,9 +553,9 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     footerPrivacy: 'Integritetspolicy',
     footerTerms: 'Användarvillkor',
     footerDownloadAndroid: 'Android (.apk)',
-    footerServerless: '100 % serverlös · Lagras i din Google Drive',
+    footerServerless: '100 % serverlös · Lagras i din Google Drive eller Dropbox',
     landingEyebrow: 'Serverlösa delade listor & anteckningar',
-    landingTitle: 'Delade listor, samlingar & smarta inköp — direkt i din egen Google Drive.',
+    landingTitle: 'Delade listor, samlingar & smarta inköp — i din Google Drive eller Dropbox.',
     landingSubtitle:
       'Samlist synkar checklistor, punktlistor och delade samlingar mellan webben och Android som vanliga läsbara Markdown-filer (.md). Inga egna servrar, ingen inlåsning.',
     landingDownloadAndroid: 'Ladda ner Android (.apk)',
@@ -570,7 +570,7 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
       {
         icon: '📁',
         title: 'Delade samlingar',
-        body: 'Samla flera listor (t.ex. Skidresa 2026) i en Google Drive-mapp och dela hela resan på en gång.',
+        body: 'Samla flera listor (t.ex. Skidresa 2026) i en molnmapp och dela hela resan på en gång.',
       },
       {
         icon: '🛒',
@@ -580,12 +580,12 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
       {
         icon: '🔒',
         title: 'Din data stannar hos dig',
-        body: 'Inga utvecklarservrar eller spårning. Varje lista är en vanlig .md-fil i din egen Google Drive.',
+        body: 'Inga utvecklarservrar eller spårning. Varje lista är en vanlig .md-fil i din egen Google Drive eller Dropbox.',
       },
     ],
-    landingDriveTitle: 'Varför ber Samlist om åtkomst till Google Drive?',
+    landingDriveTitle: 'Varför ansluter Samlist till Google Drive eller Dropbox?',
     landingDriveBody:
-      'Eftersom Samlist saknar egen server pratar webbläsaren och Android-appen direkt med Google Drive via det integritetsvänliga behörighetsområdet drive.file — Samlist kommer bara åt listor du skapar i Samlist eller uttryckligen väljer själv, aldrig resten av din Google Drive.',
+      'Eftersom Samlist saknar egen server pratar webbläsaren och Android-appen direkt med din valda molntjänst. På Google Drive används det integritetsvänliga behörighetsområdet drive.file så att appen bara kommer åt listor du skapar eller väljer själv. På Dropbox sparas allt prydligt i mappen /Samlist.',
     landingPrivacyLink: 'Läs vår integritetspolicy',
     privacyTitle: 'Integritetspolicy',
     privacyUpdated: 'Senast uppdaterad: december 2026',

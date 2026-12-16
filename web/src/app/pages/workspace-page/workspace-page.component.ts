@@ -80,7 +80,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               type="button"
               class="nx-icon-btn"
               [disabled]="store.syncing()"
-              [title]="(store.driveUser()?.emailAddress || '') + ' · ' + i18n.t().syncNow"
+              [title]="store.providerDisplayName() + ' · ' + (store.driveUser()?.emailAddress || '') + ' · ' + i18n.t().syncNow"
               [attr.aria-label]="i18n.t().syncNow"
               (click)="store.refreshDrive()"
             >
@@ -108,6 +108,9 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                 <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
               </svg>
               <span>{{ i18n.t().connectDrive }}</span>
+            </button>
+            <button type="button" class="nx-mini-pill nx-desktop-only" [disabled]="store.syncing()" (click)="store.connectDropbox()">
+              Dropbox
             </button>
           }
 
