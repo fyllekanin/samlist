@@ -29,49 +29,53 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
             </div>
           }
           @if (universalShareEnabled() && !readOnly()) {
-            <div style="padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-alt, rgba(128,128,128,0.06)); display: flex; flex-direction: column; gap: 8px;">
+            <div data-testid="share-link-section" style="padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-alt, rgba(128,128,128,0.06)); display: flex; flex-direction: column; gap: 8px;">
               <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
                 <strong style="font-size: 0.9rem;">
-                  🔗 {{ i18n.lang() === 'sv' ? 'Dela via krypterad länk' : 'Universal Share Link (E2E)' }}
+                  🔗 {{ i18n.t().shareLinkTitle }}
                 </strong>
                 @if (shareLinkUrl()) {
                   <span class="pill" style="font-size: 0.72rem; padding: 2px 8px; background: rgba(34, 197, 94, 0.16); color: #16a34a;">
-                    {{ i18n.lang() === 'sv' ? 'Aktiv' : 'Active' }}
+                    {{ i18n.t().shareLinkActive }}
                   </span>
                 }
               </div>
               <p class="muted" style="margin: 0; font-size: 0.8rem;">
-                {{ i18n.lang() === 'sv'
-                  ? 'Fungerar mellan Google Drive, Dropbox och gäster — krypterad ände-till-ände.'
-                  : 'Works across Google Drive, Dropbox & guests — end-to-end encrypted.' }}
+                {{ i18n.t().shareLinkDesc }}
               </p>
               @if (shareLinkUrl(); as url) {
                 <input
                   type="text"
                   class="input-field"
+                  data-testid="share-link-url"
                   readonly
                   [value]="url"
                   (focus)="$any($event.target).select()"
                   style="font-size: 0.78rem; font-family: monospace;"
                 />
                 <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                  <button type="button" class="btn btn-primary" style="flex: 1;" [disabled]="shareLinkBusy()" (click)="copyUniversalLink(url)">
+                  <button type="button" class="btn btn-primary" style="flex: 1;" data-testid="share-link-copy" [disabled]="shareLinkBusy()" (click)="copyUniversalLink(url)">
                     {{ universalCopied()
-                      ? (i18n.lang() === 'sv' ? '✓ Kopierad!' : '✓ Copied!')
-                      : (i18n.lang() === 'sv' ? 'Kopiera länk' : 'Copy link') }}
+                      ? (i18n.t().linkCopied)
+                      : (i18n.t().copyLink) }}
                   </button>
-                  <button type="button" class="btn" [disabled]="shareLinkBusy()" (click)="confirmResetLink()">
-                    {{ i18n.lang() === 'sv' ? 'Ny länk' : 'Reset link' }}
+                  @if (canNativeShare) {
+                    <button type="button" class="btn" data-testid="share-link-send" [disabled]="shareLinkBusy()" (click)="sendLink(url)">
+                      {{ i18n.t().sendLink }}
+                    </button>
+                  }
+                  <button type="button" class="btn" data-testid="share-link-reset" [disabled]="shareLinkBusy()" (click)="confirmResetLink()">
+                    {{ i18n.t().resetLink }}
                   </button>
-                  <button type="button" class="btn" style="color: #dc2626;" [disabled]="shareLinkBusy()" (click)="confirmRevokeLink()">
-                    {{ i18n.lang() === 'sv' ? 'Sluta dela' : 'Stop sharing' }}
+                  <button type="button" class="btn" style="color: #dc2626;" data-testid="share-link-revoke" [disabled]="shareLinkBusy()" (click)="confirmRevokeLink()">
+                    {{ i18n.t().stopSharing }}
                   </button>
                 </div>
               } @else {
-                <button type="button" class="btn btn-primary" [disabled]="shareLinkBusy()" (click)="createShareLink.emit()">
+                <button type="button" class="btn btn-primary" data-testid="share-link-create" [disabled]="shareLinkBusy()" (click)="createShareLink.emit()">
                   {{ shareLinkBusy()
-                    ? (i18n.lang() === 'sv' ? 'Skapar länk…' : 'Creating link…')
-                    : (i18n.lang() === 'sv' ? 'Skapa delningslänk' : 'Create share link') }}
+                    ? (i18n.t().creatingLink)
+                    : (i18n.t().createShareLink) }}
                 </button>
               }
             </div>
@@ -80,6 +84,12 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
             <p class="muted" style="margin: 0;">{{ hint() }}</p>
           }
           @if (!readOnly()) {
+            @if (universalShareEnabled()) {
+              <strong style="font-size: 0.9rem; margin-top: 4px;">✉ {{ i18n.t().inviteByEmailTitle }}</strong>
+            }
+            <p class="muted" style="margin: 0; font-size: 0.8rem;" data-testid="share-email-provider-note">
+              {{ emailProvider() ? i18n.t().inviteByEmailProviderNote(emailProvider()!) : i18n.t().inviteByEmailNotConnected }}
+            </p>
             <div style="display: flex; gap: 6px;">
               <button
                 type="button"
@@ -105,6 +115,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
                 type="email"
                 class="input-field"
                 name="email"
+                data-testid="share-email-input"
                 [ngModel]="email()"
                 (ngModelChange)="email.set($event)"
                 [placeholder]="i18n.t().emailPlaceholder"
@@ -151,7 +162,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
               }
             </div>
             <button type="button" class="btn" style="margin-top: 6px;" (click)="copyInvite()">
-              🔗 {{ copied() ? i18n.t().inviteLinkCopied : (copyFailed() ? (i18n.lang() === 'sv' ? 'Kunde inte kopiera länk' : 'Could not copy link') : i18n.t().copyInviteLink) }}
+              🔗 {{ copied() ? i18n.t().inviteLinkCopied : (copyFailed() ? (i18n.t().couldNotCopyLink) : i18n.t().copyInviteLink) }}
             </button>
           }
         </div>
@@ -170,6 +181,10 @@ export class ShareModalComponent {
   readonly universalShareEnabled = input(false);
   readonly shareLinkUrl = input<string | null>(null);
   readonly shareLinkBusy = input(false);
+  /** Display name of the connected cloud (email invites use its native sharing), or null when not connected. */
+  readonly emailProvider = input<string | null>(null);
+  /** Title of the list being shared, used by the system share sheet. */
+  readonly listTitle = input<string>('');
 
   readonly addEmail = output<{ email: string; role: 'writer' | 'reader' }>();
   readonly removeEmail = output<string>();
@@ -209,29 +224,33 @@ export class ShareModalComponent {
   }
 
   confirmRemove(addr: string): void {
-    const msg = this.i18n.lang() === 'sv'
-      ? `Ta bort delning för ${addr}?`
-      : `Remove sharing access for ${addr}?`;
+    const msg = this.i18n.t().confirmRemoveAccess(addr);
     if (window.confirm(msg)) {
       this.removeEmail.emit(addr);
     }
   }
 
   confirmResetLink(): void {
-    const msg = this.i18n.lang() === 'sv'
-      ? 'Skapa en ny länk? Den gamla länken slutar fungera direkt för alla som har den.'
-      : 'Generate a new link? The old link will immediately stop working for everyone who has it.';
+    const msg = this.i18n.t().confirmResetLink;
     if (window.confirm(msg)) {
       this.resetShareLink.emit();
     }
   }
 
   confirmRevokeLink(): void {
-    const msg = this.i18n.lang() === 'sv'
-      ? 'Sluta dela via länk? Alla som öppnat länken tappar direkt åtkomst till uppdateringar.'
-      : 'Stop sharing this link? Everyone with the link will immediately lose access.';
+    const msg = this.i18n.t().confirmStopSharingLink;
     if (window.confirm(msg)) {
       this.revokeShareLink.emit();
+    }
+  }
+
+  readonly canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+  async sendLink(url: string): Promise<void> {
+    try {
+      await navigator.share({ title: this.listTitle() || undefined, url });
+    } catch {
+      // Dismissed by the user, or not allowed here: nothing to do.
     }
   }
 

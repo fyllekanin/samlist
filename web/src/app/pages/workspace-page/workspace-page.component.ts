@@ -24,6 +24,8 @@ import {
 } from '../../utils/grocery.util';
 import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../../utils/markdown.util';
 
+const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v1';
+
 @Component({
   selector: 'sl-workspace-page',
   standalone: true,
@@ -49,7 +51,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                 <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/>
                 </svg>
-                {{ i18n.lang() === 'sv' ? 'Fokusvy' : 'Focus' }}
+                {{ i18n.t().viewFocus }}
               </button>
               <button
                 type="button"
@@ -61,7 +63,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                   <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
                   <rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
                 </svg>
-                {{ i18n.lang() === 'sv' ? 'Översikt' : 'Board' }}
+                {{ i18n.t().viewBoard }}
               </button>
             </div>
           }
@@ -136,8 +138,8 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
             class="nx-icon-btn nx-lang-btn"
             [value]="i18n.lang()"
             (change)="i18n.setLang($any($event.target).value)"
-            [title]="i18n.lang() === 'sv' ? 'Byt språk' : 'Change language'"
-            [attr.aria-label]="i18n.lang() === 'sv' ? 'Byt språk' : 'Change language'"
+            [title]="i18n.t().changeLanguage"
+            [attr.aria-label]="i18n.t().changeLanguage"
             style="text-align: center; appearance: none; -webkit-appearance: none; padding: 0 8px;"
           >
             @for (opt of i18n.supportedLangs; track opt.code) {
@@ -274,7 +276,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                 [ngModel]="quickDraft()"
                 (ngModelChange)="quickDraft.set($event)"
                 (paste)="onQuickCapturePaste($event, qNote)"
-                [placeholder]="(i18n.lang() === 'sv' ? 'Snabblägg i ' : 'Quick add to ') + (qNote.title || i18n.t().types[qNote.type]) + '…'"
+                [placeholder]="i18n.t().quickAddTo(qNote.title || i18n.t().types[qNote.type])"
               />
               @if (quickDraft().trim().length > 0) {
                 <button type="submit" class="nx-qc-add" [title]="i18n.t().add">
@@ -320,7 +322,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
 
           <!-- Collections Strip -->
           @if (filteredCollections().length > 0) {
-            <div class="nx-section-label">{{ i18n.lang() === 'sv' ? 'SAMLINGAR' : 'COLLECTIONS' }}</div>
+            <div class="nx-section-label">{{ i18n.t().sectionCollections }}</div>
             <div class="nx-col-list">
               @for (col of filteredCollections(); track col.id) {
                 <div class="nx-col-row" [class.active]="selectedCollectionId() === col.id" (click)="toggleCollectionFilter(col.id)">
@@ -356,7 +358,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               <div class="nx-col-manage-top">
                 <strong class="nx-col-manage-title">{{ activeCol.title }}</strong>
                 <button type="button" class="nx-text-btn" (click)="selectedCollectionId.set(null)">
-                  {{ i18n.lang() === 'sv' ? 'Visa alla' : 'Show all' }}
+                  {{ i18n.t().showAll }}
                 </button>
               </div>
               @if (activeCol.canEdit !== false && activeCol.shareDirection !== 'shared_with_me') {
@@ -392,7 +394,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
           } @else {
             <div class="nx-section-row">
               <span class="nx-section-label">
-                {{ i18n.lang() === 'sv' ? 'LISTOR & ANTECKNINGAR' : 'LISTS & NOTES' }}
+                {{ i18n.t().sectionListsNotes }}
               </span>
             </div>
           }
@@ -460,7 +462,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                 <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;">
                   @if (search().trim()) {
                     <button type="button" class="nx-mini-pill" (click)="search.set('')">
-                      {{ i18n.lang() === 'sv' ? 'Rensa sökning' : 'Clear search' }}
+                      {{ i18n.t().clearSearch }}
                     </button>
                   } @else if (filterMode() === 'shared' && store.isConnected()) {
                     <button type="button" class="nx-pill-cta nx-pill-sm" (click)="store.importSharedFromDrive()">
@@ -506,7 +508,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
                 <path d="M12 5v14M5 12h14"/>
               </svg>
-              {{ selectedCollection() ? i18n.t().newList : (i18n.lang() === 'sv' ? 'Ny lista eller samling' : 'New list or collection') }}
+              {{ selectedCollection() ? i18n.t().newList : (i18n.t().newListOrCollection) }}
             </button>
             <div class="nx-foot-links">
               @if (store.notes().length > 0) {
@@ -532,16 +534,16 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                 <div>
                   <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                     <h1 class="nx-board-title">
-                      {{ selectedCollection()?.title || (filterMode() === 'shared' ? i18n.t().tabShared : (i18n.lang() === 'sv' ? 'Alla dina listor' : 'All your lists')) }}
+                      {{ selectedCollection()?.title || (filterMode() === 'shared' ? i18n.t().tabShared : (i18n.t().allYourLists)) }}
                     </h1>
                     @if (selectedCollection()) {
                       <button type="button" class="nx-chip" (click)="selectedCollectionId.set(null)">
-                        ✕ {{ i18n.lang() === 'sv' ? 'Visa alla' : 'Show all' }}
+                        ✕ {{ i18n.t().showAll }}
                       </button>
                     }
                   </div>
                   <p class="nx-board-sub">
-                    {{ i18n.lang() === 'sv' ? 'Klicka på en lista för fokusläge, eller bocka av direkt på kortet.' : 'Click any list to focus, or tick items straight on the card.' }}
+                    {{ i18n.t().boardHint }}
                   </p>
                 </div>
                 <div class="nx-board-controls">
@@ -730,8 +732,8 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                     class="nx-icon-btn"
                     [class.active]="note.isPinned"
                     (click)="store.toggleNotePin(note)"
-                    [title]="note.isPinned ? (i18n.lang() === 'sv' ? 'Lossa' : 'Unpin') : (i18n.lang() === 'sv' ? 'Fäst' : 'Pin')"
-                    [attr.aria-label]="note.isPinned ? (i18n.lang() === 'sv' ? 'Lossa' : 'Unpin') : (i18n.lang() === 'sv' ? 'Fäst' : 'Pin')"
+                    [title]="note.isPinned ? (i18n.t().unpin) : (i18n.t().pin)"
+                    [attr.aria-label]="note.isPinned ? (i18n.t().unpin) : (i18n.t().pin)"
                   >
                     <svg class="nx-ic" viewBox="0 0 24 24" [attr.fill]="note.isPinned ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
@@ -744,7 +746,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                       style="color: #dc2626;"
                       (click)="onLeaveSharedLink(note)"
                     >
-                      {{ i18n.lang() === 'sv' ? 'Lämna lista' : 'Leave list' }}
+                      {{ i18n.t().leaveList }}
                     </button>
                   } @else {
                     <button type="button" class="nx-share-btn" (click)="store.sharingNoteId.set(note.id)">
@@ -775,16 +777,25 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               @if (note.shareLinkRevoked) {
                 <div class="nx-banner nx-banner-danger">
                   <span>
-                    {{ i18n.lang() === 'sv'
-                      ? 'Ägaren har slutat dela den här listan.'
-                      : 'The owner stopped sharing this list.' }}
+                    {{ i18n.t().ownerStoppedSharing }}
                   </span>
                   <button type="button" class="nx-mini-pill" (click)="store.leaveJoinedShareLink(note.id)">
-                    {{ i18n.lang() === 'sv' ? 'Ta bort' : 'Remove' }}
+                    {{ i18n.t().remove }}
                   </button>
                 </div>
               } @else if (note.canEdit === false) {
                 <div class="nx-banner">{{ i18n.t().viewOnlyBanner }}</div>
+              }
+              @if (note.shareLinkRole === 'joined' && !note.shareLinkRevoked && !store.isConnected() && !guestCloudPromptDismissed()) {
+                <div class="nx-banner" data-testid="guest-connect-cloud-banner">
+                  <span>{{ i18n.t().guestJoinedLocalOnly }}</span>
+                  <button type="button" class="nx-pill-cta nx-pill-sm" data-testid="guest-connect-cloud" (click)="cloudModalOpen.set(true)">
+                    {{ i18n.t().connectCloud }}
+                  </button>
+                  <button type="button" class="nx-mini-pill" (click)="dismissGuestCloudPrompt()">
+                    {{ i18n.t().dismiss }}
+                  </button>
+                </div>
               }
               @if (note.parsed.isArchived) {
                 <div class="nx-banner">
@@ -825,7 +836,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                 <div class="nx-settings-drawer">
                   @if (note.canEdit !== false) {
                     <div class="nx-settings-row">
-                      <span class="nx-settings-lbl">{{ i18n.lang() === 'sv' ? 'Färg' : 'Color' }}</span>
+                      <span class="nx-settings-lbl">{{ i18n.t().colorLabel }}</span>
                       <div class="nx-dot-row">
                         @for (c of allColors; track c) {
                           <button
@@ -922,7 +933,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                       </button>
                     }
                     <button type="button" class="nx-mini-pill" (click)="showAdvancedSettings.set(!showAdvancedSettings())">
-                      {{ i18n.lang() === 'sv' ? 'Avancerat' : 'Advanced' }} {{ showAdvancedSettings() ? '▾' : '▸' }}
+                      {{ i18n.t().advanced }} {{ showAdvancedSettings() ? '▾' : '▸' }}
                     </button>
                     @if (showAdvancedSettings()) {
                       <button type="button" class="nx-mini-pill" (click)="toggleRawMode(note)">{{ i18n.t().rawMd }}</button>
@@ -953,8 +964,8 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                   @if (findQuery().trim().length > 0) {
                     <span class="nx-nav-count">{{ i18n.t().findMatches(findMatchCount(note)) }}</span>
                     @if (note.type === 'text' && findMatchCount(note) > 0) {
-                      <button type="button" class="nx-clear-btn" (click)="jumpTextMatch(note, -1)" [title]="i18n.lang() === 'sv' ? 'Föregående' : 'Previous'" [attr.aria-label]="i18n.lang() === 'sv' ? 'Föregående träff' : 'Previous match'">‹</button>
-                      <button type="button" class="nx-clear-btn" (click)="jumpTextMatch(note, 1)" [title]="i18n.lang() === 'sv' ? 'Nästa' : 'Next'" [attr.aria-label]="i18n.lang() === 'sv' ? 'Nästa träff' : 'Next match'">›</button>
+                      <button type="button" class="nx-clear-btn" (click)="jumpTextMatch(note, -1)" [title]="i18n.t().previous" [attr.aria-label]="i18n.t().previousMatch">‹</button>
+                      <button type="button" class="nx-clear-btn" (click)="jumpTextMatch(note, 1)" [title]="i18n.t().next" [attr.aria-label]="i18n.t().nextMatch">›</button>
                     }
                   }
                   <button type="button" class="nx-clear-btn" [title]="i18n.t().close" [attr.aria-label]="i18n.t().close" (click)="toggleFind()">✕</button>
@@ -1106,8 +1117,8 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                           <span class="nx-avatar-mini">{{ peerName[0].toUpperCase() }}</span>
                         }
                         @if (note.canEdit !== false && !findQuery().trim() && uncheckedFor(note).length > 1) {
-                          <button type="button" class="nx-row-move" [disabled]="idx === 0" (mousedown)="$event.preventDefault()" (click)="moveItem(note, item.id, -1)" [title]="i18n.lang() === 'sv' ? 'Flytta upp' : 'Move up'">↑</button>
-                          <button type="button" class="nx-row-move" [disabled]="last" (mousedown)="$event.preventDefault()" (click)="moveItem(note, item.id, 1)" [title]="i18n.lang() === 'sv' ? 'Flytta ner' : 'Move down'">↓</button>
+                          <button type="button" class="nx-row-move" [disabled]="idx === 0" (mousedown)="$event.preventDefault()" (click)="moveItem(note, item.id, -1)" [title]="i18n.t().moveUp">↑</button>
+                          <button type="button" class="nx-row-move" [disabled]="last" (mousedown)="$event.preventDefault()" (click)="moveItem(note, item.id, 1)" [title]="i18n.t().moveDown">↓</button>
                         }
                         @if (note.canEdit !== false) {
                           <button type="button" class="nx-row-del" [title]="i18n.t().delete" (mousedown)="$event.preventDefault()" (click)="removeItem(note, item.id)">✕</button>
@@ -1186,7 +1197,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
           } @else {
             <div class="nx-canvas-empty">
               <img src="/icon.svg" alt="" style="width: 56px; height: 56px; opacity: 0.85;" />
-              <h2>{{ i18n.lang() === 'sv' ? 'Välj eller skapa en lista' : 'Select or create a list' }}</h2>
+              <h2>{{ i18n.t().selectOrCreateList }}</h2>
               <button type="button" class="nx-pill-cta" (click)="showNewSheet.set(true)">+ {{ i18n.t().newBtn }}</button>
             </div>
           }
@@ -1252,7 +1263,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px;">
                 <button type="button" class="btn" (click)="collectionDialog.set(null)">{{ i18n.t().close }}</button>
                 <button type="submit" class="btn btn-primary" [disabled]="!collectionDialogTitle().trim()">
-                  {{ dlg.mode === 'create' ? i18n.t().add : (i18n.lang() === 'sv' ? 'Spara' : 'Save') }}
+                  {{ dlg.mode === 'create' ? i18n.t().add : (i18n.t().save) }}
                 </button>
               </div>
             </form>
@@ -1299,7 +1310,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
           >
             <div class="modal-header modal-header-nowrap">
               <strong style="flex: 1;">
-                {{ i18n.lang() === 'sv' ? 'Molnlagring & delade länkar' : 'Cloud Storage & Shared Links' }}
+                {{ i18n.t().cloudModalTitle }}
               </strong>
               <button type="button" class="btn btn-icon" (click)="cloudModalOpen.set(false)">✕</button>
             </div>
@@ -1309,7 +1320,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                   <div style="display: flex; align-items: center; justify-content: space-between;">
                     <strong>{{ store.providerDisplayName() }}</strong>
                     <span class="pill" style="font-size: 0.72rem; padding: 2px 8px; background: rgba(34, 197, 94, 0.16); color: #16a34a;">
-                      {{ i18n.lang() === 'sv' ? 'Ansluten' : 'Connected' }}
+                      {{ i18n.t().connected }}
                     </span>
                   </div>
                   @if (store.driveUser()?.emailAddress) {
@@ -1326,9 +1337,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                 </div>
               } @else {
                 <p class="muted" style="margin: 0; font-size: 0.88rem;">
-                  {{ i18n.lang() === 'sv'
-                    ? 'Välj var dina listor ska lagras som vanliga Markdown-filer (.md). Du kan dela listor via länk med alla, oavsett molntjänst.'
-                    : 'Choose where your lists are stored as plain Markdown (.md) files. You can share lists via link with anyone, regardless of cloud.' }}
+                  {{ i18n.t().cloudChooserIntro }}
                 </p>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                   <button
@@ -1340,7 +1349,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                   >
                     <strong>Google Drive</strong>
                     <span style="font-size: 0.74rem; opacity: 0.88; font-weight: 400;">
-                      {{ i18n.lang() === 'sv' ? 'Bäst för Gmail / Android' : 'Best for Gmail / Android' }}
+                      {{ i18n.t().providerDriveHint }}
                     </span>
                   </button>
                   <button
@@ -1352,7 +1361,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                   >
                     <strong>Dropbox</strong>
                     <span style="font-size: 0.74rem; opacity: 0.75; font-weight: 400;">
-                      {{ i18n.lang() === 'sv' ? 'Sparas i /Samlist' : 'Saved in /Samlist' }}
+                      {{ i18n.t().providerDropboxHint }}
                     </span>
                   </button>
                 </div>
@@ -1360,7 +1369,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
 
               <div style="border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 8px;">
                 <strong style="font-size: 0.88rem;">
-                  🔗 {{ i18n.lang() === 'sv' ? 'Öppna en delad länk' : 'Join a shared link' }}
+                  🔗 {{ i18n.t().joinSharedLinkTitle }}
                 </strong>
                 <div style="display: flex; gap: 8px;">
                   <input
@@ -1376,7 +1385,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                     [disabled]="!joinLinkInput().trim() || store.syncing()"
                     (click)="onJoinSharedLink()"
                   >
-                    {{ i18n.lang() === 'sv' ? 'Öppna' : 'Join' }}
+                    {{ i18n.t().join }}
                   </button>
                 </div>
               </div>
@@ -1927,7 +1936,7 @@ export class WorkspacePageComponent {
 
   sidebarEmptyMessage(): string {
     if (this.search().trim()) {
-      return this.i18n.lang() === 'sv' ? 'Inga listor matchade din sökning.' : 'No lists matched your search.';
+      return this.i18n.t().noListsMatchedSearch;
     }
     if (this.selectedCollection()) {
       return this.i18n.t().emptyCollection;
@@ -2001,6 +2010,12 @@ export class WorkspacePageComponent {
   }
 
   readonly cloudModalOpen = signal(false);
+  readonly guestCloudPromptDismissed = signal(localStorage.getItem(GUEST_CLOUD_PROMPT_DISMISSED_KEY) === '1');
+
+  dismissGuestCloudPrompt(): void {
+    localStorage.setItem(GUEST_CLOUD_PROMPT_DISMISSED_KEY, '1');
+    this.guestCloudPromptDismissed.set(true);
+  }
   readonly joinLinkInput = signal('');
 
   async onJoinSharedLink(): Promise<void> {
@@ -2015,9 +2030,7 @@ export class WorkspacePageComponent {
 
   onLeaveSharedLink(note: Note): void {
     const msg =
-      this.i18n.lang() === 'sv'
-        ? `Lämna "${note.title}"? Listan tas bort från din enhet men finns kvar hos ägaren.`
-        : `Leave "${note.title}"? It will be removed from your device while staying intact for the owner.`;
+      this.i18n.t().confirmLeaveList(note.title);
     if (window.confirm(msg)) {
       this.store.leaveJoinedShareLink(note.id);
     }
@@ -2061,11 +2074,11 @@ export class WorkspacePageComponent {
 
   compactPreview(note: Note): string {
     if (note.type === 'text') {
-      return note.parsed.plainText.trim().split('\n')[0] || (this.i18n.lang() === 'sv' ? 'Tom anteckning' : 'Empty note');
+      return note.parsed.plainText.trim().split('\n')[0] || (this.i18n.t().emptyNote);
     }
     const active = note.parsed.items.filter((i) => !i.isChecked).map((i) => i.text);
     if (active.length === 0) {
-      return note.parsed.items.length > 0 ? this.i18n.t().allDoneTitle : (this.i18n.lang() === 'sv' ? 'Tom lista' : 'Empty list');
+      return note.parsed.items.length > 0 ? this.i18n.t().allDoneTitle : (this.i18n.t().emptyList);
     }
     return active.slice(0, 3).join(' · ');
   }
@@ -2376,7 +2389,7 @@ export class WorkspacePageComponent {
     if (addedCount > 0) {
       this.commitNote(note, { items: next }, true);
       const openOpts = showOpenAction && (note.id !== this.selectedNote()?.id || (this.isMobileViewport() && !this.mobileEditorOpen()))
-        ? { actionLabel: this.i18n.lang() === 'sv' ? 'Öppna' : 'Open', onAction: () => this.openNote(note.id) }
+        ? { actionLabel: this.i18n.t().open, onAction: () => this.openNote(note.id) }
         : {};
       if (lines.length > 1) {
         this.showToast(this.i18n.t().itemsPasted(addedCount), openOpts);
@@ -2384,7 +2397,7 @@ export class WorkspacePageComponent {
         this.showToast(this.i18n.t().uncheckedReadded(uncheckedName), openOpts);
       } else if (showOpenAction) {
         this.showToast(
-          `${this.i18n.lang() === 'sv' ? 'Lade till i' : 'Added to'} ${note.title || this.i18n.t().types[note.type]}`,
+          this.i18n.t().addedTo(note.title || this.i18n.t().types[note.type]),
           openOpts
         );
       }
@@ -2464,7 +2477,7 @@ export class WorkspacePageComponent {
     this.commitNote(note, { items: next }, true);
     const noteId = note.id;
     this.showToast(
-      this.i18n.lang() === 'sv' ? 'Alla rader avmarkerades' : 'All items unchecked',
+      this.i18n.t().allItemsUnchecked,
       {
         actionLabel: this.i18n.t().undo,
         onAction: () => {
@@ -2623,9 +2636,7 @@ export class WorkspacePageComponent {
     if (note.canEdit === false || note.type === nextType) return;
     if (note.type === 'checklist' && note.parsed.items.some((i) => i.isChecked)) {
       const msg =
-        this.i18n.lang() === 'sv'
-          ? 'Avbockade rader tappar sin bockmarkering när du byter listtyp. Fortsätta?'
-          : 'Checked items will lose their checkmarks when changing list type. Continue?';
+        this.i18n.t().confirmTypeChangeLosesChecks;
       if (!window.confirm(msg)) return;
     }
     let nextPlain = note.parsed.plainText;
@@ -2696,7 +2707,7 @@ export class WorkspacePageComponent {
       this.selectedNoteId.set(null);
       if (this.mobileEditorOpen()) this.closeMobileEditor();
       this.showToast(
-        this.i18n.lang() === 'sv' ? 'Listan arkiverades' : 'List archived',
+        this.i18n.t().listArchived,
         {
           actionLabel: this.i18n.t().undo,
           onAction: () => {
@@ -2710,7 +2721,7 @@ export class WorkspacePageComponent {
         }
       );
     } else {
-      this.showToast(this.i18n.lang() === 'sv' ? 'Listan återställdes' : 'List restored');
+      this.showToast(this.i18n.t().listRestored);
     }
   }
 

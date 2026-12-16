@@ -25,6 +25,76 @@ export interface Translations {
   searchPlaceholder: string;
   connectDrive: string;
   connectCloud: string;
+  viewFocus: string;
+  viewBoard: string;
+  changeLanguage: string;
+  quickAddTo: (title: string) => string;
+  sectionCollections: string;
+  showAll: string;
+  sectionListsNotes: string;
+  clearSearch: string;
+  newListOrCollection: string;
+  allYourLists: string;
+  boardHint: string;
+  pin: string;
+  unpin: string;
+  leaveList: string;
+  ownerStoppedSharing: string;
+  remove: string;
+  colorLabel: string;
+  advanced: string;
+  previous: string;
+  previousMatch: string;
+  next: string;
+  nextMatch: string;
+  moveUp: string;
+  moveDown: string;
+  selectOrCreateList: string;
+  save: string;
+  noListsMatchedSearch: string;
+  confirmLeaveList: (title: string) => string;
+  emptyNote: string;
+  emptyList: string;
+  open: string;
+  addedTo: (title: string) => string;
+  allItemsUnchecked: string;
+  confirmTypeChangeLosesChecks: string;
+  listArchived: string;
+  listRestored: string;
+  cloudModalTitle: string;
+  connected: string;
+  cloudChooserIntro: string;
+  providerDriveHint: string;
+  providerDropboxHint: string;
+  joinSharedLinkTitle: string;
+  join: string;
+  shareLinkTitle: string;
+  shareLinkActive: string;
+  shareLinkDesc: string;
+  linkCopied: string;
+  copyLink: string;
+  sendLink: string;
+  resetLink: string;
+  stopSharing: string;
+  creatingLink: string;
+  createShareLink: string;
+  couldNotCopyLink: string;
+  confirmRemoveAccess: (email: string) => string;
+  confirmResetLink: string;
+  confirmStopSharingLink: string;
+  inviteByEmailTitle: string;
+  inviteByEmailProviderNote: (provider: string) => string;
+  inviteByEmailNotConnected: string;
+  guestJoinedLocalOnly: string;
+  dismiss: string;
+  invalidShareLink: string;
+  sharedListGone: string;
+  cloudSessionExpired: (provider: string) => string;
+  cloudUnreachable: (provider: string) => string;
+  cloudSignInCancelled: (provider: string) => string;
+  cloudNoPermission: (provider: string) => string;
+  cloudItemNotFound: (provider: string) => string;
+  syncFailed: string;
   syncNow: string;
   disconnect: string;
   newBtn: string;
@@ -177,6 +247,76 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     searchPlaceholder: 'Search lists, items, people…',
     connectDrive: 'Connect Drive',
     connectCloud: 'Connect cloud',
+    viewFocus: 'Focus',
+    viewBoard: 'Board',
+    changeLanguage: 'Change language',
+    quickAddTo: (title) => `Quick add to ${title}…`,
+    sectionCollections: 'COLLECTIONS',
+    showAll: 'Show all',
+    sectionListsNotes: 'LISTS & NOTES',
+    clearSearch: 'Clear search',
+    newListOrCollection: 'New list or collection',
+    allYourLists: 'All your lists',
+    boardHint: 'Click any list to focus, or tick items straight on the card.',
+    pin: 'Pin',
+    unpin: 'Unpin',
+    leaveList: 'Leave list',
+    ownerStoppedSharing: 'The owner stopped sharing this list.',
+    remove: 'Remove',
+    colorLabel: 'Color',
+    advanced: 'Advanced',
+    previous: 'Previous',
+    previousMatch: 'Previous match',
+    next: 'Next',
+    nextMatch: 'Next match',
+    moveUp: 'Move up',
+    moveDown: 'Move down',
+    selectOrCreateList: 'Select or create a list',
+    save: 'Save',
+    noListsMatchedSearch: 'No lists matched your search.',
+    confirmLeaveList: (title) => `Leave "${title}"? It will be removed from your device while staying intact for the owner.`,
+    emptyNote: 'Empty note',
+    emptyList: 'Empty list',
+    open: 'Open',
+    addedTo: (title) => `Added to ${title}`,
+    allItemsUnchecked: 'All items unchecked',
+    confirmTypeChangeLosesChecks: 'Checked items will lose their checkmarks when changing list type. Continue?',
+    listArchived: 'List archived',
+    listRestored: 'List restored',
+    cloudModalTitle: 'Cloud storage & shared links',
+    connected: 'Connected',
+    cloudChooserIntro: 'Choose where your lists are stored as plain Markdown (.md) files. You can share lists via link with anyone, regardless of cloud.',
+    providerDriveHint: 'Best for Gmail / Android',
+    providerDropboxHint: 'Saved in /Samlist',
+    joinSharedLinkTitle: 'Open a shared link',
+    join: 'Open',
+    shareLinkTitle: 'Share with a link',
+    shareLinkActive: 'Active',
+    shareLinkDesc: 'Anyone with the link can view and edit — with Google Drive, Dropbox or no account at all. End-to-end encrypted.',
+    linkCopied: '✓ Copied!',
+    copyLink: 'Copy link',
+    sendLink: 'Send…',
+    resetLink: 'New link',
+    stopSharing: 'Stop sharing',
+    creatingLink: 'Creating link…',
+    createShareLink: 'Create link',
+    couldNotCopyLink: 'Could not copy link',
+    confirmRemoveAccess: (email) => `Remove sharing access for ${email}?`,
+    confirmResetLink: 'Create a new link? The old link stops working immediately for everyone who has it.',
+    confirmStopSharingLink: 'Stop sharing this link? Everyone who opened it keeps a read-only copy but gets no more updates.',
+    inviteByEmailTitle: 'Or invite by email',
+    inviteByEmailProviderNote: (provider) => `Only for people who also use ${provider}. For everyone else, send the link.`,
+    inviteByEmailNotConnected: 'Connect a cloud to also invite people by email.',
+    guestJoinedLocalOnly: 'This list is only saved in this browser. Connect a cloud to keep it on all your devices.',
+    dismiss: 'Dismiss',
+    invalidShareLink: 'Invalid share link. Make sure the full link (including #…) was copied.',
+    sharedListGone: 'This shared list is no longer available, or the owner stopped sharing it.',
+    cloudSessionExpired: (provider) => `Your ${provider} session expired. Connect again to keep syncing.`,
+    cloudUnreachable: (provider) => `Could not reach ${provider} — check your internet connection.`,
+    cloudSignInCancelled: (provider) => `${provider} sign-in was cancelled.`,
+    cloudNoPermission: (provider) => `You don’t have permission to change this item in ${provider}.`,
+    cloudItemNotFound: (provider) => `This item was not found in ${provider} (it may have been deleted).`,
+    syncFailed: 'Sync failed.',
     syncNow: 'Sync',
     disconnect: 'Disconnect',
     newBtn: 'New',
@@ -430,6 +570,76 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     searchPlaceholder: 'Sök listor, varor, personer…',
     connectDrive: 'Anslut Drive',
     connectCloud: 'Anslut moln',
+    viewFocus: 'Fokusvy',
+    viewBoard: 'Översikt',
+    changeLanguage: 'Byt språk',
+    quickAddTo: (title) => `Snabblägg i ${title}…`,
+    sectionCollections: 'SAMLINGAR',
+    showAll: 'Visa alla',
+    sectionListsNotes: 'LISTOR & ANTECKNINGAR',
+    clearSearch: 'Rensa sökning',
+    newListOrCollection: 'Ny lista eller samling',
+    allYourLists: 'Alla dina listor',
+    boardHint: 'Klicka på en lista för fokusläge, eller bocka av direkt på kortet.',
+    pin: 'Fäst',
+    unpin: 'Lossa',
+    leaveList: 'Lämna lista',
+    ownerStoppedSharing: 'Ägaren har slutat dela den här listan.',
+    remove: 'Ta bort',
+    colorLabel: 'Färg',
+    advanced: 'Avancerat',
+    previous: 'Föregående',
+    previousMatch: 'Föregående träff',
+    next: 'Nästa',
+    nextMatch: 'Nästa träff',
+    moveUp: 'Flytta upp',
+    moveDown: 'Flytta ner',
+    selectOrCreateList: 'Välj eller skapa en lista',
+    save: 'Spara',
+    noListsMatchedSearch: 'Inga listor matchade din sökning.',
+    confirmLeaveList: (title) => `Lämna "${title}"? Listan tas bort från din enhet men finns kvar hos ägaren.`,
+    emptyNote: 'Tom anteckning',
+    emptyList: 'Tom lista',
+    open: 'Öppna',
+    addedTo: (title) => `Lade till i ${title}`,
+    allItemsUnchecked: 'Alla rader avmarkerades',
+    confirmTypeChangeLosesChecks: 'Avbockade rader tappar sin bockmarkering när du byter listtyp. Fortsätta?',
+    listArchived: 'Listan arkiverades',
+    listRestored: 'Listan återställdes',
+    cloudModalTitle: 'Molnlagring & delade länkar',
+    connected: 'Ansluten',
+    cloudChooserIntro: 'Välj var dina listor ska lagras som vanliga Markdown-filer (.md). Du kan dela listor via länk med alla, oavsett molntjänst.',
+    providerDriveHint: 'Bäst för Gmail / Android',
+    providerDropboxHint: 'Sparas i /Samlist',
+    joinSharedLinkTitle: 'Öppna en delad länk',
+    join: 'Öppna',
+    shareLinkTitle: 'Dela med en länk',
+    shareLinkActive: 'Aktiv',
+    shareLinkDesc: 'Alla med länken kan se och redigera — med Google Drive, Dropbox eller helt utan konto. Krypterad ände-till-ände.',
+    linkCopied: '✓ Kopierad!',
+    copyLink: 'Kopiera länk',
+    sendLink: 'Skicka…',
+    resetLink: 'Ny länk',
+    stopSharing: 'Sluta dela',
+    creatingLink: 'Skapar länk…',
+    createShareLink: 'Skapa länk',
+    couldNotCopyLink: 'Kunde inte kopiera länk',
+    confirmRemoveAccess: (email) => `Ta bort delning för ${email}?`,
+    confirmResetLink: 'Skapa en ny länk? Den gamla länken slutar fungera direkt för alla som har den.',
+    confirmStopSharingLink: 'Sluta dela via länken? Alla som öppnat den behåller en skrivskyddad kopia men får inga fler uppdateringar.',
+    inviteByEmailTitle: 'Eller bjud in via e-post',
+    inviteByEmailProviderNote: (provider) => `Bara för personer som också använder ${provider}. Skicka länken till alla andra.`,
+    inviteByEmailNotConnected: 'Anslut ett moln för att även kunna bjuda in via e-post.',
+    guestJoinedLocalOnly: 'Den här listan sparas bara i den här webbläsaren. Anslut ett moln för att ha den på alla dina enheter.',
+    dismiss: 'Stäng',
+    invalidShareLink: 'Ogiltig delningslänk. Kontrollera att hela länken (inklusive #…) följde med.',
+    sharedListGone: 'Den här delade listan finns inte längre, eller så har ägaren slutat dela den.',
+    cloudSessionExpired: (provider) => `Sessionen för ${provider} gick ut. Anslut igen för att fortsätta synka.`,
+    cloudUnreachable: (provider) => `Kunde inte nå ${provider} — kontrollera internetuppkopplingen.`,
+    cloudSignInCancelled: (provider) => `Inloggningen till ${provider} avbröts.`,
+    cloudNoPermission: (provider) => `Du saknar behörighet att ändra det här i ${provider}.`,
+    cloudItemNotFound: (provider) => `Det här hittades inte i ${provider} (kan ha tagits bort).`,
+    syncFailed: 'Synkronisering misslyckades.',
     syncNow: 'Synka',
     disconnect: 'Koppla från',
     newBtn: 'Ny',

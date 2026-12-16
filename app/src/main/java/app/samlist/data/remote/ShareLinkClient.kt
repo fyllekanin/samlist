@@ -74,6 +74,11 @@ sealed interface SharePushResult {
     data class Error(val message: String) : SharePushResult
 }
 
+/** Why joining a share link failed, so the UI can show a translated message. */
+class ShareJoinException(val reason: Reason, message: String) : Exception(message) {
+    enum class Reason { INVALID_LINK, GONE, UNAVAILABLE }
+}
+
 /** Last snapshot this device synced for a list: the common ancestor for 3-way merges. Device-local. */
 @Serializable
 data class ShareSyncBase(

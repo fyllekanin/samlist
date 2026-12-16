@@ -31,6 +31,7 @@ import app.samlist.data.reminder.ReminderScheduler
 import app.samlist.data.remote.DriveSyncGateway
 import app.samlist.data.remote.JoinedShareLink
 import app.samlist.data.remote.ShareFetchResult
+import app.samlist.data.remote.ShareJoinException
 import app.samlist.data.remote.ShareLinkClient
 import app.samlist.data.remote.ShareLinkRecords
 import app.samlist.data.remote.SharePushResult
@@ -1221,6 +1222,9 @@ class NoteRepository(
 
     fun isJoinedShareLink(noteId: String): Boolean = shareLinkClient?.getJoinedLink(noteId) != null
 
+    /** True when the owner stopped sharing a list you joined (you keep a read-only copy). */
+    fun isJoinedShareLinkRevoked(noteId: String): Boolean = shareLinkClient?.getJoinedLink(noteId)?.revoked == true
+
     /** Relay room of a live (non-revoked) share link for this list, or null. */
     fun shareLinkRoomId(noteId: String): String? {
         val client = shareLinkClient ?: return null
@@ -1283,15 +1287,16 @@ class NoteRepository(
     }
 
     suspend fun joinShareLink(rawUrl: String): Result<String> {
-        val client = shareLinkClient ?: return Result.failure(IllegalStateException("Share links unavailable"))
+        val client = shareLinkClient
+            ?: return Result.failure(ShareJoinException(ShareJoinException.Reason.UNAVAILABLE, "Share links unavailable"))
         val parsed = ShareLinkClient.parseShareLinkUrl(rawUrl)
-            ?: return Result.failure(IllegalArgumentException("Invalid share link"))
+            ?: return Result.failure(ShareJoinException(ShareJoinException.Reason.INVALID_LINK, "Invalid share link"))
         // Your own link: open your list instead of joining it as a second copy
         client.ownedLinks.value.values.firstOrNull { it.roomId == parsed.roomId }?.let { owned ->
             if (noteDao.getNoteById(owned.noteId) != null) return Result.success(owned.noteId)
         }
         return when (val fetched = client.fetchSnapshot(parsed.roomId, parsed.key)) {
-            is ShareFetchResult.Revoked -> Result.failure(IllegalStateException("This shared list is no longer available."))
+            is ShareFetchResult.Revoked -> Result.failure(ShareJoinException(ShareJoinException.Reason.GONE, "This shared list is no longer available."))
             is ShareFetchResult.Error -> Result.failure(IllegalStateException(fetched.message))
             is ShareFetchResult.Ok -> {
                 val noteId = "${ShareLinkClient.JOINED_NOTE_ID_PREFIX}${parsed.roomId}"

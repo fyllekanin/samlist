@@ -133,6 +133,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -173,6 +174,9 @@ import app.samlist.ui.common.swatchColor
 import app.samlist.ui.places.SavedStoresBottomSheet
 import java.util.Calendar
 
+private const val GUEST_PROMPT_PREFS = "samlist_ui_prompts"
+private const val KEY_GUEST_PROMPT_DISMISSED = "guest_cloud_prompt_dismissed"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditorScreen(
@@ -182,7 +186,8 @@ fun EditorScreen(
     nearbyStoreFinder: NearbyStoreFinder,
     isOnline: Boolean = true,
     onOpenNote: (String) -> Unit = {},
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    onConnectCloud: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
@@ -622,7 +627,82 @@ fun EditorScreen(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp)
         ) {
-            AnimatedVisibility(visible = !uiState.canEdit) {
+            AnimatedVisibility(visible = uiState.shareLinkRevoked) {
+                val revokedScope = rememberCoroutineScope()
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.share_owner_stopped),
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = {
+                            revokedScope.launch {
+                                repository.leaveJoinedShareLink(uiState.noteId)
+                                onNavigateBack()
+                            }
+                        }) {
+                            Text(stringResource(R.string.action_remove))
+                        }
+                    }
+                }
+            }
+
+            val guestPromptContext = LocalContext.current
+            var guestPromptDismissed by remember {
+                mutableStateOf(
+                    guestPromptContext.getSharedPreferences(GUEST_PROMPT_PREFS, Context.MODE_PRIVATE)
+                        .getBoolean(KEY_GUEST_PROMPT_DISMISSED, false)
+                )
+            }
+            AnimatedVisibility(
+                visible = uiState.isJoinedShareLink && !uiState.shareLinkRevoked &&
+                    !uiState.isDriveConnected && !guestPromptDismissed
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                ) {
+                    Column(modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp)) {
+                        Text(
+                            text = stringResource(R.string.guest_joined_local_only),
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(onClick = {
+                                guestPromptContext.getSharedPreferences(GUEST_PROMPT_PREFS, Context.MODE_PRIVATE)
+                                    .edit().putBoolean(KEY_GUEST_PROMPT_DISMISSED, true).apply()
+                                guestPromptDismissed = true
+                            }) {
+                                Text(stringResource(R.string.action_dismiss))
+                            }
+                            TextButton(onClick = onConnectCloud) {
+                                Text(stringResource(R.string.action_connect_cloud))
+                            }
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = !uiState.canEdit && !uiState.shareLinkRevoked) {
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -1333,6 +1413,13 @@ fun EditorScreen(
             ownerName = uiState.ownerName,
             sharedWith = uiState.sharedWith,
             knownEmails = knownEmails,
+            excludedEmails = remember(uiState.collectionId, uiState.availableCollections) {
+                val collectionMembers = uiState.availableCollections
+                    .firstOrNull { it.id == uiState.collectionId }?.sharedWith.orEmpty()
+                (collectionMembers + listOfNotNull(repository.accountState.value.email))
+                    .map { it.trim().lowercase() }
+                    .toSet()
+            },
             isDriveConnected = uiState.isDriveConnected,
             feedback = uiState.shareFeedback,
             onAddEmail = viewModel::addCollaborator,
@@ -3020,6 +3107,7 @@ private fun ShareNoteBottomSheet(
     ownerName: String?,
     sharedWith: List<String>,
     knownEmails: List<String>,
+    excludedEmails: Set<String>,
     isDriveConnected: Boolean,
     feedback: ShareFeedback?,
     onAddEmail: (String, String) -> Unit,
@@ -3032,11 +3120,13 @@ private fun ShareNoteBottomSheet(
     var recentEmails by remember { mutableStateOf(ShareHistoryPreferences.loadEmails(context)) }
     val isSharedWithMe = shareDirection == ShareDirection.SHARED_WITH_ME
     val alreadySharedSet = remember(sharedWith) { sharedWith.map { it.lowercase() }.toSet() }
-    val suggestedEmails = remember(recentEmails, knownEmails, alreadySharedSet, emailInput) {
+    val suggestedEmails = remember(recentEmails, knownEmails, alreadySharedSet, excludedEmails, emailInput) {
         val q = emailInput.trim().lowercase()
         (recentEmails + knownEmails)
             .distinct()
-            .filter { email -> email !in alreadySharedSet && (q.isEmpty() || email.contains(q)) }
+            .filter { email ->
+                email !in alreadySharedSet && email !in excludedEmails && (q.isEmpty() || email.contains(q))
+            }
             .take(6)
     }
     val isEmailValid = remember(emailInput) {
@@ -3079,20 +3169,6 @@ private fun ShareNoteBottomSheet(
                 )
             }
 
-            if (!isDriveConnected) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = stringResource(R.string.share_drive_not_connected),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            }
-
             feedbackMessage?.let { msg ->
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
@@ -3117,6 +3193,12 @@ private fun ShareNoteBottomSheet(
                 var shareLinkBusy by remember { mutableStateOf(false) }
                 var shareLinkCopied by remember { mutableStateOf(false) }
                 var shareLinkError by remember { mutableStateOf<String?>(null) }
+                var confirmLinkAction by remember { mutableStateOf<String?>(null) } // "reset" | "stop"
+                val cloudProviderName = if (isDriveConnected) {
+                    shareApp?.cloudTokenRouter?.activeProvider?.value?.displayName
+                } else {
+                    null
+                }
 
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -3128,11 +3210,11 @@ private fun ShareNoteBottomSheet(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Universal Share Link (E2E)",
+                            text = stringResource(R.string.share_link_title),
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
-                            text = "Works across Google Drive, Dropbox & guests — end-to-end encrypted.",
+                            text = stringResource(R.string.share_link_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3164,7 +3246,7 @@ private fun ShareNoteBottomSheet(
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(if (shareLinkCopied) "Copied!" else "Copy link")
+                                    Text(stringResource(if (shareLinkCopied) R.string.share_link_copied else R.string.share_link_copy))
                                 }
                                 OutlinedButton(
                                     enabled = !shareLinkBusy,
@@ -3176,7 +3258,7 @@ private fun ShareNoteBottomSheet(
                                         context.startActivity(Intent.createChooser(sendIntent, null))
                                     }
                                 ) {
-                                    Text("Send")
+                                    Text(stringResource(R.string.share_link_send))
                                 }
                             }
                             Row(
@@ -3185,33 +3267,15 @@ private fun ShareNoteBottomSheet(
                             ) {
                                 TextButton(
                                     enabled = !shareLinkBusy,
-                                    onClick = {
-                                        shareLinkBusy = true
-                                        shareLinkError = null
-                                        shareScope.launch {
-                                            shareApp?.noteRepository?.resetShareLink(noteId)
-                                                ?.onSuccess { activeShareUrl = it; shareLinkCopied = false }
-                                                ?.onFailure { shareLinkError = it.message }
-                                            shareLinkBusy = false
-                                        }
-                                    }
+                                    onClick = { confirmLinkAction = "reset" }
                                 ) {
-                                    Text("Reset link")
+                                    Text(stringResource(R.string.share_link_reset))
                                 }
                                 TextButton(
                                     enabled = !shareLinkBusy,
-                                    onClick = {
-                                        shareLinkBusy = true
-                                        shareLinkError = null
-                                        shareScope.launch {
-                                            shareApp?.noteRepository?.revokeShareLink(noteId)
-                                            activeShareUrl = null
-                                            shareLinkCopied = false
-                                            shareLinkBusy = false
-                                        }
-                                    }
+                                    onClick = { confirmLinkAction = "stop" }
                                 ) {
-                                    Text("Stop sharing", color = MaterialTheme.colorScheme.error)
+                                    Text(stringResource(R.string.share_link_stop), color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         } else {
@@ -3229,11 +3293,65 @@ private fun ShareNoteBottomSheet(
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(if (shareLinkBusy) "Creating link…" else "Create share link")
+                                Text(stringResource(if (shareLinkBusy) R.string.share_link_creating else R.string.share_link_create))
                             }
                         }
                     }
                 }
+
+                confirmLinkAction?.let { action ->
+                    AlertDialog(
+                        onDismissRequest = { confirmLinkAction = null },
+                        text = {
+                            Text(
+                                stringResource(
+                                    if (action == "reset") R.string.share_link_confirm_reset else R.string.share_link_confirm_stop
+                                )
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                confirmLinkAction = null
+                                shareLinkBusy = true
+                                shareLinkError = null
+                                shareScope.launch {
+                                    if (action == "reset") {
+                                        shareApp?.noteRepository?.resetShareLink(noteId)
+                                            ?.onSuccess { activeShareUrl = it; shareLinkCopied = false }
+                                            ?.onFailure { shareLinkError = it.message }
+                                    } else {
+                                        shareApp?.noteRepository?.revokeShareLink(noteId)
+                                        activeShareUrl = null
+                                        shareLinkCopied = false
+                                    }
+                                    shareLinkBusy = false
+                                }
+                            }) {
+                                Text(
+                                    stringResource(if (action == "reset") R.string.share_link_reset else R.string.share_link_stop),
+                                    color = if (action == "stop") MaterialTheme.colorScheme.error else Color.Unspecified
+                                )
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { confirmLinkAction = null }) {
+                                Text(stringResource(R.string.action_cancel))
+                            }
+                        }
+                    )
+                }
+
+                Text(
+                    text = stringResource(R.string.share_invite_email_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Text(
+                    text = cloudProviderName?.let { stringResource(R.string.share_invite_email_provider_note, it) }
+                        ?: stringResource(R.string.share_invite_email_not_connected),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

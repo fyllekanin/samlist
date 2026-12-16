@@ -137,6 +137,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samlist.R
+import app.samlist.ui.common.shareJoinErrorMessage
 import app.samlist.SharedIncomingText
 import app.samlist.data.location.NearbyStoreFinder
 import app.samlist.data.location.StoreGeofenceManager
@@ -180,7 +181,9 @@ fun HomeScreen(
     onOpenNote: (String) -> Unit,
     onOpenCollection: (String) -> Unit,
     onConnectGoogleDrive: () -> Unit,
-    onDisconnectGoogleDrive: () -> Unit
+    onDisconnectGoogleDrive: () -> Unit,
+    openCloudSheetRequested: Boolean = false,
+    onCloudSheetRequestConsumed: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -191,6 +194,12 @@ fun HomeScreen(
     var showCreateSheet by remember { mutableStateOf(false) }
     var showCreateCollectionDialog by remember { mutableStateOf(false) }
     var showDriveSheet by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(openCloudSheetRequested) {
+        if (openCloudSheetRequested) {
+            showDriveSheet = true
+            onCloudSheetRequestConsumed()
+        }
+    }
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showStoresSheet by remember { mutableStateOf(false) }
     var isManualRefreshing by remember { mutableStateOf(false) }
@@ -1580,9 +1589,10 @@ private fun DriveSyncBottomSheet(
                 )
                 val sheetContextHeader = LocalContext.current
                 val activeProviderName = (sheetContextHeader.applicationContext as? SamlistApplication)
-                    ?.cloudTokenRouter?.activeProvider?.value?.displayName ?: "Cloud"
+                    ?.cloudTokenRouter?.activeProvider?.value?.displayName
+                    ?: stringResource(R.string.cloud_storage_title)
                 Text(
-                    text = if (accountState.isConnected) activeProviderName else "Cloud Storage",
+                    text = if (accountState.isConnected) activeProviderName else stringResource(R.string.cloud_storage_title),
                     style = MaterialTheme.typography.titleMedium
                 )
             }
@@ -1762,7 +1772,7 @@ private fun DriveSyncBottomSheet(
                 var joinBusy by remember { mutableStateOf(false) }
 
                 Text(
-                    text = "Join a shared link",
+                    text = stringResource(R.string.join_shared_link_title),
                     style = MaterialTheme.typography.titleSmall
                 )
                 Row(
@@ -1793,12 +1803,12 @@ private fun DriveSyncBottomSheet(
                                     joinLinkText = ""
                                     onDismiss()
                                 }?.onFailure { err ->
-                                    joinError = err.message ?: "Invalid share link"
+                                    joinError = shareJoinErrorMessage(joinContext, err)
                                 }
                             }
                         }
                     ) {
-                        Text(if (joinBusy) "…" else "Join")
+                        Text(if (joinBusy) "…" else stringResource(R.string.join_shared_link_action))
                     }
                 }
                 joinError?.let { err ->

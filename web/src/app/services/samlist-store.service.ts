@@ -553,15 +553,12 @@ export class SamlistStoreService {
   }
 
   private handleDriveError(err: unknown, fallback: string): void {
-    const sv = this.i18n.lang() === 'sv';
+    const t = this.i18n.t();
+    const provider = this.providerDisplayName();
     if (err instanceof DriveAuthExpiredError) {
       localStorage.removeItem(STORAGE_DRIVE_SESSION);
       this.accessToken.set(null);
-      this.syncError.set(
-        sv
-          ? 'Google Drive-sessionen gick ut. Tryck på Anslut Drive för att fortsätta.'
-          : 'Your Google Drive session expired. Click Connect Drive to reconnect.'
-      );
+      this.syncError.set(t.cloudSessionExpired(provider));
       return;
     }
     const raw = err instanceof Error ? err.message : '';
@@ -573,36 +570,22 @@ export class SamlistStoreService {
       lower.includes('network request failed') ||
       (typeof navigator !== 'undefined' && !navigator.onLine)
     ) {
-      this.syncError.set(
-        sv
-          ? 'Kunde inte nå Google Drive — kontrollera internetuppkopplingen.'
-          : 'Could not reach Google Drive — check your internet connection.'
-      );
+      this.syncError.set(t.cloudUnreachable(provider));
       return;
     }
     if (lower.includes('popup') || lower.includes('access_denied') || lower.includes('cancel')) {
-      this.syncError.set(
-        sv ? 'Google-inloggningen avbröts.' : 'Google sign-in was cancelled.'
-      );
+      this.syncError.set(t.cloudSignInCancelled(provider));
       return;
     }
     if (raw.includes('HTTP 403')) {
-      this.syncError.set(
-        sv
-          ? 'Saknar behörighet för den här filen i Google Drive.'
-          : 'You do not have permission to modify this Google Drive item.'
-      );
+      this.syncError.set(t.cloudNoPermission(provider));
       return;
     }
     if (raw.includes('HTTP 404')) {
-      this.syncError.set(
-        sv
-          ? 'Listan hittades inte i Google Drive (kan ha tagits bort).'
-          : 'This item was not found in Google Drive (it may have been deleted).'
-      );
+      this.syncError.set(t.cloudItemNotFound(provider));
       return;
     }
-    this.syncError.set(fallback || (sv ? 'Synkronisering misslyckades.' : 'Sync failed.'));
+    this.syncError.set(fallback || t.syncFailed);
   }
 
   notesForCollection(collectionId: string): Note[] {
@@ -2478,9 +2461,7 @@ export class SamlistStoreService {
     const parsed = parseShareLinkUrl(rawUrl);
     if (!parsed) {
       this.syncError.set(
-        this.i18n.lang() === 'sv'
-          ? 'Ogiltig delningslänk. Kontrollera att hela länken (inklusive #...) följde med.'
-          : 'Invalid share link. Make sure the full link (including #...) was copied.'
+        this.i18n.t().invalidShareLink
       );
       return false;
     }
@@ -2500,9 +2481,7 @@ export class SamlistStoreService {
       const res = await this.shareLinks.fetchSnapshot(roomId, key);
       if (res.status === 'revoked') {
         this.syncError.set(
-          this.i18n.lang() === 'sv'
-            ? 'Den här delade listan finns inte längre eller har avslutats av ägaren.'
-            : 'This shared list is no longer available or was unshared by the owner.'
+          this.i18n.t().sharedListGone
         );
         return false;
       }

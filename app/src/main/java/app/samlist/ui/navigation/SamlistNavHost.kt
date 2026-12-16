@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -27,6 +29,7 @@ import app.samlist.ui.home.HomeScreen
 import app.samlist.ui.home.HomeViewModel
 
 private const val ROUTE_HOME = "home"
+private const val KEY_OPEN_CLOUD_SHEET = "open_cloud_sheet"
 private const val ROUTE_COLLECTION = "collection/{collectionId}"
 private const val ROUTE_EDITOR = "editor/{noteId}"
 private const val TRANSITION_MS = 260
@@ -72,7 +75,10 @@ fun SamlistNavHost(
             route = ROUTE_HOME,
             exitTransition = { fadeOut(animationSpec = tween(TRANSITION_MS)) },
             popEnterTransition = { fadeIn(animationSpec = tween(TRANSITION_MS)) }
-        ) {
+        ) { homeEntry ->
+            val openCloudSheetRequested by homeEntry.savedStateHandle
+                .getStateFlow(KEY_OPEN_CLOUD_SHEET, false)
+                .collectAsState()
             val homeViewModel: HomeViewModel = viewModel(
                 factory = HomeViewModel.Factory(repository)
             )
@@ -93,7 +99,9 @@ fun SamlistNavHost(
                     navController.navigate("collection/$collectionId")
                 },
                 onConnectGoogleDrive = onConnectGoogleDrive,
-                onDisconnectGoogleDrive = onDisconnectGoogleDrive
+                onDisconnectGoogleDrive = onDisconnectGoogleDrive,
+                openCloudSheetRequested = openCloudSheetRequested,
+                onCloudSheetRequestConsumed = { homeEntry.savedStateHandle[KEY_OPEN_CLOUD_SHEET] = false }
             )
         }
 
@@ -155,7 +163,11 @@ fun SamlistNavHost(
                 onOpenNote = { targetNoteId ->
                     navController.navigate("editor/$targetNoteId")
                 },
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popBackStack() },
+                onConnectCloud = {
+                    navController.getBackStackEntry(ROUTE_HOME).savedStateHandle[KEY_OPEN_CLOUD_SHEET] = true
+                    navController.popBackStack(ROUTE_HOME, inclusive = false)
+                }
             )
         }
     }

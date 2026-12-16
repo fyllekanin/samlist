@@ -52,7 +52,7 @@ cd sync && npm run typecheck           # Worker type check
 - OAuth: Google via GIS/PKCE, Dropbox via PKCE (`utils/oauth-pkce.util.ts`); session in `localStorage`.
 - `pages/workspace-page/workspace-page.component.ts` (~2.8k lines) — the whole main UI (inline template). Includes the "Connect Cloud" chooser modal (`cloudModalOpen`).
 - `components/share-modal/` — share by email (native provider sharing) + universal share link.
-- i18n: `services/i18n.service.ts` + `i18n-locales/*.ts` (10 languages). Newer code often uses inline `i18n.lang() === 'sv' ? … : …` — prefer adding keys to the i18n service.
+- i18n: `services/i18n.service.ts` (interface + en/sv) + `i18n-locales/*.ts` (other 8 languages). Add every new string as a key in all 10; don't use inline `i18n.lang() === 'sv' ? … : …` (only `seo.service.ts` does, on purpose). Android: `res/values*/strings.xml`, same 10 languages.
 - SPA fallback: `web/public/_redirects` (`/* /index.html 200`), so `/s/<room>` deep links work.
 
 ### Android (`app/src/main/java/app/samlist/`)

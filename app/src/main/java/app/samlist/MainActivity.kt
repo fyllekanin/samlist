@@ -1,5 +1,7 @@
 package app.samlist
 
+import android.widget.Toast
+import app.samlist.ui.common.shareJoinErrorMessage
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
@@ -153,9 +155,15 @@ class MainActivity : AppCompatActivity() {
             setIntent(Intent(this, MainActivity::class.java))
             val app = application as? SamlistApplication ?: return
             lifecycleScope.launch {
-                app.noteRepository.joinShareLink(rawLink).onSuccess { joinedNoteId ->
-                    pendingOpenNoteId.value = joinedNoteId
-                }
+                app.noteRepository.joinShareLink(rawLink)
+                    .onSuccess { joinedNoteId -> pendingOpenNoteId.value = joinedNoteId }
+                    .onFailure { err ->
+                        Toast.makeText(
+                            this@MainActivity,
+                            shareJoinErrorMessage(this@MainActivity, err),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
             }
             return
         }

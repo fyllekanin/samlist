@@ -82,6 +82,10 @@ data class EditorUiState(
     val isPinned: Boolean = false,
     val isArchived: Boolean = false,
     val canEdit: Boolean = true,
+    /** Opened through someone else's share link (`slink_` list, never stored in your own cloud). */
+    val isJoinedShareLink: Boolean = false,
+    /** The owner stopped sharing this joined list. */
+    val shareLinkRevoked: Boolean = false,
     val shareDirection: ShareDirection = ShareDirection.PERSONAL,
     val ownerName: String? = null,
     val sharedWith: List<String> = emptyList(),
@@ -849,6 +853,8 @@ class EditorViewModel(
                 isPinned = note.isPinned,
                 isArchived = note.isArchived,
                 canEdit = note.canEdit,
+                isJoinedShareLink = repository.isJoinedShareLink(note.id),
+                shareLinkRevoked = repository.isJoinedShareLinkRevoked(note.id),
                 shareDirection = note.shareDirection,
                 ownerName = note.ownerName,
                 sharedWith = note.sharedWith,
