@@ -23,12 +23,6 @@ const dropboxAppKey = (
   ''
 ).trim();
 
-const onedriveClientId = (
-  process.env.ONEDRIVE_CLIENT_ID ||
-  process.env.NG_APP_ONEDRIVE_CLIENT_ID ||
-  ''
-).trim();
-
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(
   outPath,
@@ -37,7 +31,6 @@ export const ENV = {
   googleClientId: ${JSON.stringify(clientId)},
   googleApiKey: ${JSON.stringify(apiKey)},
   dropboxAppKey: ${JSON.stringify(dropboxAppKey)},
-  onedriveClientId: ${JSON.stringify(onedriveClientId)},
 } as const;
 `,
   'utf8'

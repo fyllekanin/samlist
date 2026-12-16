@@ -2,19 +2,17 @@ package app.samlist.data.remote
 
 /**
  * Delegates all [DriveRemoteClient] operations to the currently active [CloudProvider]
- * (Google Drive, Dropbox, or OneDrive).
+ * (Google Drive or Dropbox).
  */
 class CloudRemoteRouter(
     private val googleDrive: DriveRestClient,
     private val dropbox: DropboxRestClient,
-    private val oneDrive: OneDriveRestClient,
     private val activeProvider: () -> CloudProvider
 ) : DriveRemoteClient {
 
     private fun delegate(): DriveRemoteClient = when (activeProvider()) {
         CloudProvider.GOOGLE_DRIVE -> googleDrive
         CloudProvider.DROPBOX -> dropbox
-        CloudProvider.ONEDRIVE -> oneDrive
     }
 
     override suspend fun getAboutUser(accessToken: String): DriveUserDto? =
@@ -23,7 +21,6 @@ class CloudRemoteRouter(
     override fun clearRootFolderCache() {
         googleDrive.clearRootFolderCache()
         dropbox.clearRootFolderCache()
-        oneDrive.clearRootFolderCache()
     }
 
     override suspend fun getOrCreateSamlistRootFolder(accessToken: String): String? =

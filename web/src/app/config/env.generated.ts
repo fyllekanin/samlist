@@ -3,5 +3,4 @@ export const ENV = {
   googleClientId: "",
   googleApiKey: "",
   dropboxAppKey: "",
-  onedriveClientId: "",
 } as const;

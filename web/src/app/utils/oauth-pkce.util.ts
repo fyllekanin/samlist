@@ -46,30 +46,16 @@ export async function beginPkceRedirect(
   const pending: PkcePendingState = { provider, clientId, verifier, state, redirectUri };
   sessionStorage.setItem(STORAGE_PKCE_PENDING, JSON.stringify(pending));
 
-  if (provider === 'dropbox') {
-    const params = new URLSearchParams({
-      client_id: clientId,
-      response_type: 'code',
-      code_challenge: challenge,
-      code_challenge_method: 'S256',
-      token_access_type: 'offline',
-      redirect_uri: redirectUri,
-      state,
-    });
-    window.location.assign(`https://www.dropbox.com/oauth2/authorize?${params.toString()}`);
-  } else {
-    const params = new URLSearchParams({
-      client_id: clientId,
-      response_type: 'code',
-      redirect_uri: redirectUri,
-      scope: 'openid profile email offline_access User.Read Files.ReadWrite',
-      code_challenge: challenge,
-      code_challenge_method: 'S256',
-      response_mode: 'query',
-      state,
-    });
-    window.location.assign(`https://login.microsoftonline.com/common/oauth2/v2.0/authorize?${params.toString()}`);
-  }
+  const params = new URLSearchParams({
+    client_id: clientId,
+    response_type: 'code',
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+    token_access_type: 'offline',
+    redirect_uri: redirectUri,
+    state,
+  });
+  window.location.assign(`https://www.dropbox.com/oauth2/authorize?${params.toString()}`);
 }
 
 export async function consumePkceRedirectCallback(): Promise<{
@@ -97,10 +83,7 @@ export async function consumePkceRedirectCallback(): Promise<{
     throw new Error('OAuth state mismatch. Please try connecting again.');
   }
 
-  const tokenUrl =
-    pending.provider === 'dropbox'
-      ? 'https://api.dropboxapi.com/oauth2/token'
-      : 'https://login.microsoftonline.com/common/oauth2/v2.0/token';
+  const tokenUrl = 'https://api.dropboxapi.com/oauth2/token';
 
   const body = new URLSearchParams({
     client_id: pending.clientId,
@@ -143,19 +126,13 @@ export async function refreshPkceToken(
   clientId: string,
   refreshToken: string
 ): Promise<OAuthTokenResult> {
-  const tokenUrl =
-    provider === 'dropbox'
-      ? 'https://api.dropboxapi.com/oauth2/token'
-      : 'https://login.microsoftonline.com/common/oauth2/v2.0/token';
+  const tokenUrl = 'https://api.dropboxapi.com/oauth2/token';
 
   const body = new URLSearchParams({
     client_id: clientId,
     grant_type: 'refresh_token',
     refresh_token: refreshToken,
   });
-  if (provider === 'onedrive') {
-    body.set('scope', 'openid profile email offline_access User.Read Files.ReadWrite');
-  }
 
   const res = await fetch(tokenUrl, {
     method: 'POST',

@@ -27,7 +27,7 @@ private data class PkceTokenResponseDto(
 )
 
 /**
- * Pure Kotlin OAuth 2.0 PKCE + refresh-token manager for Dropbox and OneDrive on Android.
+ * Pure Kotlin OAuth 2.0 PKCE + refresh-token manager for Dropbox on Android.
  * Opens the system browser and receives the redirect back via `app.samlist://oauth/{provider}`.
  */
 class PkceOAuthManager(
@@ -70,28 +70,15 @@ class PkceOAuthManager(
             .putString(KEY_PENDING_STATE, state)
             .apply()
 
-        return if (provider == CloudProvider.DROPBOX) {
-            Uri.parse("https://www.dropbox.com/oauth2/authorize").buildUpon()
-                .appendQueryParameter("client_id", clientId)
-                .appendQueryParameter("response_type", "code")
-                .appendQueryParameter("code_challenge", challenge)
-                .appendQueryParameter("code_challenge_method", "S256")
-                .appendQueryParameter("token_access_type", "offline")
-                .appendQueryParameter("redirect_uri", redirectUri)
-                .appendQueryParameter("state", state)
-                .build()
-        } else {
-            Uri.parse("https://login.microsoftonline.com/common/oauth2/v2.0/authorize").buildUpon()
-                .appendQueryParameter("client_id", clientId)
-                .appendQueryParameter("response_type", "code")
-                .appendQueryParameter("redirect_uri", redirectUri)
-                .appendQueryParameter("scope", ONEDRIVE_SCOPES)
-                .appendQueryParameter("code_challenge", challenge)
-                .appendQueryParameter("code_challenge_method", "S256")
-                .appendQueryParameter("response_mode", "query")
-                .appendQueryParameter("state", state)
-                .build()
-        }
+        return Uri.parse("https://www.dropbox.com/oauth2/authorize").buildUpon()
+            .appendQueryParameter("client_id", clientId)
+            .appendQueryParameter("response_type", "code")
+            .appendQueryParameter("code_challenge", challenge)
+            .appendQueryParameter("code_challenge_method", "S256")
+            .appendQueryParameter("token_access_type", "offline")
+            .appendQueryParameter("redirect_uri", redirectUri)
+            .appendQueryParameter("state", state)
+            .build()
     }
 
     suspend fun handleRedirectUri(uri: Uri): Result<Pair<CloudProvider, String>> = withContext(Dispatchers.IO) {
@@ -166,9 +153,6 @@ class PkceOAuthManager(
             .add("client_id", clientId)
             .add("grant_type", "refresh_token")
             .add("refresh_token", refreshToken)
-        if (provider == CloudProvider.ONEDRIVE) {
-            formBuilder.add("scope", ONEDRIVE_SCOPES)
-        }
         try {
             val req = Request.Builder().url(tokenEndpointFor(provider)).post(formBuilder.build()).build()
             val body = httpClient.newCall(req).execute().use { res ->
@@ -232,17 +216,14 @@ class PkceOAuthManager(
         private const val KEY_PENDING_CLIENT_ID = "pending_client_id"
         private const val KEY_PENDING_VERIFIER = "pending_verifier"
         private const val KEY_PENDING_STATE = "pending_state"
-        private const val ONEDRIVE_SCOPES = "openid profile email offline_access User.Read Files.ReadWrite"
 
         fun redirectUriFor(provider: CloudProvider): String = when (provider) {
             CloudProvider.DROPBOX -> "app.samlist://oauth/dropbox"
-            CloudProvider.ONEDRIVE -> "app.samlist://oauth/onedrive"
             CloudProvider.GOOGLE_DRIVE -> "app.samlist://oauth/google"
         }
 
         private fun tokenEndpointFor(provider: CloudProvider): String = when (provider) {
             CloudProvider.DROPBOX -> "https://api.dropboxapi.com/oauth2/token"
-            CloudProvider.ONEDRIVE -> "https://login.microsoftonline.com/common/oauth2/v2.0/token"
             CloudProvider.GOOGLE_DRIVE -> "https://oauth2.googleapis.com/token"
         }
 
@@ -261,7 +242,7 @@ class PkceOAuthManager(
 
 /**
  * Unified [DriveTokenProvider] routing between Google Drive ([DriveAuthManager])
- * and Dropbox / OneDrive ([PkceOAuthManager]).
+ * and Dropbox ([PkceOAuthManager]).
  */
 class CloudTokenRouter(
     context: Context,
@@ -278,7 +259,7 @@ class CloudTokenRouter(
     override val accountState: StateFlow<DriveAccountState>
         get() = when (_activeProvider.value) {
             CloudProvider.GOOGLE_DRIVE -> googleAuth.accountState
-            CloudProvider.DROPBOX, CloudProvider.ONEDRIVE -> pkceAuth.accountState
+            CloudProvider.DROPBOX -> pkceAuth.accountState
         }
 
     fun selectProvider(provider: CloudProvider) {
@@ -289,32 +270,32 @@ class CloudTokenRouter(
     fun disconnectActive() {
         when (_activeProvider.value) {
             CloudProvider.GOOGLE_DRIVE -> googleAuth.disconnect()
-            CloudProvider.DROPBOX, CloudProvider.ONEDRIVE -> pkceAuth.disconnect()
+            CloudProvider.DROPBOX -> pkceAuth.disconnect()
         }
     }
 
     override suspend fun getSilentAccessToken(): String? = when (_activeProvider.value) {
         CloudProvider.GOOGLE_DRIVE -> googleAuth.getSilentAccessToken()
-        CloudProvider.DROPBOX, CloudProvider.ONEDRIVE -> pkceAuth.getValidAccessToken()
+        CloudProvider.DROPBOX -> pkceAuth.getValidAccessToken()
     }
 
     override fun updateAccountIdentity(email: String?, displayName: String?) = when (_activeProvider.value) {
         CloudProvider.GOOGLE_DRIVE -> googleAuth.updateAccountIdentity(email, displayName)
-        CloudProvider.DROPBOX, CloudProvider.ONEDRIVE -> pkceAuth.updateAccountIdentity(email, displayName)
+        CloudProvider.DROPBOX -> pkceAuth.updateAccountIdentity(email, displayName)
     }
 
     override fun markSyncStarted() = when (_activeProvider.value) {
         CloudProvider.GOOGLE_DRIVE -> googleAuth.markSyncStarted()
-        CloudProvider.DROPBOX, CloudProvider.ONEDRIVE -> pkceAuth.markSyncStarted()
+        CloudProvider.DROPBOX -> pkceAuth.markSyncStarted()
     }
 
     override fun markSyncSucceeded(timestampMs: Long) = when (_activeProvider.value) {
         CloudProvider.GOOGLE_DRIVE -> googleAuth.markSyncSucceeded(timestampMs)
-        CloudProvider.DROPBOX, CloudProvider.ONEDRIVE -> pkceAuth.markSyncSucceeded(timestampMs)
+        CloudProvider.DROPBOX -> pkceAuth.markSyncSucceeded(timestampMs)
     }
 
     override fun markSyncFailed(errorMessage: String) = when (_activeProvider.value) {
         CloudProvider.GOOGLE_DRIVE -> googleAuth.markSyncFailed(errorMessage)
-        CloudProvider.DROPBOX, CloudProvider.ONEDRIVE -> pkceAuth.markSyncFailed(errorMessage)
+        CloudProvider.DROPBOX -> pkceAuth.markSyncFailed(errorMessage)
     }
 }

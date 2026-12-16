@@ -1,4 +1,4 @@
-export type CloudProvider = 'google_drive' | 'dropbox' | 'onedrive';
+export type CloudProvider = 'google_drive' | 'dropbox';
 export type NoteType = 'checklist' | 'bullet' | 'text';
 export type NoteColor = 'default' | 'sage' | 'sand' | 'sky' | 'blossom' | 'lavender';
 export type NoteCategory = 'none' | 'grocery' | 'pharmacy' | 'hardware' | 'home' | 'errand';

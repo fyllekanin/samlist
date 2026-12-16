@@ -1693,38 +1693,19 @@ private fun DriveSyncBottomSheet(
                         ) {
                             Text(stringResource(R.string.action_connect_drive))
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        OutlinedButton(
+                            onClick = {
+                                val key = BuildConfig.DROPBOX_APP_KEY.trim()
+                                if (key.isNotEmpty()) {
+                                    launchPkceProvider(CloudProvider.DROPBOX, key)
+                                } else {
+                                    pkceKeyInput = ""
+                                    pkceKeyPromptProvider = CloudProvider.DROPBOX
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            OutlinedButton(
-                                onClick = {
-                                    val key = BuildConfig.DROPBOX_APP_KEY.trim()
-                                    if (key.isNotEmpty()) {
-                                        launchPkceProvider(CloudProvider.DROPBOX, key)
-                                    } else {
-                                        pkceKeyInput = ""
-                                        pkceKeyPromptProvider = CloudProvider.DROPBOX
-                                    }
-                                },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("Dropbox")
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    val key = BuildConfig.ONEDRIVE_CLIENT_ID.trim()
-                                    if (key.isNotEmpty()) {
-                                        launchPkceProvider(CloudProvider.ONEDRIVE, key)
-                                    } else {
-                                        pkceKeyInput = ""
-                                        pkceKeyPromptProvider = CloudProvider.ONEDRIVE
-                                    }
-                                },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("OneDrive")
-                            }
+                            Text("Dropbox")
                         }
                     }
 
@@ -1735,11 +1716,7 @@ private fun DriveSyncBottomSheet(
                             text = {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(
-                                        text = if (provider == CloudProvider.DROPBOX) {
-                                            "Enter your Dropbox App Key (see docs/CLOUD_PROVIDERS_SETUP.md)."
-                                        } else {
-                                            "Enter your Microsoft OneDrive Client ID (see docs/CLOUD_PROVIDERS_SETUP.md)."
-                                        },
+                                        text = "Enter your Dropbox App Key (see docs/CLOUD_PROVIDERS_SETUP.md).",
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                     OutlinedTextField(

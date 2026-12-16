@@ -209,14 +209,6 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                 >
                   Dropbox
                 </button>
-                <button
-                  type="button"
-                  class="btn btn-lg"
-                  [disabled]="store.syncing()"
-                  (click)="store.connectOneDrive()"
-                >
-                  OneDrive
-                </button>
                 <a
                   href="https://github.com/fyllekanin/samlist/releases/latest"
                   target="_blank"

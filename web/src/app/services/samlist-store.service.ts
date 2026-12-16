@@ -19,7 +19,6 @@ import { DriveApiService, DriveAuthExpiredError, DriveConflictError } from './dr
 import { DropboxApiService } from './dropbox-api.service';
 import { I18nService } from './i18n.service';
 import { IncomingLiveOp, LiveOp, LiveSyncService } from './live-sync.service';
-import { OneDriveApiService } from './onedrive-api.service';
 
 const STORAGE_NOTES = 'samlist_web_notes_v1';
 const STORAGE_COLLECTIONS = 'samlist_web_collections_v1';
@@ -32,7 +31,6 @@ const STORAGE_RECENT_SHARE_EMAILS = 'samlist_recent_share_emails_v1';
 const STORAGE_CLIENT_ID = 'samlist_google_client_id';
 const STORAGE_API_KEY = 'samlist_google_api_key';
 const STORAGE_DROPBOX_APP_KEY = 'samlist_dropbox_app_key';
-const STORAGE_ONEDRIVE_CLIENT_ID = 'samlist_onedrive_client_id';
 
 interface PersistedDriveSession {
   provider?: CloudProvider;
@@ -60,7 +58,6 @@ export interface LiveWhisper {
 export class SamlistStoreService {
   private readonly drive = inject(DriveApiService);
   private readonly dropbox = inject(DropboxApiService);
-  private readonly onedrive = inject(OneDriveApiService);
   private readonly i18n = inject(I18nService);
   readonly liveSync = inject(LiveSyncService);
 
@@ -361,16 +358,14 @@ export class SamlistStoreService {
     });
   }
 
-  private cloudApi(): DriveApiService | DropboxApiService | OneDriveApiService {
+  private cloudApi(): DriveApiService | DropboxApiService {
     const p = this.activeProvider();
     if (p === 'dropbox') return this.dropbox;
-    if (p === 'onedrive') return this.onedrive;
     return this.drive;
   }
 
   providerDisplayName(provider: CloudProvider = this.activeProvider()): string {
     if (provider === 'dropbox') return 'Dropbox';
-    if (provider === 'onedrive') return 'OneDrive';
     return 'Google Drive';
   }
 
@@ -560,18 +555,6 @@ export class SamlistStoreService {
       localStorage.setItem(STORAGE_DROPBOX_APP_KEY, appKey);
     }
     await beginPkceRedirect('dropbox', appKey);
-  }
-
-  async connectOneDrive(): Promise<void> {
-    this.syncError.set(null);
-    let clientId = ENV.onedriveClientId.trim() || localStorage.getItem(STORAGE_ONEDRIVE_CLIENT_ID)?.trim() || '';
-    if (!clientId) {
-      const entered = window.prompt('Enter your Microsoft OneDrive Application (Client) ID (see docs/CLOUD_PROVIDERS_SETUP.md):');
-      if (!entered?.trim()) return;
-      clientId = entered.trim();
-      localStorage.setItem(STORAGE_ONEDRIVE_CLIENT_ID, clientId);
-    }
-    await beginPkceRedirect('onedrive', clientId);
   }
 
   async connectDrive(): Promise<void> {

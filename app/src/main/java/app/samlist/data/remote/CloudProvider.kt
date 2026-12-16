@@ -2,8 +2,7 @@ package app.samlist.data.remote
 
 enum class CloudProvider(val key: String, val displayName: String) {
     GOOGLE_DRIVE("google_drive", "Google Drive"),
-    DROPBOX("dropbox", "Dropbox"),
-    ONEDRIVE("onedrive", "OneDrive");
+    DROPBOX("dropbox", "Dropbox");
 
     companion object {
         fun fromKey(key: String?): CloudProvider {

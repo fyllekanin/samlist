@@ -121,7 +121,6 @@ class SamlistApplication : Application() {
         val remoteRouter = app.samlist.data.remote.CloudRemoteRouter(
             googleDrive = DriveRestClient(httpClient = cloudHttp),
             dropbox = app.samlist.data.remote.DropboxRestClient(httpClient = cloudHttp),
-            oneDrive = app.samlist.data.remote.OneDriveRestClient(httpClient = cloudHttp),
             activeProvider = { cloudTokenRouter.activeProvider.value }
         )
         driveSyncGateway = DriveSyncEngine(

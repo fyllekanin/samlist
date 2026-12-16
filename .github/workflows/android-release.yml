@@ -83,7 +83,6 @@ jobs:
           SAMLIST_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           SAMLIST_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
-          ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
