@@ -17,6 +17,11 @@ android {
         versionCode = (project.findProperty("samlistVersionCode") as String?)?.toIntOrNull() ?: 10502
         versionName = (project.findProperty("samlistVersionName") as String?)?.takeIf { it.isNotBlank() } ?: "1.5.2"
 
+        val dropboxAppKey = (System.getenv("DROPBOX_APP_KEY") ?: "").replace("\"", "")
+        val onedriveClientId = (System.getenv("ONEDRIVE_CLIENT_ID") ?: "").replace("\"", "")
+        buildConfigField("String", "DROPBOX_APP_KEY", "\"$dropboxAppKey\"")
+        buildConfigField("String", "ONEDRIVE_CLIENT_ID", "\"$onedriveClientId\"")
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -59,6 +64,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

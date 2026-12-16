@@ -45,6 +45,12 @@ class SamlistApplication : Application() {
     lateinit var driveAuthManager: DriveAuthManager
         private set
 
+    lateinit var pkceOAuthManager: app.samlist.data.remote.PkceOAuthManager
+        private set
+
+    lateinit var cloudTokenRouter: app.samlist.data.remote.CloudTokenRouter
+        private set
+
     lateinit var driveSyncGateway: DriveSyncGateway
         private set
 
@@ -89,6 +95,13 @@ class SamlistApplication : Application() {
         NotificationHelper.ensureChannels(this)
         database = SamlistDatabase.getInstance(this)
         driveAuthManager = DriveAuthManager(this)
+        val cloudHttp = sharedHttpClient.newBuilder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .build()
+        pkceOAuthManager = app.samlist.data.remote.PkceOAuthManager(this, cloudHttp)
+        cloudTokenRouter = app.samlist.data.remote.CloudTokenRouter(this, driveAuthManager, pkceOAuthManager)
         reminderScheduler = NoteReminderScheduler(this)
         storeAlertPreferences = StoreAlertPreferences(this)
         changeAlertPreferences = app.samlist.data.reminder.ChangeAlertPreferences(this)
@@ -105,16 +118,16 @@ class SamlistApplication : Application() {
                 .readTimeout(8, TimeUnit.SECONDS)
                 .build()
         )
+        val remoteRouter = app.samlist.data.remote.CloudRemoteRouter(
+            googleDrive = DriveRestClient(httpClient = cloudHttp),
+            dropbox = app.samlist.data.remote.DropboxRestClient(httpClient = cloudHttp),
+            oneDrive = app.samlist.data.remote.OneDriveRestClient(httpClient = cloudHttp),
+            activeProvider = { cloudTokenRouter.activeProvider.value }
+        )
         driveSyncGateway = DriveSyncEngine(
             noteDao = database.noteDao(),
-            remoteClient = DriveRestClient(
-                httpClient = sharedHttpClient.newBuilder()
-                    .connectTimeout(20, TimeUnit.SECONDS)
-                    .readTimeout(30, TimeUnit.SECONDS)
-                    .writeTimeout(30, TimeUnit.SECONDS)
-                    .build()
-            ),
-            tokenProvider = driveAuthManager,
+            remoteClient = remoteRouter,
+            tokenProvider = cloudTokenRouter,
             collectionDao = database.collectionDao(),
             onDataChanged = {
                 SamlistWidgetProvider.requestRefresh(this)
@@ -137,7 +150,7 @@ class SamlistApplication : Application() {
         )
         themePreferences = ThemePreferences(this)
         connectivityMonitor = ConnectivityMonitor(this) {
-            if (driveAuthManager.accountState.value.isConnected) {
+            if (cloudTokenRouter.accountState.value.isConnected) {
                 DriveSyncScheduler.triggerImmediateSync(this)
             }
         }
@@ -166,7 +179,7 @@ class SamlistApplication : Application() {
                 }
             }
             storeGeofenceManager.refreshGeofences()
-            if (driveAuthManager.accountState.value.isConnected) {
+            if (cloudTokenRouter.accountState.value.isConnected) {
                 DriveSyncScheduler.schedulePeriodicSync(this@SamlistApplication)
                 DriveSyncScheduler.triggerImmediateSync(this@SamlistApplication)
             }

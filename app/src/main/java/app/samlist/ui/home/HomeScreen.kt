@@ -2,6 +2,9 @@ package app.samlist.ui.home
 
 import android.content.Intent
 import android.net.Uri
+import app.samlist.BuildConfig
+import app.samlist.SamlistApplication
+import app.samlist.data.remote.CloudProvider
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -1669,11 +1672,102 @@ private fun DriveSyncBottomSheet(
                         )
                     }
                 } else {
-                    Button(
-                        onClick = onConnect,
-                        modifier = Modifier.fillMaxWidth()
+                    val sheetContext = LocalContext.current
+                    val samlistApp = sheetContext.applicationContext as? SamlistApplication
+                    var pkceKeyPromptProvider by remember { mutableStateOf<CloudProvider?>(null) }
+                    var pkceKeyInput by remember { mutableStateOf("") }
+
+                    fun launchPkceProvider(provider: CloudProvider, key: String) {
+                        val uri = samlistApp?.pkceOAuthManager?.buildAuthorizeUri(provider, key) ?: return
+                        onDismiss()
+                        sheetContext.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    }
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(stringResource(R.string.action_connect_drive))
+                        Button(
+                            onClick = onConnect,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.action_connect_drive))
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    val key = BuildConfig.DROPBOX_APP_KEY.trim()
+                                    if (key.isNotEmpty()) {
+                                        launchPkceProvider(CloudProvider.DROPBOX, key)
+                                    } else {
+                                        pkceKeyInput = ""
+                                        pkceKeyPromptProvider = CloudProvider.DROPBOX
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Dropbox")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val key = BuildConfig.ONEDRIVE_CLIENT_ID.trim()
+                                    if (key.isNotEmpty()) {
+                                        launchPkceProvider(CloudProvider.ONEDRIVE, key)
+                                    } else {
+                                        pkceKeyInput = ""
+                                        pkceKeyPromptProvider = CloudProvider.ONEDRIVE
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("OneDrive")
+                            }
+                        }
+                    }
+
+                    pkceKeyPromptProvider?.let { provider ->
+                        AlertDialog(
+                            onDismissRequest = { pkceKeyPromptProvider = null },
+                            title = { Text(provider.displayName) },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = if (provider == CloudProvider.DROPBOX) {
+                                            "Enter your Dropbox App Key (see docs/CLOUD_PROVIDERS_SETUP.md)."
+                                        } else {
+                                            "Enter your Microsoft OneDrive Client ID (see docs/CLOUD_PROVIDERS_SETUP.md)."
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    OutlinedTextField(
+                                        value = pkceKeyInput,
+                                        onValueChange = { pkceKeyInput = it },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    enabled = pkceKeyInput.isNotBlank(),
+                                    onClick = {
+                                        val clean = pkceKeyInput.trim()
+                                        pkceKeyPromptProvider = null
+                                        launchPkceProvider(provider, clean)
+                                    }
+                                ) {
+                                    Text(stringResource(R.string.action_connect_drive))
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { pkceKeyPromptProvider = null }) {
+                                    Text(stringResource(R.string.action_cancel))
+                                }
+                            }
+                        )
                     }
                 }
             }

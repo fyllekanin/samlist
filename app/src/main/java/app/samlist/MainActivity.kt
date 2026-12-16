@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.samlist.data.model.NoteType
 import app.samlist.data.reminder.NotificationHelper
+import app.samlist.data.remote.CloudProvider
 import app.samlist.data.remote.DriveAuthStep
 import app.samlist.data.sync.DriveSyncScheduler
 import app.samlist.ui.common.AppThemeMode
@@ -107,6 +108,7 @@ class MainActivity : AppCompatActivity() {
                     pendingSharedText = sharedIncoming,
                     onConsumeSharedText = { pendingSharedText.value = null },
                     onConnectGoogleDrive = {
+                        app.cloudTokenRouter.selectProvider(CloudProvider.GOOGLE_DRIVE)
                         scope.launch {
                             when (val step = app.driveAuthManager.requestAuthorization()) {
                                 is DriveAuthStep.Authorized -> {
@@ -124,7 +126,7 @@ class MainActivity : AppCompatActivity() {
                     },
                     onDisconnectGoogleDrive = {
                         DriveSyncScheduler.cancelAll(this@MainActivity)
-                        app.driveAuthManager.disconnect()
+                        app.cloudTokenRouter.disconnectActive()
                         scope.launch {
                             app.noteRepository.clearDriveMetadataOnDisconnect()
                         }
@@ -142,6 +144,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun captureIncomingIntent(intent: Intent?) {
         if (intent == null) return
+        val dataUri = intent.data
+        if (intent.action == Intent.ACTION_VIEW && dataUri?.scheme == "app.samlist" && dataUri.host == "oauth") {
+            setIntent(Intent(this, MainActivity::class.java))
+            val app = application as? SamlistApplication ?: return
+            lifecycleScope.launch {
+                val result = app.pkceOAuthManager.handleRedirectUri(dataUri)
+                result.onSuccess { (provider, accessToken) ->
+                    app.cloudTokenRouter.selectProvider(provider)
+                    DriveSyncScheduler.schedulePeriodicSync(this@MainActivity)
+                    app.noteRepository.syncNow(explicitAccessToken = accessToken)
+                }
+            }
+            return
+        }
         val noteId = intent.getStringExtra(NotificationHelper.EXTRA_NOTE_ID)
         if (!noteId.isNullOrBlank()) {
             pendingOpenNoteId.value = noteId

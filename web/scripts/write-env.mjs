@@ -17,9 +17,28 @@ const apiKey = (
   ''
 ).trim();
 
+const dropboxAppKey = (
+  process.env.DROPBOX_APP_KEY ||
+  process.env.NG_APP_DROPBOX_APP_KEY ||
+  ''
+).trim();
+
+const onedriveClientId = (
+  process.env.ONEDRIVE_CLIENT_ID ||
+  process.env.NG_APP_ONEDRIVE_CLIENT_ID ||
+  ''
+).trim();
+
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(
   outPath,
-  `// Auto-generated before build by scripts/write-env.mjs\nexport const ENV = {\n  googleClientId: ${JSON.stringify(clientId)},\n  googleApiKey: ${JSON.stringify(apiKey)},\n} as const;\n`,
+  `// Auto-generated before build by scripts/write-env.mjs
+export const ENV = {
+  googleClientId: ${JSON.stringify(clientId)},
+  googleApiKey: ${JSON.stringify(apiKey)},
+  dropboxAppKey: ${JSON.stringify(dropboxAppKey)},
+  onedriveClientId: ${JSON.stringify(onedriveClientId)},
+} as const;
+`,
   'utf8'
 );

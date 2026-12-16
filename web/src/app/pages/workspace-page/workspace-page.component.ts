@@ -201,6 +201,22 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
                   </svg>
                   {{ i18n.t().connectDrive }}
                 </button>
+                <button
+                  type="button"
+                  class="btn btn-lg"
+                  [disabled]="store.syncing()"
+                  (click)="store.connectDropbox()"
+                >
+                  Dropbox
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-lg"
+                  [disabled]="store.syncing()"
+                  (click)="store.connectOneDrive()"
+                >
+                  OneDrive
+                </button>
                 <a
                   href="https://github.com/fyllekanin/samlist/releases/latest"
                   target="_blank"
@@ -309,7 +325,7 @@ import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines
               </svg>
               {{ i18n.t().tabShared }} <span class="nx-chip-num">{{ sharedNotesCount() }}</span>
             </button>
-            @if (store.isConnected()) {
+            @if (store.isConnected() && store.activeProvider() === 'google_drive') {
               <button type="button" class="nx-chip nx-chip-right" (click)="store.importSharedFromDrive()" [title]="i18n.t().importSharedBtn">
                 <svg class="nx-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>

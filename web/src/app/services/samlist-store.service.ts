@@ -1,6 +1,7 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { ENV } from '../config/env.generated';
 import {
+  CloudProvider,
   DriveUser,
   HomeTab,
   NOTE_CATEGORIES,
@@ -13,9 +14,12 @@ import {
 } from '../models/samlist.models';
 import { formatGroceryItem, parseExistingGroceryItem, parseQuickGroceryInput } from '../utils/grocery.util';
 import { formatShareableText, makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../utils/markdown.util';
+import { beginPkceRedirect, consumePkceRedirectCallback, refreshPkceToken } from '../utils/oauth-pkce.util';
 import { DriveApiService, DriveAuthExpiredError, DriveConflictError } from './drive-api.service';
+import { DropboxApiService } from './dropbox-api.service';
 import { I18nService } from './i18n.service';
 import { IncomingLiveOp, LiveOp, LiveSyncService } from './live-sync.service';
+import { OneDriveApiService } from './onedrive-api.service';
 
 const STORAGE_NOTES = 'samlist_web_notes_v1';
 const STORAGE_COLLECTIONS = 'samlist_web_collections_v1';
@@ -27,9 +31,13 @@ const STORAGE_LAST_EMAIL = 'samlist_last_email_v1';
 const STORAGE_RECENT_SHARE_EMAILS = 'samlist_recent_share_emails_v1';
 const STORAGE_CLIENT_ID = 'samlist_google_client_id';
 const STORAGE_API_KEY = 'samlist_google_api_key';
+const STORAGE_DROPBOX_APP_KEY = 'samlist_dropbox_app_key';
+const STORAGE_ONEDRIVE_CLIENT_ID = 'samlist_onedrive_client_id';
 
 interface PersistedDriveSession {
+  provider?: CloudProvider;
   accessToken: string;
+  refreshToken?: string;
   expiresAt: number;
   user: DriveUser | null;
   clientId: string;
@@ -51,8 +59,13 @@ export interface LiveWhisper {
 @Injectable({ providedIn: 'root' })
 export class SamlistStoreService {
   private readonly drive = inject(DriveApiService);
+  private readonly dropbox = inject(DropboxApiService);
+  private readonly onedrive = inject(OneDriveApiService);
   private readonly i18n = inject(I18nService);
   readonly liveSync = inject(LiveSyncService);
+
+  readonly activeProvider = signal<CloudProvider>('google_drive');
+  private activeRefreshToken: string | null = null;
 
   readonly tab = signal<HomeTab>('all');
   readonly search = signal('');
@@ -225,6 +238,7 @@ export class SamlistStoreService {
 
   constructor() {
     this.restoreSavedSession();
+    void this.handleOAuthCallbackIfPresent();
 
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => {
@@ -347,31 +361,74 @@ export class SamlistStoreService {
     });
   }
 
+  private cloudApi(): DriveApiService | DropboxApiService | OneDriveApiService {
+    const p = this.activeProvider();
+    if (p === 'dropbox') return this.dropbox;
+    if (p === 'onedrive') return this.onedrive;
+    return this.drive;
+  }
+
+  providerDisplayName(provider: CloudProvider = this.activeProvider()): string {
+    if (provider === 'dropbox') return 'Dropbox';
+    if (provider === 'onedrive') return 'OneDrive';
+    return 'Google Drive';
+  }
+
+  private async handleOAuthCallbackIfPresent(): Promise<void> {
+    try {
+      const cb = await consumePkceRedirectCallback();
+      if (!cb) return;
+      this.syncing.set(true);
+      this.syncError.set(null);
+      this.activeProvider.set(cb.provider);
+      this.activeClientId = cb.clientId;
+      this.activeRefreshToken = cb.tokens.refreshToken ?? null;
+      const user = await this.cloudApi().fetchUser(cb.tokens.accessToken);
+      this.driveUser.set(user);
+      this.hasOpenedDriveSession.set(true);
+      this.accessToken.set(cb.tokens.accessToken);
+      this.saveSession(cb.tokens.accessToken, cb.tokens.expiresIn, user, cb.clientId, cb.provider, cb.tokens.refreshToken);
+      const remote = await this.cloudApi().fetchAllData(cb.tokens.accessToken, user?.emailAddress);
+      this.isDriveDataLoaded = true;
+      this.collections.set(remote.collections);
+      this.notes.set(remote.notes);
+      this.tab.set('all');
+    } catch (err) {
+      this.handleDriveError(err, '');
+    } finally {
+      this.syncing.set(false);
+    }
+  }
+
   private restoreSavedSession(): void {
     try {
       const raw = localStorage.getItem(STORAGE_DRIVE_SESSION);
       if (!raw) return;
       const session = JSON.parse(raw) as PersistedDriveSession;
-      if (!session?.accessToken || Date.now() >= session.expiresAt) {
+      const provider: CloudProvider = session.provider ?? 'google_drive';
+      if (!session?.accessToken) {
+        localStorage.removeItem(STORAGE_DRIVE_SESSION);
+        return;
+      }
+      if (Date.now() >= session.expiresAt) {
+        if (provider !== 'google_drive' && session.refreshToken && session.clientId) {
+          this.activeProvider.set(provider);
+          this.activeClientId = session.clientId;
+          this.activeRefreshToken = session.refreshToken;
+          this.driveUser.set(session.user ?? null);
+          this.loadCachedDriveData();
+          void this.refreshExpiredPkceSession(provider, session.clientId, session.refreshToken, session.user);
+          return;
+        }
         localStorage.removeItem(STORAGE_DRIVE_SESSION);
         return;
       }
 
+      this.activeProvider.set(provider);
       this.activeClientId = session.clientId || ENV.googleClientId.trim();
+      this.activeRefreshToken = session.refreshToken ?? null;
       this.driveUser.set(session.user ?? null);
-
-      const cachedNotes = localStorage.getItem(STORAGE_DRIVE_CACHE_NOTES);
-      const cachedCols = localStorage.getItem(STORAGE_DRIVE_CACHE_COLLECTIONS);
-      if (cachedNotes) {
-        const parsed = JSON.parse(cachedNotes) as unknown;
-        if (Array.isArray(parsed)) this.notes.set(parsed as Note[]);
-      }
-      if (cachedCols) {
-        const parsed = JSON.parse(cachedCols) as unknown;
-        if (Array.isArray(parsed)) this.collections.set(parsed as NoteCollection[]);
-      }
-      this.isDriveDataLoaded = true;
-      this.hasOpenedDriveSession.set(true);
+      this.loadCachedDriveData();
 
       this.accessToken.set(session.accessToken);
       void this.refreshDrive();
@@ -380,9 +437,56 @@ export class SamlistStoreService {
     }
   }
 
-  private saveSession(accessToken: string, expiresInSec: number, user: DriveUser | null, clientId: string): void {
+  private loadCachedDriveData(): void {
+    const cachedNotes = localStorage.getItem(STORAGE_DRIVE_CACHE_NOTES);
+    const cachedCols = localStorage.getItem(STORAGE_DRIVE_CACHE_COLLECTIONS);
+    if (cachedNotes) {
+      const parsed = JSON.parse(cachedNotes) as unknown;
+      if (Array.isArray(parsed)) this.notes.set(parsed as Note[]);
+    }
+    if (cachedCols) {
+      const parsed = JSON.parse(cachedCols) as unknown;
+      if (Array.isArray(parsed)) this.collections.set(parsed as NoteCollection[]);
+    }
+    this.isDriveDataLoaded = true;
+    this.hasOpenedDriveSession.set(true);
+  }
+
+  private async refreshExpiredPkceSession(
+    provider: Exclude<CloudProvider, 'google_drive'>,
+    clientId: string,
+    refreshToken: string,
+    user: DriveUser | null
+  ): Promise<void> {
+    try {
+      const tokens = await refreshPkceToken(provider, clientId, refreshToken);
+      this.activeRefreshToken = tokens.refreshToken ?? refreshToken;
+      this.accessToken.set(tokens.accessToken);
+      this.saveSession(tokens.accessToken, tokens.expiresIn, user, clientId, provider, this.activeRefreshToken ?? undefined);
+      await this.refreshDrive();
+    } catch {
+      localStorage.removeItem(STORAGE_DRIVE_SESSION);
+      this.accessToken.set(null);
+    }
+  }
+
+  private saveSession(
+    accessToken: string,
+    expiresInSec: number,
+    user: DriveUser | null,
+    clientId: string,
+    provider: CloudProvider = this.activeProvider(),
+    refreshToken?: string
+  ): void {
     const expiresAt = Date.now() + Math.max(60, expiresInSec - 120) * 1000;
-    const payload: PersistedDriveSession = { accessToken, expiresAt, user, clientId };
+    const payload: PersistedDriveSession = {
+      provider,
+      accessToken,
+      refreshToken: refreshToken ?? this.activeRefreshToken ?? undefined,
+      expiresAt,
+      user,
+      clientId,
+    };
     localStorage.setItem(STORAGE_DRIVE_SESSION, JSON.stringify(payload));
     if (user?.emailAddress) {
       localStorage.setItem(STORAGE_LAST_EMAIL, user.emailAddress);
@@ -446,7 +550,32 @@ export class SamlistStoreService {
     return this.notes().filter((n) => n.collectionId === collectionId && !n.parsed.isArchived);
   }
 
+  async connectDropbox(): Promise<void> {
+    this.syncError.set(null);
+    let appKey = ENV.dropboxAppKey.trim() || localStorage.getItem(STORAGE_DROPBOX_APP_KEY)?.trim() || '';
+    if (!appKey) {
+      const entered = window.prompt('Enter your Dropbox App Key (see docs/CLOUD_PROVIDERS_SETUP.md):');
+      if (!entered?.trim()) return;
+      appKey = entered.trim();
+      localStorage.setItem(STORAGE_DROPBOX_APP_KEY, appKey);
+    }
+    await beginPkceRedirect('dropbox', appKey);
+  }
+
+  async connectOneDrive(): Promise<void> {
+    this.syncError.set(null);
+    let clientId = ENV.onedriveClientId.trim() || localStorage.getItem(STORAGE_ONEDRIVE_CLIENT_ID)?.trim() || '';
+    if (!clientId) {
+      const entered = window.prompt('Enter your Microsoft OneDrive Application (Client) ID (see docs/CLOUD_PROVIDERS_SETUP.md):');
+      if (!entered?.trim()) return;
+      clientId = entered.trim();
+      localStorage.setItem(STORAGE_ONEDRIVE_CLIENT_ID, clientId);
+    }
+    await beginPkceRedirect('onedrive', clientId);
+  }
+
   async connectDrive(): Promise<void> {
+    this.activeProvider.set('google_drive');
     this.syncError.set(null);
     let clientId = ENV.googleClientId.trim() || localStorage.getItem(STORAGE_CLIENT_ID)?.trim() || '';
     if (!clientId) {
@@ -532,7 +661,7 @@ export class SamlistStoreService {
         }
       }
       await this.flushAllDirtyNotes();
-      const remote = await this.drive.fetchAllData(token, this.driveUser()?.emailAddress);
+      const remote = await this.cloudApi().fetchAllData(token, this.driveUser()?.emailAddress);
       const stillDirty = this.dirtyNoteIds;
       const localById = new Map(this.notes().map((n) => [n.id, n]));
       const mergedNotes = remote.notes.map((rn) => {
@@ -954,7 +1083,7 @@ export class SamlistStoreService {
     if (!currentNote?.driveFileId || !isShared || currentNote.conflictRemoteMarkdown) return;
 
     try {
-      const latest = await this.drive.fetchSingleNote(
+      const latest = await this.cloudApi().fetchSingleNote(
         token,
         currentNote.driveFileId,
         currentNote,
@@ -1038,9 +1167,10 @@ export class SamlistStoreService {
   disconnectDrive(): void {
     const token = this.accessToken();
     if (token) {
-      this.drive.revokeAccessToken(token);
+      this.cloudApi().revokeAccessToken(token);
     }
-    this.drive.clearRootFolderCache();
+    this.cloudApi().clearRootFolderCache();
+    this.activeRefreshToken = null;
     this.liveSync.disconnect();
     for (const timer of this.pendingDriveSaveTimers.values()) clearTimeout(timer);
     this.pendingDriveSaveTimers.clear();
@@ -1247,7 +1377,7 @@ export class SamlistStoreService {
         parentCol && !parentCol.driveFolderId
           ? await this.ensureCollectionDriveFolderId(token, parentCol)
           : parentCol?.driveFolderId;
-      const saved = await this.drive.saveNote(token, latest, parentFolderId);
+      const saved = await this.cloudApi().saveNote(token, latest, parentFolderId);
       this.notes.update((prev) =>
         prev.map((n) => (n.id === note.id ? { ...n, driveFileId: saved.id, driveMd5Checksum: saved.md5Checksum } : n))
       );
@@ -1330,7 +1460,7 @@ export class SamlistStoreService {
         await this.ensureNoteDriveFileId(token, mergedToSave);
       } else {
         const parentCol = this.collections().find((c) => c.id === mergedToSave.collectionId);
-        const saved = await this.drive.saveNote(token, mergedToSave, parentCol?.driveFolderId, forceOverwrite);
+        const saved = await this.cloudApi().saveNote(token, mergedToSave, parentCol?.driveFolderId, forceOverwrite);
         if (saved.md5Checksum) {
           this.notes.update((prev) =>
             prev.map((n) =>
@@ -1521,7 +1651,7 @@ export class SamlistStoreService {
     if (token && note.driveFileId) {
       try {
         const targetFolderId = nextCol ? await this.ensureCollectionDriveFolderId(token, nextCol) : null;
-        await this.drive.moveNoteParent(
+        await this.cloudApi().moveNoteParent(
           token,
           note.driveFileId,
           targetFolderId,
@@ -1546,7 +1676,7 @@ export class SamlistStoreService {
     if (token) {
       try {
         const folderId = await this.ensureCollectionDriveFolderId(token, updated);
-        await this.drive.saveCollection(token, { ...updated, driveFolderId: folderId });
+        await this.cloudApi().saveCollection(token, { ...updated, driveFolderId: folderId });
       } catch (err) {
         this.collections.update((prev) => prev.map((c) => (c.id === col.id ? { ...c, title: prevTitle } : c)));
         this.handleDriveError(err, '');
@@ -1563,7 +1693,7 @@ export class SamlistStoreService {
     if (token) {
       try {
         const folderId = await this.ensureCollectionDriveFolderId(token, updated);
-        await this.drive.saveCollection(token, { ...updated, driveFolderId: folderId });
+        await this.cloudApi().saveCollection(token, { ...updated, driveFolderId: folderId });
       } catch (err) {
         this.collections.update((prev) => prev.map((c) => (c.id === col.id ? { ...c, color: prevColor } : c)));
         this.handleDriveError(err, '');
@@ -1630,7 +1760,7 @@ export class SamlistStoreService {
         const job = prev
           .catch(() => {})
           .then(() =>
-            this.drive.trashItem(token, fileId!).catch((err) => {
+            this.cloudApi().trashItem(token, fileId!).catch((err) => {
               if (err instanceof DriveAuthExpiredError) this.handleDriveError(err, '');
             })
           );
@@ -1655,7 +1785,7 @@ export class SamlistStoreService {
       const job = prev
         .catch(() => {})
         .then(() =>
-          this.drive.untrashItem(token, note.driveFileId!).catch((err) => {
+          this.cloudApi().untrashItem(token, note.driveFileId!).catch((err) => {
             if (err instanceof DriveAuthExpiredError) this.handleDriveError(err, '');
           })
         );
@@ -1680,7 +1810,7 @@ export class SamlistStoreService {
           if (inFlight) fileId = await inFlight;
         }
         if (fileId) {
-          await this.drive.moveNoteParent(token, fileId, null, col.driveFolderId, null);
+          await this.cloudApi().moveNoteParent(token, fileId, null, col.driveFolderId, null);
         }
       });
       const results = await Promise.allSettled(moveJobs);
@@ -1695,7 +1825,7 @@ export class SamlistStoreService {
         return;
       }
       if (col.shareDirection !== 'shared_with_me') {
-        await this.drive.trashItem(token, col.driveFolderId).catch((err) => {
+        await this.cloudApi().trashItem(token, col.driveFolderId).catch((err) => {
           if (err instanceof DriveAuthExpiredError) this.handleDriveError(err, '');
         });
       }
@@ -1928,7 +2058,7 @@ export class SamlistStoreService {
       try {
         const fresh = this.notes().find((n) => n.id === note.id) ?? { ...note, shareDirection: nextDir, sharedWith: nextShared };
         const fileId = await this.ensureNoteDriveFileId(token, fresh);
-        await this.drive.shareItem(token, fileId, clean, role);
+        await this.cloudApi().shareItem(token, fileId, clean, role);
       } catch (err) {
         this.notes.update((prev) =>
           prev.map((n) =>
@@ -1964,7 +2094,7 @@ export class SamlistStoreService {
     const token = this.accessToken();
     if (token && note.driveFileId) {
       try {
-        await this.drive.revokeShare(token, note.driveFileId, email);
+        await this.cloudApi().revokeShare(token, note.driveFileId, email);
       } catch (err) {
         this.notes.update((prev) =>
           prev.map((n) =>
@@ -1998,7 +2128,7 @@ export class SamlistStoreService {
     if (token) {
       try {
         const folderId = await this.ensureCollectionDriveFolderId(token, updated);
-        await this.drive.shareItem(token, folderId, clean, role);
+        await this.cloudApi().shareItem(token, folderId, clean, role);
       } catch (err) {
         this.collections.update((prev) =>
           prev.map((c) =>
@@ -2034,7 +2164,7 @@ export class SamlistStoreService {
     const token = this.accessToken();
     if (token && col.driveFolderId) {
       try {
-        await this.drive.revokeShare(token, col.driveFolderId, email);
+        await this.cloudApi().revokeShare(token, col.driveFolderId, email);
       } catch (err) {
         this.collections.update((prev) =>
           prev.map((c) =>
