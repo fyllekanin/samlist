@@ -638,6 +638,47 @@ export class DriveApiService {
     return all;
   }
 
+  /**
+   * App-private JSON files in the Samlist root folder (e.g. synced share-link records).
+   * Tagged with `samlist_sidecar` (never `samlist_app`), so they are never listed as notes.
+   */
+  private async findSidecarFileId(token: string, name: string): Promise<string | null> {
+    const q = encodeURIComponent(
+      `name = '${name}' and properties has { key='samlist_sidecar' and value='true' } and 'me' in owners and trashed = false`
+    );
+    const res = await this.driveFetch(token, `${DRIVE_BASE}/files?q=${q}&spaces=drive&pageSize=1&fields=files(id)`);
+    return ((await res.json()) as { files?: { id: string }[] }).files?.[0]?.id ?? null;
+  }
+
+  async readSidecarFile(token: string, name: string): Promise<string | null> {
+    const id = await this.findSidecarFileId(token, name);
+    if (!id) return null;
+    const res = await this.driveFetch(token, `${DRIVE_BASE}/files/${id}?alt=media`);
+    return res.text();
+  }
+
+  async writeSidecarFile(token: string, name: string, content: string): Promise<void> {
+    const id = await this.findSidecarFileId(token, name);
+    if (id) {
+      await this.driveFetch(token, `${DRIVE_UPLOAD}/files/${id}?uploadType=media`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+        body: content,
+      });
+      return;
+    }
+    const rootFolderId = await this.getOrCreateSamlistRootFolder(token);
+    const mp = this.buildMultipart(
+      { name, mimeType: 'application/json', parents: [rootFolderId], properties: { samlist_sidecar: 'true' } },
+      content
+    );
+    await this.driveFetch(token, `${DRIVE_UPLOAD}/files?uploadType=multipart&fields=id`, {
+      method: 'POST',
+      headers: { 'Content-Type': mp.contentType },
+      body: mp.body,
+    });
+  }
+
   private async driveFetch(token: string, url: string, init?: RequestInit): Promise<Response> {
     const res = await fetch(url, {
       ...init,

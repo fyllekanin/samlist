@@ -77,6 +77,10 @@ data class DriveCreatePermissionRequest(
  */
 interface DriveRemoteClient {
     suspend fun getAboutUser(accessToken: String): DriveUserDto?
+
+    /** App-private JSON file in the Samlist root (never listed as a note). Null if absent. */
+    suspend fun readSidecarFile(accessToken: String, name: String): String? = null
+    suspend fun writeSidecarFile(accessToken: String, name: String, content: String) = Unit
     fun clearRootFolderCache() = Unit
     suspend fun getOrCreateSamlistRootFolder(accessToken: String): String? = null
     suspend fun listSamlistFiles(accessToken: String): List<DriveFileDto>

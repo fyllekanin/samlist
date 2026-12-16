@@ -37,7 +37,11 @@ data class OwnedShareLink(
     val key: String,
     val ownerToken: String,
     val version: Int = 1,
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    /** When this record last changed; used to merge records across devices. */
+    val changedAt: Long = 0L,
+    /** Cloud file id of the owned list: stable across devices/platforms, unlike local note ids. */
+    val driveFileId: String? = null
 )
 
 @Serializable
@@ -47,7 +51,8 @@ data class JoinedShareLink(
     val key: String,
     val version: Int = 1,
     val updatedAt: Long = 0L,
-    val revoked: Boolean = false
+    val revoked: Boolean = false,
+    val changedAt: Long = 0L
 )
 
 data class ParsedShareLink(
@@ -64,8 +69,18 @@ sealed interface ShareFetchResult {
 sealed interface SharePushResult {
     data class Ok(val version: Int, val updatedAt: Long) : SharePushResult
     data object Revoked : SharePushResult
+    /** Server snapshot moved past our baseVersion: fetch, 3-way merge, retry. */
+    data class Conflict(val currentVersion: Int) : SharePushResult
     data class Error(val message: String) : SharePushResult
 }
+
+/** Last snapshot this device synced for a list: the common ancestor for 3-way merges. Device-local. */
+@Serializable
+data class ShareSyncBase(
+    val version: Int,
+    val title: String,
+    val rawMarkdown: String
+)
 
 @Serializable
 private data class ShareRoomGetDto(
@@ -91,8 +106,41 @@ class ShareLinkClient(
 ) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
-    private val clientId: String = prefs.getString(KEY_CLIENT_ID, null)
+    /** Persistent per-install id; sent with PUTs and used by [ShareRoomWatcher] so our own saves are not echoed back. */
+    val clientId: String = prefs.getString(KEY_CLIENT_ID, null)
         ?: UUID.randomUUID().toString().also { prefs.edit().putString(KEY_CLIENT_ID, it).apply() }
+
+    private val wsHttpClient: OkHttpClient by lazy {
+        httpClient.newBuilder()
+            .readTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .pingInterval(25, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
+
+    fun createRoomWatcher(): ShareRoomWatcher = ShareRoomWatcher(wsHttpClient, clientId)
+
+    @Volatile
+    private var bases: Map<String, ShareSyncBase> = loadBases()
+
+    fun getBase(noteId: String): ShareSyncBase? = bases[noteId]
+
+    @Synchronized
+    fun saveBase(noteId: String, base: ShareSyncBase) {
+        bases = bases + (noteId to base)
+        prefs.edit().putString(KEY_BASES, json.encodeToString(bases)).apply()
+    }
+
+    @Synchronized
+    fun removeBase(noteId: String) {
+        if (noteId !in bases) return
+        bases = bases - noteId
+        prefs.edit().putString(KEY_BASES, json.encodeToString(bases)).apply()
+    }
+
+    private fun loadBases(): Map<String, ShareSyncBase> {
+        val raw = prefs.getString(KEY_BASES, null) ?: return emptyMap()
+        return runCatching { json.decodeFromString<Map<String, ShareSyncBase>>(raw) }.getOrDefault(emptyMap())
+    }
 
     private val _ownedLinks = MutableStateFlow(loadOwnedLinks())
     val ownedLinks: StateFlow<Map<String, OwnedShareLink>> = _ownedLinks.asStateFlow()
@@ -127,7 +175,31 @@ class ShareLinkClient(
 
     fun markJoinedRevoked(noteId: String) {
         val existing = _joinedLinks.value[noteId] ?: return
-        saveJoinedLink(existing.copy(revoked = true))
+        saveJoinedLink(existing.copy(revoked = true, changedAt = System.currentTimeMillis()))
+    }
+
+    /** Replaces all records at once (applying the merged cloud record set). */
+    fun replaceLinks(owned: Map<String, OwnedShareLink>, joined: Map<String, JoinedShareLink>) {
+        _ownedLinks.value = owned
+        _joinedLinks.value = joined
+        prefs.edit()
+            .putString(KEY_OWNED, json.encodeToString(owned))
+            .putString(KEY_JOINED, json.encodeToString(joined))
+            .apply()
+    }
+
+    /** roomId -> when it was revoked / left on this device (propagated via the cloud records file). */
+    fun getTombstones(): Map<String, Long> {
+        val raw = prefs.getString(KEY_TOMBSTONES, null) ?: return emptyMap()
+        return runCatching { json.decodeFromString<Map<String, Long>>(raw) }.getOrDefault(emptyMap())
+    }
+
+    fun saveTombstones(map: Map<String, Long>) {
+        prefs.edit().putString(KEY_TOMBSTONES, json.encodeToString(map)).apply()
+    }
+
+    fun addTombstone(roomId: String) {
+        saveTombstones(getTombstones() + (roomId to System.currentTimeMillis()))
     }
 
     fun removeJoinedLink(noteId: String) {
@@ -148,7 +220,8 @@ class ShareLinkClient(
 
     suspend fun createShareRoom(
         noteId: String,
-        payload: ShareSnapshotPayload
+        payload: ShareSnapshotPayload,
+        driveFileId: String? = null
     ): Result<Pair<OwnedShareLink, String>> = withContext(Dispatchers.IO) {
         runCatching {
             val roomId = randomBase64Url(18)
@@ -165,6 +238,7 @@ class ShareLinkClient(
             val req = Request.Builder()
                 .url("$SYNC_HTTP_BASE/share/$roomId")
                 .header("X-Owner-Token", ownerToken)
+                .header("X-Write-Token", deriveWriteToken(key))
                 .post(body)
                 .build()
 
@@ -183,7 +257,9 @@ class ShareLinkClient(
                 key = key,
                 ownerToken = ownerToken,
                 version = parsed.version,
-                updatedAt = parsed.updatedAt.takeIf { it > 0 } ?: payload.updatedAt
+                updatedAt = parsed.updatedAt.takeIf { it > 0 } ?: payload.updatedAt,
+                changedAt = System.currentTimeMillis(),
+                driveFileId = driveFileId
             )
             saveOwnedLink(link)
             link to buildShareLinkUrl(roomId, key)
@@ -221,7 +297,8 @@ class ShareLinkClient(
     suspend fun pushSnapshot(
         roomId: String,
         key: String,
-        payload: ShareSnapshotPayload
+        payload: ShareSnapshotPayload,
+        baseVersion: Int? = null
     ): SharePushResult = withContext(Dispatchers.IO) {
         try {
             val (iv, ct) = encryptSnapshot(key, payload)
@@ -231,16 +308,22 @@ class ShareLinkClient(
                 put("updatedAt", payload.updatedAt)
                 put("clientId", clientId)
                 put("by", payload.updatedBy)
+                if (baseVersion != null) put("baseVersion", baseVersion)
             }.toString().toRequestBody(JSON_MEDIA)
 
             val req = Request.Builder()
                 .url("$SYNC_HTTP_BASE/share/$roomId")
+                .header("X-Write-Token", deriveWriteToken(key))
                 .put(body)
                 .build()
 
             httpClient.newCall(req).execute().use { res ->
                 if (res.code == 404) return@withContext SharePushResult.Revoked
                 val text = res.body?.string().orEmpty()
+                if (res.code == 409) {
+                    val current = runCatching { json.decodeFromString<ShareRoomWriteDto>(text).version }.getOrDefault(0)
+                    return@withContext SharePushResult.Conflict(current)
+                }
                 if (!res.isSuccessful) return@withContext SharePushResult.Error("HTTP ${res.code}")
                 val dto = runCatching { json.decodeFromString<ShareRoomWriteDto>(text) }
                     .getOrDefault(ShareRoomWriteDto(1, payload.updatedAt))
@@ -273,9 +356,16 @@ class ShareLinkClient(
         private const val KEY_CLIENT_ID = "client_id"
         private const val KEY_OWNED = "owned_links_v1"
         private const val KEY_JOINED = "joined_links_v1"
+        private const val KEY_BASES = "sync_bases_v1"
+        private const val KEY_TOMBSTONES = "tombstones_v1"
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         private val LINK_REGEX = Regex("""/s/([A-Za-z0-9_-]{16,64})#([A-Za-z0-9_-]{32,128})""")
         private val cryptoJson = Json { ignoreUnknownKeys = true }
+
+        /** Local note-id prefix for lists joined via link; these live only in the relay, never in the user's cloud. */
+        const val JOINED_NOTE_ID_PREFIX = "slink_"
+
+        fun isJoinedNoteId(noteId: String): Boolean = noteId.startsWith(JOINED_NOTE_ID_PREFIX)
 
         fun parseShareLinkUrl(raw: String): ParsedShareLink? {
             val match = LINK_REGEX.find(raw.trim()) ?: return null
@@ -284,6 +374,13 @@ class ShareLinkClient(
 
         fun buildShareLinkUrl(roomId: String, key: String): String =
             "https://samlist.app/s/$roomId#$key"
+
+        /** Must match Web: base64url(SHA-256("samlist-share-write:" + key)). */
+        fun deriveWriteToken(keyB64Url: String): String {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest("samlist-share-write:$keyB64Url".toByteArray(Charsets.UTF_8))
+            return encodeBase64Url(digest)
+        }
 
         fun encryptSnapshot(keyB64Url: String, payload: ShareSnapshotPayload): Pair<String, String> {
             val keyBytes = decodeBase64Url(keyB64Url)

@@ -18,6 +18,12 @@ class CloudRemoteRouter(
     override suspend fun getAboutUser(accessToken: String): DriveUserDto? =
         delegate().getAboutUser(accessToken)
 
+    override suspend fun readSidecarFile(accessToken: String, name: String): String? =
+        delegate().readSidecarFile(accessToken, name)
+
+    override suspend fun writeSidecarFile(accessToken: String, name: String, content: String) =
+        delegate().writeSidecarFile(accessToken, name, content)
+
     override fun clearRootFolderCache() {
         googleDrive.clearRootFolderCache()
         dropbox.clearRootFolderCache()

@@ -1,5 +1,6 @@
 package app.samlist.ui.editor
 
+import app.samlist.data.remote.ShareRoomWatcher
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -149,12 +150,30 @@ class EditorViewModel(
     private var focusedPlainText: Boolean = false
     private var lastRemovedItems: List<ListItem> = emptyList()
     private val livePresenceClient = livePresenceClientFactory()
+    private var shareWatcher: ShareRoomWatcher? = null
+    private var shareRefreshJob: Job? = null
+    private var shareWatcherJob: Job? = null
 
     init {
         viewModelScope.launch {
             val note = repository.getNote(noteId) ?: return@launch
             applyLoadedNote(note)
             connectLivePresenceIfEligible(note)
+            connectShareWatcherIfEligible()
+        }
+        viewModelScope.launch {
+            repository.shareLinksChanged.collect {
+                if (repository.shareLinkRoomId(noteId) == null) {
+                    closeShareWatcher()
+                } else {
+                    connectShareWatcherIfEligible()
+                }
+            }
+        }
+        viewModelScope.launch {
+            repository.shareContentChanged.collect { changedId ->
+                if (changedId == noteId) scheduleShareRefresh()
+            }
         }
         viewModelScope.launch {
             repository.observeSavedPlaces().collect { places ->
@@ -676,6 +695,60 @@ class EditorViewModel(
         }
     }
 
+    /** Universal share links: live `snapshot_updated` pushes while this list is open. */
+    private fun connectShareWatcherIfEligible() {
+        val roomId = repository.shareLinkRoomId(noteId) ?: return
+        val watcher = shareWatcher ?: repository.createShareRoomWatcher()?.also { created ->
+            shareWatcher = created
+            shareWatcherJob = viewModelScope.launch {
+                launch { created.events.collect { syncShareLinkNow() } }
+                // Fallback when the socket is down (offline, server restart): poll lightly
+                while (true) {
+                    delay(SHARE_POLL_INTERVAL_MS)
+                    if (!created.isConnected.value) syncShareLinkNow()
+                }
+            }
+        } ?: return
+        watcher.watch(roomId, myDisplayName())
+        // Catch up on anything missed while the list was closed
+        viewModelScope.launch { syncShareLinkNow() }
+    }
+
+    private suspend fun syncShareLinkNow() {
+        if (repository.shareLinkRoomId(noteId) == null) {
+            // Revoked / left: stop watching, reload to reflect view-only state
+            repository.getNote(noteId)?.let(::applyLoadedNote)
+            closeShareWatcher()
+            return
+        }
+        repository.syncShareNote(noteId)
+    }
+
+    private fun closeShareWatcher() {
+        shareWatcher?.close()
+        shareWatcher = null
+        shareWatcherJob?.cancel()
+        shareWatcherJob = null
+    }
+
+    /** Reload after share sync changed the list, but never under the user's fingers. */
+    private fun scheduleShareRefresh() {
+        shareRefreshJob?.cancel()
+        shareRefreshJob = viewModelScope.launch {
+            while (saveJob?.isActive == true ||
+                System.currentTimeMillis() - lastLocalEditAtMs < LIVE_SYNC_EDIT_COOLDOWN_MS
+            ) {
+                delay(400L)
+            }
+            val latest = repository.getNote(noteId) ?: return@launch
+            val current = _uiState.value
+            if (latest.rawMarkdown != current.rawMarkdown || latest.title != current.title || latest.canEdit != current.canEdit) {
+                applyLoadedNote(latest)
+                showRemoteUpdatedBanner(null)
+            }
+        }
+    }
+
     private fun startFallbackPolling() {
         viewModelScope.launch {
             while (true) {
@@ -758,6 +831,7 @@ class EditorViewModel(
         flushSave()
         super.onCleared()
         livePresenceClient.close()
+        closeShareWatcher()
     }
 
     private fun applyLoadedNote(note: Note) {
@@ -1789,6 +1863,7 @@ class EditorViewModel(
     companion object {
         private const val FALLBACK_POLL_INTERVAL_MS = 12_000L
         private const val LIVE_SYNC_EDIT_COOLDOWN_MS = 1_800L
+        private const val SHARE_POLL_INTERVAL_MS = 15_000L
         private const val SAME_ROW_CONFLICT_WINDOW_MS = 3_500L
     }
 

@@ -1,0 +1,30 @@
+[
+  {
+    "name": "keeps additions from both sides and honours remote deletion",
+    "base": { "title": "Groceries", "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] eggs\n- [ ] bread\n" },
+    "local": { "title": "Groceries", "rawMarkdown": "<!-- samlist:type=checklist -->\n- [x] milk\n- [ ] eggs\n- [ ] bread\n- [ ] butter\n" },
+    "remote": { "title": "Groceries", "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] bread\n- [ ] cheese\n" },
+    "expected": { "title": "Groceries", "rawMarkdown": "<!-- samlist:type=checklist -->\n- [x] milk\n- [ ] bread\n- [ ] cheese\n- [ ] butter\n" }
+  },
+  {
+    "name": "local deletion wins and remote check is kept",
+    "base": { "title": "T", "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] b\n- [ ] c\n" },
+    "local": { "title": "T", "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] c\n" },
+    "remote": { "title": "T", "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [x] b\n- [x] c\n" },
+    "expected": { "title": "T", "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [x] c\n" }
+  },
+  {
+    "name": "merges text lines and scalar fields",
+    "base": { "title": "Notes", "rawMarkdown": "<!-- samlist:type=text -->\na\nb\nc\n" },
+    "local": { "title": "Notes", "rawMarkdown": "<!-- samlist:type=text color=sage -->\na\nb\nc\nd\n" },
+    "remote": { "title": "Weekly notes", "rawMarkdown": "<!-- samlist:type=text -->\ne\na\nc\n" },
+    "expected": { "title": "Weekly notes", "rawMarkdown": "<!-- samlist:type=text color=sage -->\ne\na\nc\nd\n" }
+  },
+  {
+    "name": "duplicate items are tracked by occurrence",
+    "base": { "title": "D", "rawMarkdown": "<!-- samlist:type=bullet -->\n- x\n- y\n" },
+    "local": { "title": "D", "rawMarkdown": "<!-- samlist:type=bullet -->\n- x\n- y\n- x\n" },
+    "remote": { "title": "D", "rawMarkdown": "<!-- samlist:type=bullet -->\n- y\n" },
+    "expected": { "title": "D", "rawMarkdown": "<!-- samlist:type=bullet -->\n- y\n- x\n" }
+  }
+]

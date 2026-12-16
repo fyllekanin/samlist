@@ -24,7 +24,15 @@ class DriveSyncWorker(
         val app = applicationContext as? SamlistApplication ?: return Result.failure()
         if (!app.driveSyncGateway.isConnected) return Result.success()
 
-        return app.driveSyncGateway.syncAll().fold(
+        val result = app.driveSyncGateway.syncAll()
+        if (result.isSuccess) {
+            // Share links: device-synced records + relay snapshots (previously only on manual sync)
+            runCatching {
+                app.noteRepository.syncShareLinkRecords()
+                app.noteRepository.syncAllShareLinks()
+            }
+        }
+        return result.fold(
             onSuccess = {
                 SamlistWidgetProvider.requestRefresh(applicationContext)
                 Result.success()

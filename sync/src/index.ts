@@ -40,7 +40,7 @@ interface RateWindow {
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, X-Owner-Token',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Owner-Token, X-Write-Token',
 };
 
 const ALLOWED_ORIGINS = new Set<string>([
@@ -181,6 +181,7 @@ export class NoteRoom extends DurableObject<Env> {
         CREATE TABLE IF NOT EXISTS shared_snapshot (
           id INTEGER PRIMARY KEY CHECK (id = 1),
           owner_hash TEXT NOT NULL,
+          write_hash TEXT NOT NULL DEFAULT '',
           iv TEXT NOT NULL,
           ct TEXT NOT NULL,
           version INTEGER NOT NULL,
@@ -188,6 +189,13 @@ export class NoteRoom extends DurableObject<Env> {
           expires_at INTEGER NOT NULL
         );
       `);
+      // Migrate share rooms created before write tokens existed (CREATE TABLE IF NOT EXISTS
+      // never alters an existing table). Legacy rooms keep write_hash = '' and stay open to PUT.
+      try {
+        sql.exec("ALTER TABLE shared_snapshot ADD COLUMN write_hash TEXT NOT NULL DEFAULT ''");
+      } catch {
+        // Column already exists (new or already-migrated room)
+      }
       for (const row of sql.exec('SELECT k, v FROM room_meta')) {
         const key = String(row['k']);
         const val = Number(row['v']);
@@ -555,6 +563,7 @@ export class NoteRoom extends DurableObject<Env> {
 
     const readCurrent = (): {
       ownerHash: string;
+      writeHash: string;
       iv: string;
       ct: string;
       version: number;
@@ -562,7 +571,7 @@ export class NoteRoom extends DurableObject<Env> {
       expiresAt: number;
     } | null => {
       for (const row of sql.exec(
-        'SELECT owner_hash, iv, ct, version, updated_at, expires_at FROM shared_snapshot WHERE id = 1'
+        'SELECT owner_hash, write_hash, iv, ct, version, updated_at, expires_at FROM shared_snapshot WHERE id = 1'
       )) {
         const expiresAt = Number(row['expires_at']);
         if (!Number.isFinite(expiresAt) || now > expiresAt) {
@@ -571,6 +580,7 @@ export class NoteRoom extends DurableObject<Env> {
         }
         return {
           ownerHash: String(row['owner_hash']),
+          writeHash: String(row['write_hash'] ?? ''),
           iv: String(row['iv']),
           ct: String(row['ct']),
           version: Number(row['version']),
@@ -638,6 +648,7 @@ export class NoteRoom extends DurableObject<Env> {
       updatedAt?: unknown;
       clientId?: unknown;
       by?: unknown;
+      baseVersion?: unknown;
     };
     try {
       body = JSON.parse(rawText);
@@ -657,6 +668,12 @@ export class NoteRoom extends DurableObject<Env> {
         ? Math.floor(body.updatedAt)
         : now;
 
+    const writeToken = (request.headers.get('X-Write-Token') ?? '').trim();
+    if (!OWNER_TOKEN_REGEX.test(writeToken)) {
+      return jsonResponse({ error: 'missing_write_token' }, 403);
+    }
+    const writeHash = await sha256Hex(writeToken);
+
     if (request.method === 'POST') {
       const ownerToken = (request.headers.get('X-Owner-Token') ?? '').trim();
       if (!OWNER_TOKEN_REGEX.test(ownerToken)) {
@@ -669,8 +686,9 @@ export class NoteRoom extends DurableObject<Env> {
       }
       const nextVersion = existing ? existing.version + 1 : 1;
       sql.exec(
-        'INSERT OR REPLACE INTO shared_snapshot (id, owner_hash, iv, ct, version, updated_at, expires_at) VALUES (1, ?, ?, ?, ?, ?, ?)',
+        'INSERT OR REPLACE INTO shared_snapshot (id, owner_hash, write_hash, iv, ct, version, updated_at, expires_at) VALUES (1, ?, ?, ?, ?, ?, ?, ?)',
         ownerHash,
+        writeHash,
         body.iv,
         body.ct,
         nextVersion,
@@ -680,10 +698,22 @@ export class NoteRoom extends DurableObject<Env> {
       return jsonResponse({ roomId, version: nextVersion, updatedAt }, existing ? 200 : 201);
     }
 
-    // PUT: collaborative update by owner or any link holder
+    // PUT: collaborative update by owner or any holder of the full link (#key-derived write token)
     const existing = readCurrent();
     if (!existing) {
       return jsonResponse({ error: 'not_found' }, 404);
+    }
+    if (existing.writeHash && existing.writeHash !== writeHash) {
+      return jsonResponse({ error: 'forbidden' }, 403);
+    }
+    // Optimistic concurrency: a client that read version N may only write on top of N.
+    // On mismatch it must re-fetch, 3-way merge and retry. Omitting baseVersion = legacy last-writer-wins.
+    if (
+      typeof body.baseVersion === 'number' &&
+      Number.isInteger(body.baseVersion) &&
+      body.baseVersion !== existing.version
+    ) {
+      return jsonResponse({ error: 'version_conflict', version: existing.version }, 409);
     }
     const nextVersion = existing.version + 1;
     sql.exec(

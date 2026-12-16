@@ -78,4 +78,21 @@ class ShareLinkClientTest {
         // Blank must be rejected
         assertNull(ShareLinkClient.parseShareLinkUrl("   "))
     }
+
+    @Test
+    fun writeTokenMatchesWebDerivationAndWorkerTokenFormat() {
+        // Vector from Node: base64url(sha256("samlist-share-write:" + key)) — same as Web's ShareLinkService
+        val key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+        val token = ShareLinkClient.deriveWriteToken(key)
+        assertEquals("13gA23VNosZTlTLAVlUCfT21c1L0GhsZxZmCTzRc0O0", token)
+        // sync worker accepts tokens matching OWNER_TOKEN_REGEX
+        assert(Regex("^[A-Za-z0-9_-]{16,128}$").matches(token))
+    }
+
+    @Test
+    fun joinedNoteIdsAreRecognizedSoTheyNeverSyncToTheUsersCloud() {
+        assert(ShareLinkClient.isJoinedNoteId("${ShareLinkClient.JOINED_NOTE_ID_PREFIX}abcDEF0123456789xyz"))
+        assert(!ShareLinkClient.isJoinedNoteId("3f2b9c1e-uuid-note"))
+        assert(!ShareLinkClient.isJoinedNoteId("dbx-AbC123"))
+    }
 }

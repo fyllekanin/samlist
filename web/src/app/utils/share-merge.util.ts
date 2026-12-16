@@ -1,0 +1,156 @@
+import { ListItem } from '../models/samlist.models';
+import { makeId, parseMarkdown, serializeMarkdown } from './markdown.util';
+
+/** A share-link snapshot's user-visible content. */
+export interface ShareContent {
+  title: string;
+  rawMarkdown: string;
+}
+
+interface Entry {
+  text: string;
+  checked: boolean;
+}
+
+/**
+ * Three-way merge for share-link snapshots (concurrent edits from different users / devices).
+ *
+ * MUST stay behaviour-identical to Android `data/sync/ShareSnapshotMerger.kt`.
+ *
+ * - Scalars (title, type, color, category, archived, pinned): local wins if it changed vs base, else remote.
+ * - Items (checklist/bullet) and lines (text): matched by normalized text (+ occurrence index for duplicates).
+ *   Deleted on either side -> deleted. Added on either side -> kept (remote additions placed next to their
+ *   remote neighbour). Checked state: local wins if it changed vs base, else remote.
+ * - If the two sides disagree on the note type, the side that changed type wins whole.
+ */
+export function mergeShareSnapshots(base: ShareContent, local: ShareContent, remote: ShareContent): ShareContent {
+  const title = pick(base.title, local.title, remote.title);
+  const b = parseMarkdown(base.rawMarkdown);
+  const l = parseMarkdown(local.rawMarkdown, b.type);
+  const r = parseMarkdown(remote.rawMarkdown, b.type);
+
+  if (l.type !== r.type) {
+    return { title, rawMarkdown: l.type !== b.type ? local.rawMarkdown : remote.rawMarkdown };
+  }
+  const type = l.type;
+  const color = pick(b.color, l.color, r.color);
+  const category = pick(b.category, l.category, r.category);
+  const isArchived = pick(Boolean(b.isArchived), Boolean(l.isArchived), Boolean(r.isArchived));
+  const isPinned = pick(Boolean(b.isPinned), Boolean(l.isPinned), Boolean(r.isPinned));
+
+  if (type === 'text') {
+    const merged = mergeEntries(
+      textEntries(b.type === 'text' ? b.plainText : ''),
+      textEntries(l.plainText),
+      textEntries(r.plainText)
+    );
+    return {
+      title,
+      rawMarkdown: serializeMarkdown(type, {
+        plainText: merged.map((e) => e.text).join('\n'),
+        color,
+        category,
+        isArchived,
+        isPinned,
+      }),
+    };
+  }
+
+  const toEntries = (items: ListItem[]): Entry[] => items.map((i) => ({ text: i.text, checked: i.isChecked }));
+  const merged = mergeEntries(
+    b.type === type ? toEntries(b.items) : [],
+    toEntries(l.items),
+    toEntries(r.items)
+  );
+  return {
+    title,
+    rawMarkdown: serializeMarkdown(type, {
+      items: merged.map((e) => ({ id: makeId(), text: e.text, isChecked: e.checked })),
+      color,
+      category,
+      isArchived,
+      isPinned,
+    }),
+  };
+}
+
+export function sameShareContent(a: ShareContent, b: ShareContent): boolean {
+  return a.title === b.title && a.rawMarkdown === b.rawMarkdown;
+}
+
+function pick<T>(base: T, local: T, remote: T): T {
+  return local !== base ? local : remote;
+}
+
+function textEntries(text: string): Entry[] {
+  if (text.length === 0) return [];
+  return text.replace(/\r\n/g, '\n').split('\n').map((t) => ({ text: t, checked: false }));
+}
+
+function normalize(text: string): string {
+  return text.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function keyed(entries: Entry[]): Array<[string, Entry]> {
+  const seen = new Map<string, number>();
+  return entries.map((e) => {
+    const n = normalize(e.text);
+    const idx = seen.get(n) ?? 0;
+    seen.set(n, idx + 1);
+    return [`${n}#${idx}`, e];
+  });
+}
+
+export function mergeEntries(base: Entry[], local: Entry[], remote: Entry[]): Entry[] {
+  const bList = keyed(base);
+  const lList = keyed(local);
+  const rList = keyed(remote);
+  const bMap = new Map(bList);
+  const lMap = new Map(lList);
+  const rMap = new Map(rList);
+
+  const order: string[] = [];
+  for (const [key] of lList) {
+    const deletedRemotely = bMap.has(key) && !rMap.has(key);
+    if (!deletedRemotely) order.push(key);
+  }
+  rList.forEach(([key], i) => {
+    if (lMap.has(key)) return;
+    if (bMap.has(key)) return; // deleted locally
+    let prev: string | undefined;
+    for (let j = i - 1; j >= 0; j--) {
+      if (order.includes(rList[j][0])) {
+        prev = rList[j][0];
+        break;
+      }
+    }
+    if (prev !== undefined) {
+      order.splice(order.indexOf(prev) + 1, 0, key);
+      return;
+    }
+    let next: string | undefined;
+    for (let j = i + 1; j < rList.length; j++) {
+      if (order.includes(rList[j][0])) {
+        next = rList[j][0];
+        break;
+      }
+    }
+    if (next !== undefined) order.splice(order.indexOf(next), 0, key);
+    else order.push(key);
+  });
+
+  return order.map((key) => {
+    const b = bMap.get(key);
+    const l = lMap.get(key);
+    const r = rMap.get(key);
+    let checked: boolean;
+    if (l && r) {
+      if (!b) checked = l.checked || r.checked;
+      else if (l.checked !== b.checked) checked = l.checked;
+      else checked = r.checked;
+    } else {
+      checked = (l ?? r)!.checked;
+    }
+    return { text: (l ?? r)!.text, checked };
+  });
+}

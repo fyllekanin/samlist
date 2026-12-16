@@ -5,7 +5,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -422,6 +427,64 @@ class DriveRestClient(
         Unit
     }
 
+    private fun findSidecarFileId(accessToken: String, name: String): String? {
+        val query = "name = '$name' and properties has { key='$PROP_SIDECAR_KEY' and value='true' } " +
+            "and 'me' in owners and trashed = false"
+        val url = "$DRIVE_BASE_URL/files".toHttpUrl().newBuilder()
+            .addQueryParameter("q", query)
+            .addQueryParameter("spaces", "drive")
+            .addQueryParameter("pageSize", "1")
+            .addQueryParameter("fields", "files(id)")
+            .build()
+        val text = executeForString(
+            Request.Builder().url(url).header("Authorization", "Bearer $accessToken").get().build()
+        )
+        return json.parseToJsonElement(text).jsonObject["files"]?.jsonArray?.firstOrNull()
+            ?.jsonObject?.get("id")?.jsonPrimitive?.contentOrNull
+    }
+
+    override suspend fun readSidecarFile(accessToken: String, name: String): String? = withContext(Dispatchers.IO) {
+        val id = findSidecarFileId(accessToken, name) ?: return@withContext null
+        val url = "$DRIVE_BASE_URL/files/$id".toHttpUrl().newBuilder().addQueryParameter("alt", "media").build()
+        executeForString(Request.Builder().url(url).header("Authorization", "Bearer $accessToken").get().build())
+    }
+
+    override suspend fun writeSidecarFile(accessToken: String, name: String, content: String) = withContext(Dispatchers.IO) {
+        val id = findSidecarFileId(accessToken, name)
+        if (id != null) {
+            val url = "$DRIVE_UPLOAD_URL/files/$id".toHttpUrl().newBuilder()
+                .addQueryParameter("uploadType", "media")
+                .build()
+            executeForString(
+                Request.Builder()
+                    .url(url)
+                    .header("Authorization", "Bearer $accessToken")
+                    .patch(content.toRequestBody("application/json; charset=UTF-8".toMediaType()))
+                    .build()
+            )
+        } else {
+            val rootId = getOrCreateSamlistRootFolder(accessToken)
+            val metadata = buildJsonObject {
+                put("name", JsonPrimitive(name))
+                put("mimeType", JsonPrimitive("application/json"))
+                if (!rootId.isNullOrBlank()) put("parents", JsonArray(listOf(JsonPrimitive(rootId))))
+                put("properties", buildJsonObject { put(PROP_SIDECAR_KEY, JsonPrimitive("true")) })
+            }
+            val url = "$DRIVE_UPLOAD_URL/files".toHttpUrl().newBuilder()
+                .addQueryParameter("uploadType", "multipart")
+                .addQueryParameter("fields", "id")
+                .build()
+            executeForString(
+                Request.Builder()
+                    .url(url)
+                    .header("Authorization", "Bearer $accessToken")
+                    .post(buildMultipartRelatedBody(metadata.toString(), content))
+                    .build()
+            )
+        }
+        Unit
+    }
+
     private fun buildMultipartRelatedBody(
         metadataJson: String,
         markdownContent: String
@@ -479,6 +542,7 @@ class DriveRestClient(
         const val SAMLIST_ROOT_FOLDER_NAME = "Samlist"
         const val PROP_ROOT_KEY = "samlist_root"
         const val PROP_APP_KEY = "samlist_app"
+        const val PROP_SIDECAR_KEY = "samlist_sidecar"
         const val PROP_APP_VALUE = "true"
         const val PROP_NOTE_ID_KEY = "samlist_note_id"
         const val PROP_COLLECTION_KEY = "samlist_collection"

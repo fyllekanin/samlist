@@ -17,6 +17,7 @@ import app.samlist.data.remote.DriveRemoteClient
 import app.samlist.data.remote.DriveRestClient
 import app.samlist.data.remote.DriveSyncGateway
 import app.samlist.data.remote.DriveTokenProvider
+import app.samlist.data.remote.ShareLinkClient
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -147,6 +148,8 @@ class DriveSyncEngine(
             val postPullLocal = noteDao.getAllNotesSnapshot().filterNot { it.isDeletedLocally }
             for (local in postPullLocal) {
                 if (!local.canEdit) continue
+                // Lists joined via share link sync only through the E2E relay, never into this user's cloud
+                if (ShareLinkClient.isJoinedNoteId(local.id)) continue
                 val needsPush = local.driveFileId == null ||
                     local.syncStatus == SyncStatus.PENDING_UPLOAD.name ||
                     local.syncStatus == SyncStatus.LOCAL_ONLY.name
@@ -368,11 +371,24 @@ class DriveSyncEngine(
         }
     }
 
+    override suspend fun readSidecarFile(name: String): Result<String?> {
+        val token = tokenProvider.getSilentAccessToken()
+            ?: return Result.failure(IllegalStateException("Cloud is not connected."))
+        return runCatching { remoteClient.readSidecarFile(token, name) }
+    }
+
+    override suspend fun writeSidecarFile(name: String, content: String): Result<Unit> {
+        val token = tokenProvider.getSilentAccessToken()
+            ?: return Result.failure(IllegalStateException("Cloud is not connected."))
+        return runCatching { remoteClient.writeSidecarFile(token, name, content) }
+    }
+
     override suspend fun pushSingleNote(noteId: String, forceOverwrite: Boolean): Result<Unit> = syncMutex.withLock {
         val token = tokenProvider.getSilentAccessToken()
             ?: return Result.failure(IllegalStateException("Google Drive is not connected."))
         val local = noteDao.getNoteById(noteId) ?: return Result.success(Unit)
         if (local.isDeletedLocally || !local.canEdit) return Result.success(Unit)
+        if (ShareLinkClient.isJoinedNoteId(local.id)) return Result.success(Unit)
 
         return runCatching {
             val parentFolderId = local.collectionId?.let { colId ->

@@ -14,6 +14,10 @@ export interface OwnedShareLink {
   ownerToken: string;
   version: number;
   updatedAt: number;
+  /** When this record last changed (create / reset); used to merge records across devices. */
+  changedAt?: number;
+  /** Cloud file id of the owned list: stable across devices/platforms, unlike local note ids. */
+  driveFileId?: string | null;
 }
 
 export interface JoinedShareLink {
@@ -23,7 +27,21 @@ export interface JoinedShareLink {
   version: number;
   updatedAt: number;
   revoked?: boolean;
+  changedAt?: number;
 }
+
+/** Last snapshot this device synced for a list: the common ancestor for 3-way merges. Device-local. */
+export interface ShareSyncBase {
+  version: number;
+  title: string;
+  rawMarkdown: string;
+}
+
+export type SharePushResult =
+  | { status: 'ok'; version: number; updatedAt: number }
+  | { status: 'conflict'; version: number }
+  | { status: 'revoked' }
+  | { status: 'error'; message: string };
 
 export interface ParsedShareLink {
   roomId: string;
@@ -39,6 +57,8 @@ const SYNC_HTTP_BASE = 'https://sync.samlist.app';
 const SYNC_WS_BASE = 'wss://sync.samlist.app';
 const STORAGE_OWNED_LINKS = 'samlist_owned_share_links_v1';
 const STORAGE_JOINED_LINKS = 'samlist_joined_share_links_v1';
+const STORAGE_SYNC_BASES = 'samlist_share_sync_bases_v1';
+const STORAGE_TOMBSTONES = 'samlist_share_link_tombstones_v1';
 
 function bytesToBase64(bytes: Uint8Array): string {
   let bin = '';
@@ -137,6 +157,74 @@ export class ShareLinkService {
     }
   }
 
+  /** roomId -> when it was revoked / left on this device (propagated via the cloud records file). */
+  loadTombstones(): Record<string, number> {
+    try {
+      const raw = localStorage.getItem(STORAGE_TOMBSTONES);
+      const parsed = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  saveTombstones(map: Record<string, number>): void {
+    try {
+      localStorage.setItem(STORAGE_TOMBSTONES, JSON.stringify(map));
+    } catch {
+      // ignore
+    }
+  }
+
+  addTombstone(roomId: string): void {
+    this.saveTombstones({ ...this.loadTombstones(), [roomId]: Date.now() });
+  }
+
+  private bases: Record<string, ShareSyncBase> = this.loadBases();
+
+  getBase(noteId: string): ShareSyncBase | null {
+    return this.bases[noteId] ?? null;
+  }
+
+  saveBase(noteId: string, base: ShareSyncBase): void {
+    this.bases = { ...this.bases, [noteId]: base };
+    this.persistBases();
+  }
+
+  removeBase(noteId: string): void {
+    if (!(noteId in this.bases)) return;
+    const next = { ...this.bases };
+    delete next[noteId];
+    this.bases = next;
+    this.persistBases();
+  }
+
+  private loadBases(): Record<string, ShareSyncBase> {
+    try {
+      const raw = localStorage.getItem(STORAGE_SYNC_BASES);
+      const parsed = raw ? (JSON.parse(raw) as Record<string, ShareSyncBase>) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  private persistBases(): void {
+    try {
+      localStorage.setItem(STORAGE_SYNC_BASES, JSON.stringify(this.bases));
+    } catch {
+      // ignore quota errors
+    }
+  }
+
+  private async deriveWriteToken(keyB64Url: string): Promise<string> {
+    const digest = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(`samlist-share-write:${keyB64Url}`)
+    );
+    return bytesToBase64Url(new Uint8Array(digest));
+  }
+
   private async importAesKey(keyB64Url: string): Promise<CryptoKey> {
     const raw = base64UrlToBytes(keyB64Url);
     return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
@@ -192,12 +280,14 @@ export class ShareLinkService {
     const key = randomBase64Url(32); // 256-bit AES key
     const ownerToken = randomBase64Url(32);
     const { iv, ct } = await this.encryptSnapshot(key, payload);
+    const writeToken = await this.deriveWriteToken(key);
 
     const res = await fetch(`${SYNC_HTTP_BASE}/share/${encodeURIComponent(roomId)}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'X-Owner-Token': ownerToken,
+        'X-Write-Token': writeToken,
       },
       body: JSON.stringify({
         iv,
@@ -217,6 +307,7 @@ export class ShareLinkService {
       ownerToken,
       version: data.version ?? 1,
       updatedAt: data.updatedAt ?? payload.updatedAt,
+      changedAt: Date.now(),
     };
     return { link, shareUrl: buildShareLinkUrl(roomId, key) };
   }
@@ -259,23 +350,30 @@ export class ShareLinkService {
   async pushSnapshot(
     roomId: string,
     key: string,
-    payload: ShareSnapshotPayload
-  ): Promise<{ status: 'ok'; version: number; updatedAt: number } | { status: 'revoked' } | { status: 'error'; message: string }> {
+    payload: ShareSnapshotPayload,
+    baseVersion?: number
+  ): Promise<SharePushResult> {
     try {
       const { iv, ct } = await this.encryptSnapshot(key, payload);
+      const writeToken = await this.deriveWriteToken(key);
       const res = await fetch(`${SYNC_HTTP_BASE}/share/${encodeURIComponent(roomId)}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Write-Token': writeToken },
         body: JSON.stringify({
           iv,
           ct,
           updatedAt: payload.updatedAt,
           clientId: this.clientId,
           by: payload.updatedBy,
+          ...(typeof baseVersion === 'number' ? { baseVersion } : {}),
         }),
       });
       if (res.status === 404) {
         return { status: 'revoked' };
+      }
+      if (res.status === 409) {
+        const data = (await res.json().catch(() => ({}))) as { version?: number };
+        return { status: 'conflict', version: data.version ?? 0 };
       }
       if (!res.ok) {
         return { status: 'error', message: `HTTP ${res.status}` };

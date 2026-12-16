@@ -336,6 +336,22 @@ export class DropboxApiService {
     // Dropbox deletes are restored by re-uploading the local copy on next save
   }
 
+  /** App-private JSON file in /Samlist (not `.md`, so never listed as a note). */
+  async readSidecarFile(token: string, name: string): Promise<string | null> {
+    const res = await this.dbxFetch(token, `${DBX_CONTENT}/files/download`, {
+      method: 'POST',
+      headers: { 'Dropbox-API-Arg': JSON.stringify({ path: `${ROOT_PATH}/${name}` }) },
+    });
+    if (res.status === 409) return null; // path/not_found
+    if (!res.ok) throw new Error(`Dropbox download failed (HTTP ${res.status})`);
+    return res.text();
+  }
+
+  async writeSidecarFile(token: string, name: string, content: string): Promise<void> {
+    await this.ensureRootFolder(token);
+    await this.uploadFile(token, `${ROOT_PATH}/${name}`, content);
+  }
+
   private async listFolderRecursive(token: string, path: string): Promise<DbxEntry[]> {
     const all: DbxEntry[] = [];
     let res = await this.dbxFetch(token, `${DBX_API}/files/list_folder`, {

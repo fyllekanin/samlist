@@ -395,6 +395,28 @@ class DropboxRestClient(
         }
     }
 
+    override suspend fun readSidecarFile(accessToken: String, name: String): String? = withContext(Dispatchers.IO) {
+        val arg = buildJsonObject { put("path", "$ROOT_PATH/$name") }.toString()
+        val req = Request.Builder()
+            .url("$DBX_CONTENT/files/download")
+            .header("Authorization", "Bearer $accessToken")
+            .header("Dropbox-API-Arg", arg)
+            .post(ByteArray(0).toRequestBody(null))
+            .build()
+        httpClient.newCall(req).execute().use { res ->
+            if (res.code == 409) return@withContext null // path/not_found
+            val text = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw DriveApiException(res.code, "Dropbox HTTP ${res.code}: ${text.take(200)}")
+            text
+        }
+    }
+
+    override suspend fun writeSidecarFile(accessToken: String, name: String, content: String) = withContext(Dispatchers.IO) {
+        getOrCreateSamlistRootFolder(accessToken)
+        uploadContent(accessToken, "$ROOT_PATH/$name", content)
+        Unit
+    }
+
     private fun uploadContent(accessToken: String, path: String, content: String): DbxEntryDto {
         val arg = buildJsonObject {
             put("path", path)

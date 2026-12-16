@@ -32,6 +32,12 @@ interface DriveSyncGateway {
         previousCollectionId: String?
     ): Result<Unit> = Result.success(Unit)
     fun clearCachedAccountState() = Unit
+
+    /** App-private JSON file in the connected cloud's Samlist folder (e.g. synced share-link records). */
+    suspend fun readSidecarFile(name: String): Result<String?> =
+        Result.failure(UnsupportedOperationException("No cloud connected"))
+    suspend fun writeSidecarFile(name: String, content: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("No cloud connected"))
 }
 
 class LocalOnlyDriveSyncGateway : DriveSyncGateway {

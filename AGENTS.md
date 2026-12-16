@@ -1,0 +1,109 @@
+# AGENTS.md — Samlist
+
+Guide for AI agents and new contributors. Read this first; `README.md` is the user-facing overview.
+
+## What it is
+
+Samlist ("samla + lista") is a privacy-first, offline-first **shared lists & notes** app
+(checklists, bullet lists, plain text, grocery mode) for **Android** and **Web** (samlist.app).
+There is **no backend database**: every list is a plain `.md` file in the user's own cloud
+(**Google Drive or Dropbox**, one active at a time, under a `/Samlist` folder; Collections = subfolders).
+A tiny Cloudflare Worker (`sync.samlist.app`) only relays **E2E-encrypted** traffic.
+
+## Repo layout
+
+| Path | What | Stack |
+|---|---|---|
+| `app/` | Android app | Kotlin, Jetpack Compose, Material 3, Room, WorkManager, OkHttp, kotlinx.serialization |
+| `web/` | Web app (SPA, Cloudflare Pages) | Angular 22 standalone components + Signals, no UI lib, no NgRx |
+| `sync/` | Relay worker | Cloudflare Workers + Durable Objects (SQLite-backed), TypeScript |
+| `docs/` | Setup guides (Google OAuth, Dropbox app, Play Store listing) | |
+| `.github/workflows/` | `android-release.yml` (tag `vX.Y.Z` → signed APK/AAB + GitHub Release), `deploy-sync-worker.yml` (push to `main` touching `sync/**` → **auto-deploys to prod**) | |
+
+## Build / verify (run these after changes)
+
+```bash
+./gradlew testDebugUnitTest            # Android unit tests (JDK 17); results in app/build/test-results/
+./gradlew assembleDebug                # Android debug APK
+cd web  && npx ng build --configuration development   # Web compile check (skips prebuild env write)
+cd web  && npm start                   # dev server :4200 (prestart runs scripts/write-env.mjs)
+cd sync && npm run typecheck           # Worker type check
+```
+
+- There are **no Web or Worker unit tests**; the compile/typecheck is the gate. Android tests live in `app/src/test/`.
+- Cross-platform merge parity: `cd web && node scripts/check-share-merge-parity.mjs`. It runs the shared case files
+  `web/scripts/*.parity.cases.json`, which Android's `ShareLinkRecordsTest` also reads. Add cases there, not in one platform only.
+- `npm run build` / `npm start` regenerate `web/src/app/config/env.generated.ts` from env vars
+  (`GOOGLE_CLIENT_ID`, `GOOGLE_API_KEY`, `DROPBOX_APP_KEY`). Don't commit a version containing real keys by accident.
+- Android reads `DROPBOX_APP_KEY` from env at build time into `BuildConfig`. Version comes from `-PsamlistVersionName/-PsamlistVersionCode` (code = MAJOR*10000+MINOR*100+PATCH); defaults in `app/build.gradle.kts`.
+- Releases: bump versions (`web/package.json`, Android defaults), commit "Release vX.Y.Z: …", tag `vX.Y.Z`.
+
+## Architecture — key files
+
+### Data model
+- A note = `.md` file with a metadata comment header, e.g. `<!-- samlist:type=checklist color=sage category=grocery pinned=true archived=true -->`.
+- Parsers must stay in sync: `web/src/app/utils/markdown.util.ts` ⇄ `app/.../data/markdown/MarkdownNoteParser.kt` (defensive; tolerate hand edits).
+- Web `Note` model: `web/src/app/models/samlist.models.ts`. Android: `data/local/NoteEntity.kt` (Room) + `data/model/NoteModels.kt`.
+- `driveFileId` is used for **both** providers (Drive file id or Dropbox `id:…`). Dropbox note ids are `dbx-<id>`.
+
+### Web (`web/src/app/`)
+- `services/samlist-store.service.ts` (~2.7k lines) — **the** app state + all sync logic (signals). Local persistence in `localStorage` (`samlist_web_notes_v1` when not connected, `samlist_drive_cache_*` when connected), dirty queue, debounced saves (900 ms), conflict handling.
+- `cloudApi()` returns `DriveApiService` or `DropboxApiService` based on `activeProvider` — both expose the same method shape (`fetchAllData`, `saveNote`, `trashItem`, `shareItem`, …). Add new cloud ops to **both**.
+- OAuth: Google via GIS/PKCE, Dropbox via PKCE (`utils/oauth-pkce.util.ts`); session in `localStorage`.
+- `pages/workspace-page/workspace-page.component.ts` (~2.8k lines) — the whole main UI (inline template). Includes the "Connect Cloud" chooser modal (`cloudModalOpen`).
+- `components/share-modal/` — share by email (native provider sharing) + universal share link.
+- i18n: `services/i18n.service.ts` + `i18n-locales/*.ts` (10 languages). Newer code often uses inline `i18n.lang() === 'sv' ? … : …` — prefer adding keys to the i18n service.
+- SPA fallback: `web/public/_redirects` (`/* /index.html 200`), so `/s/<room>` deep links work.
+
+### Android (`app/src/main/java/app/samlist/`)
+- `SamlistApplication.kt` — manual DI (no Hilt): builds clients, `NoteRepository`, schedulers.
+- `data/repository/NoteRepository.kt` — single source of truth over Room; every local save sets `syncStatus` (`PENDING_UPLOAD`/`LOCAL_ONLY`) and triggers background sync.
+- `data/sync/DriveSyncEngine.kt` — full reconcile (`syncAll`): collections → deletes → pull/reconcile → push pending. Works for both providers through `data/remote/CloudRemoteRouter.kt` (`DriveRestClient` / `DropboxRestClient` implement `DriveRemoteClient`).
+- Auth: `DriveAuthManager` (Google Play Services), `PkceOAuthManager` (Dropbox), `CloudTokenRouter`.
+- `data/sync/LivePresenceClient.kt` — live presence/ops WebSocket (mirrors Web `live-sync.service.ts`).
+- UI: Compose screens in `ui/home`, `ui/editor` (EditorScreen ~3.4k lines), `ui/collection`, widget in `widget/`, reminders & geofenced store alerts in `data/reminder`, `data/location`.
+- Deep links (`MainActivity.captureIncomingIntent`): `app.samlist://oauth/...` (Dropbox OAuth), `https://samlist.app/s/...` and `app.samlist://s/...` (share links).
+
+### Sync worker (`sync/src/index.ts`)
+One Durable Object class `NoteRoom`, two uses:
+1. **Live rooms** — `wss://sync.samlist.app/room/<hash>`: presence (`peers`), AES-GCM-encrypted ops relayed opaquely, short replay buffer (30 ops / 5 min, wiped when the room empties). Room key derives from `driveFileId`, so live collaboration only applies to cloud-backed notes.
+2. **Share-link snapshots** — `https://sync.samlist.app/share/<roomId>` (DO name `s_<roomId>`):
+   - `POST` create (headers `X-Owner-Token`, `X-Write-Token`), `GET` fetch ciphertext (refreshes 30-day TTL), `PUT` update (needs `X-Write-Token`; optional body `baseVersion` → `409 {version}` if the snapshot moved on), `DELETE` revoke (owner token) → broadcasts `revoked`.
+   - PUT broadcasts `snapshot_updated` to WebSocket clients on `/room/s_<roomId>`.
+   - Schema changes to DO SQLite need explicit migrations (`ALTER TABLE` in `initSqlAndRestore`) — `CREATE TABLE IF NOT EXISTS` does not alter existing rooms, and **prod rooms already exist**.
+- Origin allow-list (`ALLOWED_ORIGINS`, `*.samlist.pages.dev`); Android sends no Origin.
+
+## Universal share links (cross-cloud feature, Dec 2026)
+
+Goal: unify the Google Drive + Dropbox journey — a Drive user and a Dropbox user (or a guest with no cloud) can share one list.
+
+- Link format: `https://samlist.app/s/<roomId>#<key>` — `key` = 256-bit AES key in the URL **fragment** (never sent to the server). The relay stores only ciphertext of `{title, rawMarkdown, updatedAt, updatedBy}`.
+- Write token = `base64url(SHA-256("samlist-share-write:" + key))`; server stores its hash. Must match byte-for-byte on Web (`share-link.service.ts`) and Android (`ShareLinkClient.kt`); pinned by a test vector in `ShareLinkClientTest`.
+- **Owner** keeps the list in their own cloud **and** mirrors every save to the snapshot. Collaborator edits pulled from the snapshot are written back to the owner's cloud file.
+- **Joined** lists have id `slink_<roomId>` (`ShareLinkClient.JOINED_NOTE_ID_PREFIX`), `shareLinkRole: 'joined'`, `driveFileId: null`. They must **never** be uploaded to the joiner's own cloud (guards in Web `saveNote`/`flushAllDirtyNotes` and Android `DriveSyncEngine`).
+- **Sync per list** (Web `SamlistStoreService.syncShareNote`, Android `NoteRepository.syncShareNote`; serialized per list):
+  fetch snapshot → compare local vs **base** (last synced version, device-local: Web `samlist_share_sync_bases_v1`, Android prefs `sync_bases_v1`)
+  → only remote changed: pull · only local changed: push · both: **3-way merge** → `PUT` with `baseVersion`; `409` → fetch + merge again.
+  No base (links created before this existed) → newest `updatedAt` wins once, then a base exists.
+- **3-way merge**: Web `utils/share-merge.util.ts` ⇄ Android `data/sync/ShareSnapshotMerger.kt` (must stay identical). Items/lines matched by
+  normalized text (+ occurrence index); deletions win; additions from both sides kept; scalars: local wins if it changed vs base. An edited item's
+  text counts as delete + add.
+- Android editor safety: when sync rewrites a list under an open editor, the repository records an "overlay" (old → new) and 3-way merges the
+  editor's next save against it (`reconcileWithShareOverlay`), so a stale editor state can't clobber collaborators. The editor reloads via
+  `shareContentChanged` once the user pauses.
+- **Live updates**: Web `ShareLinkService.watchShareRoom`; Android `ShareRoomWatcher` (opened by `EditorViewModel` while a share-linked list is
+  open, 15 s poll fallback while the socket is down). Both reuse the PUT `clientId` so the relay doesn't echo our own saves.
+- **Link records across the user's devices**: `/Samlist/.samlist-share-links.json` in the connected cloud (Drive: tagged `samlist_sidecar`, never
+  `samlist_app`; Dropbox: not `.md`, so never listed as a note). Keyed by roomId; owned lists are matched to local notes by `driveFileId`
+  (local note ids differ per platform). Deletions travel as tombstones (`removed`, pruned after 180 days). Format/merge: Web
+  `utils/share-link-records.util.ts` ⇄ Android `data/remote/ShareLinkRecords.kt`. Synced on every cloud refresh and ~1.5 s after a local link change.
+  Guests without a cloud keep records only on that device. Local stores: Web `samlist_owned_share_links_v1`, `samlist_joined_share_links_v1`,
+  `samlist_share_link_tombstones_v1`; Android prefs `samlist_share_links`.
+- Android `DriveSyncWorker` (background) also runs share-record + share-link sync after a successful cloud sync.
+
+## Conventions / gotchas
+- Keep Web and Android behaviour in parity; features usually land in both in one commit.
+- Never put plaintext list content or OAuth tokens through the worker.
+- Pushing `sync/` changes to `main` deploys to production immediately — keep worker changes backward-compatible with clients already in the wild (old Web tabs, released APKs).
+- Big files: use targeted reads (`grep -n`, `sed -n`) on the store, workspace page, EditorScreen, HomeScreen.
+- Commit style: imperative summary; release commits `Release vX.Y.Z: <highlights>`.

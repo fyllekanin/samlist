@@ -26,6 +26,14 @@ import {
   buildShareLinkUrl,
   parseShareLinkUrl,
 } from './share-link.service';
+import { ShareContent, mergeShareSnapshots, sameShareContent } from '../utils/share-merge.util';
+import {
+  SHARE_LINK_RECORDS_FILE,
+  ShareLinkRecordSet,
+  mergeRecordSets,
+  parseRecordSet,
+  serializeRecordSet,
+} from '../utils/share-link-records.util';
 
 const STORAGE_NOTES = 'samlist_web_notes_v1';
 const STORAGE_COLLECTIONS = 'samlist_web_collections_v1';
@@ -284,6 +292,7 @@ export class SamlistStoreService {
         if (this.accessToken()) {
           void this.flushAllDirtyNotes().then(() => this.refreshDrive());
         }
+        void this.flushPendingSharePushes().then(() => this.syncAllShareLinks());
       });
       window.addEventListener('offline', () => {
         this.isOnline.set(false);
@@ -426,8 +435,9 @@ export class SamlistStoreService {
       const remote = await this.cloudApi().fetchAllData(cb.tokens.accessToken, user?.emailAddress);
       this.isDriveDataLoaded = true;
       this.collections.set(remote.collections);
-      this.notes.set(remote.notes);
+      this.notes.set(this.withShareLinkState(remote.notes));
       this.tab.set('all');
+      void this.syncShareLinkRecords().then(() => this.syncAllShareLinks());
     } catch (err) {
       this.handleDriveError(err, '');
     } finally {
@@ -659,8 +669,9 @@ export class SamlistStoreService {
       }
       this.isDriveDataLoaded = true;
       this.collections.set(remote.collections);
-      this.notes.set(mergedNotes);
+      this.notes.set(this.withShareLinkState(mergedNotes));
       this.tab.set('all');
+      void this.syncShareLinkRecords().then(() => this.syncAllShareLinks());
     } catch (err) {
       this.handleDriveError(err, 'Google Drive sign-in failed.');
     } finally {
@@ -725,7 +736,7 @@ export class SamlistStoreService {
       this.collections.set(mergedCols);
       this.notes.set(mergedNotes);
       this.remoteUpdateVersion.update((v) => v + 1);
-      void this.syncAllShareLinks();
+      void this.syncShareLinkRecords().then(() => this.syncAllShareLinks());
     } catch (err) {
       this.handleDriveError(err, 'Sync failed.');
     } finally {
@@ -1333,7 +1344,18 @@ export class SamlistStoreService {
       this.editingIdleTimer = setTimeout(() => this.liveSync.setEditing(false), 3000);
     }
 
-    if (!this.accessToken()) return;
+    if (!this.accessToken()) {
+      // Guests (no cloud) still sync share-linked lists through the encrypted relay
+      if (updated.shareLinkRoomId && !updated.shareLinkRevoked) {
+        this.scheduleShareOnlyPush(updated.id, immediate);
+      }
+      return;
+    }
+    if (updated.shareLinkRole === 'joined') {
+      // Joined lists never belong in this user's own Drive/Dropbox
+      this.scheduleShareOnlyPush(updated.id, immediate);
+      return;
+    }
 
     this.markDirty(updated.id);
     const existingTimer = this.pendingDriveSaveTimers.get(updated.id);
@@ -1408,8 +1430,71 @@ export class SamlistStoreService {
         this.clearDirty(id);
         continue;
       }
+      if (note.shareLinkRole === 'joined') {
+        this.clearDirty(id);
+        await this.pushShareLinkSnapshot(note);
+        continue;
+      }
       await this.pushSingleNoteToDrive(token, note, false);
+      if (this.ownedShareLinks()[note.id]) {
+        await this.pushShareLinkSnapshot(note);
+      }
     }
+  }
+
+  private readonly shareOnlyTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly pendingSharePushIds = new Set<string>();
+
+  private scheduleShareOnlyPush(noteId: string, immediate: boolean): void {
+    const existing = this.shareOnlyTimers.get(noteId);
+    if (existing) clearTimeout(existing);
+    this.shareOnlyTimers.delete(noteId);
+    if (!this.isOnline()) {
+      this.pendingSharePushIds.add(noteId);
+      return;
+    }
+    const run = () => {
+      this.shareOnlyTimers.delete(noteId);
+      const latest = this.notes().find((n) => n.id === noteId);
+      if (latest && !latest.shareLinkRevoked) {
+        void this.pushShareLinkSnapshot(latest);
+      }
+    };
+    if (immediate) {
+      run();
+    } else {
+      this.shareOnlyTimers.set(noteId, setTimeout(run, 700));
+    }
+  }
+
+  private async flushPendingSharePushes(): Promise<void> {
+    const ids = Array.from(this.pendingSharePushIds);
+    this.pendingSharePushIds.clear();
+    for (const id of ids) {
+      const note = this.notes().find((n) => n.id === id);
+      if (note && !note.shareLinkRevoked) {
+        await this.pushShareLinkSnapshot(note);
+      }
+    }
+  }
+
+  private withShareLinkState(remoteNotes: Note[]): Note[] {
+    const owned = this.ownedShareLinks();
+    const annotated = remoteNotes.map((n) => {
+      const link = owned[n.id];
+      return link
+        ? {
+            ...n,
+            shareLinkRoomId: link.roomId,
+            shareLinkRole: 'owner' as const,
+            shareDirection: n.shareDirection === 'personal' ? ('shared_by_me' as const) : n.shareDirection,
+          }
+        : n;
+    });
+    const joined = this.notes().filter(
+      (n) => n.shareLinkRole === 'joined' && !annotated.some((a) => a.id === n.id)
+    );
+    return [...joined, ...annotated];
   }
 
   private async ensureNoteDriveFileId(token: string, note: Note): Promise<string> {
@@ -1776,6 +1861,11 @@ export class SamlistStoreService {
   }
 
   async deleteNote(note: Note): Promise<void> {
+    if (note.shareLinkRole === 'joined') {
+      // A joined list is not ours to trash; deleting = leaving (else syncAllShareLinks would re-create it)
+      this.leaveJoinedShareLink(note.id);
+      return;
+    }
     const timer = this.pendingDriveSaveTimers.get(note.id);
     if (timer) {
       clearTimeout(timer);
@@ -2307,9 +2397,11 @@ export class SamlistStoreService {
         updatedAt: note.updatedAt || Date.now(),
         updatedBy: myName,
       });
-      const nextMap = { ...this.ownedShareLinks(), [noteId]: link };
+      const nextMap = { ...this.ownedShareLinks(), [noteId]: { ...link, driveFileId: note.driveFileId } };
       this.ownedShareLinks.set(nextMap);
       this.shareLinks.saveOwnedLinks(nextMap);
+      this.scheduleShareRecordsSync();
+      this.shareLinks.saveBase(noteId, { version: link.version, title: note.title, rawMarkdown: note.rawMarkdown });
       this.notes.update((prev) =>
         prev.map((n) =>
           n.id === noteId
@@ -2342,6 +2434,9 @@ export class SamlistStoreService {
     this.shareLinkBusy.set(true);
     try {
       await this.shareLinks.revokeShareRoom(existing.roomId, existing.ownerToken).catch(() => false);
+      this.shareLinks.removeBase(noteId);
+      this.shareLinks.addTombstone(existing.roomId);
+      this.scheduleShareRecordsSync();
       const nextMap = { ...this.ownedShareLinks() };
       delete nextMap[noteId];
       this.ownedShareLinks.set(nextMap);
@@ -2404,6 +2499,7 @@ export class SamlistStoreService {
         version: res.version,
         updatedAt: res.updatedAt,
         revoked: false,
+        changedAt: Date.now(),
       };
       const nextJoined = [
         record,
@@ -2411,28 +2507,14 @@ export class SamlistStoreService {
       ];
       this.joinedShareLinks.set(nextJoined);
       this.shareLinks.saveJoinedLinks(nextJoined);
+      this.scheduleShareRecordsSync();
 
-      const parsed = parseMarkdown(res.snapshot.rawMarkdown);
-      const joinedNote: Note = {
-        id: noteId,
+      const joinedNote = this.buildJoinedNote(noteId, roomId, res.snapshot, res.updatedAt);
+      this.shareLinks.saveBase(noteId, {
+        version: res.version,
         title: res.snapshot.title,
-        type: parsed.type,
-        color: parsed.color,
-        category: parsed.category,
-        collectionId: null,
         rawMarkdown: res.snapshot.rawMarkdown,
-        parsed,
-        isPinned: false,
-        canEdit: true,
-        shareDirection: 'shared_with_me',
-        ownerName: res.snapshot.updatedBy || 'Shared link',
-        sharedWith: [],
-        driveFileId: null,
-        shareLinkRoomId: roomId,
-        shareLinkRole: 'joined',
-        shareLinkRevoked: false,
-        updatedAt: res.updatedAt,
-      };
+      });
 
       this.notes.update((prev) => {
         const exists = prev.some((n) => n.id === noteId);
@@ -2447,6 +2529,10 @@ export class SamlistStoreService {
   }
 
   leaveJoinedShareLink(noteId: string): void {
+    this.shareLinks.removeBase(noteId);
+    const leaving = this.joinedShareLinks().find((j) => j.noteId === noteId);
+    if (leaving) this.shareLinks.addTombstone(leaving.roomId);
+    this.scheduleShareRecordsSync();
     const nextJoined = this.joinedShareLinks().filter((j) => j.noteId !== noteId);
     this.joinedShareLinks.set(nextJoined);
     this.shareLinks.saveJoinedLinks(nextJoined);
@@ -2466,97 +2552,382 @@ export class SamlistStoreService {
     await this.joinShareLink(parsed.roomId, parsed.key);
   }
 
-  private async pushShareLinkSnapshot(note: Note): Promise<void> {
-    const owned = this.ownedShareLinks()[note.id];
-    const joined = this.joinedShareLinks().find((j) => j.noteId === note.id);
-    const roomId = owned?.roomId ?? joined?.roomId;
-    const key = owned?.key ?? joined?.key;
-    if (!roomId || !key) return;
+  private pushShareLinkSnapshot(note: Note): Promise<void> {
+    return this.syncShareNote(note.id);
+  }
 
-    const myName =
-      this.driveUser()?.displayName?.trim() ||
-      this.driveUser()?.emailAddress?.split('@')[0]?.trim() ||
-      'Guest';
-    const res = await this.shareLinks.pushSnapshot(roomId, key, {
-      title: note.title,
-      rawMarkdown: note.rawMarkdown,
-      updatedAt: note.updatedAt || Date.now(),
-      updatedBy: myName,
-    });
-    if (res.status === 'revoked') {
-      if (joined) {
-        this.markShareLinkRevoked(note.id);
-      } else if (owned) {
-        const nextMap = { ...this.ownedShareLinks() };
-        delete nextMap[note.id];
-        this.ownedShareLinks.set(nextMap);
-        this.shareLinks.saveOwnedLinks(nextMap);
+  private pullShareLinkByNoteId(noteId: string): Promise<void> {
+    return this.syncShareNote(noteId);
+  }
+
+  private readonly shareSyncChains = new Map<string, Promise<void>>();
+
+  /**
+   * Syncs one share-linked list with its relay snapshot, serialized per list:
+   * fetch -> compare with the device-local base (last synced version) -> pull / push / 3-way merge
+   * -> versioned PUT (409 => fetch + merge again). Mirrors Android `NoteRepository.syncShareNote`.
+   */
+  private syncShareNote(noteId: string): Promise<void> {
+    const prev = this.shareSyncChains.get(noteId) ?? Promise.resolve();
+    const next = prev.catch(() => {}).then(() => this.syncShareNoteNow(noteId));
+    this.shareSyncChains.set(noteId, next);
+    void next
+      .catch(() => {})
+      .finally(() => {
+        if (this.shareSyncChains.get(noteId) === next) this.shareSyncChains.delete(noteId);
+      });
+    return next;
+  }
+
+  private async syncShareNoteNow(noteId: string): Promise<void> {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const owned = this.ownedShareLinks()[noteId];
+      const joined = this.joinedShareLinks().find((j) => j.noteId === noteId && !j.revoked);
+      const roomId = owned?.roomId ?? joined?.roomId;
+      const key = owned?.key ?? joined?.key;
+      if (!roomId || !key) return;
+
+      const res = await this.shareLinks.fetchSnapshot(roomId, key);
+      if (res.status === 'revoked') {
+        this.handleShareRevoked(noteId, Boolean(owned));
+        return;
       }
+      if (res.status !== 'ok') return;
+      const remote: ShareContent = { title: res.snapshot.title, rawMarkdown: res.snapshot.rawMarkdown };
+
+      const local = this.notes().find((n) => n.id === noteId);
+      if (!local) {
+        if (joined) {
+          this.notes.update((prev) => [this.buildJoinedNote(noteId, roomId, res.snapshot, res.updatedAt), ...prev]);
+          this.shareLinks.saveBase(noteId, { version: res.version, ...remote });
+          this.remoteUpdateVersion.update((v) => v + 1);
+        }
+        return;
+      }
+      const localContent: ShareContent = { title: local.title, rawMarkdown: local.rawMarkdown };
+      if (sameShareContent(localContent, remote)) {
+        this.shareLinks.saveBase(noteId, { version: res.version, ...remote });
+        return;
+      }
+
+      const base = this.shareLinks.getBase(noteId);
+      let target: ShareContent;
+      let needsPush: boolean;
+      if (!base) {
+        // No common ancestor (link predates versioned sync): newest edit wins
+        needsPush = local.updatedAt > res.updatedAt;
+        target = needsPush ? localContent : remote;
+      } else {
+        const baseContent: ShareContent = { title: base.title, rawMarkdown: base.rawMarkdown };
+        if (sameShareContent(localContent, baseContent)) {
+          target = remote;
+          needsPush = false;
+        } else if (sameShareContent(remote, baseContent)) {
+          target = localContent;
+          needsPush = true;
+        } else {
+          target = mergeShareSnapshots(baseContent, localContent, remote);
+          needsPush = !sameShareContent(target, remote);
+        }
+      }
+      if (local.canEdit === false && needsPush) {
+        target = remote; // view-only copy: never push
+        needsPush = false;
+      }
+
+      if (!sameShareContent(target, localContent)) {
+        // Never rewrite the list under the user's fingers: retry once they pause
+        const userBusy =
+          this.pendingDriveSaveTimers.has(noteId) ||
+          this.shareOnlyTimers.has(noteId) ||
+          (this.editingNoteId() === noteId && Date.now() - this.lastLocalSaveAt < 1500);
+        if (userBusy) {
+          setTimeout(() => void this.syncShareNote(noteId), 2000);
+          return;
+        }
+        const current = this.notes().find((n) => n.id === noteId);
+        if (!current || !sameShareContent({ title: current.title, rawMarkdown: current.rawMarkdown }, localContent)) {
+          continue; // edited while we fetched: start over with the fresh state
+        }
+        await this.applyShareContent(current, target, Boolean(owned));
+      }
+      if (!needsPush) {
+        this.shareLinks.saveBase(noteId, { version: res.version, ...target });
+        return;
+      }
+
+      const pushed = await this.shareLinks.pushSnapshot(
+        roomId,
+        key,
+        { ...target, updatedAt: Date.now(), updatedBy: this.myShareName('Guest') },
+        res.version
+      );
+      if (pushed.status === 'ok') {
+        this.shareLinks.saveBase(noteId, { version: pushed.version, ...target });
+        return;
+      }
+      if (pushed.status === 'conflict') continue; // someone saved in between: fetch + merge again
+      if (pushed.status === 'revoked') this.handleShareRevoked(noteId, Boolean(owned));
+      return; // error: base untouched => retried on next sync
     }
   }
 
-  private async pullShareLinkByNoteId(noteId: string): Promise<void> {
-    const owned = this.ownedShareLinks()[noteId];
-    const joined = this.joinedShareLinks().find((j) => j.noteId === noteId);
-    const roomId = owned?.roomId ?? joined?.roomId;
-    const key = owned?.key ?? joined?.key;
-    if (!roomId || !key) return;
+  private async applyShareContent(current: Note, target: ShareContent, isOwner: boolean): Promise<void> {
+    const parsed = parseMarkdown(target.rawMarkdown, current.type);
+    const updatedNote: Note = {
+      ...current,
+      title: target.title,
+      type: parsed.type,
+      color: parsed.color,
+      category: parsed.category,
+      rawMarkdown: target.rawMarkdown,
+      parsed,
+      shareLinkRevoked: false,
+      updatedAt: Date.now(),
+    };
+    this.notes.update((prev) => prev.map((n) => (n.id === current.id ? updatedNote : n)));
+    this.remoteUpdateVersion.update((v) => v + 1);
+    // Owners keep the list in their own Google Drive / Dropbox: persist collaborators' edits there too
+    const token = this.accessToken();
+    if (isOwner && token) {
+      await this.pushSingleNoteToDrive(token, updatedNote, false);
+    }
+  }
 
-    const res = await this.shareLinks.fetchSnapshot(roomId, key);
-    if (res.status === 'revoked') {
-      if (joined) this.markShareLinkRevoked(noteId);
+  private handleShareRevoked(noteId: string, isOwner: boolean): void {
+    this.shareLinks.removeBase(noteId);
+    if (!isOwner) {
+      this.markShareLinkRevoked(noteId);
       return;
     }
-    if (res.status !== 'ok') return;
+    // Owner side: the room expired (30-day TTL) or was revoked from another device
+    const gone = this.ownedShareLinks()[noteId];
+    if (gone) this.shareLinks.addTombstone(gone.roomId);
+    this.scheduleShareRecordsSync();
+    const nextMap = { ...this.ownedShareLinks() };
+    delete nextMap[noteId];
+    this.ownedShareLinks.set(nextMap);
+    this.shareLinks.saveOwnedLinks(nextMap);
+    this.notes.update((prev) =>
+      prev.map((n) =>
+        n.id === noteId
+          ? {
+              ...n,
+              shareLinkRoomId: null,
+              shareLinkRole: null,
+              shareDirection: n.sharedWith.length > 0 ? 'shared_by_me' : 'personal',
+            }
+          : n
+      )
+    );
+  }
 
-    const existing = this.notes().find((n) => n.id === noteId);
-    if (existing && existing.rawMarkdown === res.snapshot.rawMarkdown && existing.title === res.snapshot.title) {
-      return;
+  private myShareName(fallback: string): string {
+    return (
+      this.driveUser()?.displayName?.trim() ||
+      this.driveUser()?.emailAddress?.split('@')[0]?.trim() ||
+      fallback
+    );
+  }
+
+  private buildJoinedNote(
+    noteId: string,
+    roomId: string,
+    snapshot: { title: string; rawMarkdown: string; updatedBy: string },
+    updatedAt: number
+  ): Note {
+    const parsed = parseMarkdown(snapshot.rawMarkdown);
+    return {
+      id: noteId,
+      title: snapshot.title,
+      type: parsed.type,
+      color: parsed.color,
+      category: parsed.category,
+      collectionId: null,
+      rawMarkdown: snapshot.rawMarkdown,
+      parsed,
+      isPinned: false,
+      canEdit: true,
+      shareDirection: 'shared_with_me',
+      ownerName: snapshot.updatedBy || 'Shared link',
+      sharedWith: [],
+      driveFileId: null,
+      shareLinkRoomId: roomId,
+      shareLinkRole: 'joined',
+      shareLinkRevoked: false,
+      updatedAt,
+    };
+  }
+
+  // ---- Share-link records synced across this user's devices via their own cloud -------------
+
+  private shareRecordsTimer: ReturnType<typeof setTimeout> | null = null;
+  private shareRecordsChain: Promise<void> = Promise.resolve();
+
+  private scheduleShareRecordsSync(): void {
+    if (!this.accessToken()) return;
+    if (this.shareRecordsTimer) clearTimeout(this.shareRecordsTimer);
+    this.shareRecordsTimer = setTimeout(() => {
+      this.shareRecordsTimer = null;
+      void this.syncShareLinkRecords();
+    }, 1500);
+  }
+
+  /** Merges this device's link records with `/Samlist/.samlist-share-links.json` (read-merge-apply-write). */
+  private syncShareLinkRecords(): Promise<void> {
+    const run = this.shareRecordsChain.catch(() => {}).then(() => this.syncShareLinkRecordsNow());
+    this.shareRecordsChain = run;
+    return run;
+  }
+
+  private async syncShareLinkRecordsNow(): Promise<void> {
+    const token = this.accessToken();
+    if (!token || !this.isOnline()) return;
+    const api = this.cloudApi();
+    let remoteRaw: string | null;
+    try {
+      remoteRaw = await api.readSidecarFile(token, SHARE_LINK_RECORDS_FILE);
+    } catch {
+      return; // offline / transient: next refresh retries
     }
-
-    const parsed = parseMarkdown(res.snapshot.rawMarkdown);
-    if (existing) {
-      const updatedNote: Note = {
-        ...existing,
-        title: res.snapshot.title,
-        type: parsed.type,
-        color: parsed.color,
-        category: parsed.category,
-        rawMarkdown: res.snapshot.rawMarkdown,
-        parsed,
-        shareLinkRevoked: false,
-        updatedAt: Math.max(res.updatedAt, Date.now()),
-      };
-      this.notes.update((prev) => prev.map((n) => (n.id === noteId ? updatedNote : n)));
-      this.remoteUpdateVersion.update((v) => v + 1);
-      // If we are the owner on Google Drive or Dropbox, persist the collaborator's edits back to our cloud .md file!
-      if (owned && this.accessToken()) {
-        await this.pushSingleNoteToDrive(this.accessToken()!, updatedNote, false);
+    const remote = parseRecordSet(remoteRaw);
+    const merged = mergeRecordSets(this.localShareRecordSet(), remote);
+    this.applyShareRecordSet(merged);
+    const out = serializeRecordSet(merged);
+    if (out !== serializeRecordSet(remote) || remoteRaw === null) {
+      if (merged.owned.length === 0 && merged.joined.length === 0 && Object.keys(merged.removed).length === 0 && remoteRaw === null) {
+        return; // nothing to store: don't create an empty file
       }
-    } else if (joined) {
-      const recreated: Note = {
-        id: noteId,
-        title: res.snapshot.title,
-        type: parsed.type,
-        color: parsed.color,
-        category: parsed.category,
-        collectionId: null,
-        rawMarkdown: res.snapshot.rawMarkdown,
-        parsed,
-        isPinned: false,
-        canEdit: true,
-        shareDirection: 'shared_with_me',
-        ownerName: res.snapshot.updatedBy || 'Shared link',
-        sharedWith: [],
-        driveFileId: null,
-        shareLinkRoomId: roomId,
-        shareLinkRole: 'joined',
-        shareLinkRevoked: false,
-        updatedAt: res.updatedAt,
-      };
-      this.notes.update((prev) => [recreated, ...prev]);
-      this.remoteUpdateVersion.update((v) => v + 1);
+      await api.writeSidecarFile(token, SHARE_LINK_RECORDS_FILE, out).catch(() => {});
     }
+  }
+
+  private localShareRecordSet(): ShareLinkRecordSet {
+    const notesById = new Map(this.notes().map((n) => [n.id, n]));
+    return {
+      v: 1,
+      // Only lists of the currently connected account (never leak another account's links into this cloud)
+      owned: Object.values(this.ownedShareLinks()).flatMap((l) => {
+        const note = notesById.get(l.noteId);
+        if (!note) return [];
+        return [{
+          roomId: l.roomId,
+          key: l.key,
+          ownerToken: l.ownerToken,
+          driveFileId: l.driveFileId ?? note.driveFileId ?? null,
+          noteId: l.noteId,
+          changedAt: l.changedAt ?? l.updatedAt,
+        }];
+      }),
+      joined: this.joinedShareLinks().map((j) => ({
+        roomId: j.roomId,
+        key: j.key,
+        revoked: Boolean(j.revoked),
+        changedAt: j.changedAt ?? j.updatedAt,
+      })),
+      removed: this.shareLinks.loadTombstones(),
+    };
+  }
+
+  private applyShareRecordSet(merged: ShareLinkRecordSet): void {
+    this.shareLinks.saveTombstones(merged.removed);
+    const notes = this.notes();
+
+    // Owned: resolve each record to the local note (by cloud file id first; local ids differ per device)
+    const prevOwned = this.ownedShareLinks();
+    const nextOwned: Record<string, OwnedShareLink> = {};
+    for (const rec of merged.owned) {
+      const note =
+        (rec.driveFileId ? notes.find((n) => n.driveFileId === rec.driveFileId) : undefined) ??
+        notes.find((n) => n.id === rec.noteId);
+      if (!note || note.shareLinkRole === 'joined') continue; // not loaded here: stays in the cloud file
+      const existing = prevOwned[note.id];
+      if (existing && existing.roomId === rec.roomId) {
+        nextOwned[note.id] = { ...existing, driveFileId: rec.driveFileId ?? existing.driveFileId ?? null, changedAt: rec.changedAt };
+        continue;
+      }
+      if (nextOwned[note.id] && (nextOwned[note.id].changedAt ?? 0) >= rec.changedAt) continue;
+      nextOwned[note.id] = {
+        noteId: note.id,
+        roomId: rec.roomId,
+        key: rec.key,
+        ownerToken: rec.ownerToken,
+        version: 0,
+        updatedAt: rec.changedAt,
+        changedAt: rec.changedAt,
+        driveFileId: rec.driveFileId,
+      };
+    }
+    // Keep local links whose note isn't resolvable yet (e.g. created offline, not uploaded) unless tombstoned
+    for (const [id, l] of Object.entries(prevOwned)) {
+      if (nextOwned[id] || Object.values(nextOwned).some((o) => o.roomId === l.roomId)) continue;
+      const tomb = merged.removed[l.roomId];
+      if (tomb !== undefined && tomb >= (l.changedAt ?? l.updatedAt)) continue;
+      if (!notes.some((n) => n.id === id)) nextOwned[id] = l;
+    }
+
+    // Joined: noteId is always slink_<roomId>
+    const prevJoined = new Map(this.joinedShareLinks().map((j) => [j.roomId, j]));
+    const nextJoined: JoinedShareLink[] = merged.joined.map((rec) => {
+      const existing = prevJoined.get(rec.roomId);
+      return {
+        noteId: existing?.noteId ?? `slink_${rec.roomId}`,
+        roomId: rec.roomId,
+        key: rec.key,
+        version: existing?.version ?? 0,
+        updatedAt: existing?.updatedAt ?? rec.changedAt,
+        revoked: rec.revoked,
+        changedAt: rec.changedAt,
+      };
+    });
+
+    const ownedChanged = JSON.stringify(prevOwned) !== JSON.stringify(nextOwned);
+    const joinedChanged = JSON.stringify(this.joinedShareLinks()) !== JSON.stringify(nextJoined);
+    if (!ownedChanged && !joinedChanged) return;
+
+    const droppedJoinedIds = new Set(
+      this.joinedShareLinks().filter((j) => !nextJoined.some((n) => n.roomId === j.roomId)).map((j) => j.noteId)
+    );
+    for (const id of droppedJoinedIds) this.shareLinks.removeBase(id);
+    for (const [id, l] of Object.entries(prevOwned)) {
+      if (nextOwned[id]?.roomId !== l.roomId) this.shareLinks.removeBase(id);
+    }
+
+    this.ownedShareLinks.set(nextOwned);
+    this.shareLinks.saveOwnedLinks(nextOwned);
+    this.joinedShareLinks.set(nextJoined);
+    this.shareLinks.saveJoinedLinks(nextJoined);
+    const revokedJoined = new Set(nextJoined.filter((j) => j.revoked).map((j) => j.noteId));
+    this.notes.update((prev) =>
+      prev
+        .filter((n) => !droppedJoinedIds.has(n.id))
+        .map((n) => {
+          if (revokedJoined.has(n.id)) return { ...n, canEdit: false, shareLinkRevoked: true };
+          if (n.shareLinkRole === 'joined') return n;
+          const link = nextOwned[n.id];
+          if (link) {
+            return {
+              ...n,
+              shareLinkRoomId: link.roomId,
+              shareLinkRole: 'owner' as const,
+              shareDirection: n.shareDirection === 'personal' ? ('shared_by_me' as const) : n.shareDirection,
+            };
+          }
+          if (n.shareLinkRole === 'owner') {
+            return {
+              ...n,
+              shareLinkRoomId: null,
+              shareLinkRole: null,
+              shareDirection: n.sharedWith.length > 0 ? ('shared_by_me' as const) : ('personal' as const),
+            };
+          }
+          return n;
+        })
+    );
+    if (this.editingNoteId() && droppedJoinedIds.has(this.editingNoteId()!)) {
+      this.editingNoteId.set(null);
+    }
+    this.remoteUpdateVersion.update((v) => v + 1);
   }
 
   private async syncAllShareLinks(): Promise<void> {
@@ -2574,7 +2945,7 @@ export class SamlistStoreService {
 
   private markShareLinkRevoked(noteId: string): void {
     const nextJoined = this.joinedShareLinks().map((j) =>
-      j.noteId === noteId ? { ...j, revoked: true } : j
+      j.noteId === noteId ? { ...j, revoked: true, changedAt: Date.now() } : j
     );
     this.joinedShareLinks.set(nextJoined);
     this.shareLinks.saveJoinedLinks(nextJoined);
