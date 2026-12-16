@@ -576,6 +576,7 @@ class NoteRepository(
         isArchived: Boolean? = null
     ) {
         val existing = noteDao.getNoteById(noteId) ?: return
+        if (isJoinedShareLinkRevoked(noteId)) return // read-only copy: the owner stopped sharing
         val archivedFlag = isArchived ?: existing.toDomain().isArchived
         val rawMarkdown = MarkdownNoteParser.serialize(
             type = type,
@@ -622,6 +623,7 @@ class NoteRepository(
         rawMarkdown: String
     ) {
         val existing = noteDao.getNoteById(noteId) ?: return
+        if (isJoinedShareLinkRevoked(noteId)) return // read-only copy: the owner stopped sharing
         val reconciled = reconcileWithShareOverlay(noteId, existing, title, rawMarkdown)
         if (reconciled.rawMarkdown != rawMarkdown || reconciled.title != title) _shareContentChanged.tryEmit(noteId)
         saveRawMarkdownInternal(existing, reconciled.title, reconciled.rawMarkdown)
@@ -1577,6 +1579,10 @@ class NoteRepository(
      */
     suspend fun pruneJoinedShareLinks() {
         val client = shareLinkClient ?: return
+        // Stopped links are read-only copies; repair any whose flag a racing save turned back on
+        for (j in client.joinedLinks.value.values) {
+            if (j.revoked) noteDao.getNoteById(j.noteId)?.takeIf { it.canEdit }?.let { noteDao.upsert(it.copy(canEdit = false)) }
+        }
         val ownedRooms = client.ownedLinks.value.values.map { it.roomId }.toSet()
         val tombstones = client.getTombstones()
         val twins = client.joinedLinks.value.values

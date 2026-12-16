@@ -431,12 +431,15 @@ fun HomeScreen(
                                         quickDraft = incoming
                                     }
                                 },
-                                singleLine = true,
+                                // Multi-line with a real Enter key so the keyboard autocorrects the last word; the
+                                // "\n" Enter types submits (above)
+                                singleLine = false,
+                                maxLines = 2,
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(
                                     color = MaterialTheme.colorScheme.onSurface
                                 ),
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
                                 keyboardActions = KeyboardActions(onDone = { submitQuickAdd() }),
                                 modifier = Modifier
                                     .weight(1f)

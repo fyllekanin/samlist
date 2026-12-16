@@ -2203,9 +2203,17 @@ private fun BulletListEditor(
                     enabled = enabled,
                     singleLine = false,
                     maxLines = 6,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    // Enter (not a Done action) so the keyboard autocorrects the last word; Enter finishes editing
+                    keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
                     keyboardActions = KeyboardActions(onDone = { bulletFocusManager.clearFocus() }),
-                    onValueChange = { onUpdateItem(item.id, it.replace("\n", " ")) },
+                    onValueChange = {
+                        if (it.contains("\n")) {
+                            onUpdateItem(item.id, it.replace("\n", " ").trimEnd())
+                            bulletFocusManager.clearFocus()
+                        } else {
+                            onUpdateItem(item.id, it)
+                        }
+                    },
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = MaterialTheme.colorScheme.onSurface
                     ),
@@ -2882,12 +2890,21 @@ private fun ChecklistRow(
                 enabled = enabled,
                 singleLine = false,
                 maxLines = 6,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                // Enter (not a Done action) so the keyboard autocorrects the last word; Enter finishes editing
+                keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
                 keyboardActions = KeyboardActions(onDone = {
                     isEditingInline = false
                     rowFocusManager.clearFocus()
                 }),
-                onValueChange = { onUpdateText(it.replace("\n", " ")) },
+                onValueChange = {
+                    if (it.contains("\n")) {
+                        onUpdateText(it.replace("\n", " ").trimEnd())
+                        isEditingInline = false
+                        rowFocusManager.clearFocus()
+                    } else {
+                        onUpdateText(it)
+                    }
+                },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     color = if (item.isChecked) {
                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -3070,7 +3087,9 @@ private fun AddListItemRow(
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             singleLine = false,
             maxLines = 6,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            // A real Enter key (not a Next/Done action): keyboards autocorrect the last word on Enter but not on
+            // action keys. The "\n" it types is turned into "add item" by the caller's onValueChange.
+            keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
             keyboardActions = KeyboardActions(
                 onNext = { if (value.isNotBlank()) onSubmit() },
                 onDone = { if (value.isNotBlank()) onSubmit() }

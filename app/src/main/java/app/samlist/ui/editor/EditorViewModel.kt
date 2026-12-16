@@ -746,7 +746,10 @@ class EditorViewModel(
             }
             val latest = repository.getNote(noteId) ?: return@launch
             val current = _uiState.value
-            if (latest.rawMarkdown != current.rawMarkdown || latest.title != current.title || latest.canEdit != current.canEdit) {
+            val latestCanEdit = latest.canEdit && !repository.isJoinedShareLinkRevoked(noteId)
+            if (latest.rawMarkdown != current.rawMarkdown || latest.title != current.title ||
+                latestCanEdit != current.canEdit || current.shareLinkRevoked != repository.isJoinedShareLinkRevoked(noteId)
+            ) {
                 applyLoadedNote(latest)
                 showRemoteUpdatedBanner(null)
             }
@@ -852,7 +855,8 @@ class EditorViewModel(
                 rawMarkdown = note.rawMarkdown,
                 isPinned = note.isPinned,
                 isArchived = note.isArchived,
-                canEdit = note.canEdit,
+                // A stopped share link always means read-only, even if a save raced the stop and kept the flag
+                canEdit = note.canEdit && !repository.isJoinedShareLinkRevoked(note.id),
                 isJoinedShareLink = repository.isJoinedShareLink(note.id),
                 shareLinkRevoked = repository.isJoinedShareLinkRevoked(note.id),
                 shareDirection = note.shareDirection,
