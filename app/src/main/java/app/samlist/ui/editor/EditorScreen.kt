@@ -2108,7 +2108,8 @@ private fun BulletListEditor(
                 BasicTextField(
                     value = item.text,
                     enabled = enabled,
-                    singleLine = true,
+                    singleLine = false,
+                    maxLines = 6,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { bulletFocusManager.clearFocus() }),
                     onValueChange = { onUpdateItem(item.id, it.replace("\n", " ")) },
@@ -2121,7 +2122,7 @@ private fun BulletListEditor(
                         .onFocusChanged { focus ->
                             onFocusIndexChanged(index, focus.isFocused)
                         }
-                        .padding(vertical = 10.dp)
+                        .padding(vertical = 10.dp, horizontal = 2.dp)
                 )
                 if (focusedPeer != null) {
                     PeerRowBadge(name = focusedPeer)
@@ -2743,7 +2744,8 @@ private fun ChecklistRow(
                             MaterialTheme.colorScheme.onSurfaceVariant
                         } else {
                             MaterialTheme.colorScheme.onSurface
-                        }
+                        },
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (isFavorite && !item.isChecked) {
                         Icon(
@@ -2785,7 +2787,8 @@ private fun ChecklistRow(
             BasicTextField(
                 value = item.text,
                 enabled = enabled,
-                singleLine = true,
+                singleLine = false,
+                maxLines = 6,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = {
                     isEditingInline = false
@@ -2972,7 +2975,8 @@ private fun AddListItemRow(
                 color = MaterialTheme.colorScheme.onSurface
             ),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            singleLine = true,
+            singleLine = false,
+            maxLines = 6,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(
                 onNext = { if (value.isNotBlank()) onSubmit() },
