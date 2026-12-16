@@ -334,6 +334,170 @@ fun SavedStoresBottomSheet(
                 }
             }
 
+            // Your stores first, discovery below: adding a store from the results moves it up here, in view
+            Text(
+                text = stringResource(R.string.stores_saved_section, savedPlaces.size),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (savedPlaces.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.stores_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                savedPlaces.forEach { place ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (place.isExcluded) Icons.Default.Block else place.category.icon(),
+                            contentDescription = null,
+                            tint = if (place.isExcluded) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = place.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (place.isExcluded) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (place.isExcluded) {
+                                    stringResource(R.string.stores_excluded_badge)
+                                } else {
+                                    stringResource(place.category.labelRes())
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (place.isExcluded) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+                        if (!place.isExcluded) {
+                            Switch(
+                                checked = place.isEnabled,
+                                onCheckedChange = {
+                                    scope.launch { repository.togglePlaceEnabled(place.id) }
+                                }
+                            )
+                        }
+                        var storeMenuExpanded by remember(place.id) { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { storeMenuExpanded = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = stringResource(R.string.cd_more_options),
+                                    modifier = Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = storeMenuExpanded,
+                                onDismissRequest = { storeMenuExpanded = false }
+                            ) {
+                                if (!place.isExcluded) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.stores_test_alert)) },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Default.NotificationsActive,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        },
+                                        onClick = {
+                                            storeMenuExpanded = false
+                                            ensurePermissionsAndRun {
+                                                scope.launch {
+                                                    val matching = repository.getActionableNotesForPlace(place)
+                                                    if (matching.isEmpty()) {
+                                                        statusMessage = context.getString(
+                                                            R.string.stores_test_no_lists,
+                                                            context.getString(place.category.labelRes())
+                                                        )
+                                                    } else {
+                                                        matching.take(2).forEach { note ->
+                                                            NotificationHelper.showStoreArrivalNotification(
+                                                                context = context,
+                                                                placeName = place.name,
+                                                                note = note
+                                                            )
+                                                        }
+                                                        statusMessage = context.getString(R.string.stores_test_sent)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            stringResource(
+                                                if (place.isExcluded) R.string.cd_unexclude_store else R.string.cd_exclude_store
+                                            )
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.Block,
+                                            contentDescription = null,
+                                            tint = if (place.isExcluded) {
+                                                MaterialTheme.colorScheme.error
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                    },
+                                    onClick = {
+                                        storeMenuExpanded = false
+                                        scope.launch { repository.togglePlaceExcluded(place.id) }
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.swipe_delete),
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    },
+                                    onClick = {
+                                        storeMenuExpanded = false
+                                        pendingDeletePlaceId = place.id
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider()
+
             // Category selector for discovering/saving places
             Row(
                 modifier = Modifier
@@ -511,168 +675,6 @@ fun SavedStoresBottomSheet(
                 }
             }
 
-            HorizontalDivider()
-
-            Text(
-                text = stringResource(R.string.stores_saved_section, savedPlaces.size),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            if (savedPlaces.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.stores_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                savedPlaces.forEach { place ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (place.isExcluded) Icons.Default.Block else place.category.icon(),
-                            contentDescription = null,
-                            tint = if (place.isExcluded) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = place.name,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = if (place.isExcluded) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (place.isExcluded) {
-                                    stringResource(R.string.stores_excluded_badge)
-                                } else {
-                                    stringResource(place.category.labelRes())
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (place.isExcluded) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                        }
-                        if (!place.isExcluded) {
-                            Switch(
-                                checked = place.isEnabled,
-                                onCheckedChange = {
-                                    scope.launch { repository.togglePlaceEnabled(place.id) }
-                                }
-                            )
-                        }
-                        var storeMenuExpanded by remember(place.id) { mutableStateOf(false) }
-                        Box {
-                            IconButton(onClick = { storeMenuExpanded = true }) {
-                                Icon(
-                                    imageVector = Icons.Default.MoreVert,
-                                    contentDescription = stringResource(R.string.cd_more_options),
-                                    modifier = Modifier.size(20.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = storeMenuExpanded,
-                                onDismissRequest = { storeMenuExpanded = false }
-                            ) {
-                                if (!place.isExcluded) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.stores_test_alert)) },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Default.NotificationsActive,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
-                                        },
-                                        onClick = {
-                                            storeMenuExpanded = false
-                                            ensurePermissionsAndRun {
-                                                scope.launch {
-                                                    val matching = repository.getActionableNotesForPlace(place)
-                                                    if (matching.isEmpty()) {
-                                                        statusMessage = context.getString(
-                                                            R.string.stores_test_no_lists,
-                                                            context.getString(place.category.labelRes())
-                                                        )
-                                                    } else {
-                                                        matching.take(2).forEach { note ->
-                                                            NotificationHelper.showStoreArrivalNotification(
-                                                                context = context,
-                                                                placeName = place.name,
-                                                                note = note
-                                                            )
-                                                        }
-                                                        statusMessage = context.getString(R.string.stores_test_sent)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    )
-                                }
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            stringResource(
-                                                if (place.isExcluded) R.string.cd_unexclude_store else R.string.cd_exclude_store
-                                            )
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Default.Block,
-                                            contentDescription = null,
-                                            tint = if (place.isExcluded) {
-                                                MaterialTheme.colorScheme.error
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            }
-                                        )
-                                    },
-                                    onClick = {
-                                        storeMenuExpanded = false
-                                        scope.launch { repository.togglePlaceExcluded(place.id) }
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = stringResource(R.string.swipe_delete),
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Default.Delete,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error
-                                        )
-                                    },
-                                    onClick = {
-                                        storeMenuExpanded = false
-                                        pendingDeletePlaceId = place.id
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
             Spacer(modifier = Modifier.height(8.dp))
         }
     }
