@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.samlist",
+      "sha256_cert_fingerprints": [
+        "28:0F:20:C3:DE:D3:0B:27:17:82:2B:B3:6E:A6:E3:DF:4D:8F:3E:29:70:0E:2B:55:5C:D1:6F:CD:CA:ED:91:F8"
+      ]
+    }
+  }
+]

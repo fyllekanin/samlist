@@ -53,7 +53,7 @@ cd sync && npm run typecheck           # Worker type check
 - `pages/workspace-page/workspace-page.component.ts` (~2.8k lines) — the whole main UI (inline template). Includes the "Connect Cloud" chooser modal (`cloudModalOpen`).
 - `components/share-modal/` — share by email (native provider sharing) + universal share link.
 - i18n: `services/i18n.service.ts` (interface + en/sv) + `i18n-locales/*.ts` (other 8 languages). Add every new string as a key in all 10; don't use inline `i18n.lang() === 'sv' ? … : …` (only `seo.service.ts` does, on purpose). Android: `res/values*/strings.xml`, same 10 languages.
-- SPA fallback: `web/public/_redirects` (`/* /index.html 200`), so `/s/<room>` deep links work.
+- SPA fallback: `web/public/_redirects` (`/* /index.html 200`), so `/s/<room>` deep links work. `index.html` needs `<base href="/">`, or assets resolve under `/s/` and the page stays white.
 
 ### Android (`app/src/main/java/app/samlist/`)
 - `SamlistApplication.kt` — manual DI (no Hilt): builds clients, `NoteRepository`, schedulers.
@@ -63,6 +63,8 @@ cd sync && npm run typecheck           # Worker type check
 - `data/sync/LivePresenceClient.kt` — live presence/ops WebSocket (mirrors Web `live-sync.service.ts`).
 - UI: Compose screens in `ui/home`, `ui/editor` (EditorScreen ~3.4k lines), `ui/collection`, widget in `widget/`, reminders & geofenced store alerts in `data/reminder`, `data/location`.
 - Deep links (`MainActivity.captureIncomingIntent`): `app.samlist://oauth/...` (Dropbox OAuth), `https://samlist.app/s/...` and `app.samlist://s/...` (share links).
+  `https://samlist.app/s/` is a verified App Link (`autoVerify`): `web/public/.well-known/assetlinks.json` must list the SHA-256 of every key that
+  signs installed APKs (GitHub release key is in it; add the Play App Signing key when publishing on Play).
 
 ### Sync worker (`sync/src/index.ts`)
 One Durable Object class `NoteRoom`, two uses:

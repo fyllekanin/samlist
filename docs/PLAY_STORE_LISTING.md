@@ -100,3 +100,8 @@ Ready-to-paste copy, policy declarations, and checklist for publishing **Samlist
 1. Upload `samlist-v1.4.0.aab` (from GitHub Actions artifact) to **Internal testing** or **Closed testing**.
 2. In Play Console → **Test and release → Setup → App integrity → App signing**, copy the **App signing key certificate SHA-1**.
 3. In **Google Cloud Console → APIs & Services → Credentials**, add a second Android OAuth 2.0 Client ID with package name `app.samlist` and that **Play App Signing SHA-1** (keep your upload keystore SHA-1 client too so local/GitHub APK installs continue working!).
+4. On the same App signing page, copy the **App signing key certificate SHA-256** and add it (colon-separated, upper case) to
+   `sha256_cert_fingerprints` in `web/public/.well-known/assetlinks.json`, next to the GitHub release key that is already there.
+   Push to `main` so samlist.app serves it. Without this, Play installs open `samlist.app/s/…` share links in the browser
+   instead of the app. Check with Play Console → **Deep links**, or on a device:
+   `adb shell pm get-app-links app.samlist` (should say `samlist.app: verified`).
