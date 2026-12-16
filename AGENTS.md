@@ -31,10 +31,15 @@ cd sync && npm run typecheck           # Worker type check
 ```
 
 - There are **no Web or Worker unit tests**; the compile/typecheck is the gate. Android tests live in `app/src/test/`.
+- **Web E2E** (`cd web && npm run e2e`, Playwright, Chromium): multi-user share-link scenarios in `web/e2e/`. Starts the real relay
+  locally (`wrangler dev` on :8787, throwaway storage) and the app with the `e2e` build configuration (`src/app/config/env.e2e.ts`
+  swaps in the local relay URL) on :4200 — stop your own `npm start` first. Dropbox is faked in-process (`e2e/fakes/fake-dropbox.ts`):
+  one `FakeDropbox` = one account, install it on several browser contexts to simulate one person's devices. Helpers in
+  `e2e/support.ts`; select elements by `data-testid`. Runs in CI (`.github/workflows/web-e2e.yml`) on changes to `web/` or `sync/`.
 - Cross-platform merge parity: `cd web && node scripts/check-share-merge-parity.mjs`. It runs the shared case files
   `web/scripts/*.parity.cases.json`, which Android's `ShareLinkRecordsTest` also reads. Add cases there, not in one platform only.
 - `npm run build` / `npm start` regenerate `web/src/app/config/env.generated.ts` from env vars
-  (`GOOGLE_CLIENT_ID`, `GOOGLE_API_KEY`, `DROPBOX_APP_KEY`). Don't commit a version containing real keys by accident.
+  (`GOOGLE_CLIENT_ID`, `GOOGLE_API_KEY`, `DROPBOX_APP_KEY`, `SAMLIST_SYNC_URL` — relay, default `https://sync.samlist.app`). Don't commit a version containing real keys by accident.
 - Android reads `DROPBOX_APP_KEY` from env at build time into `BuildConfig`. Version comes from `-PsamlistVersionName/-PsamlistVersionCode` (code = MAJOR*10000+MINOR*100+PATCH); defaults in `app/build.gradle.kts`.
 - Releases: bump versions (`web/package.json`, Android defaults), commit "Release vX.Y.Z: …", tag `vX.Y.Z`.
 

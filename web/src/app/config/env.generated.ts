@@ -3,4 +3,5 @@ export const ENV = {
   googleClientId: "",
   googleApiKey: "",
   dropboxAppKey: "",
+  syncUrl: "https://sync.samlist.app",
 } as const;

@@ -23,6 +23,9 @@ const dropboxAppKey = (
   ''
 ).trim();
 
+// Relay worker base URL (https://…); E2E tests point this at a local `wrangler dev`.
+const syncUrl = (process.env.SAMLIST_SYNC_URL || 'https://sync.samlist.app').trim().replace(/\/+$/, '');
+
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(
   outPath,
@@ -31,6 +34,7 @@ export const ENV = {
   googleClientId: ${JSON.stringify(clientId)},
   googleApiKey: ${JSON.stringify(apiKey)},
   dropboxAppKey: ${JSON.stringify(dropboxAppKey)},
+  syncUrl: ${JSON.stringify(syncUrl)},
 } as const;
 `,
   'utf8'

@@ -7,7 +7,9 @@
     "start": "ng serve",
     "prebuild": "node scripts/write-env.mjs",
     "build": "ng build --configuration production",
-    "watch": "ng build --watch --configuration development"
+    "watch": "ng build --watch --configuration development",
+    "e2e": "playwright test",
+    "e2e:typecheck": "tsc -p e2e/tsconfig.json"
   },
   "dependencies": {
     "@angular/common": "^22.3.0",
@@ -24,6 +26,8 @@
     "@angular/build": "^22.3.0",
     "@angular/cli": "^22.3.0",
     "@angular/compiler-cli": "^22.3.0",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^24.19.5",
     "typescript": "~6.0.0"
   }
 }

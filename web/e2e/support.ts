@@ -1,0 +1,89 @@
+import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { FakeDropbox } from './fakes/fake-dropbox';
+
+export interface Person {
+  context: BrowserContext;
+  page: Page;
+}
+
+/** A browser for someone signed in to (fake) Dropbox, already showing their workspace. */
+export async function openAsCloudUser(browser: Browser, dropbox: FakeDropbox): Promise<Person> {
+  const context = await browser.newContext();
+  await dropbox.install(context);
+  const page = await context.newPage();
+  acceptDialogs(page);
+  await page.goto('/');
+  await expect(page.getByTestId('new-list')).toBeVisible();
+  return { context, page };
+}
+
+/** A fresh browser with no cloud and no local data. */
+export async function openAsGuest(browser: Browser): Promise<Person> {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  acceptDialogs(page);
+  return { context, page };
+}
+
+/** window.confirm prompts (leave list, stop sharing, …) are answered "OK". */
+function acceptDialogs(page: Page): void {
+  page.on('dialog', (dialog) => void dialog.accept());
+}
+
+export async function createChecklist(page: Page, title: string, items: string[]): Promise<void> {
+  await page.getByTestId('new-list').click();
+  await page.getByTestId('new-checklist').click();
+  const titleInput = page.getByTestId('list-title');
+  await titleInput.fill(title);
+  for (const item of items) await addItem(page, item);
+  await expect(page.getByTestId('list-item')).toHaveCount(items.length);
+}
+
+export async function addItem(page: Page, text: string): Promise<void> {
+  const input = page.getByTestId('add-item-input');
+  await input.fill(text);
+  await input.press('Enter');
+  await expect(input).toHaveValue('');
+}
+
+/** Opens the share dialog of the open list, creates (or reads) its link and closes the dialog. */
+export async function createShareLink(page: Page): Promise<string> {
+  await page.getByTestId('open-share').click();
+  const create = page.getByTestId('share-link-create');
+  const urlInput = page.getByTestId('share-link-url');
+  await expect(create.or(urlInput)).toBeVisible();
+  if (await create.isVisible()) await create.click();
+  await expect(urlInput).toHaveValue(/\/s\/[A-Za-z0-9_-]+#[A-Za-z0-9_-]+$/);
+  const url = await urlInput.inputValue();
+  await page.keyboard.press('Escape');
+  await expect(urlInput).toBeHidden();
+  return url;
+}
+
+/** Expands the "done" section of the open list (if it has ticked items) so they are listed too. */
+export async function showDone(page: Page): Promise<void> {
+  const toggle = page.getByTestId('done-toggle');
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+}
+
+/** Item texts of the open list, in order (ticked items only when the done section is expanded). */
+export function itemTexts(page: Page): Promise<string[]> {
+  return page.getByTestId('list-item').evaluateAll((rows) =>
+    rows.map((row) => {
+      const input = row.querySelector('input.nx-item-input') as HTMLInputElement | null;
+      const text = row.querySelector('.nx-item-formatted span, .nx-inline-text')?.textContent ?? '';
+      return (input ? input.value : text).trim();
+    })
+  );
+}
+
+export async function expectItems(page: Page, expected: string[]): Promise<void> {
+  await expect.poll(() => itemTexts(page)).toEqual(expected);
+}
+
+/** Opens a list by title from the sidebar. */
+export async function openList(page: Page, title: string): Promise<void> {
+  await page.getByTestId('nav-note').filter({ hasText: title }).first().click();
+  await expect(page.getByTestId('list-title')).toHaveValue(title);
+}

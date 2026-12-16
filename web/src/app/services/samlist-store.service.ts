@@ -294,7 +294,12 @@ export class SamlistStoreService {
           void this.pullShareLinkByNoteId(noteId);
         },
         () => {
-          this.markShareLinkRevoked(noteId);
+          // Only if this room is still the list's link (not one we just revoked or replaced ourselves)
+          if (this.ownedShareLinks()[noteId]?.roomId === roomId) {
+            this.handleShareRevoked(noteId, true);
+          } else if (this.joinedShareLinks().some((j) => j.noteId === noteId && j.roomId === roomId)) {
+            this.markShareLinkRevoked(noteId);
+          }
         }
       );
     });
@@ -2430,6 +2435,8 @@ export class SamlistStoreService {
     if (!existing) return;
     this.shareLinkBusy.set(true);
     try {
+      // Stop listening first: the relay announces the revoke to everyone in the room, us included
+      this.shareLinks.unwatchShareRoom();
       await this.shareLinks.revokeShareRoom(existing.roomId, existing.ownerToken).catch(() => false);
       this.shareLinks.removeBase(noteId);
       this.shareLinks.addTombstone(existing.roomId);
@@ -2547,7 +2554,14 @@ export class SamlistStoreService {
     if (typeof window === 'undefined') return;
     const full = `${window.location.pathname}${window.location.hash}`;
     const parsed = parseShareLinkUrl(full);
-    if (!parsed) return;
+    if (!parsed) {
+      // A /s/ link whose #key was cut off (some apps drop everything after #): say so instead of a blank landing page
+      if (window.location.pathname.startsWith('/s/')) {
+        window.history.replaceState(null, '', '/');
+        this.syncError.set(this.i18n.t().invalidShareLink);
+      }
+      return;
+    }
     window.history.replaceState(null, '', '/');
     await this.joinShareLink(parsed.roomId, parsed.key);
   }

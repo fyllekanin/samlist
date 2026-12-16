@@ -36,3 +36,7 @@ web/.env.local
 # Sync Worker
 sync/node_modules/
 sync/.wrangler/
+
+# Playwright
+web/test-results/
+web/playwright-report/

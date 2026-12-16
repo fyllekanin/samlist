@@ -1,4 +1,5 @@
 import { Injectable, signal } from '@angular/core';
+import { ENV } from '../config/env.generated';
 
 export interface LivePeer {
   id: string;
@@ -56,7 +57,7 @@ export interface IncomingLiveOp {
   replay?: boolean;
 }
 
-const DEFAULT_SYNC_WS_URL = 'wss://sync.samlist.app';
+const DEFAULT_SYNC_WS_URL = ENV.syncUrl.replace(/^http/, 'ws');
 
 @Injectable({ providedIn: 'root' })
 export class LiveSyncService {

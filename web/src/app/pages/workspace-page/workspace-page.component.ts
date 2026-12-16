@@ -406,6 +406,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                 role="button"
                 tabindex="0"
                 class="nx-nav-item"
+                data-testid="nav-note"
                 [class.nx-nav-selected]="!isMobileViewport() && selectedNote()?.id === note.id"
                 [class.nx-nav-shared]="isSharedNote(note)"
                 (click)="openNote(note.id)"
@@ -504,7 +505,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
 
           <!-- Desktop Sidebar New Button & Compact Links -->
           <div class="nx-sidebar-foot">
-            <button type="button" class="nx-new-wide-btn nx-desktop-only" (click)="showNewSheet.set(true)">
+            <button type="button" class="nx-new-wide-btn nx-desktop-only" data-testid="new-list" (click)="showNewSheet.set(true)">
               <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
                 <path d="M12 5v14M5 12h14"/>
               </svg>
@@ -744,12 +745,13 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                       type="button"
                       class="nx-mini-pill"
                       style="color: #dc2626;"
+                      data-testid="leave-list"
                       (click)="onLeaveSharedLink(note)"
                     >
                       {{ i18n.t().leaveList }}
                     </button>
                   } @else {
-                    <button type="button" class="nx-share-btn" (click)="store.sharingNoteId.set(note.id)">
+                    <button type="button" class="nx-share-btn" data-testid="open-share" (click)="store.sharingNoteId.set(note.id)">
                       <svg class="nx-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
                         <line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/>
@@ -775,11 +777,11 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
 
               <!-- Editor Status Banners -->
               @if (note.shareLinkRevoked) {
-                <div class="nx-banner nx-banner-danger">
+                <div class="nx-banner nx-banner-danger" data-testid="share-revoked-banner">
                   <span>
                     {{ i18n.t().ownerStoppedSharing }}
                   </span>
-                  <button type="button" class="nx-mini-pill" (click)="store.leaveJoinedShareLink(note.id)">
+                  <button type="button" class="nx-mini-pill" data-testid="share-revoked-remove" (click)="store.leaveJoinedShareLink(note.id)">
                     {{ i18n.t().remove }}
                   </button>
                 </div>
@@ -976,6 +978,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                 <input
                   #docTitleInput
                   class="nx-doc-title"
+                  data-testid="list-title"
                   [disabled]="note.canEdit === false"
                   [ngModel]="note.title"
                   (ngModelChange)="updateTitle(note, $event)"
@@ -1038,7 +1041,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                     @for (grp of groupedUnchecked(note); track grp.aisle) {
                       <div class="nx-aisle-title">{{ i18n.t().aisles[grp.aisle] }} <span>{{ grp.list.length }}</span></div>
                       @for (item of grp.list; track item.id) {
-                        <div class="nx-item-row" [class.nx-row-peer]="peerOnItem(note, item.id) !== null">
+                        <div class="nx-item-row" data-testid="list-item" [attr.data-checked]="item.isChecked" [class.nx-row-peer]="peerOnItem(note, item.id) !== null">
                           <button
                             type="button"
                             role="checkbox"
@@ -1091,7 +1094,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                     }
                   } @else {
                     @for (item of uncheckedFor(note); track item.id; let idx = $index; let last = $last) {
-                      <div class="nx-item-row" [class.nx-row-peer]="peerOnItem(note, item.id) !== null">
+                      <div class="nx-item-row" data-testid="list-item" [attr.data-checked]="item.isChecked" [class.nx-row-peer]="peerOnItem(note, item.id) !== null">
                         @if (note.type === 'checklist') {
                           <button
                             type="button"
@@ -1140,6 +1143,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                       <span class="nx-add-plus">+</span>
                       <input
                         name="editorDraft"
+                        data-testid="add-item-input"
                         [ngModel]="editorDraft()"
                         (ngModelChange)="onDraftChange($event)"
                         (paste)="onEditorDraftPaste($event, note)"
@@ -1156,7 +1160,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                   @if (note.type === 'checklist' && checkedFor(note).length > 0) {
                     <div class="nx-done-section">
                       <div class="nx-done-bar">
-                        <button type="button" class="nx-done-toggle" (click)="doneExpanded.set(!doneExpanded())">
+                        <button type="button" class="nx-done-toggle" data-testid="done-toggle" [attr.aria-expanded]="doneExpanded()" (click)="doneExpanded.set(!doneExpanded())">
                           {{ doneExpanded() || findQuery().trim().length > 0 ? '▾' : '▸' }} {{ i18n.t().checkedHeader }} ({{ checkedFor(note).length }})
                         </button>
                         @if (note.canEdit !== false) {
@@ -1168,7 +1172,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                       </div>
                       @if (doneExpanded() || findQuery().trim().length > 0) {
                         @for (item of checkedFor(note); track item.id) {
-                          <div class="nx-item-row nx-item-done-row">
+                          <div class="nx-item-row nx-item-done-row" data-testid="list-item" data-checked="true">
                             <button
                               type="button"
                               role="checkbox"
@@ -1280,7 +1284,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
               <button type="button" class="btn btn-icon" [title]="i18n.t().close" [attr.aria-label]="i18n.t().close" (click)="showNewSheet.set(false)">✕</button>
             </div>
             <div class="modal-body">
-              <button type="button" class="btn" style="justify-content: flex-start;" (click)="createAndSelect('checklist')">
+              <button type="button" class="btn" style="justify-content: flex-start;" data-testid="new-checklist" (click)="createAndSelect('checklist')">
                 ☑ {{ i18n.t().checklist }}
               </button>
               <button type="button" class="btn" style="justify-content: flex-start;" (click)="createAndSelect('bullet')">
@@ -1375,6 +1379,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                   <input
                     type="url"
                     class="input-field"
+                    data-testid="join-link-input"
                     [ngModel]="joinLinkInput()"
                     (ngModelChange)="joinLinkInput.set($event)"
                     placeholder="https://samlist.app/s/...#..."
@@ -1382,6 +1387,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                   <button
                     type="button"
                     class="btn btn-primary"
+                    data-testid="join-link-submit"
                     [disabled]="!joinLinkInput().trim() || store.syncing()"
                     (click)="onJoinSharedLink()"
                   >

@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { ENV } from '../config/env.generated';
 
 export interface ShareSnapshotPayload {
   title: string;
@@ -53,8 +54,8 @@ export type ShareFetchResult =
   | { status: 'revoked' }
   | { status: 'error'; message: string };
 
-const SYNC_HTTP_BASE = 'https://sync.samlist.app';
-const SYNC_WS_BASE = 'wss://sync.samlist.app';
+const SYNC_HTTP_BASE = ENV.syncUrl;
+const SYNC_WS_BASE = ENV.syncUrl.replace(/^http/, 'ws');
 const STORAGE_OWNED_LINKS = 'samlist_owned_share_links_v1';
 const STORAGE_JOINED_LINKS = 'samlist_joined_share_links_v1';
 const STORAGE_SYNC_BASES = 'samlist_share_sync_bases_v1';
