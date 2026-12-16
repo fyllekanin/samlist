@@ -91,6 +91,34 @@ object ShareSnapshotMerger {
         }
     }
 
+    /**
+     * Edits on one side: base entry -> its replacement. An edit is the classic diff "replace": exactly one base entry
+     * disappeared and exactly one new entry appeared between the same two surviving neighbours.
+     */
+    private fun findEdits(bList: List<Pair<String, Entry>>, sList: List<Pair<String, Entry>>): Map<String, String> {
+        val bIndex = bList.mapIndexed { i, (k, _) -> k to i }.toMap()
+        val sKeys = sList.map { it.first }.toSet()
+        val edits = LinkedHashMap<String, String>()
+        var prevBase = -1
+        val added = ArrayList<String>()
+        fun flush(nextBase: Int) {
+            val removed = bList.subList(prevBase + 1, nextBase).map { it.first }.filter { it !in sKeys }
+            if (removed.size == 1 && added.size == 1) edits[removed[0]] = added[0]
+            added.clear()
+        }
+        for ((key, _) in sList) {
+            val bi = bIndex[key]
+            if (bi == null) {
+                added.add(key)
+            } else if (bi > prevBase) {
+                flush(bi)
+                prevBase = bi
+            }
+        }
+        flush(bList.size)
+        return edits
+    }
+
     internal fun mergeEntries(base: List<Entry>, local: List<Entry>, remote: List<Entry>): List<Entry> {
         val bList = keyed(base)
         val lList = keyed(local)
@@ -99,21 +127,43 @@ object ShareSnapshotMerger {
         val lMap = lList.toMap()
         val rMap = rList.toMap()
 
+        // The same entry edited on both sides becomes one entry (local = latest edit wins), not two
+        val lEdits = findEdits(bList, lList)
+        val rEdits = findEdits(bList, rList)
+        val droppedRemote = HashSet<String>()
+        // Replacement key -> base key it edited (for carrying the other side's checkbox change over)
+        val editedFrom = HashMap<String, String>()
+        for ((baseKey, lKey) in lEdits) {
+            editedFrom[lKey] = baseKey
+            val rKey = rEdits[baseKey]
+            if (rKey != null && rKey != lKey) droppedRemote.add(rKey)
+        }
+        for ((baseKey, rKey) in rEdits) {
+            if (baseKey !in lEdits) editedFrom[rKey] = baseKey
+        }
+
         val order = ArrayList<String>()
         for ((key, _) in lList) {
             val deletedRemotely = key in bMap && key !in rMap
             if (!deletedRemotely) order.add(key)
         }
+        // A neighbour we edited locally still anchors the remote addition (via its new text)
+        fun anchor(k: String): String? {
+            if (k in order) return k
+            val edited = lEdits[k]
+            return if (edited != null && edited in order) edited else null
+        }
         rList.forEachIndexed { i, (key, _) ->
             if (key in lMap) return@forEachIndexed
             if (key in bMap) return@forEachIndexed // deleted locally
+            if (key in droppedRemote) return@forEachIndexed // remote edit of an entry we edited too
             // Added remotely: place after nearest preceding remote neighbour already in the result,
             // else before the nearest following one, else at the end.
-            val prev = (i - 1 downTo 0).map { rList[it].first }.firstOrNull { it in order }
+            val prev = (i - 1 downTo 0).firstNotNullOfOrNull { anchor(rList[it].first) }
             if (prev != null) {
                 order.add(order.indexOf(prev) + 1, key)
             } else {
-                val next = (i + 1 until rList.size).map { rList[it].first }.firstOrNull { it in order }
+                val next = (i + 1 until rList.size).firstNotNullOfOrNull { anchor(rList[it].first) }
                 if (next != null) order.add(order.indexOf(next), key) else order.add(key)
             }
         }
@@ -122,7 +172,7 @@ object ShareSnapshotMerger {
             val b = bMap[key]
             val l = lMap[key]
             val r = rMap[key]
-            val checked = when {
+            var checked = when {
                 l != null && r != null -> when {
                     b == null -> l.checked || r.checked
                     l.checked != b.checked -> l.checked
@@ -130,6 +180,22 @@ object ShareSnapshotMerger {
                 }
                 l != null -> l.checked
                 else -> r!!.checked
+            }
+            if (l == null || r == null) {
+                // An edited entry keeps the checkbox change the other side made to the original
+                val fromKey = editedFrom[key]
+                val original = fromKey?.let { bMap[it] }
+                if (fromKey != null && original != null) {
+                    val editSide = l ?: r!!
+                    val otherVersion = if (l != null) {
+                        rMap[fromKey] ?: rEdits[fromKey]?.let { rMap[it] }
+                    } else {
+                        lMap[fromKey]
+                    }
+                    if (editSide.checked == original.checked && otherVersion != null && otherVersion.checked != original.checked) {
+                        checked = otherVersion.checked
+                    }
+                }
             }
             Entry((l ?: r!!).text, checked)
         }

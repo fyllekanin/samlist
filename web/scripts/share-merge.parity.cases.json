@@ -1,30 +1,192 @@
 [
   {
     "name": "keeps additions from both sides and honours remote deletion",
-    "base": { "title": "Groceries", "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] eggs\n- [ ] bread\n" },
-    "local": { "title": "Groceries", "rawMarkdown": "<!-- samlist:type=checklist -->\n- [x] milk\n- [ ] eggs\n- [ ] bread\n- [ ] butter\n" },
-    "remote": { "title": "Groceries", "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] bread\n- [ ] cheese\n" },
-    "expected": { "title": "Groceries", "rawMarkdown": "<!-- samlist:type=checklist -->\n- [x] milk\n- [ ] bread\n- [ ] cheese\n- [ ] butter\n" }
+    "base": {
+      "title": "Groceries",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] eggs\n- [ ] bread\n"
+    },
+    "local": {
+      "title": "Groceries",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [x] milk\n- [ ] eggs\n- [ ] bread\n- [ ] butter\n"
+    },
+    "remote": {
+      "title": "Groceries",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] bread\n- [ ] cheese\n"
+    },
+    "expected": {
+      "title": "Groceries",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [x] milk\n- [ ] bread\n- [ ] cheese\n- [ ] butter\n"
+    }
   },
   {
     "name": "local deletion wins and remote check is kept",
-    "base": { "title": "T", "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] b\n- [ ] c\n" },
-    "local": { "title": "T", "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] c\n" },
-    "remote": { "title": "T", "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [x] b\n- [x] c\n" },
-    "expected": { "title": "T", "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [x] c\n" }
+    "base": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] b\n- [ ] c\n"
+    },
+    "local": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] c\n"
+    },
+    "remote": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [x] b\n- [x] c\n"
+    },
+    "expected": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [x] c\n"
+    }
   },
   {
     "name": "merges text lines and scalar fields",
-    "base": { "title": "Notes", "rawMarkdown": "<!-- samlist:type=text -->\na\nb\nc\n" },
-    "local": { "title": "Notes", "rawMarkdown": "<!-- samlist:type=text color=sage -->\na\nb\nc\nd\n" },
-    "remote": { "title": "Weekly notes", "rawMarkdown": "<!-- samlist:type=text -->\ne\na\nc\n" },
-    "expected": { "title": "Weekly notes", "rawMarkdown": "<!-- samlist:type=text color=sage -->\ne\na\nc\nd\n" }
+    "base": {
+      "title": "Notes",
+      "rawMarkdown": "<!-- samlist:type=text -->\na\nb\nc\n"
+    },
+    "local": {
+      "title": "Notes",
+      "rawMarkdown": "<!-- samlist:type=text color=sage -->\na\nb\nc\nd\n"
+    },
+    "remote": {
+      "title": "Weekly notes",
+      "rawMarkdown": "<!-- samlist:type=text -->\ne\na\nc\n"
+    },
+    "expected": {
+      "title": "Weekly notes",
+      "rawMarkdown": "<!-- samlist:type=text color=sage -->\ne\na\nc\nd\n"
+    }
   },
   {
     "name": "duplicate items are tracked by occurrence",
-    "base": { "title": "D", "rawMarkdown": "<!-- samlist:type=bullet -->\n- x\n- y\n" },
-    "local": { "title": "D", "rawMarkdown": "<!-- samlist:type=bullet -->\n- x\n- y\n- x\n" },
-    "remote": { "title": "D", "rawMarkdown": "<!-- samlist:type=bullet -->\n- y\n" },
-    "expected": { "title": "D", "rawMarkdown": "<!-- samlist:type=bullet -->\n- y\n- x\n" }
+    "base": {
+      "title": "D",
+      "rawMarkdown": "<!-- samlist:type=bullet -->\n- x\n- y\n"
+    },
+    "local": {
+      "title": "D",
+      "rawMarkdown": "<!-- samlist:type=bullet -->\n- x\n- y\n- x\n"
+    },
+    "remote": {
+      "title": "D",
+      "rawMarkdown": "<!-- samlist:type=bullet -->\n- y\n"
+    },
+    "expected": {
+      "title": "D",
+      "rawMarkdown": "<!-- samlist:type=bullet -->\n- y\n- x\n"
+    }
+  },
+  {
+    "name": "same item edited on both sides: one item, latest (local) text wins",
+    "base": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] eggs\n- [ ] bread\n"
+    },
+    "local": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk (oat)\n- [ ] eggs\n- [ ] bread\n"
+    },
+    "remote": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk 2 liters\n- [ ] eggs\n- [ ] bread\n"
+    },
+    "expected": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk (oat)\n- [ ] eggs\n- [ ] bread\n"
+    }
+  },
+  {
+    "name": "remote rewords an item that local ticked: reworded item stays ticked",
+    "base": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] eggs\n"
+    },
+    "local": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [x] milk\n- [ ] eggs\n"
+    },
+    "remote": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk 2 liters\n- [ ] eggs\n"
+    },
+    "expected": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [x] milk 2 liters\n- [ ] eggs\n"
+    }
+  },
+  {
+    "name": "local rewords an item that remote ticked: reworded item gets the tick",
+    "base": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] eggs\n"
+    },
+    "local": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk 2 liters\n- [ ] eggs\n"
+    },
+    "remote": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [x] milk\n- [ ] eggs\n"
+    },
+    "expected": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [x] milk 2 liters\n- [ ] eggs\n"
+    }
+  },
+  {
+    "name": "remote addition after an item local reworded stays after it",
+    "base": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] b\n"
+    },
+    "local": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] b2\n"
+    },
+    "remote": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] b\n- [ ] c\n"
+    },
+    "expected": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] b2\n- [ ] c\n"
+    }
+  },
+  {
+    "name": "two different items reworded on each side: both edits kept",
+    "base": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] b\n- [ ] c\n"
+    },
+    "local": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a1\n- [ ] b\n- [ ] c\n"
+    },
+    "remote": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] b\n- [ ] c1\n"
+    },
+    "expected": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a1\n- [ ] b\n- [ ] c1\n"
+    }
+  },
+  {
+    "name": "text note: same line edited on both sides keeps one line",
+    "base": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=text -->\nfirst\nsecond\nthird\n"
+    },
+    "local": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=text -->\nfirst\nsecond (mine)\nthird\n"
+    },
+    "remote": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=text -->\nfirst\nsecond (theirs)\nthird\n"
+    },
+    "expected": {
+      "title": "L",
+      "rawMarkdown": "<!-- samlist:type=text -->\nfirst\nsecond (mine)\nthird\n"
+    }
   }
 ]

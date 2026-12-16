@@ -401,14 +401,32 @@ export class ShareLinkService {
     return res.ok || res.status === 404;
   }
 
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectAttempts = 0;
+  private pendingReconnect: (() => void) | null = null;
+  private watchCallbacks: { onSnapshotUpdated: (version: number) => void; onRevoked: () => void } | null = null;
+
+  /** Back online / tab visible again: reconnect a dropped share watcher now instead of after its backoff. */
+  reconnectShareRoomNow(): void {
+    const reconnect = this.pendingReconnect;
+    if (!reconnect) return;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectAttempts = 0;
+    reconnect();
+  }
+
   watchShareRoom(
     roomId: string,
     displayName: string,
     onSnapshotUpdated: (version: number) => void,
-    onRevoked: () => void
+    onRevoked: () => void,
+    isReconnect = false
   ): void {
-    if (this.activeRoomId === roomId && this.activeWs) return;
+    // Latest callbacks always win: the same room may now belong to a list whose local id changed
+    this.watchCallbacks = { onSnapshotUpdated, onRevoked };
+    if (this.activeRoomId === roomId && (this.activeWs || this.pendingReconnect)) return;
     this.unwatchShareRoom();
+    this.watchCallbacks = { onSnapshotUpdated, onRevoked };
     this.activeRoomId = roomId;
 
     const params = new URLSearchParams({
@@ -419,6 +437,9 @@ export class ShareLinkService {
     this.activeWs = ws;
 
     ws.onopen = () => {
+      this.reconnectAttempts = 0;
+      // Back after a drop (network blip, sleep): catch up on what was saved meanwhile
+      if (isReconnect) this.watchCallbacks?.onSnapshotUpdated(0);
       this.pingTimer = setInterval(() => {
         if (ws.readyState === WebSocket.OPEN) {
           try {
@@ -439,9 +460,9 @@ export class ShareLinkService {
           clientId?: string;
         };
         if (msg.type === 'snapshot_updated' && msg.clientId !== this.clientId) {
-          onSnapshotUpdated(typeof msg.version === 'number' ? msg.version : 0);
+          this.watchCallbacks?.onSnapshotUpdated(typeof msg.version === 'number' ? msg.version : 0);
         } else if (msg.type === 'revoked') {
-          onRevoked();
+          this.watchCallbacks?.onRevoked();
         }
       } catch {
         // ignore
@@ -453,17 +474,40 @@ export class ShareLinkService {
         clearInterval(this.pingTimer);
         this.pingTimer = null;
       }
-      if (this.activeWs === ws) {
-        this.activeWs = null;
-        this.activeRoomId = null;
-      }
       if (event.code === 4001 || event.reason === 'Share link revoked') {
-        onRevoked();
+        if (this.activeWs === ws) {
+          this.activeWs = null;
+          this.activeRoomId = null;
+        }
+        this.watchCallbacks?.onRevoked();
+        return;
       }
+      if (this.activeWs !== ws) return; // closed on purpose (unwatch / switched list)
+      this.activeWs = null;
+      // Dropped: keep watching the same list, with backoff (1 s, 2 s, 4 s … max 30 s)
+      const delay = Math.min(30_000, 1000 * 2 ** this.reconnectAttempts);
+      this.reconnectAttempts++;
+      const reconnect = () => {
+        this.reconnectTimer = null;
+        this.pendingReconnect = null;
+        if (this.activeRoomId !== roomId || this.activeWs) return;
+        this.activeRoomId = null;
+        const cb = this.watchCallbacks ?? { onSnapshotUpdated, onRevoked };
+        this.watchShareRoom(roomId, displayName, cb.onSnapshotUpdated, cb.onRevoked, true);
+      };
+      this.pendingReconnect = reconnect;
+      this.reconnectTimer = setTimeout(reconnect, delay);
     };
   }
 
   unwatchShareRoom(): void {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.reconnectAttempts = 0;
+    this.pendingReconnect = null;
+    this.watchCallbacks = null;
     if (this.pingTimer) {
       clearInterval(this.pingTimer);
       this.pingTimer = null;

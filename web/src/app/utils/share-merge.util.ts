@@ -101,6 +101,34 @@ function keyed(entries: Entry[]): Array<[string, Entry]> {
   });
 }
 
+/**
+ * Edits on one side: base entry -> its replacement. An edit is the classic diff "replace": exactly one base entry
+ * disappeared and exactly one new entry appeared between the same two surviving neighbours.
+ */
+function findEdits(bList: Array<[string, Entry]>, sList: Array<[string, Entry]>): Map<string, string> {
+  const bIndex = new Map(bList.map(([k], i) => [k, i]));
+  const sKeys = new Set(sList.map(([k]) => k));
+  const edits = new Map<string, string>();
+  let prevBase = -1; // index in base of the last surviving entry seen in this side
+  let added: string[] = [];
+  const flush = (nextBase: number) => {
+    const removed = bList.slice(prevBase + 1, nextBase).map(([k]) => k).filter((k) => !sKeys.has(k));
+    if (removed.length === 1 && added.length === 1) edits.set(removed[0], added[0]);
+    added = [];
+  };
+  for (const [key] of sList) {
+    const bi = bIndex.get(key);
+    if (bi === undefined) {
+      added.push(key);
+    } else if (bi > prevBase) {
+      flush(bi);
+      prevBase = bi;
+    }
+  }
+  flush(bList.length);
+  return edits;
+}
+
 export function mergeEntries(base: Entry[], local: Entry[], remote: Entry[]): Entry[] {
   const bList = keyed(base);
   const lList = keyed(local);
@@ -108,6 +136,21 @@ export function mergeEntries(base: Entry[], local: Entry[], remote: Entry[]): En
   const bMap = new Map(bList);
   const lMap = new Map(lList);
   const rMap = new Map(rList);
+
+  // The same entry edited on both sides becomes one entry (local = latest edit wins), not two
+  const lEdits = findEdits(bList, lList);
+  const rEdits = findEdits(bList, rList);
+  const droppedRemote = new Set<string>();
+  /** Replacement key -> base key it edited (for carrying the other side's checkbox change over). */
+  const editedFrom = new Map<string, string>();
+  for (const [baseKey, lKey] of lEdits) {
+    editedFrom.set(lKey, baseKey);
+    const rKey = rEdits.get(baseKey);
+    if (rKey !== undefined && rKey !== lKey) droppedRemote.add(rKey);
+  }
+  for (const [baseKey, rKey] of rEdits) {
+    if (!lEdits.has(baseKey)) editedFrom.set(rKey, baseKey);
+  }
 
   const order: string[] = [];
   for (const [key] of lList) {
@@ -117,10 +160,18 @@ export function mergeEntries(base: Entry[], local: Entry[], remote: Entry[]): En
   rList.forEach(([key], i) => {
     if (lMap.has(key)) return;
     if (bMap.has(key)) return; // deleted locally
+    if (droppedRemote.has(key)) return; // remote edit of an entry we edited too
+    // A neighbour we edited locally still anchors the remote addition (via its new text)
+    const anchor = (k: string): string | undefined => {
+      if (order.includes(k)) return k;
+      const edited = lEdits.get(k);
+      return edited !== undefined && order.includes(edited) ? edited : undefined;
+    };
     let prev: string | undefined;
     for (let j = i - 1; j >= 0; j--) {
-      if (order.includes(rList[j][0])) {
-        prev = rList[j][0];
+      const a = anchor(rList[j][0]);
+      if (a !== undefined) {
+        prev = a;
         break;
       }
     }
@@ -130,8 +181,9 @@ export function mergeEntries(base: Entry[], local: Entry[], remote: Entry[]): En
     }
     let next: string | undefined;
     for (let j = i + 1; j < rList.length; j++) {
-      if (order.includes(rList[j][0])) {
-        next = rList[j][0];
+      const a = anchor(rList[j][0]);
+      if (a !== undefined) {
+        next = a;
         break;
       }
     }
@@ -150,6 +202,17 @@ export function mergeEntries(base: Entry[], local: Entry[], remote: Entry[]): En
       else checked = r.checked;
     } else {
       checked = (l ?? r)!.checked;
+      // An edited entry keeps the checkbox change the other side made to the original
+      const fromKey = editedFrom.get(key);
+      const original = fromKey !== undefined ? bMap.get(fromKey) : undefined;
+      if (fromKey !== undefined && original) {
+        const editSide = l ?? r!;
+        const otherVersion = l ? (rMap.get(fromKey) ?? (rEdits.get(fromKey) ? rMap.get(rEdits.get(fromKey)!) : undefined))
+                               : lMap.get(fromKey);
+        if (editSide.checked === original.checked && otherVersion && otherVersion.checked !== original.checked) {
+          checked = otherVersion.checked;
+        }
+      }
     }
     return { text: (l ?? r)!.text, checked };
   });

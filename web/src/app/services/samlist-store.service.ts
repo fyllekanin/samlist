@@ -43,6 +43,7 @@ import {
 } from '../utils/share-link-records.util';
 
 const STORAGE_NOTES = 'samlist_web_notes_v1';
+const STORAGE_LOCAL_MODE = 'samlist_local_mode_v1';
 const STORAGE_COLLECTIONS = 'samlist_web_collections_v1';
 const STORAGE_DRIVE_CACHE_NOTES = 'samlist_drive_cache_notes_v1';
 const STORAGE_DRIVE_CACHE_COLLECTIONS = 'samlist_drive_cache_collections_v1';
@@ -75,6 +76,9 @@ export interface LiveWhisper {
   text: string;
   isNudge: boolean;
 }
+
+/** How often share-linked lists are refreshed while the tab is visible. */
+const SHARE_LINKS_REFRESH_MS = 30_000;
 
 @Injectable({ providedIn: 'root' })
 export class SamlistStoreService {
@@ -121,13 +125,27 @@ export class SamlistStoreService {
 
   readonly isConnected = computed(() => this.accessToken() !== null);
   private readonly hasOpenedDriveSession = signal(false);
+  /** Chose to use Samlist without a cloud: lists live in this browser (localStorage) until a cloud is connected. */
+  readonly localMode = signal(localStorage.getItem(STORAGE_LOCAL_MODE) === '1');
   readonly showWorkspace = computed(
-    () => this.isConnected() || this.hasOpenedDriveSession() || this.joinedShareLinks().length > 0
+    () =>
+      this.isConnected() ||
+      this.hasOpenedDriveSession() ||
+      this.localMode() ||
+      this.joinedShareLinks().length > 0 ||
+      (!this.isConnected() && this.notes().length > 0)
   );
+
+  startWithoutCloud(): void {
+    localStorage.setItem(STORAGE_LOCAL_MODE, '1');
+    this.localMode.set(true);
+  }
 
   private isDriveDataLoaded = false;
   /** A list the UI should bring into view (e.g. just opened from a share link); consumed by the workspace. */
   readonly openNoteRequest = signal<string | null>(null);
+  /** Title of a list just joined through a link, for a one-time confirmation. */
+  readonly joinedNotice = signal<string | null>(null);
   /** True once this session has fetched the full list set from the cloud (not just the local cache). */
   private cloudNotesFetched = false;
   private lastLocalSaveAt = 0;
@@ -322,6 +340,7 @@ export class SamlistStoreService {
         if (this.accessToken()) {
           void this.flushAllDirtyNotes().then(() => this.refreshDrive());
         }
+        this.shareLinks.reconnectShareRoomNow();
         void this.flushPendingSharePushes().then(() => this.syncAllShareLinks());
       });
       window.addEventListener('offline', () => {
@@ -331,8 +350,11 @@ export class SamlistStoreService {
         document.addEventListener('visibilitychange', () => {
           if (!document.hidden && this.isOnline()) {
             this.liveSync.triggerReconnectNow();
+            this.shareLinks.reconnectShareRoomNow();
             // Pick up links shared / stopped from your other devices meanwhile
             if (this.accessToken()) void this.syncShareLinkRecords();
+            // Lists shared by link that changed while you were away (not only the open one)
+            void this.syncAllShareLinks();
             const openId = this.editingNoteId();
             if (openId && this.accessToken()) {
               void this.pullOpenNoteSilently(openId, null);
@@ -424,6 +446,16 @@ export class SamlistStoreService {
       });
     });
 
+    // Keep every share-linked list fresh while the tab is in view (the open one also gets live updates)
+    if (typeof window !== 'undefined') {
+      setInterval(() => {
+        if (typeof document !== 'undefined' && document.hidden) return;
+        if (!this.isOnline()) return;
+        if (Object.keys(this.ownedShareLinks()).length === 0 && !this.joinedShareLinks().some((j) => !j.revoked)) return;
+        void this.syncAllShareLinks();
+      }, SHARE_LINKS_REFRESH_MS);
+    }
+
     // Lightweight single-file fallback poll every 15s when WebSocket is disconnected
     effect((onCleanup) => {
       const token = this.accessToken();
@@ -450,6 +482,65 @@ export class SamlistStoreService {
     return 'Google Drive';
   }
 
+  /**
+   * Lists made before connecting a cloud (kept in this browser) are moved into the newly connected cloud, so connecting
+   * never hides them. Lists joined through a link stay link-only. A list that fails to upload stays in this browser and
+   * is retried on the next connect.
+   */
+  private async migrateLocalLists(token: string): Promise<void> {
+    let notes: Note[];
+    let cols: NoteCollection[];
+    try {
+      const n = JSON.parse(localStorage.getItem(STORAGE_NOTES) ?? '[]') as unknown;
+      const c = JSON.parse(localStorage.getItem(STORAGE_COLLECTIONS) ?? '[]') as unknown;
+      if (!Array.isArray(n)) return;
+      notes = n as Note[];
+      cols = Array.isArray(c) ? (c as NoteCollection[]) : [];
+    } catch {
+      return;
+    }
+    const toUpload = notes.filter((n) => n.shareLinkRole !== 'joined' && !n.driveFileId);
+    const colsToUpload = cols.filter((c) => !c.driveFolderId);
+    if (toUpload.length === 0 && colsToUpload.length === 0) return;
+
+    const api = this.cloudApi();
+    const folderIds = new Map<string, string>();
+    for (const c of colsToUpload) {
+      try {
+        folderIds.set(c.id, await api.saveCollection(token, c));
+      } catch {
+        // stays local
+      }
+    }
+    const uploaded = new Set<string>();
+    const owned = { ...this.ownedShareLinks() };
+    let ownedChanged = false;
+    for (const n of toUpload) {
+      try {
+        const folderId = n.collectionId ? folderIds.get(n.collectionId) ?? null : null;
+        const saved = await api.saveNote(token, n, folderId);
+        uploaded.add(n.id);
+        if (owned[n.id]) {
+          // Lets the link follow the list to its cloud id (see rekeyOwnedLinks)
+          owned[n.id] = { ...owned[n.id], driveFileId: saved.id };
+          ownedChanged = true;
+        }
+      } catch {
+        // stays local
+      }
+    }
+    if (ownedChanged) {
+      this.ownedShareLinks.set(owned);
+      this.shareLinks.saveOwnedLinks(owned);
+    }
+    try {
+      localStorage.setItem(STORAGE_NOTES, JSON.stringify(notes.filter((n) => !uploaded.has(n.id))));
+      localStorage.setItem(STORAGE_COLLECTIONS, JSON.stringify(cols.filter((c) => !folderIds.has(c.id))));
+    } catch {
+      // ignore
+    }
+  }
+
   private async handleOAuthCallbackIfPresent(): Promise<void> {
     try {
       const cb = await consumePkceRedirectCallback();
@@ -464,6 +555,7 @@ export class SamlistStoreService {
       this.hasOpenedDriveSession.set(true);
       this.accessToken.set(cb.tokens.accessToken);
       this.saveSession(cb.tokens.accessToken, cb.tokens.expiresIn, user, cb.clientId, cb.provider, cb.tokens.refreshToken);
+      await this.migrateLocalLists(cb.tokens.accessToken);
       const remote = await this.cloudApi().fetchAllData(cb.tokens.accessToken, user?.emailAddress);
       this.isDriveDataLoaded = true;
       this.cloudNotesFetched = true;
@@ -667,6 +759,7 @@ export class SamlistStoreService {
         localStorage.removeItem(STORAGE_DIRTY_NOTES);
       }
 
+      await this.migrateLocalLists(token);
       const remote = await this.drive.fetchAllData(token, user?.emailAddress);
       const stillDirty = this.dirtyNoteIds;
       const localById = new Map(this.notes().map((n) => [n.id, n]));
@@ -715,7 +808,7 @@ export class SamlistStoreService {
       const remote = await this.cloudApi().fetchAllData(token, this.driveUser()?.emailAddress);
       const stillDirty = this.dirtyNoteIds;
       const localById = new Map(this.notes().map((n) => [n.id, n]));
-      const ownedLinks = this.ownedShareLinks();
+      const ownedLinks = this.rekeyOwnedLinks(remote.notes);
       const mergedNotes = remote.notes.map((rn) => {
         const local = localById.get(rn.id);
         const base =
@@ -1495,8 +1588,48 @@ export class SamlistStoreService {
     }
   }
 
-  private withShareLinkState(remoteNotes: Note[]): Note[] {
+  /**
+   * A list can come back from the cloud under a different id than the one its link was created with (a list created
+   * here gets its cloud id, e.g. `dbx-…`, on the next full refresh). Moves owned links and their sync bases to the
+   * list's current id, matched by cloud file id, so the owner keeps syncing (and the list is never mistaken for deleted).
+   */
+  private rekeyOwnedLinks(remoteNotes: Note[]): Record<string, OwnedShareLink> {
     const owned = this.ownedShareLinks();
+    const remoteIds = new Set(remoteNotes.map((n) => n.id));
+    const localById = new Map(this.notes().map((n) => [n.id, n]));
+    const next: Record<string, OwnedShareLink> = { ...owned };
+    let changed = false;
+    for (const [id, link] of Object.entries(owned)) {
+      const fileId = link.driveFileId || localById.get(id)?.driveFileId || null;
+      if (remoteIds.has(id)) {
+        if (fileId && link.driveFileId !== fileId) {
+          next[id] = { ...link, driveFileId: fileId };
+          changed = true;
+        }
+        continue;
+      }
+      if (!fileId) continue;
+      const match = remoteNotes.find((n) => n.driveFileId === fileId && n.shareLinkRole !== 'joined');
+      if (!match || next[match.id]) continue;
+      delete next[id];
+      next[match.id] = { ...link, noteId: match.id, driveFileId: fileId };
+      const base = this.shareLinks.getBase(id);
+      if (base) {
+        this.shareLinks.saveBase(match.id, base);
+        this.shareLinks.removeBase(id);
+      }
+      if (this.editingNoteId() === id) this.editingNoteId.set(match.id);
+      changed = true;
+    }
+    if (!changed) return owned;
+    this.ownedShareLinks.set(next);
+    this.shareLinks.saveOwnedLinks(next);
+    this.scheduleShareRecordsSync();
+    return next;
+  }
+
+  private withShareLinkState(remoteNotes: Note[]): Note[] {
+    const owned = this.rekeyOwnedLinks(remoteNotes);
     const annotated = remoteNotes.map((n) => {
       const link = owned[n.id];
       return link
@@ -1544,7 +1677,7 @@ export class SamlistStoreService {
     const existing = this.inFlightColCreates.get(col.id);
     if (existing) return existing;
 
-    const promise = this.drive
+    const promise = this.cloudApi()
       .saveCollection(token, latest)
       .then((folderId) => {
         this.collections.update((prev) => prev.map((c) => (c.id === col.id ? { ...c, driveFolderId: folderId } : c)));
@@ -2543,12 +2676,13 @@ export class SamlistStoreService {
       const joinedNote = this.buildJoinedNote(noteId, roomId, res.snapshot, res.updatedAt);
       this.shareLinks.saveBase(noteId, { version: res.version, ...sharedContent(res.snapshot) });
 
-      this.notes.update((prev) => {
-        const exists = prev.some((n) => n.id === noteId);
-        return exists ? prev.map((n) => (n.id === noteId ? joinedNote : n)) : [joinedNote, ...prev];
-      });
+      const alreadyJoined = this.notes().some((n) => n.id === noteId);
+      this.notes.update((prev) =>
+        alreadyJoined ? prev.map((n) => (n.id === noteId ? joinedNote : n)) : [joinedNote, ...prev]
+      );
       this.editingNoteId.set(noteId);
       this.openNoteRequest.set(noteId);
+      if (!alreadyJoined) this.joinedNotice.set(joinedNote.title);
       this.remoteUpdateVersion.update((v) => v + 1);
       return true;
     } finally {
@@ -3027,8 +3161,13 @@ export class SamlistStoreService {
   private async revokeOrphanedOwnedLinks(): Promise<void> {
     const pendingUndo = this.deletedNoteUndo()?.id;
     const present = new Set(this.notes().map((n) => n.id));
+    const presentFiles = new Set(this.notes().map((n) => n.driveFileId).filter(Boolean));
+    // Missing by id AND by cloud file id: a list that only changed id is not deleted
     const orphans = Object.values(this.ownedShareLinks()).filter(
-      (l) => !present.has(l.noteId) && l.noteId !== pendingUndo
+      (l) =>
+        !present.has(l.noteId) &&
+        !(l.driveFileId && presentFiles.has(l.driveFileId)) &&
+        l.noteId !== pendingUndo
     );
     if (orphans.length === 0) return;
     for (const link of orphans) {

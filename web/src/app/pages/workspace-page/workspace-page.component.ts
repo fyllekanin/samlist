@@ -24,6 +24,7 @@ import {
 } from '../../utils/grocery.util';
 import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../../utils/markdown.util';
 
+const DESKTOP_VIEW_KEY = 'samlist_desktop_view_v1';
 const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v1';
 
 @Component({
@@ -46,7 +47,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                 type="button"
                 class="nx-seg-btn"
                 [class.active]="desktopView() === 'split'"
-                (click)="desktopView.set('split')"
+                data-testid="view-focus" (click)="chooseDesktopView('split')"
               >
                 <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/>
@@ -57,7 +58,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                 type="button"
                 class="nx-seg-btn"
                 [class.active]="desktopView() === 'board'"
-                (click)="desktopView.set('board')"
+                data-testid="view-board" (click)="chooseDesktopView('board')"
               >
                 <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
@@ -211,6 +212,12 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                   📱 {{ i18n.t().landingDownloadAndroid }}
                 </a>
               </div>
+              <p class="landing-local-start">
+                <button type="button" class="inline-link landing-local-btn" data-testid="landing-start-local" (click)="store.startWithoutCloud()">
+                  {{ i18n.t().startWithoutCloud }} →
+                </button>
+                <span>{{ i18n.t().startWithoutCloudHint }}</span>
+              </p>
             </section>
 
             <section class="feature-grid">
@@ -788,7 +795,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
               } @else if (note.canEdit === false) {
                 <div class="nx-banner">{{ i18n.t().viewOnlyBanner }}</div>
               }
-              @if (note.shareLinkRole === 'joined' && !note.shareLinkRevoked && !store.isConnected() && !guestCloudPromptDismissed()) {
+              @if (!note.shareLinkRevoked && !store.isConnected() && !guestCloudPromptDismissed()) {
                 <div class="nx-banner" data-testid="guest-connect-cloud-banner">
                   <span>{{ i18n.t().guestJoinedLocalOnly }}</span>
                   <button type="button" class="nx-pill-cta nx-pill-sm" data-testid="guest-connect-cloud" (click)="cloudModalOpen.set(true)">
@@ -1361,7 +1368,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                     class="btn"
                     style="flex-direction: column; padding: 14px 10px; gap: 6px; height: auto; border: 1px solid var(--border);"
                     [disabled]="store.syncing()"
-                    (click)="cloudModalOpen.set(false); store.connectDropbox()"
+                    data-testid="cloud-choose-dropbox" (click)="cloudModalOpen.set(false); store.connectDropbox()"
                   >
                     <strong>Dropbox</strong>
                     <span style="font-size: 0.74rem; opacity: 0.75; font-weight: 400;">
@@ -1691,6 +1698,8 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
     }
 
     /* Unified Floating Toast */
+    .landing-local-start { margin: 14px 0 0; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; color: var(--muted, #64748b); font-size: 0.95rem; }
+    .landing-local-btn { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; cursor: pointer; }
     .nx-toast {
       position: fixed;
       bottom: calc(20px + env(safe-area-inset-bottom));
@@ -1746,7 +1755,15 @@ export class WorkspacePageComponent {
   readonly plainTextarea = viewChild<ElementRef<HTMLTextAreaElement>>('plainTextarea');
 
   readonly isMobileViewport = signal(typeof window !== 'undefined' ? window.innerWidth <= 920 : false);
-  readonly desktopView = signal<'split' | 'board'>('split');
+  readonly desktopView = signal<'split' | 'board'>(
+    localStorage.getItem(DESKTOP_VIEW_KEY) === 'board' ? 'board' : 'split'
+  );
+
+  /** Focus / Board chosen by the user: remembered across visits (opening or creating a list still jumps to Focus). */
+  chooseDesktopView(view: 'split' | 'board'): void {
+    this.desktopView.set(view);
+    localStorage.setItem(DESKTOP_VIEW_KEY, view);
+  }
   readonly filterMode = signal<'all' | 'shared'>('all');
   readonly search = signal('');
   readonly selectedCollectionId = signal<string | null>(null);
@@ -2016,6 +2033,14 @@ export class WorkspacePageComponent {
   }
 
   readonly cloudModalOpen = signal(false);
+  private readonly joinedNoticeEffect = effect(() => {
+    const title = this.store.joinedNotice();
+    if (!title) return;
+    untracked(() => {
+      this.store.joinedNotice.set(null);
+      this.showToast(this.i18n.t().joinedSharedList(title));
+    });
+  });
   private readonly openRequestEffect = effect(() => {
     const id = this.store.openNoteRequest();
     if (!id || !this.store.notes().some((n) => n.id === id)) return;

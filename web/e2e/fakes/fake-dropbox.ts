@@ -52,6 +52,29 @@ export class FakeDropbox {
     }, JSON.stringify(session));
   }
 
+  /**
+   * Routes Dropbox for a browser that is NOT signed in yet: "Connect cloud → Dropbox" goes through a fake consent
+   * page that approves at once and redirects back with a code, which the fake token endpoint exchanges.
+   */
+  async installForSignIn(context: BrowserContext): Promise<void> {
+    await context.route(/^https:\/\/(api|content)\.dropboxapi\.com\/2\//, (route) => this.handle(route));
+    await context.route(/^https:\/\/www\.dropbox\.com\/oauth2\/authorize/, async (route) => {
+      const url = new URL(route.request().url());
+      const back = new URL(url.searchParams.get('redirect_uri') ?? 'http://localhost:4200/');
+      back.searchParams.set('code', 'fake-code');
+      back.searchParams.set('state', url.searchParams.get('state') ?? '');
+      await route.fulfill({ status: 302, headers: { location: back.toString() } });
+    });
+    await context.route(/^https:\/\/api\.dropboxapi\.com\/oauth2\/token/, async (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS_HEADERS });
+      await route.fulfill({
+        status: 200,
+        headers: { ...CORS_HEADERS, 'content-type': 'application/json' },
+        body: JSON.stringify({ access_token: this.token, token_type: 'bearer', expires_in: 14400, refresh_token: 'fake-refresh' }),
+      });
+    });
+  }
+
   /** Markdown files (path → content), for asserting what ended up in the owner's cloud. */
   files(): Map<string, string> {
     const out = new Map<string, string>();

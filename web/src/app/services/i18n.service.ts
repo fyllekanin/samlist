@@ -57,6 +57,9 @@ export interface Translations {
   emptyList: string;
   open: string;
   addedTo: (title: string) => string;
+  joinedSharedList: (title: string) => string;
+  startWithoutCloud: string;
+  startWithoutCloudHint: string;
   allItemsUnchecked: string;
   confirmTypeChangeLosesChecks: string;
   listArchived: string;
@@ -279,6 +282,9 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     emptyList: 'Empty list',
     open: 'Open',
     addedTo: (title) => `Added to ${title}`,
+    joinedSharedList: (title) => `You joined “${title}”. Changes sync with everyone who has the link.`,
+    startWithoutCloud: 'Start without an account',
+    startWithoutCloudHint: 'Your lists are saved in this browser until you connect a cloud.',
     allItemsUnchecked: 'All items unchecked',
     confirmTypeChangeLosesChecks: 'Checked items will lose their checkmarks when changing list type. Continue?',
     listArchived: 'List archived',
@@ -602,6 +608,9 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     emptyList: 'Tom lista',
     open: 'Öppna',
     addedTo: (title) => `Lade till i ${title}`,
+    joinedSharedList: (title) => `Du gick med i ”${title}”. Ändringar synkas med alla som har länken.`,
+    startWithoutCloud: 'Börja utan konto',
+    startWithoutCloudHint: 'Dina listor sparas i den här webbläsaren tills du ansluter ett moln.',
     allItemsUnchecked: 'Alla rader avmarkerades',
     confirmTypeChangeLosesChecks: 'Avbockade rader tappar sin bockmarkering när du byter listtyp. Fortsätta?',
     listArchived: 'Listan arkiverades',

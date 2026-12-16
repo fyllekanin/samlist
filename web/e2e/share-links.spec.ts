@@ -255,3 +255,81 @@ test('on a phone, opening a link shows the shared list', async ({ browser }) => 
   await expect(page.getByTestId('list-title')).toHaveValue('Pocket list');
   await expectItems(page, ['Keys']);
 });
+
+test('a guest is told they joined, and both people editing the same item end up with one item', async ({ browser }) => {
+  const o = await openAsCloudUser(browser, owner());
+  await createChecklist(o.page, 'Groceries', ['milk', 'eggs']);
+  const url = await createShareLink(o.page);
+  const guest = await openAsGuest(browser);
+  await guest.page.goto(url);
+  await expect(guest.page.getByText('You joined “Groceries”', { exact: false })).toBeVisible();
+  await expectItems(guest.page, ['milk', 'eggs']);
+
+  // Both reword "milk" while offline from each other
+  await guest.context.setOffline(true);
+  await o.context.setOffline(true);
+  await guest.page.getByTestId('list-item').first().locator('input.nx-item-input').fill('milk (oat)');
+  await o.page.getByTestId('list-item').first().locator('input.nx-item-input').fill('milk 2 liters');
+  await o.page.keyboard.press('Tab');
+  await guest.page.keyboard.press('Tab');
+  await o.page.waitForTimeout(1200);
+  await guest.page.waitForTimeout(1200);
+  await o.context.setOffline(false);
+  await o.page.waitForTimeout(2500);
+  await guest.context.setOffline(false);
+
+  // One "milk" item (the last person to sync wins), the same for both, nothing duplicated
+  await expect.poll(() => itemTexts(guest.page), { timeout: 15_000 }).toEqual(['milk (oat)', 'eggs']);
+  await expect.poll(() => itemTexts(o.page), { timeout: 15_000 }).toEqual(['milk (oat)', 'eggs']);
+});
+
+test('Focus / Board choice is remembered', async ({ browser }) => {
+  const o = await openAsCloudUser(browser, owner());
+  await o.page.getByTestId('view-board').click();
+  await o.page.reload();
+  await expect(o.page.getByTestId('view-board')).toHaveClass(/active/);
+  await o.page.getByTestId('view-focus').click();
+  await o.page.reload();
+  await expect(o.page.getByTestId('view-focus')).toHaveClass(/active/);
+});
+
+test('a newly shared list keeps its link after the owner reloads (list gets its cloud id)', async ({ browser }) => {
+  const o = await openAsCloudUser(browser, owner());
+  await createChecklist(o.page, 'Fresh list', ['one']);
+  const url = await createShareLink(o.page);
+  const guest = await openAsGuest(browser);
+  await guest.page.goto(url);
+  await expectItems(guest.page, ['one']);
+
+  await o.page.reload();
+  await o.page.waitForTimeout(2500); // cloud refresh + share sync + orphan check
+  await addItem(guest.page, 'two');
+  await openList(o.page, 'Fresh list');
+  await expectItems(o.page, ['one', 'two']);
+  await expect(guest.page.getByTestId('share-revoked-banner')).toHaveCount(0);
+  await addItem(o.page, 'three');
+  await expectItems(guest.page, ['one', 'two', 'three']);
+});
+
+test('without a cloud you can start right away, and connecting later moves your lists into the cloud', async ({ browser }) => {
+  const cloud = owner();
+  const p = await openAsGuest(browser);
+  await cloud.installForSignIn(p.context);
+  await p.page.goto('/');
+  await p.page.getByTestId('landing-start-local').click();
+  await createChecklist(p.page, 'Packing', ['socks', 'charger']);
+  await p.page.reload();
+  await openList(p.page, 'Packing');
+  await expectItems(p.page, ['socks', 'charger']);
+  await expect(p.page.getByTestId('guest-connect-cloud-banner')).toBeVisible();
+
+  await p.page.getByTestId('guest-connect-cloud').click();
+  await p.page.getByTestId('cloud-choose-dropbox').click();
+  await expect(p.page.getByTestId('new-list')).toBeVisible();
+  await expect.poll(() => cloud.fileContaining('- [ ] charger') ?? '').toContain('- [ ] socks');
+  await openList(p.page, 'Packing');
+  await expectItems(p.page, ['socks', 'charger']);
+  await expect(p.page.getByTestId('guest-connect-cloud-banner')).toHaveCount(0);
+  // Exactly one copy
+  expect([...cloud.files().values()].filter((c) => c.includes('charger'))).toHaveLength(1);
+});

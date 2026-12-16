@@ -1,7 +1,14 @@
 package app.samlist.data.sync
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Cases are mirrored in `web/scripts/share-merge.parity.cases.json` and checked against the Web
@@ -10,6 +17,26 @@ import org.junit.Test
 class ShareSnapshotMergerTest {
 
     private fun c(title: String, raw: String) = ShareContent(title, raw)
+
+    private fun content(o: JsonObject) =
+        ShareContent(o["title"]!!.jsonPrimitive.content, o["rawMarkdown"]!!.jsonPrimitive.content)
+
+    /** Every case in the shared file (also run against Web), so the two implementations can't drift. */
+    @Test
+    fun matchesAllSharedCases() {
+        val name = "share-merge.parity.cases.json"
+        val file = listOf(File("../web/scripts/$name"), File("web/scripts/$name")).first { it.exists() }
+        val cases = Json.parseToJsonElement(file.readText()).jsonArray.map { it.jsonObject }
+        assertTrue(cases.size >= 10)
+        for (case in cases) {
+            val got = ShareSnapshotMerger.merge(
+                content(case["base"]!!.jsonObject),
+                content(case["local"]!!.jsonObject),
+                content(case["remote"]!!.jsonObject)
+            )
+            assertEquals(case["name"]!!.jsonPrimitive.content, content(case["expected"]!!.jsonObject), got)
+        }
+    }
 
     @Test
     fun keepsAdditionsFromBothSidesAndHonoursRemoteDeletion() {

@@ -93,8 +93,9 @@ Goal: unify the Google Drive + Dropbox journey — a Drive user and a Dropbox us
   → only remote changed: pull · only local changed: push · both: **3-way merge** → `PUT` with `baseVersion`; `409` → fetch + merge again.
   No base (links created before this existed) → newest `updatedAt` wins once, then a base exists.
 - **3-way merge**: Web `utils/share-merge.util.ts` ⇄ Android `data/sync/ShareSnapshotMerger.kt` (must stay identical). Items/lines matched by
-  normalized text (+ occurrence index); deletions win; additions from both sides kept; scalars: local wins if it changed vs base. An edited item's
-  text counts as delete + add.
+  normalized text (+ occurrence index); deletions win; additions from both sides kept; scalars: local wins if it changed vs base. An item edited
+  on one side is paired with its original (one removed + one added between the same neighbours); edited on both sides →
+  one item, local text wins, and a checkbox change on the other side carries over to the edited item.
 - **Personal flags**: `pinned` / `archived` (in the `.md` header) never travel through a share link — stripped from
   everything compared, merged or pushed, and each device's own values re-applied to incoming content
   (`withoutPersonalFlags` / `withPersonalFlagsFrom` on both platforms; cases in `web/scripts/share-personal-flags.parity.cases.json`).
@@ -106,7 +107,9 @@ Goal: unify the Google Drive + Dropbox journey — a Drive user and a Dropbox us
   editor's next save against it (`reconcileWithShareOverlay`), so a stale editor state can't clobber collaborators. The editor reloads via
   `shareContentChanged` once the user pauses.
 - **Live updates**: Web `ShareLinkService.watchShareRoom`; Android `ShareRoomWatcher` (opened by `EditorViewModel` while a share-linked list is
-  open, 15 s poll fallback while the socket is down). Both reuse the PUT `clientId` so the relay doesn't echo our own saves.
+  open, 15 s poll fallback while the socket is down); both reuse the PUT `clientId` so the relay doesn't echo our own saves.
+  Lists that are not open: Web re-syncs all share links every 30 s while the tab is visible and on tab focus; Android via
+  WorkManager (15 min) and on app open.
 - **Link records across the user's devices**: `/Samlist/.samlist-share-links.json` in the connected cloud (Drive: tagged `samlist_sidecar`, never
   `samlist_app`; Dropbox: not `.md`, so never listed as a note). Keyed by roomId; owned lists are matched to local notes by `driveFileId`
   (local note ids differ per platform). Deletions travel as tombstones (`removed`, pruned after 180 days). Format/merge: Web
