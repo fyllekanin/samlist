@@ -21,6 +21,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -135,6 +137,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samlist.R
 import app.samlist.ui.common.shareJoinErrorMessage
@@ -634,7 +637,8 @@ fun HomeScreen(
                                             text = stringResource(R.string.onboarding_drive_body),
                                             style = MaterialTheme.typography.bodySmall
                                         )
-                                        Button(onClick = onConnectGoogleDrive) {
+                                        // Opens the provider chooser (Google Drive / Dropbox), like the header pill
+                                        Button(onClick = { showDriveSheet = true }) {
                                             Icon(
                                                 imageVector = Icons.Default.CloudSync,
                                                 contentDescription = null,
@@ -922,7 +926,8 @@ fun HomeScreen(
                 showDriveSheet = false
                 onDisconnectGoogleDrive()
             },
-            onDismiss = { showDriveSheet = false }
+            onDismiss = { showDriveSheet = false },
+            onOpenJoined = onOpenNote
         )
     }
 
@@ -1546,34 +1551,44 @@ private fun DriveStatusPill(
                     modifier = Modifier.size(14.dp)
                 )
             }
+            // Connected: the actual provider (Google Drive / Dropbox); otherwise the provider-neutral "Connect cloud"
+            val providerName = (androidx.compose.ui.platform.LocalContext.current.applicationContext as? SamlistApplication)
+                ?.cloudTokenRouter?.activeProvider?.collectAsState()?.value?.displayName
             Text(
-                text = stringResource(
-                    when {
-                        accountState.isSyncing -> R.string.drive_status_syncing
-                        hasError -> R.string.drive_status_issue
-                        accountState.isConnected -> R.string.drive_status_connected
-                        else -> R.string.drive_status_connect
-                    }
-                ),
+                text = when {
+                    accountState.isSyncing -> stringResource(R.string.drive_status_syncing)
+                    hasError -> stringResource(R.string.drive_status_issue)
+                    accountState.isConnected -> providerName ?: stringResource(R.string.drive_status_connected)
+                    else -> stringResource(R.string.action_connect_cloud)
+                },
                 style = MaterialTheme.typography.labelMedium
             )
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun DriveSyncBottomSheet(
     accountState: DriveAccountState,
     onConnect: () -> Unit,
     onSyncNow: () -> Unit,
     onDisconnect: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenJoined: (String) -> Unit = {}
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val joinFieldRequester = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val sheetScope = rememberCoroutineScope()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        // Scrolls and stays above the keyboard, so the "Open a shared link" field is visible while typing
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1788,7 +1803,15 @@ private fun DriveSyncBottomSheet(
                         },
                         placeholder = { Text("https://samlist.app/s/...#...") },
                         singleLine = true,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .bringIntoViewRequester(joinFieldRequester)
+                            .onFocusEvent { state ->
+                                if (state.isFocused) sheetScope.launch {
+                                    kotlinx.coroutines.delay(350) // after the keyboard has opened
+                                    joinFieldRequester.bringIntoView()
+                                }
+                            }
                     )
                     Button(
                         enabled = joinLinkText.isNotBlank() && !joinBusy,
@@ -1797,11 +1820,14 @@ private fun DriveSyncBottomSheet(
                             joinBusy = true
                             joinError = null
                             joinScope.launch {
-                                val res = joinApp?.noteRepository?.joinShareLink(clean)
+                                val res = joinApp?.noteRepository?.let {
+                                    app.samlist.ui.common.joinShareLinkWithFeedback(joinContext, it, clean)
+                                }
                                 joinBusy = false
-                                res?.onSuccess {
+                                res?.onSuccess { noteId ->
                                     joinLinkText = ""
                                     onDismiss()
+                                    onOpenJoined(noteId)
                                 }?.onFailure { err ->
                                     joinError = shareJoinErrorMessage(joinContext, err)
                                 }

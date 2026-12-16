@@ -408,7 +408,7 @@ class LivePresenceClient(
     }
 
     companion object {
-        const val DEFAULT_SYNC_WS_URL = "wss://sync.samlist.app"
+        val DEFAULT_SYNC_WS_URL: String = app.samlist.data.remote.ShareLinkClient.SYNC_WS_BASE
         private val secureRandom = SecureRandom()
 
         fun deriveRoomHash(driveFileId: String): String {

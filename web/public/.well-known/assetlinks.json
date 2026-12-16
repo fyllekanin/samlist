@@ -5,7 +5,8 @@
       "namespace": "android_app",
       "package_name": "app.samlist",
       "sha256_cert_fingerprints": [
-        "28:0F:20:C3:DE:D3:0B:27:17:82:2B:B3:6E:A6:E3:DF:4D:8F:3E:29:70:0E:2B:55:5C:D1:6F:CD:CA:ED:91:F8"
+        "28:0F:20:C3:DE:D3:0B:27:17:82:2B:B3:6E:A6:E3:DF:4D:8F:3E:29:70:0E:2B:55:5C:D1:6F:CD:CA:ED:91:F8",
+        "16:EC:9F:65:2A:C5:D8:58:AF:A0:CA:BE:02:7A:66:A9:BB:D3:AB:29:D2:5E:C4:DE:7E:7B:C3:6C:E5:43:C2:28"
       ]
     }
   }

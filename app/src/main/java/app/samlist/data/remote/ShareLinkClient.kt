@@ -357,7 +357,9 @@ class ShareLinkClient(
     }
 
     companion object {
-        private const val SYNC_HTTP_BASE = "https://sync.samlist.app"
+        private val SYNC_HTTP_BASE: String = app.samlist.BuildConfig.SYNC_URL
+        /** WebSocket base of the relay (`wss://…`, or `ws://…` for a local http relay). */
+        val SYNC_WS_BASE: String = SYNC_HTTP_BASE.replaceFirst(Regex("^http"), "ws")
         private const val PREFS_NAME = "samlist_share_links"
         private const val KEY_CLIENT_ID = "client_id"
         private const val KEY_OWNED = "owned_links_v1"

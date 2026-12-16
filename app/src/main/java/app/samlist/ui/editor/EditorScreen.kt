@@ -3154,8 +3154,11 @@ private fun ShareNoteBottomSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = stringResource(R.string.share_sheet_title),
-                style = MaterialTheme.typography.titleMedium
+                text = if (noteTitle.isNotBlank()) "${stringResource(R.string.action_share)} · $noteTitle"
+                else stringResource(R.string.share_sheet_title),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
 
             if (isSharedWithMe) {
@@ -3357,12 +3360,15 @@ private fun ShareNoteBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Email invites go through the connected cloud: off until one is connected (the note above says so)
                     FilterChip(
+                        enabled = cloudProviderName != null,
                         selected = selectedRole == "writer",
                         onClick = { selectedRole = "writer" },
                         label = { Text(stringResource(R.string.share_role_editor)) }
                     )
                     FilterChip(
+                        enabled = cloudProviderName != null,
                         selected = selectedRole == "reader",
                         onClick = { selectedRole = "reader" },
                         label = { Text(stringResource(R.string.share_role_viewer)) }
@@ -3377,6 +3383,7 @@ private fun ShareNoteBottomSheet(
                     OutlinedTextField(
                         value = emailInput,
                         onValueChange = { emailInput = it },
+                        enabled = cloudProviderName != null,
                         placeholder = { Text(stringResource(R.string.share_email_placeholder)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
@@ -3404,13 +3411,13 @@ private fun ShareNoteBottomSheet(
                             onAddEmail(clean, selectedRole)
                             emailInput = ""
                         },
-                        enabled = isEmailValid
+                        enabled = isEmailValid && cloudProviderName != null
                     ) {
                         Text(stringResource(R.string.action_share))
                     }
                 }
 
-                if (suggestedEmails.isNotEmpty()) {
+                if (suggestedEmails.isNotEmpty() && cloudProviderName != null) {
                     Text(
                         text = stringResource(R.string.share_recent_recipients),
                         style = MaterialTheme.typography.labelMedium,

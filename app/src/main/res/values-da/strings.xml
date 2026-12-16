@@ -21,7 +21,7 @@
     <string name="drive_connected_plain">Forbundet</string>
     <string name="drive_connected_as">Forbundet som %1$s</string>
     <string name="drive_last_synced">Sidst synkroniseret: %1$s</string>
-    <string name="drive_connect_description">Forbind din Google-konto for at synkronisere personlige og delte Markdown-noter (.md) direkte med Google Drive – helt uden egen server.</string>
+    <string name="drive_connect_description">Gem dine lister som almindelige filer i dit eget Google Drive eller Dropbox: sikkerhedskopieret, på alle dine enheder, uden nogen Samlist-server.</string>
     <string name="action_sync_now">Synkroniser nu</string>
     <string name="action_disconnect">Afbryd forbindelse</string>
     <string name="action_connect_drive">Forbind Google Drive</string>
@@ -139,7 +139,7 @@
     <string name="share_owned_by">Ejes af %1$s og delt med dig.</string>
     <string name="share_another_person">en anden person</string>
     <string name="share_drive_not_connected">Forbind Google Drive fra startskærmen for at dele live med andre Google-konti. E-mails tilføjet her gemmes lokalt og deles automatisk, når du forbinder.</string>
-    <string name="share_email_placeholder">navn@gmail.com</string>
+    <string name="share_email_placeholder">navn@example.com</string>
     <string name="action_share">Del</string>
     <string name="share_only_you">Kun du har adgang til denne note.</string>
     <string name="share_people_with_access">Personer med adgang</string>
@@ -308,9 +308,9 @@
     <string name="import_shared_title">Importer delt liste fra Drive</string>
     <string name="import_shared_body">Vælg en liste delt med dig én gang på samlist.app, og træk ned for at opdatere her – så synkroniseres den automatisk.</string>
     <string name="import_shared_button">Importer fra Drive</string>
-    <string name="onboarding_drive_title">Synk &amp; del med Google Drive</string>
-    <string name="onboarding_drive_body">Forbind din Google-konto, så dine lister har sikkerhedskopi og deles live med din partner.</string>
-    <string name="onboarding_drive_connect">Forbind Google Drive</string>
+    <string name="onboarding_drive_title">Gem dine lister i din egen sky</string>
+    <string name="onboarding_drive_body">Forbind Google Drive eller Dropbox for at sikkerhedskopiere dine lister og have dem på alle dine enheder.</string>
+    <string name="onboarding_drive_connect">Forbind sky</string>
 
     <!-- QoL: Paste, Duplicate, Share Text, Undo, Offline, Theme, Share-to-Samlist -->
     <string name="menu_share_as_text">Del som tekst</string>
@@ -424,4 +424,5 @@
     <string name="cloud_storage_title">Skylagring</string>
     <string name="action_connect_cloud">Forbind sky</string>
     <string name="guest_joined_local_only">Denne liste er kun gemt på denne enhed. Forbind en sky for at have den på alle dine enheder.</string>
+    <string name="join_shared_link_joined">Du er nu med i “%1$s”. Ændringer synkroniseres med alle, der har linket.</string>
 </resources>

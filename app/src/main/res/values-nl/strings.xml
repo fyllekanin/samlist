@@ -21,7 +21,7 @@
     <string name="drive_connected_plain">Gekoppeld</string>
     <string name="drive_connected_as">Gekoppeld als %1$s</string>
     <string name="drive_last_synced">Laatst gesynchroniseerd: %1$s</string>
-    <string name="drive_connect_description">Koppel je Google-account om persoonlijke en gedeelde Markdown-notities (.md) direct met Google Drive te synchroniseren — zonder eigen server.</string>
+    <string name="drive_connect_description">Bewaar je lijsten als gewone bestanden in je eigen Google Drive of Dropbox: met back-up, op al je apparaten, zonder Samlist-server.</string>
     <string name="action_sync_now">Nu synchroniseren</string>
     <string name="action_disconnect">Ontkoppelen</string>
     <string name="action_connect_drive">Google Drive koppelen</string>
@@ -139,7 +139,7 @@
     <string name="share_owned_by">Eigendom van %1$s en met jou gedeeld.</string>
     <string name="share_another_person">iemand anders</string>
     <string name="share_drive_not_connected">Koppel Google Drive op het startscherm om live te delen met andere Google-accounts. E-mailadressen die je hier toevoegt worden lokaal opgeslagen en automatisch gedeeld zodra je bent gekoppeld.</string>
-    <string name="share_email_placeholder">naam@gmail.com</string>
+    <string name="share_email_placeholder">naam@example.com</string>
     <string name="action_share">Delen</string>
     <string name="share_only_you">Alleen jij hebt toegang tot deze notitie.</string>
     <string name="share_people_with_access">Mensen met toegang</string>
@@ -308,9 +308,9 @@
     <string name="import_shared_title">Gedeelde lijst uit Drive importeren</string>
     <string name="import_shared_body">Kies eenmalig een lijst die met jou is gedeeld op samlist.app en trek hier omlaag om te vernieuwen — daarna blijft hij automatisch gesynchroniseerd.</string>
     <string name="import_shared_button">Importeren uit Drive</string>
-    <string name="onboarding_drive_title">Synchroniseer &amp; deel met Google Drive</string>
-    <string name="onboarding_drive_body">Koppel je Google-account zodat je lijsten veilig geback-upt blijven en live worden gedeeld met je partner of gezin.</string>
-    <string name="onboarding_drive_connect">Google Drive koppelen</string>
+    <string name="onboarding_drive_title">Je lijsten in je eigen cloud</string>
+    <string name="onboarding_drive_body">Koppel Google Drive of Dropbox om je lijsten te back-uppen en op al je apparaten te hebben.</string>
+    <string name="onboarding_drive_connect">Cloud koppelen</string>
 
     <!-- QoL: Paste, Duplicate, Share Text, Undo, Offline, Theme, Share-to-Samlist -->
     <string name="menu_share_as_text">Delen als tekst</string>
@@ -424,4 +424,5 @@
     <string name="cloud_storage_title">Cloudopslag</string>
     <string name="action_connect_cloud">Cloud koppelen</string>
     <string name="guest_joined_local_only">Deze lijst is alleen op dit apparaat opgeslagen. Koppel een cloud om hem op al je apparaten te hebben.</string>
+    <string name="join_shared_link_joined">Je doet nu mee aan ‘%1$s’. Wijzigingen worden gesynchroniseerd met iedereen die de link heeft.</string>
 </resources>

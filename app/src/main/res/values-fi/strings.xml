@@ -21,7 +21,7 @@
     <string name="drive_connected_plain">Yhdistetty</string>
     <string name="drive_connected_as">Yhdistetty tilillä %1$s</string>
     <string name="drive_last_synced">Viimeksi synkronoitu: %1$s</string>
-    <string name="drive_connect_description">Yhdistä Google-tilisi synkronoidaksesi omat ja jaetut Markdown (.md) -muistiinpanot suoraan Google Driveen — ilman erillistä palvelinta.</string>
+    <string name="drive_connect_description">Tallenna listasi tavallisina tiedostoina omaan Google Driveesi tai Dropboxiisi: varmuuskopioituna, kaikilla laitteillasi, ilman Samlist-palvelinta.</string>
     <string name="action_sync_now">Synkronoi nyt</string>
     <string name="action_disconnect">Katkaise yhteys</string>
     <string name="action_connect_drive">Yhdistä Google Drive</string>
@@ -139,7 +139,7 @@
     <string name="share_owned_by">Omistaja on %1$s ja muistiinpano on jaettu sinulle.</string>
     <string name="share_another_person">toinen henkilö</string>
     <string name="share_drive_not_connected">Yhdistä Google Drive aloitusnäytöstä jakaaksesi reaaliajassa muiden Google-tilien kanssa. Tähän lisätyt sähköpostit tallennetaan paikallisesti ja jaetaan automaattisesti, kun yhteys on muodostettu.</string>
-    <string name="share_email_placeholder">nimi@gmail.com</string>
+    <string name="share_email_placeholder">nimi@example.com</string>
     <string name="action_share">Jaa</string>
     <string name="share_only_you">Vain sinulla on pääsy tähän muistiinpanoon.</string>
     <string name="share_people_with_access">Henkilöt, joilla on pääsy</string>
@@ -308,9 +308,9 @@
     <string name="import_shared_title">Tuo jaettu lista Drivesta</string>
     <string name="import_shared_body">Valitse sinulle jaettu lista kerran osoitteessa samlist.app ja vedä sitten täällä alaspäin päivittääksesi — se pysyy synkronoituna automaattisesti.</string>
     <string name="import_shared_button">Tuo Drivesta</string>
-    <string name="onboarding_drive_title">Synkronoi &amp; jaa Google Drivella</string>
-    <string name="onboarding_drive_body">Yhdistä Google-tilisi, jotta listasi pysyvät varmuuskopioituina ja jaettuina reaaliajassa kumppanisi kanssa.</string>
-    <string name="onboarding_drive_connect">Yhdistä Google Drive</string>
+    <string name="onboarding_drive_title">Pidä listasi omassa pilvessäsi</string>
+    <string name="onboarding_drive_body">Yhdistä Google Drive tai Dropbox, niin listasi varmuuskopioidaan ja ovat kaikilla laitteillasi.</string>
+    <string name="onboarding_drive_connect">Yhdistä pilvi</string>
 
     <!-- QoL: Paste, Duplicate, Share Text, Undo, Offline, Theme, Share-to-Samlist -->
     <string name="menu_share_as_text">Jaa tekstinä</string>
@@ -424,4 +424,5 @@
     <string name="cloud_storage_title">Pilvitallennus</string>
     <string name="action_connect_cloud">Yhdistä pilvi</string>
     <string name="guest_joined_local_only">Tämä lista on tallennettu vain tälle laitteelle. Yhdistä pilvi, niin se on kaikilla laitteillasi.</string>
+    <string name="join_shared_link_joined">Liityit listaan ”%1$s”. Muutokset synkronoituvat kaikille, joilla on linkki.</string>
 </resources>

@@ -21,7 +21,7 @@
     <string name="drive_connected_plain">Collegato</string>
     <string name="drive_connected_as">Collegato come %1$s</string>
     <string name="drive_last_synced">Ultima sincronizzazione: %1$s</string>
-    <string name="drive_connect_description">Collega il tuo account Google per sincronizzare note Markdown (.md) personali e condivise direttamente con Google Drive — senza server esterni.</string>
+    <string name="drive_connect_description">Tieni le tue liste come normali file nel tuo Google Drive o Dropbox: con backup, su tutti i tuoi dispositivi, senza server Samlist.</string>
     <string name="action_sync_now">Sincronizza ora</string>
     <string name="action_disconnect">Scollega</string>
     <string name="action_connect_drive">Collega Google Drive</string>
@@ -139,7 +139,7 @@
     <string name="share_owned_by">Di proprietà di %1$s e condivisa con te.</string>
     <string name="share_another_person">un\'altra persona</string>
     <string name="share_drive_not_connected">Collega Google Drive dalla schermata principale per condividere in tempo reale con altri account Google. Le email aggiunte qui vengono salvate in locale e condivise automaticamente una volta collegato.</string>
-    <string name="share_email_placeholder">nome@gmail.com</string>
+    <string name="share_email_placeholder">nome@example.com</string>
     <string name="action_share">Condividi</string>
     <string name="share_only_you">Solo tu hai accesso a questa nota.</string>
     <string name="share_people_with_access">Persone con accesso</string>
@@ -308,9 +308,9 @@
     <string name="import_shared_title">Importa lista condivisa da Drive</string>
     <string name="import_shared_body">Scegli una volta su samlist.app una lista condivisa con te, poi trascina verso il basso qui per aggiornare — resterà sincronizzata automaticamente.</string>
     <string name="import_shared_button">Importa da Drive</string>
-    <string name="onboarding_drive_title">Sincronizza &amp; condividi con Google Drive</string>
-    <string name="onboarding_drive_body">Collega il tuo account Google per mantenere le tue liste al sicuro e condivise in tempo reale con chi vuoi.</string>
-    <string name="onboarding_drive_connect">Collega Google Drive</string>
+    <string name="onboarding_drive_title">Le tue liste nel tuo cloud</string>
+    <string name="onboarding_drive_body">Collega Google Drive o Dropbox per salvare le tue liste e averle su tutti i tuoi dispositivi.</string>
+    <string name="onboarding_drive_connect">Collega cloud</string>
 
     <!-- QoL: Paste, Duplicate, Share Text, Undo, Offline, Theme, Share-to-Samlist -->
     <string name="menu_share_as_text">Condividi come testo</string>
@@ -424,4 +424,5 @@
     <string name="cloud_storage_title">Archiviazione cloud</string>
     <string name="action_connect_cloud">Collega cloud</string>
     <string name="guest_joined_local_only">Questa lista è salvata solo su questo dispositivo. Collega un cloud per averla su tutti i tuoi dispositivi.</string>
+    <string name="join_shared_link_joined">Ti sei unito a «%1$s». Le modifiche si sincronizzano con chiunque abbia il link.</string>
 </resources>

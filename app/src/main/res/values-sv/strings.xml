@@ -21,7 +21,7 @@
     <string name="drive_connected_plain">Ansluten</string>
     <string name="drive_connected_as">Ansluten som %1$s</string>
     <string name="drive_last_synced">Senast synkad: %1$s</string>
-    <string name="drive_connect_description">Anslut ditt Google-konto för att synka personliga och delade Markdown-anteckningar (.md) direkt med Google Drive — helt utan egen server.</string>
+    <string name="drive_connect_description">Spara dina listor som vanliga filer i din egen Google Drive eller Dropbox: säkerhetskopierade, på alla dina enheter, utan någon Samlist-server.</string>
     <string name="action_sync_now">Synka nu</string>
     <string name="action_disconnect">Koppla från</string>
     <string name="action_connect_drive">Anslut Google Drive</string>
@@ -139,7 +139,7 @@
     <string name="share_owned_by">Ägs av %1$s och delas med dig.</string>
     <string name="share_another_person">en annan person</string>
     <string name="share_drive_not_connected">Anslut Google Drive på startskärmen för att dela direkt med andra Google-konton. Adresser som läggs till här sparas lokalt och delas automatiskt när du ansluter.</string>
-    <string name="share_email_placeholder">person@gmail.com</string>
+    <string name="share_email_placeholder">person@example.com</string>
     <string name="action_share">Dela</string>
     <string name="share_only_you">Bara du har åtkomst till den här anteckningen.</string>
     <string name="share_people_with_access">Personer med åtkomst</string>
@@ -308,9 +308,9 @@
     <string name="import_shared_title">Hämta delad lista från Drive</string>
     <string name="import_shared_body">Välj en delad lista en gång på samlist.app och dra nedåt här för att synka — sen hålls den uppdaterad automatiskt.</string>
     <string name="import_shared_button">Hämta från Drive</string>
-    <string name="onboarding_drive_title">Synka &amp; dela med Google Drive</string>
-    <string name="onboarding_drive_body">Anslut ditt Google-konto så säkerhetskopieras och delas dina listor direkt med din partner.</string>
-    <string name="onboarding_drive_connect">Anslut Google Drive</string>
+    <string name="onboarding_drive_title">Ha dina listor i ditt eget moln</string>
+    <string name="onboarding_drive_body">Anslut Google Drive eller Dropbox för att säkerhetskopiera dina listor och ha dem på alla dina enheter.</string>
+    <string name="onboarding_drive_connect">Anslut moln</string>
 
     <!-- QoL: Paste, Duplicate, Share Text, Undo, Offline, Theme, Share-to-Samlist -->
     <string name="menu_share_as_text">Dela som text</string>
@@ -424,4 +424,5 @@
     <string name="cloud_storage_title">Molnlagring</string>
     <string name="action_connect_cloud">Anslut moln</string>
     <string name="guest_joined_local_only">Den här listan sparas bara på den här enheten. Anslut ett moln för att ha den på alla dina enheter.</string>
+    <string name="join_shared_link_joined">Du gick med i ”%1$s”. Ändringar synkas med alla som har länken.</string>
 </resources>

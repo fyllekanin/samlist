@@ -1,6 +1,7 @@
 package app.samlist
 
 import android.widget.Toast
+import app.samlist.ui.common.joinShareLinkWithFeedback
 import app.samlist.ui.common.shareJoinErrorMessage
 import android.content.Intent
 import android.os.Bundle
@@ -156,7 +157,7 @@ class MainActivity : AppCompatActivity() {
             setIntent(Intent(this, MainActivity::class.java))
             val app = application as? SamlistApplication ?: return
             lifecycleScope.launch {
-                app.noteRepository.joinShareLink(rawLink)
+                joinShareLinkWithFeedback(this@MainActivity, app.noteRepository, rawLink)
                     .onSuccess { joinedNoteId -> pendingOpenNoteId.value = joinedNoteId }
                     .onFailure { err ->
                         Toast.makeText(

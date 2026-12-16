@@ -36,6 +36,11 @@ cd sync && npm run typecheck           # Worker type check
   swaps in the local relay URL) on :4200 — stop your own `npm start` first. Dropbox is faked in-process (`e2e/fakes/fake-dropbox.ts`):
   one `FakeDropbox` = one account, install it on several browser contexts to simulate one person's devices. Helpers in
   `e2e/support.ts`; select elements by `data-testid`. Runs in CI (`.github/workflows/web-e2e.yml`) on changes to `web/` or `sync/`.
+- **Android against a local relay** (manual cross-device testing with the Web E2E setup): `SAMLIST_SYNC_URL=http://localhost:8787 ./gradlew assembleDebug`,
+  then `adb reverse tcp:8787 tcp:8787` (debug builds allow cleartext to localhost only, `app/src/debug/`). Default is `https://sync.samlist.app`
+  (`BuildConfig.SYNC_URL`). An emulator AVD `samlist_test` (Android 15) exists on the dev machine; it needs `/dev/kvm` access
+  (`wsl -u root chmod 666 /dev/kvm` from Windows after a WSL restart). Open share links with
+  `adb shell am start -a android.intent.action.VIEW -d '<url>' -n app.samlist/.MainActivity`.
 - Cross-platform merge parity: `cd web && node scripts/check-share-merge-parity.mjs`. It runs the shared case files
   `web/scripts/*.parity.cases.json`, which Android's `ShareLinkRecordsTest` also reads. Add cases there, not in one platform only.
 - `npm run build` / `npm start` regenerate `web/src/app/config/env.generated.ts` from env vars
@@ -69,7 +74,7 @@ cd sync && npm run typecheck           # Worker type check
 - UI: Compose screens in `ui/home`, `ui/editor` (EditorScreen ~3.4k lines), `ui/collection`, widget in `widget/`, reminders & geofenced store alerts in `data/reminder`, `data/location`.
 - Deep links (`MainActivity.captureIncomingIntent`): `app.samlist://oauth/...` (Dropbox OAuth), `https://samlist.app/s/...` and `app.samlist://s/...` (share links).
   `https://samlist.app/s/` is a verified App Link (`autoVerify`): `web/public/.well-known/assetlinks.json` must list the SHA-256 of every key that
-  signs installed APKs (GitHub release key is in it; add the Play App Signing key when publishing on Play).
+  signs installed APKs (GitHub release key and Play App Signing key are both in it).
 
 ### Sync worker (`sync/src/index.ts`)
 One Durable Object class `NoteRoom`, two uses:

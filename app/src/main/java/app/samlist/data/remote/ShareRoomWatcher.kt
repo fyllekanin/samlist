@@ -39,7 +39,7 @@ sealed interface ShareRoomEvent {
 class ShareRoomWatcher(
     private val httpClient: OkHttpClient,
     private val clientId: String,
-    private val baseWsUrl: String = "wss://sync.samlist.app"
+    private val baseWsUrl: String = ShareLinkClient.SYNC_WS_BASE
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }

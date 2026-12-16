@@ -21,7 +21,7 @@
     <string name="drive_connected_plain">Connected</string>
     <string name="drive_connected_as">Connected as %1$s</string>
     <string name="drive_last_synced">Last synced: %1$s</string>
-    <string name="drive_connect_description">Connect your Google account to sync personal and per-file shared Markdown (.md) notes directly with Google Drive — no custom server required.</string>
+    <string name="drive_connect_description">Keep your lists as plain files in your own Google Drive or Dropbox: backed up, on all your devices, no Samlist server.</string>
     <string name="action_sync_now">Sync now</string>
     <string name="action_disconnect">Disconnect</string>
     <string name="action_connect_drive">Connect Google Drive</string>
@@ -139,7 +139,7 @@
     <string name="share_owned_by">Owned by %1$s and shared with you.</string>
     <string name="share_another_person">another person</string>
     <string name="share_drive_not_connected">Connect Google Drive from the home screen to share live with other Google accounts. Emails added here are saved locally and will share automatically once connected.</string>
-    <string name="share_email_placeholder">person@gmail.com</string>
+    <string name="share_email_placeholder">person@example.com</string>
     <string name="action_share">Share</string>
     <string name="share_only_you">Only you have access to this note.</string>
     <string name="share_people_with_access">People with access</string>
@@ -308,9 +308,9 @@
     <string name="import_shared_title">Import shared list from Drive</string>
     <string name="import_shared_body">Pick a list shared with you once on samlist.app, then pull to refresh here — it will stay synced automatically.</string>
     <string name="import_shared_button">Import from Drive</string>
-    <string name="onboarding_drive_title">Sync &amp; share with Google Drive</string>
-    <string name="onboarding_drive_body">Connect your Google account so your lists stay backed up and shared live with your partner.</string>
-    <string name="onboarding_drive_connect">Connect Google Drive</string>
+    <string name="onboarding_drive_title">Keep your lists in your own cloud</string>
+    <string name="onboarding_drive_body">Connect Google Drive or Dropbox to back up your lists and have them on all your devices.</string>
+    <string name="onboarding_drive_connect">Connect cloud</string>
 
     <!-- QoL: Paste, Duplicate, Share Text, Undo, Offline, Theme, Share-to-Samlist -->
     <string name="menu_share_as_text">Share as text</string>
@@ -424,4 +424,5 @@
     <string name="cloud_storage_title">Cloud storage</string>
     <string name="action_connect_cloud">Connect cloud</string>
     <string name="guest_joined_local_only">This list is only saved on this device. Connect a cloud to keep it on all your devices.</string>
+    <string name="join_shared_link_joined">You joined “%1$s”. Changes sync with everyone who has the link.</string>
 </resources>

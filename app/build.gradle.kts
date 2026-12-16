@@ -19,6 +19,10 @@ android {
 
         val dropboxAppKey = (System.getenv("DROPBOX_APP_KEY") ?: "").replace("\"", "")
         buildConfigField("String", "DROPBOX_APP_KEY", "\"$dropboxAppKey\"")
+        // Relay (share links + live sync). Override for local testing, e.g. SAMLIST_SYNC_URL=http://localhost:8787 + `adb reverse tcp:8787 tcp:8787`
+        val syncUrl = (System.getenv("SAMLIST_SYNC_URL")?.takeIf { it.isNotBlank() } ?: "https://sync.samlist.app")
+            .trimEnd('/').replace("\"", "")
+        buildConfigField("String", "SYNC_URL", "\"$syncUrl\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
