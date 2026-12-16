@@ -1,6 +1,7 @@
 // Runs the shared merge cases against the Web implementations:
 //  - share-merge.parity.cases.json        <-> Android ShareSnapshotMergerTest.kt
 //  - share-link-records.parity.cases.json <-> Android ShareLinkRecordsTest.kt
+//  - share-personal-flags.parity.cases.json <-> Android ShareSnapshotMergerTest.kt
 // Usage: node scripts/check-share-merge-parity.mjs   (from web/)
 import { build } from 'esbuild';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,7 +16,7 @@ try {
   const entry = join(outDir, 'entry.ts');
   writeFileSync(
     entry,
-    `export { mergeShareSnapshots } from ${JSON.stringify(resolve(here, '../src/app/utils/share-merge.util.ts'))};\n` +
+    `export { mergeShareSnapshots, withoutPersonalFlags, withPersonalFlagsFrom } from ${JSON.stringify(resolve(here, '../src/app/utils/share-merge.util.ts'))};\n` +
       `export { mergeRecordSets, parseRecordSet, serializeRecordSet } from ${JSON.stringify(resolve(here, '../src/app/utils/share-link-records.util.ts'))};\n`
   );
   const result = await build({
@@ -26,7 +27,7 @@ try {
     write: false,
   });
   writeFileSync(outFile, result.outputFiles[0].text);
-  const { mergeShareSnapshots, mergeRecordSets, parseRecordSet, serializeRecordSet } = await import(pathToFileURL(outFile).href);
+  const { mergeShareSnapshots, withoutPersonalFlags, withPersonalFlagsFrom, mergeRecordSets, parseRecordSet, serializeRecordSet } = await import(pathToFileURL(outFile).href);
   const cases = JSON.parse(readFileSync(resolve(here, 'share-merge.parity.cases.json'), 'utf8'));
   let failed = 0;
   for (const c of cases) {
@@ -37,6 +38,17 @@ try {
       console.error(`FAIL: ${c.name}\n  expected ${JSON.stringify(c.expected)}\n  got      ${JSON.stringify(got)}`);
     } else {
       console.log(`ok: ${c.name}`);
+    }
+  }
+  const flagCases = JSON.parse(readFileSync(resolve(here, 'share-personal-flags.parity.cases.json'), 'utf8'));
+  for (const c of flagCases) {
+    const stripped = withoutPersonalFlags(c.raw);
+    const withFlags = withPersonalFlagsFrom(c.raw, c.localRaw);
+    if (stripped !== c.stripped || withFlags !== c.withLocalFlags) {
+      failed++;
+      console.error(`FAIL (flags): ${c.name}\n  stripped ${JSON.stringify(stripped)}\n  withFlags ${JSON.stringify(withFlags)}`);
+    } else {
+      console.log(`ok (flags): ${c.name}`);
     }
   }
   const recordCases = JSON.parse(readFileSync(resolve(here, 'share-link-records.parity.cases.json'), 'utf8'));

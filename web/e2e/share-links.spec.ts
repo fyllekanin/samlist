@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { devices, expect, test } from '@playwright/test';
 import { FakeDropbox } from './fakes/fake-dropbox';
 import {
   addItem,
@@ -185,4 +185,73 @@ test('a link without its key is rejected with an explanation', async ({ browser 
   const guest = await openAsGuest(browser);
   await guest.page.goto(url.split('#')[0]);
   await expect(guest.page.getByText(/invalid share link/i)).toBeVisible();
+});
+
+test('deleting a shared list stops the link for guests', async ({ browser }) => {
+  const o = await openAsCloudUser(browser, owner());
+  await createChecklist(o.page, 'Old plans', ['Idea']);
+  const url = await createShareLink(o.page);
+  const guest = await openAsGuest(browser);
+  await guest.page.goto(url);
+  await expectItems(guest.page, ['Idea']);
+
+  await o.page.getByTestId('list-settings').click();
+  await o.page.getByTestId('delete-list').click();
+  // After the undo window the link is revoked; the guest keeps a read-only copy
+  await expect(guest.page.getByTestId('share-revoked-banner')).toBeVisible({ timeout: 20_000 });
+});
+
+test('pinning and archiving stay personal', async ({ browser }) => {
+  const cloud = owner();
+  const o = await openAsCloudUser(browser, cloud);
+  await createChecklist(o.page, 'Mine to archive', ['A']);
+  const url = await createShareLink(o.page);
+  const guest = await openAsGuest(browser);
+  await guest.page.goto(url);
+  await expectItems(guest.page, ['A']);
+
+  await guest.page.getByTestId('pin-list').click();
+  await addItem(guest.page, 'B');
+  await expectItems(o.page, ['A', 'B']);
+  // The guest's pin did not pin the owner's list
+  await expect.poll(() => cloud.fileContaining('- [ ] B') ?? '').toContain('- [ ] B');
+  expect(cloud.fileContaining('- [ ] B')).not.toContain('pinned=true');
+  await expect(o.page.getByTestId('pin-list')).not.toHaveClass(/active/);
+
+  await o.page.getByTestId('list-settings').click();
+  await o.page.getByTestId('archive-list').click();
+  await expect.poll(() => cloud.fileContaining('- [ ] B') ?? '').toContain('archived=true');
+  await addItem(guest.page, 'C');
+  // The owner's next sync brings in the guest's edit and keeps their own archive choice
+  await o.page.reload();
+  await expect.poll(() => cloud.fileContaining('- [ ] C') ?? '').toContain('archived=true');
+  // The guest's copy is neither archived by the owner's choice nor un-pinned
+  await expect(guest.page.getByText('This note is archived.')).toHaveCount(0);
+  await expect(guest.page.getByTestId('pin-list')).toHaveClass(/active/);
+});
+
+test('an already-open second device reuses the link instead of making another', async ({ browser }) => {
+  const cloud = owner();
+  const laptop = await openAsCloudUser(browser, cloud);
+  await createChecklist(laptop.page, 'Two devices', ['X']);
+  // Wait for the list to reach the cloud, then open the phone before any link exists
+  await expect.poll(() => cloud.fileContaining('- [ ] X')).toBeTruthy();
+  const phone = await openAsCloudUser(browser, cloud);
+  await openList(phone.page, 'Two devices');
+
+  const url = await createShareLink(laptop.page);
+  await expect.poll(() => cloud.files().get('/Samlist/.samlist-share-links.json') ?? '').toContain('"owned"');
+  expect(await createShareLink(phone.page)).toBe(url);
+});
+
+test('on a phone, opening a link shows the shared list', async ({ browser }) => {
+  const o = await openAsCloudUser(browser, owner());
+  await createChecklist(o.page, 'Pocket list', ['Keys']);
+  const url = await createShareLink(o.page);
+
+  const context = await browser.newContext({ ...devices['Pixel 7'] });
+  const page = await context.newPage();
+  await page.goto(url);
+  await expect(page.getByTestId('list-title')).toHaveValue('Pocket list');
+  await expectItems(page, ['Keys']);
 });

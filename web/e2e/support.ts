@@ -34,6 +34,9 @@ export async function createChecklist(page: Page, title: string, items: string[]
   await page.getByTestId('new-list').click();
   await page.getByTestId('new-checklist').click();
   const titleInput = page.getByTestId('list-title');
+  // The editor switches to the new (untitled) list right after creating it; wait for that before typing
+  await expect(titleInput).toHaveValue('');
+  await expect(titleInput).toBeFocused();
   await titleInput.fill(title);
   for (const item of items) await addItem(page, item);
   await expect(page.getByTestId('list-item')).toHaveCount(items.length);

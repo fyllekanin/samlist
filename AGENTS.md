@@ -95,6 +95,13 @@ Goal: unify the Google Drive + Dropbox journey — a Drive user and a Dropbox us
 - **3-way merge**: Web `utils/share-merge.util.ts` ⇄ Android `data/sync/ShareSnapshotMerger.kt` (must stay identical). Items/lines matched by
   normalized text (+ occurrence index); deletions win; additions from both sides kept; scalars: local wins if it changed vs base. An edited item's
   text counts as delete + add.
+- **Personal flags**: `pinned` / `archived` (in the `.md` header) never travel through a share link — stripped from
+  everything compared, merged or pushed, and each device's own values re-applied to incoming content
+  (`withoutPersonalFlags` / `withPersonalFlagsFrom` on both platforms; cases in `web/scripts/share-personal-flags.parity.cases.json`).
+  Type, color and category are shared.
+- **Deleted lists**: an owned link whose list no longer exists is revoked (after the undo window, and on every sync), so
+  guests get "owner stopped sharing" rather than an ownerless live list. Before creating a link, both platforms re-read
+  the records file, so a second device reuses an existing link instead of making a parallel room.
 - Android editor safety: when sync rewrites a list under an open editor, the repository records an "overlay" (old → new) and 3-way merges the
   editor's next save against it (`reconcileWithShareOverlay`), so a stale editor state can't clobber collaborators. The editor reloads via
   `shareContentChanged` once the user pauses.

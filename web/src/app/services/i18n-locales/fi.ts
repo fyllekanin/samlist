@@ -103,7 +103,7 @@ export const TRANSLATIONS: Translations = {
   shareCollectionHint: 'Jokainen tämän kokoelman lista jaetaan automaattisesti kaikille täällä oleville.',
   copyInviteLink: 'Kopioi tuontilinkki kumppanille',
   inviteLinkCopied: 'Linkki kopioitu!',
-  emailPlaceholder: 'henkilo@gmail.com',
+  emailPlaceholder: 'henkilo@example.com',
   onlyYou: 'Vain sinulla on pääsy.',
   delete: 'Poista',
   undo: 'Kumoa',

@@ -134,4 +134,40 @@ object ShareSnapshotMerger {
             Entry((l ?: r!!).text, checked)
         }
     }
+
+    /*
+     * Pinned / archived are personal choices: they stay in each person's own copy and never travel through a
+     * share link. Type, color and category are list properties and are shared.
+     * MUST stay behaviour-identical to Web `withoutPersonalFlags` / `withPersonalFlagsFrom` (share-merge.util.ts);
+     * pinned by web/scripts/share-personal-flags.parity.cases.json.
+     */
+    private val SHARE_HEADER_REGEX = Regex("""^\s*<!--\s*samlist:.*-->\s*$""")
+    private val PERSONAL_FLAG_REGEX = Regex("""\s+(?:pinned|archived)=[A-Za-z0-9_-]+""")
+    private val HEADER_END_REGEX = Regex("""\s*-->\s*$""")
+
+    private fun splitFirstLine(raw: String): Pair<String, String> {
+        val nl = raw.indexOf('\n')
+        return if (nl == -1) raw to "" else raw.substring(0, nl) to raw.substring(nl)
+    }
+
+    fun withoutPersonalFlags(raw: String): String {
+        val (first, rest) = splitFirstLine(raw)
+        if (!SHARE_HEADER_REGEX.matches(first)) return raw
+        return first.replace(PERSONAL_FLAG_REGEX, "") + rest
+    }
+
+    /** [raw] (shared content) with the pinned/archived flags of [localRaw] (this device's copy). */
+    fun withPersonalFlagsFrom(raw: String, localRaw: String): String {
+        val stripped = withoutPersonalFlags(raw)
+        val (localFirst, _) = splitFirstLine(localRaw)
+        if (!SHARE_HEADER_REGEX.matches(localFirst)) return stripped
+        val flags = listOf("archived", "pinned").filter { Regex("""\s$it=true(?=\s|-->)""").containsMatchIn(localFirst) }
+        if (flags.isEmpty()) return stripped
+        val (first, rest) = splitFirstLine(stripped)
+        if (!SHARE_HEADER_REGEX.matches(first)) return stripped
+        return first.replace(HEADER_END_REGEX, " ${flags.joinToString(" ") { "$it=true" }} -->") + rest
+    }
+
+    /** Share-link view of a list: its content without this device's personal flags. */
+    fun shared(title: String, rawMarkdown: String): ShareContent = ShareContent(title, withoutPersonalFlags(rawMarkdown))
 }

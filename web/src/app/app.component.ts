@@ -82,7 +82,7 @@ import { SeoService } from './services/seo.service';
 
       @if (store.sharingNote(); as note) {
         <sl-share-modal
-          [title]="i18n.t().shareNoteTitle"
+          [title]="note.title ? i18n.t().share + ' · ' + note.title : i18n.t().shareNoteTitle"
           [hint]="note.shareDirection === 'shared_with_me' ? i18n.t().sharedBy(note.ownerName || 'Partner') : null"
           [sharedWith]="note.sharedWith"
           [suggestedEmails]="store.noteShareSuggestions(note)"

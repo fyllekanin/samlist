@@ -149,7 +149,9 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
           }
 
           @if (sharedWith().length === 0) {
-            <span class="muted">{{ i18n.t().onlyYou }}</span>
+            @if (!shareLinkUrl()) {
+              <span class="muted">{{ i18n.t().onlyYou }}</span>
+            }
           } @else {
             <div style="display: flex; flex-direction: column; gap: 6px;">
               @for (addr of sharedWith(); track addr) {

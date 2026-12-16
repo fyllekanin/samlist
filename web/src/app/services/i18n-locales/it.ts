@@ -103,7 +103,7 @@ export const TRANSLATIONS: Translations = {
   shareCollectionHint: 'Ogni lista in questa raccolta viene condivisa automaticamente con tutte le persone qui presenti.',
   copyInviteLink: 'Copia link di importazione per partner',
   inviteLinkCopied: 'Link copiato!',
-  emailPlaceholder: 'persona@gmail.com',
+  emailPlaceholder: 'persona@example.com',
   onlyYou: 'Solo tu hai accesso.',
   delete: 'Elimina',
   undo: 'Annulla',

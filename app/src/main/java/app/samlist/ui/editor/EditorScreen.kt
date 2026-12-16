@@ -3184,12 +3184,12 @@ private fun ShareNoteBottomSheet(
                 }
             }
 
+            val shareApp = context.applicationContext as? SamlistApplication
+            var activeShareUrl by remember(noteId) {
+                mutableStateOf(shareApp?.noteRepository?.getShareLinkUrl(noteId))
+            }
             if (!isSharedWithMe) {
-                val shareApp = context.applicationContext as? SamlistApplication
                 val shareScope = rememberCoroutineScope()
-                var activeShareUrl by remember(noteId) {
-                    mutableStateOf(shareApp?.noteRepository?.getShareLinkUrl(noteId))
-                }
                 var shareLinkBusy by remember { mutableStateOf(false) }
                 var shareLinkCopied by remember { mutableStateOf(false) }
                 var shareLinkError by remember { mutableStateOf<String?>(null) }
@@ -3444,11 +3444,14 @@ private fun ShareNoteBottomSheet(
             }
 
             if (sharedWith.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.share_only_you),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                // With an active link, "only you" would be wrong: anyone with the link has access
+                if (activeShareUrl == null) {
+                    Text(
+                        text = stringResource(R.string.share_only_you),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             } else {
                 Text(
                     text = stringResource(R.string.share_people_with_access),

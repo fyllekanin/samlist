@@ -1,0 +1,37 @@
+[
+  {
+    "name": "strips pinned and archived, keeps type/color/category",
+    "raw": "<!-- samlist:type=checklist color=sage category=grocery archived=true pinned=true -->\n- [ ] milk\n",
+    "localRaw": "<!-- samlist:type=checklist -->\n- [ ] eggs\n",
+    "stripped": "<!-- samlist:type=checklist color=sage category=grocery -->\n- [ ] milk\n",
+    "withLocalFlags": "<!-- samlist:type=checklist color=sage category=grocery -->\n- [ ] milk\n"
+  },
+  {
+    "name": "re-applies this device's own flags to incoming content",
+    "raw": "<!-- samlist:type=checklist color=sky -->\n- [ ] milk\n",
+    "localRaw": "<!-- samlist:type=checklist archived=true pinned=true -->\n- [ ] eggs\n",
+    "stripped": "<!-- samlist:type=checklist color=sky -->\n- [ ] milk\n",
+    "withLocalFlags": "<!-- samlist:type=checklist color=sky archived=true pinned=true -->\n- [ ] milk\n"
+  },
+  {
+    "name": "incoming flags from an older client are replaced by ours",
+    "raw": "<!-- samlist:type=bullet pinned=true -->\n- a\n",
+    "localRaw": "<!-- samlist:type=bullet archived=true -->\n- a\n",
+    "stripped": "<!-- samlist:type=bullet -->\n- a\n",
+    "withLocalFlags": "<!-- samlist:type=bullet archived=true -->\n- a\n"
+  },
+  {
+    "name": "content without a header is left alone",
+    "raw": "just text\npinned=true stays\n",
+    "localRaw": "<!-- samlist:type=text pinned=true -->\nx\n",
+    "stripped": "just text\npinned=true stays\n",
+    "withLocalFlags": "just text\npinned=true stays\n"
+  },
+  {
+    "name": "item text that looks like a flag is untouched",
+    "raw": "<!-- samlist:type=checklist -->\n- [ ] set pinned=true on the board\n",
+    "localRaw": "<!-- samlist:type=checklist -->\n",
+    "stripped": "<!-- samlist:type=checklist -->\n- [ ] set pinned=true on the board\n",
+    "withLocalFlags": "<!-- samlist:type=checklist -->\n- [ ] set pinned=true on the board\n"
+  }
+]

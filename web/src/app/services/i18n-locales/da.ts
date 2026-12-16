@@ -103,7 +103,7 @@ export const TRANSLATIONS: Translations = {
   shareCollectionHint: 'Alle lister i denne samling deles automatisk med alle her.',
   copyInviteLink: 'Kopiér importlink til partner',
   inviteLinkCopied: 'Link kopieret!',
-  emailPlaceholder: 'person@gmail.com',
+  emailPlaceholder: 'person@example.com',
   onlyYou: 'Kun du har adgang.',
   delete: 'Slet',
   undo: 'Fortryd',

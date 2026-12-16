@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, HostListener, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import {
@@ -136,14 +136,13 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
 
           <select
             class="nx-icon-btn nx-lang-btn"
-            [value]="i18n.lang()"
             (change)="i18n.setLang($any($event.target).value)"
             [title]="i18n.t().changeLanguage"
             [attr.aria-label]="i18n.t().changeLanguage"
             style="text-align: center; appearance: none; -webkit-appearance: none; padding: 0 8px;"
           >
             @for (opt of i18n.supportedLangs; track opt.code) {
-              <option [value]="opt.code">{{ opt.code === i18n.lang() ? opt.code.toUpperCase() : opt.label }}</option>
+              <option [value]="opt.code" [selected]="opt.code === i18n.lang()">{{ opt.code === i18n.lang() ? opt.code.toUpperCase() : opt.label }}</option>
             }
           </select>
         </div>
@@ -155,7 +154,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
           <span>{{ err }}</span>
           <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
             @if (!store.isConnected()) {
-              <button type="button" class="nx-pill-cta nx-pill-sm" (click)="store.connectDrive()">{{ i18n.t().connectDrive }}</button>
+              <button type="button" class="nx-pill-cta nx-pill-sm" (click)="cloudModalOpen.set(true)">{{ i18n.t().connectCloud }}</button>
             }
             <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="store.syncError.set(null)">✕</button>
           </div>
@@ -732,6 +731,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                     type="button"
                     class="nx-icon-btn"
                     [class.active]="note.isPinned"
+                    data-testid="pin-list"
                     (click)="store.toggleNotePin(note)"
                     [title]="note.isPinned ? (i18n.t().unpin) : (i18n.t().pin)"
                     [attr.aria-label]="note.isPinned ? (i18n.t().unpin) : (i18n.t().pin)"
@@ -763,7 +763,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                     type="button"
                     class="nx-icon-btn"
                     [class.active]="showDocSettings()"
-                    (click)="showDocSettings.set(!showDocSettings())"
+                    data-testid="list-settings" (click)="showDocSettings.set(!showDocSettings())"
                     [title]="i18n.t().customizeList"
                     [attr.aria-label]="i18n.t().customizeList"
                   >
@@ -930,7 +930,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                     <button type="button" class="nx-mini-pill" (click)="duplicateSelectedNote(note)">{{ i18n.t().duplicateList }}</button>
                     <button type="button" class="nx-mini-pill" (click)="copyAsText(note)">{{ i18n.t().copyAsText }}</button>
                     @if (note.canEdit !== false) {
-                      <button type="button" class="nx-mini-pill" (click)="toggleArchiveSelected(note)">
+                      <button type="button" class="nx-mini-pill" data-testid="archive-list" (click)="toggleArchiveSelected(note)">
                         {{ note.parsed.isArchived ? i18n.t().unarchive : i18n.t().archive }}
                       </button>
                     }
@@ -942,7 +942,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                       <button type="button" class="nx-mini-pill" (click)="exportSelectedNote(note)">{{ i18n.t().exportNoteMd }}</button>
                     }
                     @if (note.canEdit !== false) {
-                      <button type="button" class="nx-mini-pill nx-danger-pill" (click)="deleteAndReset(note)">
+                      <button type="button" class="nx-mini-pill nx-danger-pill" data-testid="delete-list" (click)="deleteAndReset(note)">
                         {{ i18n.t().delete }}
                       </button>
                     }
@@ -2016,7 +2016,15 @@ export class WorkspacePageComponent {
   }
 
   readonly cloudModalOpen = signal(false);
-  readonly guestCloudPromptDismissed = signal(localStorage.getItem(GUEST_CLOUD_PROMPT_DISMISSED_KEY) === '1');
+  private readonly openRequestEffect = effect(() => {
+    const id = this.store.openNoteRequest();
+    if (!id || !this.store.notes().some((n) => n.id === id)) return;
+    untracked(() => {
+      this.store.openNoteRequest.set(null);
+      this.openNote(id);
+    });
+  });
+    readonly guestCloudPromptDismissed = signal(localStorage.getItem(GUEST_CLOUD_PROMPT_DISMISSED_KEY) === '1');
 
   dismissGuestCloudPrompt(): void {
     localStorage.setItem(GUEST_CLOUD_PROMPT_DISMISSED_KEY, '1');

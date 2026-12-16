@@ -154,3 +154,42 @@ export function mergeEntries(base: Entry[], local: Entry[], remote: Entry[]): En
     return { text: (l ?? r)!.text, checked };
   });
 }
+
+/*
+ * Pinned / archived are personal choices: they stay in each person's own copy and never travel
+ * through a share link (a guest pinning a list must not pin it in the owner's cloud file, and an
+ * owner archiving their list must not archive it for every guest). Type, color and category are
+ * properties of the list and are shared.
+ *
+ * MUST stay behaviour-identical to Android `ShareSnapshotMerger.withoutPersonalFlags` / `withPersonalFlagsFrom`.
+ */
+const SHARE_HEADER_REGEX = /^\s*<!--\s*samlist:.*-->\s*$/;
+const PERSONAL_FLAG_REGEX = /\s+(?:pinned|archived)=[A-Za-z0-9_-]+/g;
+
+function splitFirstLine(raw: string): [string, string] {
+  const nl = raw.indexOf('\n');
+  return nl === -1 ? [raw, ''] : [raw.slice(0, nl), raw.slice(nl)];
+}
+
+export function withoutPersonalFlags(raw: string): string {
+  const [first, rest] = splitFirstLine(raw);
+  if (!SHARE_HEADER_REGEX.test(first)) return raw;
+  return first.replace(PERSONAL_FLAG_REGEX, '') + rest;
+}
+
+/** `raw` (shared content) with the pinned/archived flags of `localRaw` (this device's copy). */
+export function withPersonalFlagsFrom(raw: string, localRaw: string): string {
+  const stripped = withoutPersonalFlags(raw);
+  const [localFirst] = splitFirstLine(localRaw);
+  if (!SHARE_HEADER_REGEX.test(localFirst)) return stripped;
+  const flags = ['archived', 'pinned'].filter((f) => new RegExp(`\\s${f}=true(?=\\s|-->)`).test(localFirst));
+  if (flags.length === 0) return stripped;
+  const [first, rest] = splitFirstLine(stripped);
+  if (!SHARE_HEADER_REGEX.test(first)) return stripped;
+  return first.replace(/\s*-->\s*$/, ` ${flags.map((f) => `${f}=true`).join(' ')} -->`) + rest;
+}
+
+/** Share-link view of a list: its content without this device's personal flags. */
+export function sharedContent(c: ShareContent): ShareContent {
+  return { title: c.title, rawMarkdown: withoutPersonalFlags(c.rawMarkdown) };
+}

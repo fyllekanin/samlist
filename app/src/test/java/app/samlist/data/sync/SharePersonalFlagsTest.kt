@@ -1,0 +1,34 @@
+package app.samlist.data.sync
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Pinned/archived stay personal across share links. Cases live in
+ * `web/scripts/share-personal-flags.parity.cases.json` and also run against the Web implementation
+ * (`node web/scripts/check-share-merge-parity.mjs`).
+ */
+class SharePersonalFlagsTest {
+
+    private val name = "share-personal-flags.parity.cases.json"
+
+    @Test
+    fun matchesSharedCases() {
+        val file = listOf(File("../web/scripts/$name"), File("web/scripts/$name")).first { it.exists() }
+        val cases = Json.parseToJsonElement(file.readText()).jsonArray.map { it.jsonObject }
+        assertTrue(cases.isNotEmpty())
+        for (c in cases) {
+            val label = c["name"]!!.jsonPrimitive.content
+            val raw = c["raw"]!!.jsonPrimitive.content
+            val localRaw = c["localRaw"]!!.jsonPrimitive.content
+            assertEquals(label, c["stripped"]!!.jsonPrimitive.content, ShareSnapshotMerger.withoutPersonalFlags(raw))
+            assertEquals(label, c["withLocalFlags"]!!.jsonPrimitive.content, ShareSnapshotMerger.withPersonalFlagsFrom(raw, localRaw))
+        }
+    }
+}
