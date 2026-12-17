@@ -44,7 +44,18 @@ internal fun PlainTextEditor(
     modifier: Modifier = Modifier
 ) {
     var fieldValue by remember { mutableStateOf(TextFieldValue(text = text, selection = TextRange(text.length))) }
+    // Texts this field sent to the ViewModel that haven't come back as `text` yet. `text` arrives a frame or more
+    // after the keystroke, so while typing fast it is often an older version of what the field already shows;
+    // taking it as an outside change would reset the field and drop or move letters. Only text we did not send
+    // ourselves (share sync, live peers, undo, …) replaces the field.
+    val pendingEcho = remember { ArrayDeque<String>() }
     LaunchedEffect(text) {
+        val echoAt = pendingEcho.indexOf(text)
+        if (echoAt >= 0) {
+            repeat(echoAt + 1) { pendingEcho.removeFirst() }
+            return@LaunchedEffect
+        }
+        pendingEcho.clear()
         if (fieldValue.text != text) {
             val clamped = fieldValue.selection.end.coerceIn(0, text.length)
             fieldValue = TextFieldValue(text = text, selection = TextRange(clamped), composition = null)
@@ -99,6 +110,8 @@ internal fun PlainTextEditor(
             val lineNum = next.text.substring(0, cursorPos).count { it == '\n' } + 1
             onCursorLineChanged(lineNum)
             if (next.text != prevText) {
+                pendingEcho.addLast(next.text)
+                if (pendingEcho.size > 200) pendingEcho.removeFirst()
                 onTextChanged(next.text)
             }
         },
