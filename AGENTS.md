@@ -30,7 +30,11 @@ cd web  && npm start                   # dev server :4200 (prestart runs scripts
 cd sync && npm run typecheck           # Worker type check
 ```
 
-- There are **no Web or Worker unit tests**; the compile/typecheck is the gate. Android tests live in `app/src/test/`.
+- **Web unit tests**: `cd web && npm test` (Vitest, `src/**/*.spec.ts` next to the file they test; typechecked by
+  `tsconfig.spec.json`). They cover the framework-free code in `utils/`; there are no component tests. The Worker has
+  no unit tests (typecheck is the gate). Android tests live in `app/src/test/`.
+- **CI** (`.github/workflows/ci.yml`, every push to `main` and every PR): Android unit tests, Web unit tests + build,
+  Worker typecheck.
 - **Web E2E** (`cd web && npm run e2e`, Playwright, Chromium): multi-user share-link scenarios in `web/e2e/`. Starts the real relay
   locally (`wrangler dev` on :8787, throwaway storage) and the app with the `e2e` build configuration (`src/app/config/env.e2e.ts`
   swaps in the local relay URL) on :4200 — stop your own `npm start` first. Dropbox is faked in-process (`e2e/fakes/fake-dropbox.ts`):
@@ -41,7 +45,7 @@ cd sync && npm run typecheck           # Worker type check
   (`BuildConfig.SYNC_URL`). An emulator AVD `samlist_test` (Android 15) exists on the dev machine; it needs `/dev/kvm` access
   (`wsl -u root chmod 666 /dev/kvm` from Windows after a WSL restart). Open share links with
   `adb shell am start -a android.intent.action.VIEW -d '<url>' -n app.samlist/.MainActivity`.
-- Cross-platform merge parity: `cd web && node scripts/check-share-merge-parity.mjs`. It runs the shared case files
+- Cross-platform parity: `cd web && npm test` (`src/app/utils/parity.spec.ts`). It runs the shared case files
   `web/scripts/*.parity.cases.json`, which Android's `ShareLinkRecordsTest` also reads. Add cases there, not in one platform only.
 - `npm run build` / `npm start` regenerate `web/src/app/config/env.generated.ts` from env vars
   (`GOOGLE_CLIENT_ID`, `GOOGLE_API_KEY`, `DROPBOX_APP_KEY`, `SAMLIST_SYNC_URL` — relay, default `https://sync.samlist.app`). Don't commit a version containing real keys by accident.
@@ -95,7 +99,7 @@ One Durable Object class `NoteRoom`, two uses:
   in `web/scripts/grocery-aisles.overrides.json`, which win over Wikidata: fix a misfiled item there and re-run.
   The script drops every word the classifier already gets right without it, then commit the regenerated file.
 - Classifier: Web `utils/grocery-aisles.util.ts` ⇄ Android `data/grocery/GroceryAisleClassifier.kt` (must stay identical);
-  shared cases in `web/scripts/grocery-aisles.parity.cases.json` (run by the parity script and `GroceryAisleClassifierTest`).
+  shared cases in `web/scripts/grocery-aisles.parity.cases.json` (run by `parity.spec.ts` and `GroceryAisleClassifierTest`).
   Android users' per-item aisle choice (`GroceryHistoryEntity.customAisle`) still wins.
 
 ## Universal share links (cross-cloud feature, Dec 2026)

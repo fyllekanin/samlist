@@ -15,7 +15,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Runs the SAME case files as the Web check (`node web/scripts/check-share-merge-parity.mjs`),
+ * Runs the SAME case files as the Web check (`cd web && npm test`, `src/app/utils/parity.spec.ts`),
  * so Android and Web merges cannot drift apart.
  */
 class ShareLinkRecordsTest {

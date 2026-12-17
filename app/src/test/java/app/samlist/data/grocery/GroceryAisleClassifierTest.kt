@@ -11,7 +11,7 @@ import java.io.File
 
 /**
  * Uses the same word list the app ships (`web/public/grocery/aisles.json`) and the SAME cases as the Web check
- * (`node web/scripts/check-share-merge-parity.mjs`), so the two classifiers cannot drift apart.
+ * (`cd web && npm test`, `src/app/utils/parity.spec.ts`), so the two classifiers cannot drift apart.
  */
 class GroceryAisleClassifierTest {
 

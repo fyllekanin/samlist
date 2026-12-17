@@ -12,7 +12,7 @@ import java.io.File
 /**
  * Pinned/archived stay personal across share links. Cases live in
  * `web/scripts/share-personal-flags.parity.cases.json` and also run against the Web implementation
- * (`node web/scripts/check-share-merge-parity.mjs`).
+ * (`cd web && npm test`, `src/app/utils/parity.spec.ts`).
  */
 class SharePersonalFlagsTest {
 

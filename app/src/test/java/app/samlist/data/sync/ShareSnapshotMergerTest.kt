@@ -12,7 +12,7 @@ import java.io.File
 
 /**
  * Cases are mirrored in `web/scripts/share-merge.parity.cases.json` and checked against the Web
- * implementation by `node web/scripts/check-share-merge-parity.mjs` — keep both in sync.
+ * implementation by `cd web && npm test` (`src/app/utils/parity.spec.ts`) — keep both in sync.
  */
 class ShareSnapshotMergerTest {
 
