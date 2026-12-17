@@ -67,6 +67,13 @@ cd sync && npm run typecheck           # Worker type check
 - `pages/workspace-page/workspace-page.component.ts` (~2.8k lines) — the whole main UI (inline template). Includes the "Connect Cloud" chooser modal (`cloudModalOpen`).
 - `components/share-modal/` — share by email (native provider sharing) + universal share link.
 - i18n: `services/i18n.service.ts` (interface + en/sv) + `i18n-locales/*.ts` (other 8 languages). Add every new string as a key in all 10; don't use inline `i18n.lang() === 'sv' ? … : …` (only `seo.service.ts` does, on purpose). Android: `res/values*/strings.xml`, same 10 languages.
+- **Service worker** (production builds only, `web/ngsw-config.json`, registered in `main.ts`): caches the app shell so
+  samlist.app opens offline; never caches cloud/relay traffic (cross-origin). New deploys download in the background and
+  `services/app-update.service.ts` shows a "new version, reload" banner. `public/_headers` keeps `ngsw*.js`/`ngsw.json`
+  uncached. Not active under `ng serve` (dev / E2E).
+- **Pending-sync state**: `SamlistStoreService.unsyncedNoteIds` (dirty cloud saves + share-link pushes queued offline)
+  drives the cloud icon on list cards (`note-pending-sync`) and the count in the offline badge, like Android's
+  `SyncStatus.PENDING_UPLOAD` icon.
 - SPA fallback: `web/public/_redirects` (`/* /index.html 200`), so `/s/<room>` deep links work. `index.html` needs `<base href="/">`, or assets resolve under `/s/` and the page stays white.
 
 ### Android (`app/src/main/java/app/samlist/`)

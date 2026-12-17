@@ -333,3 +333,21 @@ test('without a cloud you can start right away, and connecting later moves your 
   // Exactly one copy
   expect([...cloud.files().values()].filter((c) => c.includes('charger'))).toHaveLength(1);
 });
+
+test('offline edits are marked as waiting and sync once back online', async ({ browser }) => {
+  const cloud = owner();
+  const o = await openAsCloudUser(browser, cloud);
+  await createChecklist(o.page, 'Weekend', ['Coffee']);
+  await expect.poll(() => cloud.fileContaining('Coffee')).toBeTruthy();
+  await expect(o.page.getByTestId('note-pending-sync')).toHaveCount(0);
+
+  await o.context.setOffline(true);
+  await addItem(o.page, 'Croissants');
+  await expect(o.page.getByTestId('offline-badge')).toContainText('1 change waiting');
+  await expect(o.page.getByTestId('nav-note').filter({ hasText: 'Weekend' }).getByTestId('note-pending-sync')).toBeVisible();
+
+  await o.context.setOffline(false);
+  await expect.poll(() => cloud.fileContaining('Croissants')).toBeTruthy();
+  await expect(o.page.getByTestId('note-pending-sync')).toHaveCount(0);
+  await expect(o.page.getByTestId('offline-badge')).toHaveCount(0);
+});

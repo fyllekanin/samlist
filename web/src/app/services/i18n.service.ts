@@ -144,6 +144,10 @@ export interface Translations {
   itemRemoved: string;
   checkedCleared: (count: number) => string;
   offlineLabel: string;
+  pendingSyncLabel: string;
+  offlinePendingLabel: (count: number) => string;
+  updateReadyLabel: string;
+  updateReloadLabel: string;
   themeLabel: (mode: 'system' | 'light' | 'dark') => string;
   liveAdded: (by: string, item: string) => string;
   liveChecked: (by: string, item: string) => string;
@@ -369,6 +373,10 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     itemRemoved: 'Item removed',
     checkedCleared: (count) => `Cleared ${count} checked items`,
     offlineLabel: 'Offline · saved locally',
+    pendingSyncLabel: 'Not synced yet',
+    offlinePendingLabel: (count) => (count === 1 ? `Offline · ${count} change waiting` : `Offline · ${count} changes waiting`),
+    updateReadyLabel: 'A new version of Samlist is ready.',
+    updateReloadLabel: 'Reload',
     themeLabel: (m) => (m === 'light' ? 'Theme: Light' : m === 'dark' ? 'Theme: Dark' : 'Theme: System'),
     liveAdded: (by, item) => `${by} added ${item}`,
     liveChecked: (by, item) => `${by} checked off ${item}`,
@@ -695,6 +703,10 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     itemRemoved: 'Rad borttagen',
     checkedCleared: (count) => `Rensade ${count} avbockade`,
     offlineLabel: 'Offline · sparat lokalt',
+    pendingSyncLabel: 'Inte synkad än',
+    offlinePendingLabel: (count) => (count === 1 ? `Offline · ${count} ändring väntar` : `Offline · ${count} ändringar väntar`),
+    updateReadyLabel: 'En ny version av Samlist finns.',
+    updateReloadLabel: 'Ladda om',
     themeLabel: (m) => (m === 'light' ? 'Tema: Ljust' : m === 'dark' ? 'Tema: Mörkt' : 'Tema: System'),
     liveAdded: (by, item) => `${by} la till ${item}`,
     liveChecked: (by, item) => `${by} bockade av ${item}`,

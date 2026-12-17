@@ -163,6 +163,22 @@ export class SamlistStoreService {
   private readonly noteTrashQueues = new Map<string, Promise<void>>();
   private readonly noteRevisions = new Map<string, number>();
   private readonly dirtyNoteIds = new Set<string>(this.loadDirtyNoteIds());
+  /** Bumped whenever dirtyNoteIds / pendingSharePushIds change, so `unsyncedNoteIds` recomputes. */
+  private readonly pendingSyncVersion = signal(0);
+  /**
+   * Lists with edits that only exist on this device so far: not yet saved to the connected cloud, or (share-linked
+   * lists) not yet pushed to the link. Shown as a "not synced yet" mark on cards and counted in the offline badge.
+   */
+  readonly unsyncedNoteIds = computed<ReadonlySet<string>>(() => {
+    this.pendingSyncVersion();
+    const connected = this.isConnected();
+    const ids = new Set<string>();
+    for (const note of this.notes()) {
+      if (this.pendingSharePushIds.has(note.id)) ids.add(note.id);
+      else if (connected && note.shareLinkRole !== 'joined' && this.dirtyNoteIds.has(note.id)) ids.add(note.id);
+    }
+    return ids;
+  });
   private deletedNoteWasDirty = false;
 
   /** Suggestions minus people who already have access (directly, via the list's collection) and yourself. */
@@ -756,6 +772,7 @@ export class SamlistStoreService {
         await this.flushAllDirtyNotes();
       } else if (!sameAccount) {
         this.dirtyNoteIds.clear();
+        this.pendingSyncVersion.update((v) => v + 1);
         localStorage.removeItem(STORAGE_DIRTY_NOTES);
       }
 
@@ -1345,6 +1362,7 @@ export class SamlistStoreService {
     localStorage.removeItem(STORAGE_DIRTY_NOTES);
     localStorage.removeItem(STORAGE_LAST_EMAIL);
     this.dirtyNoteIds.clear();
+    this.pendingSyncVersion.update((v) => v + 1);
     this.isDriveDataLoaded = false;
     this.hasOpenedDriveSession.set(false);
     this.accessToken.set(null);
@@ -1561,6 +1579,7 @@ export class SamlistStoreService {
     this.shareOnlyTimers.delete(noteId);
     if (!this.isOnline()) {
       this.pendingSharePushIds.add(noteId);
+      this.pendingSyncVersion.update((v) => v + 1);
       return;
     }
     const run = () => {
@@ -1580,6 +1599,7 @@ export class SamlistStoreService {
   private async flushPendingSharePushes(): Promise<void> {
     const ids = Array.from(this.pendingSharePushIds);
     this.pendingSharePushIds.clear();
+    this.pendingSyncVersion.update((v) => v + 1);
     for (const id of ids) {
       const note = this.notes().find((n) => n.id === id);
       if (note && !note.shareLinkRevoked) {
@@ -1896,6 +1916,7 @@ export class SamlistStoreService {
 
   private markDirty(noteId: string): void {
     this.dirtyNoteIds.add(noteId);
+    this.pendingSyncVersion.update((v) => v + 1);
     try {
       localStorage.setItem(STORAGE_DIRTY_NOTES, JSON.stringify(Array.from(this.dirtyNoteIds)));
     } catch {
@@ -1905,6 +1926,7 @@ export class SamlistStoreService {
 
   private clearDirty(noteId: string): void {
     if (!this.dirtyNoteIds.delete(noteId)) return;
+    this.pendingSyncVersion.update((v) => v + 1);
     try {
       localStorage.setItem(STORAGE_DIRTY_NOTES, JSON.stringify(Array.from(this.dirtyNoteIds)));
     } catch {

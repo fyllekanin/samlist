@@ -38,7 +38,8 @@
                   "maximumWarning": "500kB",
                   "maximumError": "1MB"
                 }
-              ]
+              ],
+              "serviceWorker": "ngsw-config.json"
             },
             "development": {
               "optimization": false,

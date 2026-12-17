@@ -13,6 +13,7 @@ import {
   NoteColor,
   NoteType,
 } from '../../models/samlist.models';
+import { AppUpdateService } from '../../services/app-update.service';
 import { GroceryAislesService } from '../../services/grocery-aisles.service';
 import { I18nService } from '../../services/i18n.service';
 import { SamlistStoreService } from '../../services/samlist-store.service';
@@ -72,9 +73,14 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
 
         <div class="nx-topbar-right">
           @if (!store.isOnline()) {
-            <span class="nx-offline-badge" [title]="i18n.t().offlineLabel">
-              <span class="nx-desktop-only">{{ i18n.t().offlineLabel }}</span>
-              <span class="nx-mobile-only">Offline</span>
+            @let waiting = store.unsyncedNoteIds().size;
+            <span
+              class="nx-offline-badge"
+              data-testid="offline-badge"
+              [title]="waiting > 0 ? i18n.t().offlinePendingLabel(waiting) : i18n.t().offlineLabel"
+            >
+              <span class="nx-desktop-only">{{ waiting > 0 ? i18n.t().offlinePendingLabel(waiting) : i18n.t().offlineLabel }}</span>
+              <span class="nx-mobile-only">Offline{{ waiting > 0 ? ' · ' + waiting : '' }}</span>
             </span>
           }
 
@@ -158,6 +164,15 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
               <button type="button" class="nx-pill-cta nx-pill-sm" (click)="cloudModalOpen.set(true)">{{ i18n.t().connectCloud }}</button>
             }
             <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="store.syncError.set(null)">✕</button>
+          </div>
+        </div>
+      }
+      @if (appUpdate.updateReady()) {
+        <div class="nx-global-banner nx-banner-accent" data-testid="update-banner">
+          <span>{{ i18n.t().updateReadyLabel }}</span>
+          <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+            <button type="button" class="nx-pill-cta nx-pill-sm" (click)="reloadForUpdate()">{{ i18n.t().updateReloadLabel }}</button>
+            <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="appUpdate.updateReady.set(false)">✕</button>
           </div>
         </div>
       }
@@ -422,6 +437,24 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                 <div class="nx-nav-top">
                   <span class="nx-color-dot" [style.background]="colorAccent(note.color)"></span>
                   <span class="nx-nav-title">{{ note.title || i18n.t().types[note.type] }}</span>
+                  @if (store.unsyncedNoteIds().has(note.id)) {
+                    <svg
+                      class="nx-pending-ic"
+                      data-testid="note-pending-sync"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      role="img"
+                      [attr.aria-label]="i18n.t().pendingSyncLabel"
+                    >
+                      <title>{{ i18n.t().pendingSyncLabel }}</title>
+                      <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
+                      <path d="M12 12v3l2 1"/>
+                    </svg>
+                  }
                   @if (note.isPinned) {
                     <svg class="nx-pin-ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                       <path d="M16 3l5 5-4 4 1 5-3 3-4-4-5 5-1-1 5-5-4-4 3-3 5 1 4-4z"/>
@@ -1542,6 +1575,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
     .nx-nav-title { font-size: 0.91rem; font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .nx-nav-count { font-size: 0.72rem; font-weight: 700; color: var(--text-muted); flex-shrink: 0; }
     .nx-pin-ic { width: 12px; height: 12px; color: var(--primary); flex-shrink: 0; }
+    .nx-pending-ic { width: 13px; height: 13px; color: var(--text-muted); flex-shrink: 0; }
     .nx-avatar-mini { width: 20px; height: 20px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-size: 0.66rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .nx-nav-preview { font-size: 0.8rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .nx-nav-meta-row { display: flex; align-items: center; gap: 6px; margin-top: 1px; }
@@ -1747,6 +1781,7 @@ export class WorkspacePageComponent {
   readonly i18n = inject(I18nService);
   readonly theme = inject(ThemeService);
   private readonly groceryAisles = inject(GroceryAislesService);
+  readonly appUpdate = inject(AppUpdateService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly sidebarSearchInput = viewChild<ElementRef<HTMLInputElement>>('sidebarSearchInput');
@@ -2232,6 +2267,12 @@ export class WorkspacePageComponent {
 
   checkedFor(note: Note): ListItem[] {
     return this.filteredItems(note).filter((i) => i.isChecked);
+  }
+
+  /** Saves anything still waiting in the debounce, then loads the new version. */
+  async reloadForUpdate(): Promise<void> {
+    await Promise.race([this.store.flushPendingNoteSave(), new Promise((r) => setTimeout(r, 3000))]);
+    location.reload();
   }
 
   groupedUnchecked(note: Note): { aisle: GroceryAisle; list: ListItem[] }[] {
