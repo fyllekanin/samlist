@@ -1,0 +1,416 @@
+package app.samlist.ui.editor
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.samlist.R
+import app.samlist.data.grocery.GroceryItemFormatter
+import app.samlist.data.model.ListItem
+
+// Rows used by the list editors: checklist row, add-item row, reorder buttons, live peer badges / drafts. Split out of EditorScreen.kt.
+
+@Composable
+internal fun ChecklistRow(
+    item: ListItem,
+    enabled: Boolean = true,
+    focusedPeerName: String? = null,
+    onFocusChanged: (Boolean) -> Unit = {},
+    isGroceryMode: Boolean,
+    isFavorite: Boolean,
+    showReorder: Boolean,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onToggle: () -> Unit,
+    onUpdateText: (String) -> Unit,
+    onEditDetails: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var isEditingInline by remember { mutableStateOf(false) }
+    val structured = remember(item.text, isGroceryMode, isEditingInline) {
+        if (isGroceryMode && !isEditingInline) {
+            GroceryItemFormatter.parseExisting(item.text)
+                .takeIf { !it.quantity.isNullOrBlank() || !it.note.isNullOrBlank() }
+        } else {
+            null
+        }
+    }
+
+    val decoratedModifier = if (focusedPeerName != null) {
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f))
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(10.dp)
+            )
+            .padding(end = 4.dp)
+    } else {
+        modifier.fillMaxWidth()
+    }
+
+    Row(
+        modifier = decoratedModifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(
+            checked = item.isChecked,
+            enabled = enabled,
+            onCheckedChange = { if (enabled) onToggle() }
+        )
+        if (structured != null) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(enabled = enabled, onClick = onEditDetails)
+                    .padding(vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = structured.name,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            textDecoration = if (item.isChecked) TextDecoration.LineThrough else TextDecoration.None
+                        ),
+                        color = if (item.isChecked) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (isFavorite && !item.isChecked) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    structured.quantity?.let { qty ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = qty,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    structured.note?.let { brandNote ->
+                        Text(
+                            text = brandNote,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else {
+            val rowFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
+            BasicTextField(
+                value = item.text,
+                enabled = enabled,
+                singleLine = false,
+                maxLines = 6,
+                // Enter (not a Done action) so the keyboard autocorrects the last word; Enter finishes editing
+                keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
+                keyboardActions = KeyboardActions(onDone = {
+                    isEditingInline = false
+                    rowFocusManager.clearFocus()
+                }),
+                onValueChange = {
+                    if (it.contains("\n")) {
+                        onUpdateText(it.replace("\n", " ").trimEnd())
+                        isEditingInline = false
+                        rowFocusManager.clearFocus()
+                    } else {
+                        onUpdateText(it)
+                    }
+                },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = if (item.isChecked) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    textDecoration = if (item.isChecked) {
+                        TextDecoration.LineThrough
+                    } else {
+                        TextDecoration.None
+                    }
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier
+                    .weight(1f)
+                    .onFocusChanged { focus ->
+                        isEditingInline = focus.isFocused
+                        onFocusChanged(focus.isFocused)
+                    }
+                    .padding(vertical = 8.dp)
+            )
+            if (isFavorite && !item.isChecked) {
+                Icon(
+                    imageVector = Icons.Filled.Star,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+
+        if (focusedPeerName != null) {
+            PeerRowBadge(name = focusedPeerName)
+        }
+
+        if (enabled && isGroceryMode && !item.isChecked) {
+            IconButton(
+                onClick = onEditDetails,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Tune,
+                    contentDescription = stringResource(R.string.cd_edit_item_details),
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (showReorder) {
+            ReorderButtons(
+                canMoveUp = canMoveUp,
+                canMoveDown = canMoveDown,
+                onMoveUp = onMoveUp,
+                onMoveDown = onMoveDown
+            )
+        }
+        if (enabled) {
+            IconButton(
+                onClick = onRemove,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.cd_remove_item),
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AddListItemRow(
+    value: String,
+    placeholder: String,
+    onValueChange: (String) -> Unit,
+    onFocusChanged: (Boolean) -> Unit = {},
+    onSubmit: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Default.Add,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 12.dp)
+        )
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                color = MaterialTheme.colorScheme.onSurface
+            ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            singleLine = false,
+            maxLines = 6,
+            // A real Enter key (not a Next/Done action): keyboards autocorrect the last word on Enter but not on
+            // action keys. The "\n" it types is turned into "add item" by the caller's onValueChange.
+            keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
+            keyboardActions = KeyboardActions(
+                onNext = { if (value.isNotBlank()) onSubmit() },
+                onDone = { if (value.isNotBlank()) onSubmit() }
+            ),
+            decorationBox = { inner ->
+                if (value.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                    )
+                }
+                inner()
+            },
+            modifier = Modifier
+                .weight(1f)
+                .onFocusChanged { focus -> onFocusChanged(focus.isFocused) }
+                .padding(vertical = 10.dp)
+        )
+        if (value.isNotBlank()) {
+            TextButton(onClick = onSubmit) {
+                Text(stringResource(R.string.action_add))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ReorderButtons(
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(
+            onClick = onMoveUp,
+            enabled = canMoveUp,
+            modifier = Modifier.size(28.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowUp,
+                contentDescription = stringResource(R.string.cd_move_up),
+                modifier = Modifier.size(18.dp),
+                tint = if (canMoveUp) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+                }
+            )
+        }
+        IconButton(
+            onClick = onMoveDown,
+            enabled = canMoveDown,
+            modifier = Modifier.size(28.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowDown,
+                contentDescription = stringResource(R.string.cd_move_down),
+                modifier = Modifier.size(18.dp),
+                tint = if (canMoveDown) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PeerRowBadge(name: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        shape = RoundedCornerShape(999.dp),
+        modifier = Modifier.padding(horizontal = 4.dp)
+    ) {
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+        )
+    }
+}
+
+@Composable
+internal fun PeerDraftPreviewRow(
+    peerName: String,
+    draftText: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f))
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(10.dp)
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Default.Add,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = draftText,
+            style = MaterialTheme.typography.bodyLarge.copy(fontStyle = FontStyle.Italic),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        PeerRowBadge(name = peerName)
+    }
+}

@@ -93,7 +93,9 @@ cd sync && npm run typecheck           # Worker type check
 - `data/sync/DriveSyncEngine.kt` — full reconcile (`syncAll`): collections → deletes → pull/reconcile → push pending. Works for both providers through `data/remote/CloudRemoteRouter.kt` (`DriveRestClient` / `DropboxRestClient` implement `DriveRemoteClient`).
 - Auth: `DriveAuthManager` (Google Play Services), `PkceOAuthManager` (Dropbox), `CloudTokenRouter`.
 - `data/sync/LivePresenceClient.kt` — live presence/ops WebSocket (mirrors Web `live-sync.service.ts`).
-- UI: Compose screens in `ui/home`, `ui/editor` (EditorScreen ~3.4k lines), `ui/collection`, widget in `widget/`, reminders & geofenced store alerts in `data/reminder`, `data/location`.
+- UI: Compose screens in `ui/home`, `ui/editor` (`EditorScreen.kt` ~1.4k lines: the screen itself; its pieces in
+  `ListEditors.kt`, `ListEditorRows.kt`, `TextEditors.kt`, `EditorBanners.kt`, `EditorBottomSheets.kt`,
+  `ShareNoteBottomSheet.kt`, all `internal` in the same package), `ui/collection`, widget in `widget/`, reminders & geofenced store alerts in `data/reminder`, `data/location`.
 - Deep links (`MainActivity.captureIncomingIntent`): `app.samlist://oauth/...` (Dropbox OAuth), `https://samlist.app/s/...` and `app.samlist://s/...` (share links).
   `https://samlist.app/s/` is a verified App Link (`autoVerify`): `web/public/.well-known/assetlinks.json` must list the SHA-256 of every key that
   signs installed APKs (GitHub release key and Play App Signing key are both in it).
