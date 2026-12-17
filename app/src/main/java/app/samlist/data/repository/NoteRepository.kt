@@ -52,9 +52,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import java.util.UUID
 
 class NoteRepository(
@@ -1217,7 +1220,8 @@ class NoteRepository(
     // base (last synced version) -> pull / push / 3-way merge -> versioned PUT (409 => retry).
     // -------------------------------------------------------------------------
 
-    private val shareSyncMutex = Mutex()
+    /** One lock per list (as on Web): a slow list never holds up syncing the others. */
+    private val shareSyncMutexes = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
     private val sharePushQueued: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /**
@@ -1416,7 +1420,8 @@ class NoteRepository(
     }
 
     /** Syncs one share-linked list with its relay snapshot. Returns true if local content changed. */
-    suspend fun syncShareNote(noteId: String): Boolean = shareSyncMutex.withLock { syncShareNoteLocked(noteId) }
+    suspend fun syncShareNote(noteId: String): Boolean =
+        shareSyncMutexes.computeIfAbsent(noteId) { Mutex() }.withLock { syncShareNoteLocked(noteId) }
 
     private suspend fun syncShareNoteLocked(noteId: String): Boolean {
         val client = shareLinkClient ?: return false
@@ -1615,8 +1620,12 @@ class NoteRepository(
         revokeOrphanedOwnedLinks()
         val ids = client.ownedLinks.value.keys +
             client.joinedLinks.value.values.filter { !it.revoked }.map { it.noteId }
-        for (id in ids) {
-            runCatching { syncShareNote(id) }
+        // A few at a time: each list has its own lock, so lists don't wait on each other
+        val parallel = Semaphore(SHARE_SYNC_PARALLELISM)
+        coroutineScope {
+            for (id in ids) {
+                launch { parallel.withPermit { runCatching { syncShareNote(id) } } }
+            }
         }
     }
 
@@ -1765,3 +1774,4 @@ class NoteRepository(
 /** Undo window after deleting a shared list before its link is revoked. */
 private const val ORPHAN_LINK_GRACE_MS = 15_000L
 private const val MAX_SHARE_SYNC_ATTEMPTS = 4
+private const val SHARE_SYNC_PARALLELISM = 4

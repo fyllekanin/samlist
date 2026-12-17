@@ -146,6 +146,8 @@ Goal: unify the Google Drive + Dropbox journey — a Drive user and a Dropbox us
   Guests without a cloud keep records only on that device. Local stores: Web `samlist_owned_share_links_v1`, `samlist_joined_share_links_v1`,
   `samlist_share_link_tombstones_v1`; Android prefs `samlist_share_links`.
 - Android `DriveSyncWorker` (background) also runs share-record + share-link sync after a successful cloud sync.
+- Share sync is serialized **per list** on both platforms (Web: promise chain per note; Android: one `Mutex` per note,
+  `syncAllShareLinks` runs up to 4 lists at a time).
 
 ## Conventions / gotchas
 - Keep Web and Android behaviour in parity; features usually land in both in one commit.
