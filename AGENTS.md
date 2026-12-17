@@ -61,7 +61,14 @@ cd sync && npm run typecheck           # Worker type check
 - `driveFileId` is used for **both** providers (Drive file id or Dropbox `id:…`). Dropbox note ids are `dbx-<id>`.
 
 ### Web (`web/src/app/`)
-- `services/samlist-store.service.ts` (~2.7k lines) — **the** app state + all sync logic (signals). Local persistence in `localStorage` (`samlist_web_notes_v1` when not connected, `samlist_drive_cache_*` when connected), dirty queue, debounced saves (900 ms), conflict handling.
+- `services/samlist-store.service.ts` (~1.7k lines) — **the** app state (signals) + cloud sync core: session/OAuth, refresh,
+  saving notes to Drive/Dropbox, CRUD. Local persistence in `localStorage` (`samlist_web_notes_v1` when not connected,
+  `samlist_drive_cache_*` when connected), dirty queue, debounced saves (900 ms), conflict handling.
+  Feature areas live in `services/store/` as plain classes the store creates with itself as host (`store.links`,
+  `store.live`, `store.emailSharing`, `store.noteActions`): share links (`share-links.feature.ts`), live collaboration
+  (`live-collab.feature.ts`), email sharing, one-off list actions. State (signals) stays on the store; features read and
+  write it through `this.store`. Storage keys and shared types: `store/store-shared.ts`. Put new logic in the matching
+  feature (or a new one), not in the store.
 - `cloudApi()` returns `DriveApiService` or `DropboxApiService` based on `activeProvider` — both expose the same method shape (`fetchAllData`, `saveNote`, `trashItem`, `shareItem`, …). Add new cloud ops to **both**.
 - OAuth: Google via GIS/PKCE, Dropbox via PKCE (`utils/oauth-pkce.util.ts`); session in `localStorage`.
 - `pages/workspace-page/workspace-page.component.ts` (~2.8k lines) — the whole main UI (inline template). Includes the "Connect Cloud" chooser modal (`cloudModalOpen`).

@@ -89,15 +89,15 @@ import { SeoService } from './services/seo.service';
           [readOnly]="note.shareDirection === 'shared_with_me'"
           [error]="store.syncError()"
           [universalShareEnabled]="note.shareLinkRole !== 'joined'"
-          [shareLinkUrl]="store.getShareLinkUrlForNote(note.id)"
+          [shareLinkUrl]="store.links.getShareLinkUrlForNote(note.id)"
           [shareLinkBusy]="store.shareLinkBusy()"
           [listTitle]="note.title"
           [emailProvider]="store.isConnected() ? store.providerDisplayName() : null"
-          (addEmail)="store.shareNoteWithEmail(note, $event.email, $event.role)"
-          (removeEmail)="store.revokeNoteShare(note, $event)"
-          (createShareLink)="store.createOrGetShareLink(note.id)"
-          (resetShareLink)="store.resetShareLink(note.id)"
-          (revokeShareLink)="store.revokeShareLink(note.id)"
+          (addEmail)="store.emailSharing.shareNoteWithEmail(note, $event.email, $event.role)"
+          (removeEmail)="store.emailSharing.revokeNoteShare(note, $event)"
+          (createShareLink)="store.links.createOrGetShareLink(note.id)"
+          (resetShareLink)="store.links.resetShareLink(note.id)"
+          (revokeShareLink)="store.links.revokeShareLink(note.id)"
           (close)="store.sharingNoteId.set(null)"
         />
       }
@@ -111,8 +111,8 @@ import { SeoService } from './services/seo.service';
           [emailProvider]="store.isConnected() ? store.providerDisplayName() : null"
           [readOnly]="col.shareDirection === 'shared_with_me'"
           [error]="store.syncError()"
-          (addEmail)="store.shareCollectionWithEmail(col, $event.email, $event.role)"
-          (removeEmail)="store.revokeCollectionShare(col, $event)"
+          (addEmail)="store.emailSharing.shareCollectionWithEmail(col, $event.email, $event.role)"
+          (removeEmail)="store.emailSharing.revokeCollectionShare(col, $event)"
           (close)="store.sharingCollectionId.set(null)"
         />
       }

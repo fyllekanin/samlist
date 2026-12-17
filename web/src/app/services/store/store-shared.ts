@@ -1,0 +1,41 @@
+import { CloudProvider, DriveUser } from '../../models/samlist.models';
+
+// Storage keys and types shared by SamlistStoreService and its features (store/*.feature.ts).
+
+export const STORAGE_NOTES = 'samlist_web_notes_v1';
+export const STORAGE_LOCAL_MODE = 'samlist_local_mode_v1';
+export const STORAGE_COLLECTIONS = 'samlist_web_collections_v1';
+export const STORAGE_DRIVE_CACHE_NOTES = 'samlist_drive_cache_notes_v1';
+export const STORAGE_DRIVE_CACHE_COLLECTIONS = 'samlist_drive_cache_collections_v1';
+export const STORAGE_DIRTY_NOTES = 'samlist_dirty_notes_v1';
+export const STORAGE_DRIVE_SESSION = 'samlist_drive_session_v1';
+export const STORAGE_LAST_EMAIL = 'samlist_last_email_v1';
+export const STORAGE_RECENT_SHARE_EMAILS = 'samlist_recent_share_emails_v1';
+export const STORAGE_CLIENT_ID = 'samlist_google_client_id';
+export const STORAGE_API_KEY = 'samlist_google_api_key';
+export const STORAGE_DROPBOX_APP_KEY = 'samlist_dropbox_app_key';
+
+export interface PersistedDriveSession {
+  provider?: CloudProvider;
+  accessToken: string;
+  refreshToken?: string;
+  expiresAt: number;
+  user: DriveUser | null;
+  clientId: string;
+}
+
+export interface LiveRowConflict {
+  by: string;
+  itemIndex: number | null;
+  myText: string;
+  remoteText: string;
+  isPlainText: boolean;
+}
+
+export interface LiveWhisper {
+  text: string;
+  isNudge: boolean;
+}
+
+/** How often share-linked lists are refreshed while the tab is visible. */
+export const SHARE_LINKS_REFRESH_MS = 30_000;

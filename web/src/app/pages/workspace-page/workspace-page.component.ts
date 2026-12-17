@@ -552,7 +552,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
             </button>
             <div class="nx-foot-links">
               @if (store.notes().length > 0) {
-                <button type="button" class="nx-foot-link" (click)="store.exportAllMarkdown()">
+                <button type="button" class="nx-foot-link" (click)="store.noteActions.exportAllMarkdown()">
                   {{ i18n.t().exportAllMd }}
                 </button>
               }
@@ -821,7 +821,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                   <span>
                     {{ i18n.t().ownerStoppedSharing }}
                   </span>
-                  <button type="button" class="nx-mini-pill" data-testid="share-revoked-remove" (click)="store.leaveJoinedShareLink(note.id)">
+                  <button type="button" class="nx-mini-pill" data-testid="share-revoked-remove" (click)="store.links.leaveJoinedShareLink(note.id)">
                     {{ i18n.t().remove }}
                   </button>
                 </div>
@@ -862,13 +862,13 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                 <div class="nx-banner nx-banner-danger" style="flex-direction: column; align-items: stretch;">
                   <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
                     <strong>{{ conflict.isPlainText ? i18n.t().liveConflictTextTitle(conflict.by) : i18n.t().liveConflictRowTitle(conflict.by) }}</strong>
-                    <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="store.resolveLiveConflict('mine')">✕</button>
+                    <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="store.live.resolveLiveConflict('mine')">✕</button>
                   </div>
                   <div style="font-size: 0.86rem; opacity: 0.9;">“{{ conflict.remoteText.slice(0, 120) }}”</div>
                   <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
-                    <button type="button" class="nx-pill-cta nx-pill-sm" (click)="store.resolveLiveConflict('both')">{{ i18n.t().liveConflictKeepBoth }}</button>
-                    <button type="button" class="nx-mini-pill" (click)="store.resolveLiveConflict('mine')">{{ i18n.t().liveConflictKeepMine }}</button>
-                    <button type="button" class="nx-mini-pill" (click)="store.resolveLiveConflict('theirs')">{{ i18n.t().liveConflictUseTheirs(conflict.by) }}</button>
+                    <button type="button" class="nx-pill-cta nx-pill-sm" (click)="store.live.resolveLiveConflict('both')">{{ i18n.t().liveConflictKeepBoth }}</button>
+                    <button type="button" class="nx-mini-pill" (click)="store.live.resolveLiveConflict('mine')">{{ i18n.t().liveConflictKeepMine }}</button>
+                    <button type="button" class="nx-mini-pill" (click)="store.live.resolveLiveConflict('theirs')">{{ i18n.t().liveConflictUseTheirs(conflict.by) }}</button>
                   </div>
                 </div>
               }
@@ -1067,7 +1067,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                     (keyup)="onTextCursorEvent($event)"
                     (click)="onTextCursorEvent($event)"
                     (focus)="onTextCursorEvent($event)"
-                    (blur)="store.setLiveFocus(null, null)"
+                    (blur)="store.live.setLiveFocus(null, null)"
                     [placeholder]="i18n.t().textPlaceholder"
                   ></textarea>
                 } @else {
@@ -1187,8 +1187,8 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
                         [ngModel]="editorDraft()"
                         (ngModelChange)="onDraftChange($event)"
                         (paste)="onEditorDraftPaste($event, note)"
-                        (focus)="store.setLiveDraftActivity(editorDraft(), true)"
-                        (blur)="store.setLiveDraftActivity('', false)"
+                        (focus)="store.live.setLiveDraftActivity(editorDraft(), true)"
+                        (blur)="store.live.setLiveDraftActivity('', false)"
                         [placeholder]="note.category === 'grocery' ? i18n.t().addGroceryPlaceholder : i18n.t().addItemPlaceholder"
                       />
                       @if (editorDraft().trim().length > 0) {
@@ -1259,7 +1259,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
           aria-live="polite"
         >
           <span>{{ whisper.text }}</span>
-          <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="store.dismissLiveWhisper()">✕</button>
+          <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="store.live.dismissLiveWhisper()">✕</button>
         </div>
       }
 
@@ -2096,7 +2096,7 @@ export class WorkspacePageComponent {
   async onJoinSharedLink(): Promise<void> {
     const raw = this.joinLinkInput().trim();
     if (!raw) return;
-    const ok = await this.store.joinShareLinkFromUrl(raw);
+    const ok = await this.store.links.joinShareLinkFromUrl(raw);
     if (ok) {
       this.joinLinkInput.set('');
       this.cloudModalOpen.set(false);
@@ -2107,7 +2107,7 @@ export class WorkspacePageComponent {
     const msg =
       this.i18n.t().confirmLeaveList(note.title);
     if (window.confirm(msg)) {
-      this.store.leaveJoinedShareLink(note.id);
+      this.store.links.leaveJoinedShareLink(note.id);
     }
   }
 
@@ -2313,12 +2313,12 @@ export class WorkspacePageComponent {
 
   emitRowFocus(note: Note, itemId: string): void {
     const idx = note.parsed.items.findIndex((i) => i.id === itemId);
-    this.store.setLiveFocus(idx >= 0 ? idx : null, null);
+    this.store.live.setLiveFocus(idx >= 0 ? idx : null, null);
   }
 
   emitRowBlur(note: Note, itemId: string): void {
     const idx = note.parsed.items.findIndex((i) => i.id === itemId);
-    this.store.setLiveFocus(null, null, idx >= 0 ? idx : null);
+    this.store.live.setLiveFocus(null, null, idx >= 0 ? idx : null);
   }
 
   startRowEdit(note: Note, itemId: string): void {
@@ -2335,7 +2335,7 @@ export class WorkspacePageComponent {
     if (!el) return;
     const pos = el.selectionStart ?? 0;
     const lineNum = el.value.slice(0, pos).split('\n').length;
-    this.store.setLiveFocus(null, lineNum);
+    this.store.live.setLiveFocus(null, lineNum);
   }
 
   onFindQueryChange(q: string): void {
@@ -2384,7 +2384,7 @@ export class WorkspacePageComponent {
     if (this.draftOpTimer) clearTimeout(this.draftOpTimer);
     this.draftOpTimer = setTimeout(() => {
       if (this.selectedNote()?.id === noteId) {
-        this.store.setLiveDraftActivity(val, true);
+        this.store.live.setLiveDraftActivity(val, true);
       }
     }, 140);
   }
@@ -2406,7 +2406,7 @@ export class WorkspacePageComponent {
     if (lines.length <= 1) return;
     event.preventDefault();
     this.editorDraft.set('');
-    this.store.setLiveDraftActivity('', true);
+    this.store.live.setLiveDraftActivity('', true);
     this.smartAppendItems(note, lines, true, false);
   }
 
@@ -2421,7 +2421,7 @@ export class WorkspacePageComponent {
     const lines = splitPastedLines(this.editorDraft());
     if (lines.length === 0) return;
     this.editorDraft.set('');
-    this.store.setLiveDraftActivity('', true);
+    this.store.live.setLiveDraftActivity('', true);
     this.smartAppendItems(note, lines, true, false);
   }
 
@@ -2451,9 +2451,9 @@ export class WorkspacePageComponent {
         const prevText = next[checkedIdx].text;
         next[checkedIdx] = { ...next[checkedIdx], text: itemText, isChecked: false };
         if (emitLive) {
-          this.store.sendLiveOp({ op: 'toggle', index: checkedIdx, text: prevText, checked: false });
+          this.store.live.sendLiveOp({ op: 'toggle', index: checkedIdx, text: prevText, checked: false });
           if (prevText !== itemText) {
-            this.store.sendLiveOp({ op: 'edit', index: checkedIdx, text: itemText });
+            this.store.live.sendLiveOp({ op: 'edit', index: checkedIdx, text: itemText });
           }
         }
         uncheckedName = itemText;
@@ -2462,7 +2462,7 @@ export class WorkspacePageComponent {
         duplicateName = itemText;
       } else {
         next.push({ id: makeId(), text: itemText, isChecked: false });
-        if (emitLive) this.store.sendLiveOp({ op: 'add', text: itemText, checked: false });
+        if (emitLive) this.store.live.sendLiveOp({ op: 'add', text: itemText, checked: false });
         addedCount++;
       }
     }
@@ -2493,7 +2493,7 @@ export class WorkspacePageComponent {
     const target = idx >= 0 ? note.parsed.items[idx] : null;
     const next = note.parsed.items.map((i) => (i.id === itemId ? { ...i, isChecked: !i.isChecked } : i));
     if (target && note.id === this.selectedNote()?.id) {
-      this.store.sendLiveOp({ op: 'toggle', index: idx, text: target.text, checked: !target.isChecked });
+      this.store.live.sendLiveOp({ op: 'toggle', index: idx, text: target.text, checked: !target.isChecked });
     }
     this.commitNote(note, { items: next }, true);
   }
@@ -2508,7 +2508,7 @@ export class WorkspacePageComponent {
       const targetNoteId = note.id;
       this.editOpTimer = setTimeout(() => {
         if (this.selectedNote()?.id === targetNoteId) {
-          this.store.sendLiveOp({ op: 'edit', index: idx, text });
+          this.store.live.sendLiveOp({ op: 'edit', index: idx, text });
         }
       }, 160);
     }
@@ -2526,7 +2526,7 @@ export class WorkspacePageComponent {
     if (to < 0 || to >= list.length) return;
     const [moved] = list.splice(from, 1);
     list.splice(to, 0, moved);
-    this.store.sendLiveOp({ op: 'reorder', from, to });
+    this.store.live.sendLiveOp({ op: 'reorder', from, to });
     this.commitNote(note, { items: list }, true);
   }
 
@@ -2540,7 +2540,7 @@ export class WorkspacePageComponent {
       this.undoRemovedNoteId = note.id;
       this.undoRemovedItems = [target];
       this.undoRemovedIndex = idx;
-      this.store.sendLiveOp({ op: 'delete', index: idx, text: target.text });
+      this.store.live.sendLiveOp({ op: 'delete', index: idx, text: target.text });
     }
     this.commitNote(note, { items: next }, true);
     this.showToast(this.i18n.t().itemRemoved, {
@@ -2554,7 +2554,7 @@ export class WorkspacePageComponent {
     const checkedIds = new Set(note.parsed.items.filter((i) => i.isChecked).map((i) => i.id));
     if (checkedIds.size === 0) return;
     const next = note.parsed.items.map((i) => ({ ...i, isChecked: false }));
-    this.store.sendLiveOp({ op: 'uncheck_all' });
+    this.store.live.sendLiveOp({ op: 'uncheck_all' });
     this.commitNote(note, { items: next }, true);
     const noteId = note.id;
     this.showToast(
@@ -2566,7 +2566,7 @@ export class WorkspacePageComponent {
           const fresh = this.store.notes().find((n) => n.id === noteId);
           if (!fresh || fresh.canEdit === false) return;
           const restored = fresh.parsed.items.map((i) => (checkedIds.has(i.id) ? { ...i, isChecked: true } : i));
-          this.store.sendLiveOp({ op: 'replace_items', items: restored.map((i) => ({ text: i.text, checked: i.isChecked })) });
+          this.store.live.sendLiveOp({ op: 'replace_items', items: restored.map((i) => ({ text: i.text, checked: i.isChecked })) });
           this.commitNote(fresh, { items: restored }, true);
         },
       }
@@ -2581,7 +2581,7 @@ export class WorkspacePageComponent {
     this.undoRemovedNoteId = note.id;
     this.undoRemovedItems = removed;
     this.undoRemovedIndex = null;
-    this.store.sendLiveOp({ op: 'clear_checked' });
+    this.store.live.sendLiveOp({ op: 'clear_checked' });
     this.commitNote(note, { items: next }, true);
     this.showToast(this.i18n.t().checkedCleared(removed.length), {
       actionLabel: this.i18n.t().undo,
@@ -2608,10 +2608,10 @@ export class WorkspacePageComponent {
     }
     if (targetNoteId === this.selectedNote()?.id) {
       if (toRestore.length === 1 && restoreIdx !== null && restoreIdx < next.length - 1) {
-        this.store.sendLiveOp({ op: 'replace_items', items: next.map((i) => ({ text: i.text, checked: i.isChecked })) });
+        this.store.live.sendLiveOp({ op: 'replace_items', items: next.map((i) => ({ text: i.text, checked: i.isChecked })) });
       } else {
         for (const item of toRestore) {
-          this.store.sendLiveOp({ op: 'add', text: item.text, checked: item.isChecked });
+          this.store.live.sendLiveOp({ op: 'add', text: item.text, checked: item.isChecked });
         }
       }
     }
@@ -2625,7 +2625,7 @@ export class WorkspacePageComponent {
     select.value = '';
     if (!targetId) return;
     this.showDocSettings.set(false);
-    const res = this.store.sendItemsToNote(note, targetId);
+    const res = this.store.noteActions.sendItemsToNote(note, targetId);
     if (res) {
       this.showToast(this.i18n.t().sentToList(res.count, res.targetTitle));
     }
@@ -2641,7 +2641,7 @@ export class WorkspacePageComponent {
     ];
     this.showDocSettings.set(false);
     this.groupByAisle.set(false);
-    this.store.sendLiveOp({ op: 'replace_items', items: next.map((i) => ({ text: i.text, checked: i.isChecked })) });
+    this.store.live.sendLiveOp({ op: 'replace_items', items: next.map((i) => ({ text: i.text, checked: i.isChecked })) });
     this.commitNote(note, { items: next }, true);
     this.showToast(this.i18n.t().sortedAZ);
   }
@@ -2653,9 +2653,9 @@ export class WorkspacePageComponent {
       this.rawMode.set(false);
       if (note.canEdit !== false) {
         if (parsed.type === 'text') {
-          this.store.sendLiveOp({ op: 'text', text: parsed.plainText });
+          this.store.live.sendLiveOp({ op: 'text', text: parsed.plainText });
         } else {
-          this.store.sendLiveOp({ op: 'replace_items', items: parsed.items.map((i) => ({ text: i.text, checked: i.isChecked })) });
+          this.store.live.sendLiveOp({ op: 'replace_items', items: parsed.items.map((i) => ({ text: i.text, checked: i.isChecked })) });
         }
         this.store.saveNote(
           {
@@ -2690,7 +2690,7 @@ export class WorkspacePageComponent {
     const targetNoteId = note.id;
     this.titleOpTimer = setTimeout(() => {
       if (this.selectedNote()?.id === targetNoteId) {
-        this.store.sendLiveOp({ op: 'title', title });
+        this.store.live.sendLiveOp({ op: 'title', title });
       }
     }, 200);
   }
@@ -2702,14 +2702,14 @@ export class WorkspacePageComponent {
     const targetNoteId = note.id;
     this.textOpTimer = setTimeout(() => {
       if (this.selectedNote()?.id === targetNoteId) {
-        this.store.sendLiveOp({ op: 'text', text: plainText });
+        this.store.live.sendLiveOp({ op: 'text', text: plainText });
       }
     }, 300);
   }
 
   updateNoteMeta(note: Note, meta: { color?: NoteColor; category?: NoteCategory }): void {
     if (note.canEdit === false) return;
-    this.store.sendLiveOp({ op: 'meta', color: meta.color, category: meta.category });
+    this.store.live.sendLiveOp({ op: 'meta', color: meta.color, category: meta.category });
     this.commitNote(note, meta, true);
   }
 
@@ -2731,35 +2731,35 @@ export class WorkspacePageComponent {
     } else if (nextType === 'bullet') {
       nextItems = nextItems.map((i) => ({ ...i, isChecked: false }));
     }
-    this.store.sendLiveOp({ op: 'meta', noteType: nextType });
+    this.store.live.sendLiveOp({ op: 'meta', noteType: nextType });
     if (nextType === 'text') {
-      this.store.sendLiveOp({ op: 'text', text: nextPlain });
+      this.store.live.sendLiveOp({ op: 'text', text: nextPlain });
     } else {
-      this.store.sendLiveOp({ op: 'replace_items', items: nextItems.map((i) => ({ text: i.text, checked: i.isChecked })) });
+      this.store.live.sendLiveOp({ op: 'replace_items', items: nextItems.map((i) => ({ text: i.text, checked: i.isChecked })) });
     }
     this.commitNote(note, { type: nextType, plainText: nextPlain, items: nextItems }, true);
   }
 
   async sendNudge(note: Note): Promise<void> {
-    const res = await this.store.sendAtStoreNudge(note);
+    const res = await this.store.noteActions.sendAtStoreNudge(note);
     this.showToast(res === 'live' ? this.i18n.t().atStoreSent : this.i18n.t().atStoreCopied);
   }
 
   async copyAsText(note: Note): Promise<void> {
     this.showDocSettings.set(false);
-    await this.store.copyNoteAsText(note);
+    await this.store.noteActions.copyNoteAsText(note);
     this.showToast(this.i18n.t().copiedAsText);
   }
 
   exportSelectedNote(note: Note): void {
     this.showDocSettings.set(false);
-    this.store.exportNoteMarkdown(note);
+    this.store.noteActions.exportNoteMarkdown(note);
   }
 
   duplicateSelectedNote(note: Note): void {
     this.showDocSettings.set(false);
     const beforeIds = new Set(this.store.notes().map((n) => n.id));
-    void this.store.duplicateNote(note).then(() => {
+    void this.store.noteActions.duplicateNote(note).then(() => {
       const created = this.store.notes().find((n) => !beforeIds.has(n.id));
       if (created && this.selectedNoteId() !== created.id) {
         if (this.filterMode() === 'shared' && !this.isSharedNote(created)) {
