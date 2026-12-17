@@ -69,6 +69,9 @@ cd sync && npm run typecheck           # Worker type check
   (`live-collab.feature.ts`), email sharing, one-off list actions. State (signals) stays on the store; features read and
   write it through `this.store`. Storage keys and shared types: `store/store-shared.ts`. Put new logic in the matching
   feature (or a new one), not in the store.
+- **Zoneless** (no zone.js, `provideZonelessChangeDetection()` in `main.ts`): Angular redraws when a signal changes or
+  a template event fires. Anything a template shows must be a signal (or computed from one); a plain field set in a
+  `setTimeout`, `fetch().then` or socket callback will not appear on screen.
 - `cloudApi()` returns `DriveApiService` or `DropboxApiService` based on `activeProvider` — both expose the same method shape (`fetchAllData`, `saveNote`, `trashItem`, `shareItem`, …). Add new cloud ops to **both**.
 - OAuth: Google via GIS/PKCE, Dropbox via PKCE (`utils/oauth-pkce.util.ts`); session in `localStorage`.
 - `pages/workspace-page/` — the main UI: `workspace-page.component.{ts,html,css}` (sidebar feed, board, editor, ~1.2k

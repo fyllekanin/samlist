@@ -81,40 +81,44 @@ import { SeoService } from './services/seo.service';
       }
 
       @if (store.sharingNote(); as note) {
-        <sl-share-modal
-          [title]="note.title ? i18n.t().share + ' · ' + note.title : i18n.t().shareNoteTitle"
-          [hint]="note.shareDirection === 'shared_with_me' ? i18n.t().sharedBy(note.ownerName || 'Partner') : null"
-          [sharedWith]="note.sharedWith"
-          [suggestedEmails]="store.noteShareSuggestions(note)"
-          [readOnly]="note.shareDirection === 'shared_with_me'"
-          [error]="store.syncError()"
-          [universalShareEnabled]="note.shareLinkRole !== 'joined'"
-          [shareLinkUrl]="store.links.getShareLinkUrlForNote(note.id)"
-          [shareLinkBusy]="store.shareLinkBusy()"
-          [listTitle]="note.title"
-          [emailProvider]="store.isConnected() ? store.providerDisplayName() : null"
-          (addEmail)="store.emailSharing.shareNoteWithEmail(note, $event.email, $event.role)"
-          (removeEmail)="store.emailSharing.revokeNoteShare(note, $event)"
-          (createShareLink)="store.links.createOrGetShareLink(note.id)"
-          (resetShareLink)="store.links.resetShareLink(note.id)"
-          (revokeShareLink)="store.links.revokeShareLink(note.id)"
-          (close)="store.sharingNoteId.set(null)"
-        />
+        @defer (on immediate) {
+          <sl-share-modal
+            [title]="note.title ? i18n.t().share + ' · ' + note.title : i18n.t().shareNoteTitle"
+            [hint]="note.shareDirection === 'shared_with_me' ? i18n.t().sharedBy(note.ownerName || 'Partner') : null"
+            [sharedWith]="note.sharedWith"
+            [suggestedEmails]="store.noteShareSuggestions(note)"
+            [readOnly]="note.shareDirection === 'shared_with_me'"
+            [error]="store.syncError()"
+            [universalShareEnabled]="note.shareLinkRole !== 'joined'"
+            [shareLinkUrl]="store.links.getShareLinkUrlForNote(note.id)"
+            [shareLinkBusy]="store.shareLinkBusy()"
+            [listTitle]="note.title"
+            [emailProvider]="store.isConnected() ? store.providerDisplayName() : null"
+            (addEmail)="store.emailSharing.shareNoteWithEmail(note, $event.email, $event.role)"
+            (removeEmail)="store.emailSharing.revokeNoteShare(note, $event)"
+            (createShareLink)="store.links.createOrGetShareLink(note.id)"
+            (resetShareLink)="store.links.resetShareLink(note.id)"
+            (revokeShareLink)="store.links.revokeShareLink(note.id)"
+            (close)="store.sharingNoteId.set(null)"
+          />
+        }
       }
 
       @if (store.sharingCollection(); as col) {
-        <sl-share-modal
-          [title]="i18n.t().shareCollectionTitle"
-          [hint]="col.shareDirection === 'shared_with_me' ? i18n.t().sharedBy(col.ownerName || 'Partner') : i18n.t().shareCollectionHint"
-          [sharedWith]="col.sharedWith"
-          [suggestedEmails]="store.shareSuggestionsExcluding(col.sharedWith)"
-          [emailProvider]="store.isConnected() ? store.providerDisplayName() : null"
-          [readOnly]="col.shareDirection === 'shared_with_me'"
-          [error]="store.syncError()"
-          (addEmail)="store.emailSharing.shareCollectionWithEmail(col, $event.email, $event.role)"
-          (removeEmail)="store.emailSharing.revokeCollectionShare(col, $event)"
-          (close)="store.sharingCollectionId.set(null)"
-        />
+        @defer (on immediate) {
+          <sl-share-modal
+            [title]="i18n.t().shareCollectionTitle"
+            [hint]="col.shareDirection === 'shared_with_me' ? i18n.t().sharedBy(col.ownerName || 'Partner') : i18n.t().shareCollectionHint"
+            [sharedWith]="col.sharedWith"
+            [suggestedEmails]="store.shareSuggestionsExcluding(col.sharedWith)"
+            [emailProvider]="store.isConnected() ? store.providerDisplayName() : null"
+            [readOnly]="col.shareDirection === 'shared_with_me'"
+            [error]="store.syncError()"
+            (addEmail)="store.emailSharing.shareCollectionWithEmail(col, $event.email, $event.role)"
+            (removeEmail)="store.emailSharing.revokeCollectionShare(col, $event)"
+            (close)="store.sharingCollectionId.set(null)"
+          />
+        }
       }
     </div>
   `,
