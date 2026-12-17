@@ -2,6 +2,7 @@ package app.samlist
 
 import android.app.Application
 import android.content.Context
+import app.samlist.data.grocery.GroceryAisleClassifier
 import app.samlist.data.local.SamlistDatabase
 import app.samlist.data.location.NearbyStoreFinder
 import app.samlist.data.location.StoreAlertPreferences
@@ -99,6 +100,8 @@ class SamlistApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         NotificationHelper.ensureChannels(this)
+        GroceryAisleClassifier.install(this)
+        appScope.launch { GroceryAisleClassifier.preload() }
         database = SamlistDatabase.getInstance(this)
         driveAuthManager = DriveAuthManager(this)
         val cloudHttp = sharedHttpClient.newBuilder()

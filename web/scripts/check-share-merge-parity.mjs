@@ -2,6 +2,7 @@
 //  - share-merge.parity.cases.json        <-> Android ShareSnapshotMergerTest.kt
 //  - share-link-records.parity.cases.json <-> Android ShareLinkRecordsTest.kt
 //  - share-personal-flags.parity.cases.json <-> Android ShareSnapshotMergerTest.kt
+//  - grocery-aisles.parity.cases.json     <-> Android GroceryAisleClassifierTest.kt (with public/grocery/aisles.json)
 // Usage: node scripts/check-share-merge-parity.mjs   (from web/)
 import { build } from 'esbuild';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -17,7 +18,8 @@ try {
   writeFileSync(
     entry,
     `export { mergeShareSnapshots, withoutPersonalFlags, withPersonalFlagsFrom } from ${JSON.stringify(resolve(here, '../src/app/utils/share-merge.util.ts'))};\n` +
-      `export { mergeRecordSets, parseRecordSet, serializeRecordSet } from ${JSON.stringify(resolve(here, '../src/app/utils/share-link-records.util.ts'))};\n`
+      `export { mergeRecordSets, parseRecordSet, serializeRecordSet } from ${JSON.stringify(resolve(here, '../src/app/utils/share-link-records.util.ts'))};\n` +
+      `export { buildGroceryAisleIndex, classifyWithIndex } from ${JSON.stringify(resolve(here, '../src/app/utils/grocery-aisles.util.ts'))};\n`
   );
   const result = await build({
     entryPoints: [entry],
@@ -27,7 +29,16 @@ try {
     write: false,
   });
   writeFileSync(outFile, result.outputFiles[0].text);
-  const { mergeShareSnapshots, withoutPersonalFlags, withPersonalFlagsFrom, mergeRecordSets, parseRecordSet, serializeRecordSet } = await import(pathToFileURL(outFile).href);
+  const {
+    mergeShareSnapshots,
+    withoutPersonalFlags,
+    withPersonalFlagsFrom,
+    mergeRecordSets,
+    parseRecordSet,
+    serializeRecordSet,
+    buildGroceryAisleIndex,
+    classifyWithIndex,
+  } = await import(pathToFileURL(outFile).href);
   const cases = JSON.parse(readFileSync(resolve(here, 'share-merge.parity.cases.json'), 'utf8'));
   let failed = 0;
   for (const c of cases) {
@@ -74,6 +85,18 @@ try {
   } else {
     console.log('ok (records): parses Android-format file');
   }
+  const aisles = buildGroceryAisleIndex(JSON.parse(readFileSync(resolve(here, '../public/grocery/aisles.json'), 'utf8')));
+  const aisleCases = JSON.parse(readFileSync(resolve(here, 'grocery-aisles.parity.cases.json'), 'utf8'));
+  let aisleFailed = 0;
+  for (const c of aisleCases) {
+    const got = classifyWithIndex(aisles, c.text) ?? 'other';
+    if (got !== c.aisle) {
+      aisleFailed++;
+      console.error(`FAIL (aisles): ${JSON.stringify(c.text)} expected ${c.aisle}, got ${got}`);
+    }
+  }
+  failed += aisleFailed;
+  console.log(`${aisleFailed ? 'FAIL' : 'ok'} (aisles): ${aisleCases.length - aisleFailed}/${aisleCases.length} items`);
   if (failed) process.exit(1);
 } finally {
   rmSync(outDir, { recursive: true, force: true });

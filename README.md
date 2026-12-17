@@ -20,7 +20,7 @@ No user database, no subscriptions, and zero lock-in — every list lives as a c
   - Create **Checklists**, **Bullet Lists**, and **Plain Text** notes.
   - Group related lists into **Collections** (e.g. *Skiing 2026*) backed by Google Drive folders — share a collection once and every list inside it is shared automatically.
 - **Smart Grocery Mode & Everyday QoL:**
-  - Automatic Swedish & English supermarket aisle grouping, natural quantity/unit/brand parsing (`2 liter mjölk`, `nötfärs 800g`), Favorites, Autocomplete, and Recurring restock suggestions.
+  - Automatic supermarket aisle grouping in all 10 app languages (word list built from [Wikidata](https://www.wikidata.org)), natural quantity/unit/brand parsing (`2 liter mjölk`, `nötfärs 800g`), Favorites, Autocomplete, and Recurring restock suggestions.
   - **Smart Multi-Line Paste** (recipe → grocery list), **Send items to another list…**, **Duplicate-Item Guard**, **Duplicate List** templates, **Share/Copy as readable text**, **Find in note**, **Sort A–Z**, **Clickable URLs**, **In-Editor Undo**, and **Light/Dark/System Theme**.
 - **Native Android Conveniences:**
   - **Interactive Home Screen Widget** (tap items off right on your home screen, auto Light/Dark theme).

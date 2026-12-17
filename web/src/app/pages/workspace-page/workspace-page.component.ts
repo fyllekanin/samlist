@@ -13,11 +13,11 @@ import {
   NoteColor,
   NoteType,
 } from '../../models/samlist.models';
+import { GroceryAislesService } from '../../services/grocery-aisles.service';
 import { I18nService } from '../../services/i18n.service';
 import { SamlistStoreService } from '../../services/samlist-store.service';
 import { ThemeService } from '../../services/theme.service';
 import {
-  classifyGroceryAisle,
   formatGroceryItem,
   parseExistingGroceryItem,
   parseQuickGroceryInput,
@@ -1746,6 +1746,7 @@ export class WorkspacePageComponent {
   readonly store = inject(SamlistStoreService);
   readonly i18n = inject(I18nService);
   readonly theme = inject(ThemeService);
+  private readonly groceryAisles = inject(GroceryAislesService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly sidebarSearchInput = viewChild<ElementRef<HTMLInputElement>>('sidebarSearchInput');
@@ -2237,7 +2238,7 @@ export class WorkspacePageComponent {
     const active = this.uncheckedFor(note);
     return GROCERY_AISLES.map((aisle) => ({
       aisle,
-      list: active.filter((it) => classifyGroceryAisle(it.text) === aisle),
+      list: active.filter((it) => this.groceryAisles.classify(it.text) === aisle),
     })).filter((g) => g.list.length > 0);
   }
 

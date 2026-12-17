@@ -1,5 +1,12 @@
 package app.samlist.data.grocery
 
+import android.content.Context
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.text.Normalizer
+
 enum class GroceryAisle(val key: String, val sortOrder: Int) {
     PRODUCE("produce", 0),
     BAKERY("bakery", 1),
@@ -20,400 +27,133 @@ enum class GroceryAisle(val key: String, val sortOrder: Int) {
 }
 
 /**
- * Offline Swedish & English supermarket aisle classifier.
- * Checks multi-word / high-specificity rules first (e.g. "krossade tomater" -> PANTRY,
- * "frysta bär" -> FROZEN, "korvbröd" -> BAKERY) before single-word stems.
+ * Supermarket aisle classifier over the generated word list `aisles.json` (an asset taken from
+ * `web/public/grocery/`, built by `web/scripts/build-grocery-aisles.mjs` from Wikidata + hand-written
+ * overrides), covering all of Samlist's languages.
+ *
+ * MUST stay behaviour-identical to Web `utils/grocery-aisles.util.ts`
+ * (shared cases: `web/scripts/grocery-aisles.parity.cases.json`). Matching, on the normalized item name:
+ * 1. `contains` patterns anywhere in the name (aisle order as listed in the file).
+ * 2. If the name reads "X de/d'/with/med … Y", X is tried first (the head of the phrase), then the whole name.
+ * 3. Longest exact phrase of up to 4 words; for equal length the rightmost wins ("orange juice" -> juice).
+ * 4. Per word, right to left: the word minus an inflection ending ("tomater" -> "tomat"), else the longest
+ *    known word it ends with ("korvbröd" -> "bröd").
  */
 object GroceryAisleClassifier {
 
-    private val priorityRules: List<Pair<String, GroceryAisle>> = listOf(
-        // Frozen overrides
-        "fryst" to GroceryAisle.FROZEN,
-        "frozen" to GroceryAisle.FROZEN,
-        "ice cream" to GroceryAisle.FROZEN,
-        "fiskpinnar" to GroceryAisle.FROZEN,
-        "pommes" to GroceryAisle.FROZEN,
-        "pyttipanna" to GroceryAisle.FROZEN,
-        "köttbullar frys" to GroceryAisle.FROZEN,
-        // Pantry tomato/coconut/canned overrides (before produce!)
-        "krossade tomater" to GroceryAisle.PANTRY,
-        "passerade tomater" to GroceryAisle.PANTRY,
-        "tomatpuré" to GroceryAisle.PANTRY,
-        "tomatpure" to GroceryAisle.PANTRY,
-        "soltorkade tomater" to GroceryAisle.PANTRY,
-        "canned tomato" to GroceryAisle.PANTRY,
-        "tomato paste" to GroceryAisle.PANTRY,
-        "tomato sauce" to GroceryAisle.PANTRY,
-        "kokosmjölk" to GroceryAisle.PANTRY,
-        "coconut milk" to GroceryAisle.PANTRY,
-        "jordnötssmör" to GroceryAisle.PANTRY,
-        "peanut butter" to GroceryAisle.PANTRY,
-        "olivolja" to GroceryAisle.PANTRY,
-        "rapsolja" to GroceryAisle.PANTRY,
-        "vitlökspulver" to GroceryAisle.PANTRY,
-        "lökpulver" to GroceryAisle.PANTRY,
-        // Bakery overrides (before meat/dairy!)
-        "korvbröd" to GroceryAisle.BAKERY,
-        "hamburgerbröd" to GroceryAisle.BAKERY,
-        "pitabröd" to GroceryAisle.BAKERY,
-        "vitlöksbröd" to GroceryAisle.BAKERY,
-        "knäckebröd" to GroceryAisle.BAKERY,
-        "tunnbröd" to GroceryAisle.BAKERY,
-        "formfranska" to GroceryAisle.BAKERY,
-        "kanelbull" to GroceryAisle.BAKERY,
-        // Household overrides
-        "toalettpapper" to GroceryAisle.HYGIENE_HOME,
-        "toapapper" to GroceryAisle.HYGIENE_HOME,
-        "hushållspapper" to GroceryAisle.HYGIENE_HOME,
-        "bakplåtspapper" to GroceryAisle.HYGIENE_HOME,
-        "aluminumfolie" to GroceryAisle.HYGIENE_HOME,
-        "aluminiumfolie" to GroceryAisle.HYGIENE_HOME,
-        "plastfolie" to GroceryAisle.HYGIENE_HOME,
-        "soppås" to GroceryAisle.HYGIENE_HOME,
-        "fryspås" to GroceryAisle.HYGIENE_HOME,
-        "diskmedel" to GroceryAisle.HYGIENE_HOME,
-        "disktablett" to GroceryAisle.HYGIENE_HOME,
-        "tvättmedel" to GroceryAisle.HYGIENE_HOME,
-        "sköljmedel" to GroceryAisle.HYGIENE_HOME,
-        "tandkräm" to GroceryAisle.HYGIENE_HOME,
-        "tandborst" to GroceryAisle.HYGIENE_HOME,
-        "paper towel" to GroceryAisle.HYGIENE_HOME,
-        "toilet paper" to GroceryAisle.HYGIENE_HOME,
-        "dish soap" to GroceryAisle.HYGIENE_HOME,
-        // Dairy plant-milk overrides
-        "havremjölk" to GroceryAisle.DAIRY,
-        "havredryck" to GroceryAisle.DAIRY,
-        "oat milk" to GroceryAisle.DAIRY,
-        "oatly" to GroceryAisle.DAIRY,
-        "sojamjölk" to GroceryAisle.DAIRY,
-        "mandelmjölk" to GroceryAisle.DAIRY,
-        "almond milk" to GroceryAisle.DAIRY,
-        "crème fraiche" to GroceryAisle.DAIRY,
-        "creme fraiche" to GroceryAisle.DAIRY,
-        "sour cream" to GroceryAisle.DAIRY,
-        "gräddfil" to GroceryAisle.DAIRY,
-        "vispgrädde" to GroceryAisle.DAIRY,
-        "matlagningsgrädde" to GroceryAisle.DAIRY,
-        "färskost" to GroceryAisle.DAIRY,
-        "philadelphia" to GroceryAisle.DAIRY,
-        "mozzarella" to GroceryAisle.DAIRY,
-        "parmesan" to GroceryAisle.DAIRY,
-        "halloumi" to GroceryAisle.DAIRY,
-        "fetaost" to GroceryAisle.DAIRY,
-        "riven ost" to GroceryAisle.DAIRY
+    const val ASSET_NAME = "aisles.json"
+
+    private const val MAX_PHRASE_WORDS = 4
+    private const val MIN_SUFFIX_LENGTH = 3
+    private const val MIN_COMPOUND_PREFIX = 2
+    private const val MIN_STEM_LENGTH = 4
+
+    /** Plural / inflection endings in our languages, longest first. */
+    private val ENDINGS = listOf("ene", "ien", "es", "en", "er", "ar", "or", "na", "ne", "et", "e", "s", "n", "r", "t", "a", "ä", "i")
+
+    private val HEAD_SEPARATORS = setOf(
+        "de", "d", "di", "du", "des", "del", "della", "dello", "delle", "dei", "degli",
+        "with", "med", "mit", "met", "avec", "con", "au", "aux", "alla", "al",
     )
 
-    private val keywordRules: List<Pair<String, GroceryAisle>> = listOf(
-        // Produce / Frukt & grönt
-        "äpple" to GroceryAisle.PRODUCE,
-        "apple" to GroceryAisle.PRODUCE,
-        "banan" to GroceryAisle.PRODUCE,
-        "apelsin" to GroceryAisle.PRODUCE,
-        "orange" to GroceryAisle.PRODUCE,
-        "clementin" to GroceryAisle.PRODUCE,
-        "mandarin" to GroceryAisle.PRODUCE,
-        "citron" to GroceryAisle.PRODUCE,
-        "lemon" to GroceryAisle.PRODUCE,
-        "lime" to GroceryAisle.PRODUCE,
-        "päron" to GroceryAisle.PRODUCE,
-        "pear" to GroceryAisle.PRODUCE,
-        "vindruv" to GroceryAisle.PRODUCE,
-        "grape" to GroceryAisle.PRODUCE,
-        "jordgubb" to GroceryAisle.PRODUCE,
-        "strawberr" to GroceryAisle.PRODUCE,
-        "blåbär" to GroceryAisle.PRODUCE,
-        "blueberr" to GroceryAisle.PRODUCE,
-        "hallon" to GroceryAisle.PRODUCE,
-        "raspberr" to GroceryAisle.PRODUCE,
-        "melon" to GroceryAisle.PRODUCE,
-        "mango" to GroceryAisle.PRODUCE,
-        "kiwi" to GroceryAisle.PRODUCE,
-        "ananas" to GroceryAisle.PRODUCE,
-        "avokado" to GroceryAisle.PRODUCE,
-        "avocado" to GroceryAisle.PRODUCE,
-        "tomat" to GroceryAisle.PRODUCE,
-        "gurka" to GroceryAisle.PRODUCE,
-        "cucumber" to GroceryAisle.PRODUCE,
-        "paprika" to GroceryAisle.PRODUCE,
-        "pepper" to GroceryAisle.PRODUCE,
-        "sallad" to GroceryAisle.PRODUCE,
-        "lettuce" to GroceryAisle.PRODUCE,
-        "ruccola" to GroceryAisle.PRODUCE,
-        "spenat" to GroceryAisle.PRODUCE,
-        "spinach" to GroceryAisle.PRODUCE,
-        "potatis" to GroceryAisle.PRODUCE,
-        "potato" to GroceryAisle.PRODUCE,
-        "sötpotatis" to GroceryAisle.PRODUCE,
-        "morot" to GroceryAisle.PRODUCE,
-        "morötter" to GroceryAisle.PRODUCE,
-        "carrot" to GroceryAisle.PRODUCE,
-        "lök" to GroceryAisle.PRODUCE,
-        "onion" to GroceryAisle.PRODUCE,
-        "vitlök" to GroceryAisle.PRODUCE,
-        "garlic" to GroceryAisle.PRODUCE,
-        "purjolök" to GroceryAisle.PRODUCE,
-        "broccoli" to GroceryAisle.PRODUCE,
-        "blomkål" to GroceryAisle.PRODUCE,
-        "vitkål" to GroceryAisle.PRODUCE,
-        "spetskål" to GroceryAisle.PRODUCE,
-        "grönkål" to GroceryAisle.PRODUCE,
-        "zucchini" to GroceryAisle.PRODUCE,
-        "aubergine" to GroceryAisle.PRODUCE,
-        "champinjon" to GroceryAisle.PRODUCE,
-        "svamp" to GroceryAisle.PRODUCE,
-        "mushroom" to GroceryAisle.PRODUCE,
-        "ingefära" to GroceryAisle.PRODUCE,
-        "ginger" to GroceryAisle.PRODUCE,
-        "chili" to GroceryAisle.PRODUCE,
-        "persilja" to GroceryAisle.PRODUCE,
-        "basilika" to GroceryAisle.PRODUCE,
-        "koriander" to GroceryAisle.PRODUCE,
-        "dill" to GroceryAisle.PRODUCE,
-        "gräslök" to GroceryAisle.PRODUCE,
-        "selleri" to GroceryAisle.PRODUCE,
-        "rädis" to GroceryAisle.PRODUCE,
-        "rödbet" to GroceryAisle.PRODUCE,
-        "sparris" to GroceryAisle.PRODUCE,
+    private val NON_WORD = Regex("""[^\p{L}\p{N}]+""")
 
-        // Bakery / Bröd & bageri
-        "bröd" to GroceryAisle.BAKERY,
-        "bread" to GroceryAisle.BAKERY,
-        "surdeg" to GroceryAisle.BAKERY,
-        "sourdough" to GroceryAisle.BAKERY,
-        "fralla" to GroceryAisle.BAKERY,
-        "frallor" to GroceryAisle.BAKERY,
-        "baguette" to GroceryAisle.BAKERY,
-        "ciabatta" to GroceryAisle.BAKERY,
-        "limpa" to GroceryAisle.BAKERY,
-        "toast" to GroceryAisle.BAKERY,
-        "polarbröd" to GroceryAisle.BAKERY,
-        "hönökaka" to GroceryAisle.BAKERY,
-        "tortilla" to GroceryAisle.BAKERY,
-        "wraps" to GroceryAisle.BAKERY,
-        "naan" to GroceryAisle.BAKERY,
-        "croissant" to GroceryAisle.BAKERY,
-        "bulle" to GroceryAisle.BAKERY,
-        "bullar" to GroceryAisle.BAKERY,
-        "fika" to GroceryAisle.BAKERY,
-
-        // Dairy & Chilled / Mejeri & kyl
-        "mjölk" to GroceryAisle.DAIRY,
-        "milk" to GroceryAisle.DAIRY,
-        "yoghurt" to GroceryAisle.DAIRY,
-        "yogurt" to GroceryAisle.DAIRY,
-        "filmjölk" to GroceryAisle.DAIRY,
-        "kvarg" to GroceryAisle.DAIRY,
-        "keso" to GroceryAisle.DAIRY,
-        "smör" to GroceryAisle.DAIRY,
-        "butter" to GroceryAisle.DAIRY,
-        "bregott" to GroceryAisle.DAIRY,
-        "margarin" to GroceryAisle.DAIRY,
-        "grädde" to GroceryAisle.DAIRY,
-        "cream" to GroceryAisle.DAIRY,
-        "ägg" to GroceryAisle.DAIRY,
-        "egg" to GroceryAisle.DAIRY,
-        "ost" to GroceryAisle.DAIRY,
-        "cheese" to GroceryAisle.DAIRY,
-        "cheddar" to GroceryAisle.DAIRY,
-        "brie" to GroceryAisle.DAIRY,
-        "jäst" to GroceryAisle.DAIRY,
-        "hummus" to GroceryAisle.DAIRY,
-        "tofu" to GroceryAisle.DAIRY,
-        "juice" to GroceryAisle.DAIRY,
-
-        // Meat & Fish / Kött & fisk
-        "köttfärs" to GroceryAisle.MEAT_FISH,
-        "nötfärs" to GroceryAisle.MEAT_FISH,
-        "fläskfärs" to GroceryAisle.MEAT_FISH,
-        "blandfärs" to GroceryAisle.MEAT_FISH,
-        "kyckling" to GroceryAisle.MEAT_FISH,
-        "chicken" to GroceryAisle.MEAT_FISH,
-        "bacon" to GroceryAisle.MEAT_FISH,
-        "korv" to GroceryAisle.MEAT_FISH,
-        "sausage" to GroceryAisle.MEAT_FISH,
-        "falukorv" to GroceryAisle.MEAT_FISH,
-        "skinka" to GroceryAisle.MEAT_FISH,
-        "ham" to GroceryAisle.MEAT_FISH,
-        "salami" to GroceryAisle.MEAT_FISH,
-        "kalkon" to GroceryAisle.MEAT_FISH,
-        "turkey" to GroceryAisle.MEAT_FISH,
-        "fläskfilé" to GroceryAisle.MEAT_FISH,
-        "fläskytterfilé" to GroceryAisle.MEAT_FISH,
-        "karré" to GroceryAisle.MEAT_FISH,
-        "kotlett" to GroceryAisle.MEAT_FISH,
-        "oxfilé" to GroceryAisle.MEAT_FISH,
-        "entrecote" to GroceryAisle.MEAT_FISH,
-        "entrecôte" to GroceryAisle.MEAT_FISH,
-        "ryggbiff" to GroceryAisle.MEAT_FISH,
-        "högrev" to GroceryAisle.MEAT_FISH,
-        "biff" to GroceryAisle.MEAT_FISH,
-        "beef" to GroceryAisle.MEAT_FISH,
-        "pork" to GroceryAisle.MEAT_FISH,
-        "kött" to GroceryAisle.MEAT_FISH,
-        "meat" to GroceryAisle.MEAT_FISH,
-        "lax" to GroceryAisle.MEAT_FISH,
-        "salmon" to GroceryAisle.MEAT_FISH,
-        "torsk" to GroceryAisle.MEAT_FISH,
-        "cod" to GroceryAisle.MEAT_FISH,
-        "fisk" to GroceryAisle.MEAT_FISH,
-        "fish" to GroceryAisle.MEAT_FISH,
-        "räkor" to GroceryAisle.MEAT_FISH,
-        "shrimp" to GroceryAisle.MEAT_FISH,
-        "tonfisk" to GroceryAisle.MEAT_FISH,
-        "sill" to GroceryAisle.MEAT_FISH,
-        "leverpastej" to GroceryAisle.MEAT_FISH,
-
-        // Pantry / Skafferi
-        "pasta" to GroceryAisle.PANTRY,
-        "spaghetti" to GroceryAisle.PANTRY,
-        "makaron" to GroceryAisle.PANTRY,
-        "lasagne" to GroceryAisle.PANTRY,
-        "nudlar" to GroceryAisle.PANTRY,
-        "noodle" to GroceryAisle.PANTRY,
-        "ris" to GroceryAisle.PANTRY,
-        "rice" to GroceryAisle.PANTRY,
-        "couscous" to GroceryAisle.PANTRY,
-        "bulgur" to GroceryAisle.PANTRY,
-        "quinoa" to GroceryAisle.PANTRY,
-        "mjöl" to GroceryAisle.PANTRY,
-        "flour" to GroceryAisle.PANTRY,
-        "socker" to GroceryAisle.PANTRY,
-        "sugar" to GroceryAisle.PANTRY,
-        "havregryn" to GroceryAisle.PANTRY,
-        "oats" to GroceryAisle.PANTRY,
-        "müsli" to GroceryAisle.PANTRY,
-        "granola" to GroceryAisle.PANTRY,
-        "flingor" to GroceryAisle.PANTRY,
-        "cereal" to GroceryAisle.PANTRY,
-        "kaffe" to GroceryAisle.PANTRY,
-        "coffee" to GroceryAisle.PANTRY,
-        "te" to GroceryAisle.PANTRY,
-        "tea" to GroceryAisle.PANTRY,
-        "kakao" to GroceryAisle.PANTRY,
-        "bakpulver" to GroceryAisle.PANTRY,
-        "vaniljsocker" to GroceryAisle.PANTRY,
-        "salt" to GroceryAisle.PANTRY,
-        "peppar" to GroceryAisle.PANTRY,
-        "krydd" to GroceryAisle.PANTRY,
-        "spices" to GroceryAisle.PANTRY,
-        "olja" to GroceryAisle.PANTRY,
-        "oil" to GroceryAisle.PANTRY,
-        "vinäger" to GroceryAisle.PANTRY,
-        "soja" to GroceryAisle.PANTRY,
-        "ketchup" to GroceryAisle.PANTRY,
-        "senap" to GroceryAisle.PANTRY,
-        "majonnäs" to GroceryAisle.PANTRY,
-        "mayo" to GroceryAisle.PANTRY,
-        "pesto" to GroceryAisle.PANTRY,
-        "salsa" to GroceryAisle.PANTRY,
-        "tacosås" to GroceryAisle.PANTRY,
-        "tacokrydda" to GroceryAisle.PANTRY,
-        "bönor" to GroceryAisle.PANTRY,
-        "beans" to GroceryAisle.PANTRY,
-        "kikärtor" to GroceryAisle.PANTRY,
-        "linser" to GroceryAisle.PANTRY,
-        "majs" to GroceryAisle.PANTRY,
-        "oliver" to GroceryAisle.PANTRY,
-        "buljong" to GroceryAisle.PANTRY,
-        "fond" to GroceryAisle.PANTRY,
-        "honung" to GroceryAisle.PANTRY,
-        "honey" to GroceryAisle.PANTRY,
-        "sylt" to GroceryAisle.PANTRY,
-        "marmelad" to GroceryAisle.PANTRY,
-        "nötter" to GroceryAisle.PANTRY,
-        "nuts" to GroceryAisle.PANTRY,
-        "mandel" to GroceryAisle.PANTRY,
-        "chips" to GroceryAisle.PANTRY,
-        "choklad" to GroceryAisle.PANTRY,
-        "chocolate" to GroceryAisle.PANTRY,
-        "godis" to GroceryAisle.PANTRY,
-        "kex" to GroceryAisle.PANTRY,
-        "popcorn" to GroceryAisle.PANTRY,
-
-        // Frozen / Frys
-        "glass" to GroceryAisle.FROZEN,
-        "pizza" to GroceryAisle.FROZEN,
-        "ärtor" to GroceryAisle.FROZEN,
-        "peas" to GroceryAisle.FROZEN,
-        "edamame" to GroceryAisle.FROZEN,
-        "vårrullar" to GroceryAisle.FROZEN,
-        "dumplings" to GroceryAisle.FROZEN,
-
-        // Drinks / Dryck
-        "läsk" to GroceryAisle.DRINKS,
-        "soda" to GroceryAisle.DRINKS,
-        "cola" to GroceryAisle.DRINKS,
-        "pepsi" to GroceryAisle.DRINKS,
-        "fanta" to GroceryAisle.DRINKS,
-        "sprite" to GroceryAisle.DRINKS,
-        "bubbelvatten" to GroceryAisle.DRINKS,
-        "ramlösa" to GroceryAisle.DRINKS,
-        "loka" to GroceryAisle.DRINKS,
-        "vatten" to GroceryAisle.DRINKS,
-        "water" to GroceryAisle.DRINKS,
-        "saft" to GroceryAisle.DRINKS,
-        "cider" to GroceryAisle.DRINKS,
-        "öl" to GroceryAisle.DRINKS,
-        "beer" to GroceryAisle.DRINKS,
-        "vin" to GroceryAisle.DRINKS,
-        "wine" to GroceryAisle.DRINKS,
-        "energidryck" to GroceryAisle.DRINKS,
-        "red bull" to GroceryAisle.DRINKS,
-        "nocco" to GroceryAisle.DRINKS,
-        "monster" to GroceryAisle.DRINKS,
-
-        // Hygiene & Home / Hygien & hem
-        "tvål" to GroceryAisle.HYGIENE_HOME,
-        "soap" to GroceryAisle.HYGIENE_HOME,
-        "schampo" to GroceryAisle.HYGIENE_HOME,
-        "shampoo" to GroceryAisle.HYGIENE_HOME,
-        "balsam" to GroceryAisle.HYGIENE_HOME,
-        "duschkräm" to GroceryAisle.HYGIENE_HOME,
-        "deodorant" to GroceryAisle.HYGIENE_HOME,
-        "deo" to GroceryAisle.HYGIENE_HOME,
-        "lotion" to GroceryAisle.HYGIENE_HOME,
-        "hudkräm" to GroceryAisle.HYGIENE_HOME,
-        "rakhyvel" to GroceryAisle.HYGIENE_HOME,
-        "plåster" to GroceryAisle.HYGIENE_HOME,
-        "topz" to GroceryAisle.HYGIENE_HOME,
-        "tops" to GroceryAisle.HYGIENE_HOME,
-        "bindor" to GroceryAisle.HYGIENE_HOME,
-        "tampong" to GroceryAisle.HYGIENE_HOME,
-        "blöjor" to GroceryAisle.HYGIENE_HOME,
-        "diaper" to GroceryAisle.HYGIENE_HOME,
-        "våtservett" to GroceryAisle.HYGIENE_HOME,
-        "servett" to GroceryAisle.HYGIENE_HOME,
-        "rengöring" to GroceryAisle.HYGIENE_HOME,
-        "ajax" to GroceryAisle.HYGIENE_HOME,
-        "klorin" to GroceryAisle.HYGIENE_HOME,
-        "diskborst" to GroceryAisle.HYGIENE_HOME,
-        "svamp" to GroceryAisle.HYGIENE_HOME,
-        "batteri" to GroceryAisle.HYGIENE_HOME,
-        "glödlamp" to GroceryAisle.HYGIENE_HOME,
-        "värmeljus" to GroceryAisle.HYGIENE_HOME,
-        "stearinljus" to GroceryAisle.HYGIENE_HOME
+    class Index(
+        val contains: List<Pair<GroceryAisle, List<String>>>,
+        val terms: Map<String, GroceryAisle>,
     )
+
+    @Volatile private var index: Index? = null
+    @Volatile private var loader: (() -> String)? = null
+
+    /** Called from Application.onCreate; the list is parsed on first use (or by [preload]). */
+    fun install(context: Context) {
+        val app = context.applicationContext
+        loader = { app.assets.open(ASSET_NAME).bufferedReader().use { it.readText() } }
+    }
+
+    /** Parse the list ahead of time, off the main thread, so the first grocery list opens without a hitch. */
+    fun preload() {
+        currentIndex()
+    }
+
+    /** Tests: use this JSON instead of the app asset. */
+    fun useData(json: String) {
+        index = parse(json)
+    }
+
+    fun parse(json: String): Index {
+        val root = Json.parseToJsonElement(json).jsonObject
+        val contains = root["contains"]!!.jsonArray.map { pair ->
+            val arr = pair.jsonArray
+            val aisle = GroceryAisle.fromKey(arr[0].jsonPrimitive.content) ?: GroceryAisle.OTHER
+            aisle to arr[1].jsonArray.map { it.jsonPrimitive.content }
+        }
+        val terms = HashMap<String, GroceryAisle>(32_768)
+        for ((key, words) in root["terms"]!!.jsonObject) {
+            val aisle = GroceryAisle.fromKey(key) ?: continue
+            for (w in words.jsonArray) terms[w.jsonPrimitive.content] = aisle
+        }
+        return Index(contains, terms)
+    }
+
+    private fun currentIndex(): Index? = index ?: synchronized(this) {
+        index ?: loader?.let { load ->
+            runCatching { parse(load()) }.getOrNull()?.also { index = it }
+        }
+    }
+
+    fun normalize(text: String): String =
+        NON_WORD.replace(Normalizer.normalize(text, Normalizer.Form.NFC).lowercase(), " ")
+            .trim()
+            .replace(Regex("""\s+"""), " ")
 
     fun classify(itemName: String, customOverride: GroceryAisle? = null): GroceryAisle {
         if (customOverride != null) return customOverride
-        val normalized = itemName.trim().lowercase()
-        if (normalized.isEmpty()) return GroceryAisle.OTHER
+        val idx = currentIndex() ?: return GroceryAisle.OTHER
+        return classifyWith(idx, itemName) ?: GroceryAisle.OTHER
+    }
 
-        for ((pattern, aisle) in priorityRules) {
-            if (normalized.contains(pattern)) return aisle
+    /** The aisle for an item name, or null when nothing matched. */
+    fun classifyWith(index: Index, itemName: String): GroceryAisle? {
+        val name = normalize(itemName)
+        if (name.isEmpty()) return null
+        for ((aisle, patterns) in index.contains) {
+            if (patterns.any { name.contains(it) }) return aisle
         }
+        val words = name.split(' ')
+        val sep = words.indices.firstOrNull { it > 0 && words[it] in HEAD_SEPARATORS }
+        if (sep != null) {
+            matchWords(index.terms, words.subList(0, sep))?.let { return it }
+        }
+        return matchWords(index.terms, words)
+    }
 
-        // Tokenize to avoid false partial matches like "te" matching "potatis" or "ost" matching "foster"
-        val tokens = normalized.split(Regex("""[\s,./()\-—]+""")).filter { it.isNotEmpty() }
-
-        for ((keyword, aisle) in keywordRules) {
-            if (keyword.length <= 3) {
-                if (tokens.any { it == keyword }) return aisle
-            } else {
-                if (normalized.contains(keyword)) return aisle
+    private fun matchWords(terms: Map<String, GroceryAisle>, words: List<String>): GroceryAisle? {
+        for (n in minOf(MAX_PHRASE_WORDS, words.size) downTo 1) {
+            for (start in words.size - n downTo 0) {
+                terms[words.subList(start, start + n).joinToString(" ")]?.let { return it }
             }
         }
+        for (i in words.indices.reversed()) {
+            matchWord(terms, words[i])?.let { return it }
+        }
+        return null
+    }
 
-        return GroceryAisle.OTHER
+    private fun matchWord(terms: Map<String, GroceryAisle>, word: String): GroceryAisle? {
+        // The word minus an inflection ending: "tomater" -> "tomat", "äpplen" -> "äpple"
+        for (ending in ENDINGS) {
+            if (word.length - ending.length >= MIN_STEM_LENGTH && word.endsWith(ending)) {
+                terms[word.substring(0, word.length - ending.length)]?.let { return it }
+            }
+        }
+        // A compound ending in a known word (the last part names the thing): "korvbröd" -> "bröd"
+        var i = MIN_COMPOUND_PREFIX
+        while (word.length - i >= MIN_SUFFIX_LENGTH) {
+            terms[word.substring(i)]?.let { return it }
+            i++
+        }
+        return null
     }
 }
