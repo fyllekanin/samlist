@@ -524,6 +524,30 @@ export class WorkspacePageComponent {
     })).filter((g) => g.list.length > 0);
   }
 
+  readonly groceryAisleList = GROCERY_AISLES;
+
+  /** The aisle the user picked for this item ('' = automatic), for the row's aisle picker. */
+  aisleChoiceFor(text: string): string {
+    return this.groceryAisles.customAisleFor(text) ?? '';
+  }
+
+  autoAisleFor(text: string): GroceryAisle {
+    return this.groceryAisles.autoAisle(text);
+  }
+
+  /** Remembers the aisle for this item name on this device (every grocery list), with undo. */
+  chooseAisle(text: string, value: string): void {
+    const previous = this.groceryAisles.customAisleFor(text);
+    const next = (value || null) as GroceryAisle | null;
+    if (next === previous) return;
+    this.groceryAisles.setCustomAisle(text, next);
+    const shown = next ?? this.groceryAisles.autoAisle(text);
+    this.showToast(this.i18n.t().aisleMoved(parseExistingGroceryItem(text).name, this.i18n.t().aisles[shown]), {
+      actionLabel: this.i18n.t().undo,
+      onAction: () => this.groceryAisles.setCustomAisle(text, previous),
+    });
+  }
+
   urlsFor(note: Note): string[] {
     return extractUrls(note.parsed.plainText).slice(0, 6);
   }

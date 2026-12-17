@@ -139,6 +139,9 @@ export interface Translations {
   duplicateList: string;
   duplicateSuffix: string;
   alreadyOnList: (item: string) => string;
+  aisleLabel: string;
+  aisleAutomatic: (aisle: string) => string;
+  aisleMoved: (item: string, aisle: string) => string;
   uncheckedReadded: (item: string) => string;
   itemsPasted: (count: number) => string;
   itemRemoved: string;
@@ -368,6 +371,9 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     duplicateList: 'Duplicate list',
     duplicateSuffix: 'copy',
     alreadyOnList: (item) => `“${item}” is already on the list`,
+    aisleLabel: 'Store aisle',
+    aisleAutomatic: (aisle) => `Automatic (${aisle})`,
+    aisleMoved: (item, aisle) => `“${item}” now goes in ${aisle}`,
     uncheckedReadded: (item) => `Moved “${item}” back to list`,
     itemsPasted: (count) => `Added ${count} items`,
     itemRemoved: 'Item removed',
@@ -698,6 +704,9 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     duplicateList: 'Duplicera lista',
     duplicateSuffix: 'kopia',
     alreadyOnList: (item) => `“${item}” finns redan på listan`,
+    aisleLabel: 'Avdelning i butiken',
+    aisleAutomatic: (aisle) => `Automatiskt (${aisle})`,
+    aisleMoved: (item, aisle) => `”${item}” hamnar nu i ${aisle}`,
     uncheckedReadded: (item) => `Flyttade tillbaka “${item}” till listan`,
     itemsPasted: (count) => `La till ${count} rader`,
     itemRemoved: 'Rad borttagen',

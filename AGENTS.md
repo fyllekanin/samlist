@@ -120,7 +120,11 @@ One Durable Object class `NoteRoom`, two uses:
   The script drops every word the classifier already gets right without it, then commit the regenerated file.
 - Classifier: Web `utils/grocery-aisles.util.ts` ⇄ Android `data/grocery/GroceryAisleClassifier.kt` (must stay identical);
   shared cases in `web/scripts/grocery-aisles.parity.cases.json` (run by `parity.spec.ts` and `GroceryAisleClassifierTest`).
-  Android users' per-item aisle choice (`GroceryHistoryEntity.customAisle`) still wins.
+- Users can move an item to another aisle; the choice is per item name and wins over the word list in every grocery
+  list. Android: `GroceryHistoryEntity.customAisle` (item detail sheet). Web: the aisle picker on each grouped row,
+  stored in `localStorage` `samlist_grocery_custom_aisles_v1` (`GroceryAislesService`). Both key it by the same item name
+  (`normalizeGroceryName` ⇄ `GroceryItemFormatter.normalizeName`, cases in `web/scripts/grocery-names.parity.cases.json`).
+  The choices stay on each device for now (not synced between devices).
 
 ## Universal share links (cross-cloud feature, Dec 2026)
 

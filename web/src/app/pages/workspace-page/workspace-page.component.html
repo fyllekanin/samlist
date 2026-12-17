@@ -864,6 +864,21 @@
                       @if (peerOnItem(note, item.id); as peerName) {
                         <span class="nx-avatar-mini">{{ peerName[0].toUpperCase() }}</span>
                       }
+                      <!-- Aisle choice is personal (this device), so it works on view-only lists too -->
+                      <label class="nx-row-aisle" [class.custom]="aisleChoiceFor(item.text) !== ''" [title]="i18n.t().aisleLabel">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v1a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 12.5V20h14v-7.5"/></svg>
+                        <select
+                          data-testid="aisle-select"
+                          [attr.aria-label]="i18n.t().aisleLabel + ': ' + parseItem(item.text).name"
+                          [ngModel]="aisleChoiceFor(item.text)"
+                          (ngModelChange)="chooseAisle(item.text, $event)"
+                        >
+                          <option value="">{{ i18n.t().aisleAutomatic(i18n.t().aisles[autoAisleFor(item.text)]) }}</option>
+                          @for (a of groceryAisleList; track a) {
+                            <option [value]="a">{{ i18n.t().aisles[a] }}</option>
+                          }
+                        </select>
+                      </label>
                       @if (note.canEdit !== false) {
                         <button type="button" class="nx-row-del" [title]="i18n.t().delete" [attr.aria-label]="i18n.t().delete + ' ' + item.text" (mousedown)="$event.preventDefault()" (click)="removeItem(note, item.id)">✕</button>
                       }

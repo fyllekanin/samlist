@@ -61,6 +61,15 @@ export function parseExistingGroceryItem(raw: string): GroceryItemDetails {
   };
 }
 
+/**
+ * Key for what the user chose for an item (its aisle): the name without quantity or note, lowercased, with single
+ * spaces, so "Mjölk — 2 liter (Arla)" and "mjölk" share one choice. Same as Android `GroceryItemFormatter.normalizeName`
+ * (cases in `scripts/grocery-names.parity.cases.json`). Whitespace is Java's `\s` (ASCII only) to match it.
+ */
+export function normalizeGroceryName(text: string): string {
+  return parseExistingGroceryItem(text).name.trim().toLowerCase().replace(/[ \t\n\x0B\f\r]+/g, ' ');
+}
+
 export function parseQuickGroceryInput(input: string): GroceryItemDetails {
   const trimmed = input.trim();
   if (!trimmed) return { name: '' };
