@@ -71,7 +71,11 @@ cd sync && npm run typecheck           # Worker type check
   feature (or a new one), not in the store.
 - `cloudApi()` returns `DriveApiService` or `DropboxApiService` based on `activeProvider` — both expose the same method shape (`fetchAllData`, `saveNote`, `trashItem`, `shareItem`, …). Add new cloud ops to **both**.
 - OAuth: Google via GIS/PKCE, Dropbox via PKCE (`utils/oauth-pkce.util.ts`); session in `localStorage`.
-- `pages/workspace-page/workspace-page.component.ts` (~2.8k lines) — the whole main UI (inline template). Includes the "Connect Cloud" chooser modal (`cloudModalOpen`).
+- `pages/workspace-page/` — the main UI: `workspace-page.component.{ts,html,css}` (sidebar feed, board, editor, ~1.2k
+  lines of TS) plus child components in `components/`: `workspace-topbar`, `global-banners`, `landing`, and the
+  "Connect Cloud" chooser `cloud-connect-modal` (opened via the page's `cloudModalOpen`). Wrapper-only children use
+  `:host { display: contents; }` so the page layout is unchanged; component styles are scoped, so a child's CSS lives
+  with the child. The editor still lives in the page: it shares ordering, toasts, undo and edit timers with the feed.
 - `components/share-modal/` — share by email (native provider sharing) + universal share link.
 - i18n: `services/i18n.service.ts` (interface + en/sv) + `i18n-locales/*.ts` (other 8 languages). Add every new string as a key in all 10; don't use inline `i18n.lang() === 'sv' ? … : …` (only `seo.service.ts` does, on purpose). Android: `res/values*/strings.xml`, same 10 languages.
 - **Service worker** (production builds only, `web/ngsw-config.json`, registered in `main.ts`): caches the app shell so

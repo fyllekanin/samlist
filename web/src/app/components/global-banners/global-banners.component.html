@@ -1,0 +1,37 @@
+@if (store.syncError(); as err) {
+  <div class="nx-global-banner nx-banner-danger">
+    <span>{{ err }}</span>
+    <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+      @if (!store.isConnected()) {
+        <button type="button" class="nx-pill-cta nx-pill-sm" (click)="openCloud.emit()">{{ i18n.t().connectCloud }}</button>
+      }
+      <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="store.syncError.set(null)">✕</button>
+    </div>
+  </div>
+}
+@if (appUpdate.updateReady()) {
+  <div class="nx-global-banner nx-banner-accent" data-testid="update-banner">
+    <span>{{ i18n.t().updateReadyLabel }}</span>
+    <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+      <button type="button" class="nx-pill-cta nx-pill-sm" (click)="reloadForUpdate()">{{ i18n.t().updateReloadLabel }}</button>
+      <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="appUpdate.updateReady.set(false)">✕</button>
+    </div>
+  </div>
+}
+@if (store.syncNotice(); as notice) {
+  <div class="nx-global-banner nx-banner-accent">
+    <span>✓ {{ notice }}</span>
+    <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="store.syncNotice.set(null)">✕</button>
+  </div>
+}
+@if (store.importFlowRequested()) {
+  <div class="nx-global-banner nx-banner-accent">
+    <span><strong>{{ i18n.t().importFromAndroidBannerTitle }}</strong> — {{ i18n.t().importFromAndroidBannerBody }}</span>
+    <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+      <button type="button" class="nx-pill-cta nx-pill-sm" (click)="store.importSharedFromDrive()">
+        {{ i18n.t().importSharedBtn }}
+      </button>
+      <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="store.importFlowRequested.set(false)">✕</button>
+    </div>
+  </div>
+}
