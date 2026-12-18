@@ -995,7 +995,11 @@ export class SamlistStoreService {
   }
 
   saveNote(updated: Note, immediate = false): void {
-    if (updated.canEdit === false) return;
+    // Decide on the current list, not the caller's copy: that copy may predate the owner stopping the link, and
+    // writing it back would make the read-only copy editable again
+    const current = this.notes().find((n) => n.id === updated.id);
+    if (updated.canEdit === false || current?.canEdit === false || current?.shareLinkRevoked) return;
+    if (this.joinedShareLinks().some((j) => j.noteId === updated.id && j.revoked)) return;
     this.lastLocalSaveAt = Date.now();
     this.noteRevisions.set(updated.id, (this.noteRevisions.get(updated.id) ?? 0) + 1);
     this.notes.update((prev) =>
@@ -1003,6 +1007,8 @@ export class SamlistStoreService {
         n.id === updated.id
           ? {
               ...updated,
+              canEdit: n.canEdit,
+              shareLinkRevoked: n.shareLinkRevoked,
               driveFileId: updated.driveFileId ?? n.driveFileId,
               driveMd5Checksum: n.driveMd5Checksum ?? updated.driveMd5Checksum,
               conflictRemoteMarkdown: n.conflictRemoteMarkdown ?? updated.conflictRemoteMarkdown,
