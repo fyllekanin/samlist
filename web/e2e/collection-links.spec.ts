@@ -283,3 +283,120 @@ test("the owner's other device knows the collection is shared, and shares lists 
     await expect(navNote(g.page, 'Tickets')).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 25000 });
 });
+
+test('changes a guest makes offline reach everyone once they are back online', async ({ browser }) => {
+  const { o, g } = await sharedTrip(browser);
+  await g.context.setOffline(true);
+  await createChecklist(g.page, 'Snacks', ['Chips']);
+  await navNote(g.page, 'Route').click();
+  await g.page.getByTestId('leave-list').click();
+  await expect(navNote(g.page, 'Route')).toBeHidden();
+  await navNote(g.page, 'Packing').click();
+  await addItem(g.page, 'Stove');
+
+  await g.context.setOffline(false);
+  await expect(async () => {
+    await syncNow(o.page);
+    await openCollection(o.page, 'Trip');
+    await expect(navNote(o.page, 'Snacks')).toBeVisible({ timeout: 2000 });
+    await expect(navNote(o.page, 'Route')).toBeHidden({ timeout: 2000 });
+  }).toPass({ timeout: 30000 });
+  await navNote(o.page, 'Packing').click();
+  await expectItems(o.page, ['Tent', 'Stove']);
+});
+
+test('a guest who was offline when the owner stopped sharing is told once back online', async ({ browser }) => {
+  const { o, g } = await sharedTrip(browser);
+  await g.context.setOffline(true);
+  await sidebar(o.page).getByTestId('collection-share').click();
+  await o.page.getByTestId('share-link-revoke').click();
+  await expect(o.page.getByTestId('share-link-create')).toBeVisible();
+  await o.page.keyboard.press('Escape');
+
+  // Still usable offline, nothing told yet
+  await navNote(g.page, 'Packing').click();
+  await addItem(g.page, 'Offline idea');
+  await g.context.setOffline(false);
+  await expect(async () => {
+    await syncNow(g.page);
+    await openCollection(g.page, 'Trip');
+    await expect(sidebar(g.page).getByTestId('collection-link-stopped')).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30000 });
+});
+
+test('renaming and recoloring the shared collection reaches the guest', async ({ browser }) => {
+  const { o, g } = await sharedTrip(browser);
+  await sidebar(o.page).getByTestId('collection-rename').click();
+  await o.page.getByTestId('collection-name-input').fill('Road trip');
+  await o.page.getByTestId('collection-name-input').press('Enter');
+  await expect(sidebar(o.page).getByTestId('collection-title')).toHaveText('Road trip');
+  await sidebar(o.page).getByTestId('collection-color-sage').click();
+
+  await expect(async () => {
+    await syncNow(g.page);
+    await openCollection(g.page, 'Road trip');
+    await expect(navNote(g.page, 'Packing')).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30000 });
+  const color = await g.page.evaluate(() => {
+    const cols = JSON.parse(localStorage.getItem('samlist_web_collections_v1') ?? '[]') as Array<{ title: string; color: string }>;
+    return cols.find((c) => c.title === 'Road trip')?.color ?? null;
+  });
+  expect(color).toBe('sage');
+});
+
+test('moving a list into the shared collection shares it; moving one out takes it out for everyone', async ({ browser }) => {
+  const { o, g } = await sharedTrip(browser);
+  await sidebar(o.page).getByTestId('collection-back').click();
+  await createChecklist(o.page, 'Books', ['Atlas']);
+  await o.page.getByTestId('list-settings').click();
+  await o.page.getByTestId('move-to-collection').filter({ hasText: 'Trip' }).click();
+  await openCollection(o.page, 'Trip');
+  await navNote(o.page, 'Packing').click();
+  await o.page.getByTestId('list-settings').click();
+  await o.page.getByTestId('move-to-no-collection').click();
+
+  await expect(async () => {
+    await syncNow(g.page);
+    await openCollection(g.page, 'Trip');
+    await expect(navNote(g.page, 'Books')).toBeVisible({ timeout: 2000 });
+    await expect(navNote(g.page, 'Packing')).toBeHidden({ timeout: 2000 });
+  }).toPass({ timeout: 30000 });
+  await navNote(g.page, 'Books').click();
+  await expectItems(g.page, ['Atlas']);
+});
+
+test('deleting the shared collection stops it for the guest; the lists stay with the owner', async ({ browser }) => {
+  const { o, g } = await sharedTrip(browser);
+  await sidebar(o.page).getByTestId('collection-delete').click();
+  await expect(navCollection(o.page, 'Trip')).toBeHidden();
+  await expect(navNote(o.page, 'Packing')).toBeVisible();
+
+  await expect(async () => {
+    await syncNow(g.page);
+    await openCollection(g.page, 'Trip');
+    await expect(sidebar(g.page).getByTestId('collection-link-stopped')).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30000 });
+});
+
+test('bullet lists and plain text in a shared collection travel too', async ({ browser }) => {
+  const { o, g } = await sharedTrip(browser);
+  await g.page.getByTestId('new-list').click();
+  await g.page.getByTestId('new-bullet').click();
+  await g.page.getByTestId('list-title').fill('Ideas');
+  await addItem(g.page, 'Museum');
+  await g.page.getByTestId('new-list').click();
+  await g.page.getByTestId('new-text').click();
+  await g.page.getByTestId('list-title').fill('Notes');
+  await g.page.locator('textarea.nx-doc-textarea').fill('Check in at 3pm');
+
+  await expect(async () => {
+    await syncNow(o.page);
+    await openCollection(o.page, 'Trip');
+    await expect(navNote(o.page, 'Ideas')).toBeVisible({ timeout: 2000 });
+    await expect(navNote(o.page, 'Notes')).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30000 });
+  await navNote(o.page, 'Ideas').click();
+  await expect(o.page.getByText('Museum')).toBeVisible();
+  await navNote(o.page, 'Notes').click();
+  await expect(o.page.locator('textarea.nx-doc-textarea')).toHaveValue('Check in at 3pm');
+});

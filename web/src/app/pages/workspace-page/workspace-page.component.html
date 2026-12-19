@@ -619,10 +619,10 @@
           <button type="button" class="btn" style="justify-content: flex-start;" data-testid="new-checklist" (click)="createAndSelect('checklist')">
             ☑ {{ i18n.t().checklist }}
           </button>
-          <button type="button" class="btn" style="justify-content: flex-start;" (click)="createAndSelect('bullet')">
+          <button type="button" class="btn" style="justify-content: flex-start;" data-testid="new-bullet" (click)="createAndSelect('bullet')">
             • {{ i18n.t().bullet }}
           </button>
-          <button type="button" class="btn" style="justify-content: flex-start;" (click)="createAndSelect('text')">
+          <button type="button" class="btn" style="justify-content: flex-start;" data-testid="new-text" (click)="createAndSelect('text')">
             ≡ {{ i18n.t().text }}
           </button>
           @if (!selectedCollection()) {
@@ -659,6 +659,7 @@
           [class.selected]="activeCol.color === c"
           [style.background]="colorAccent(c)"
           [title]="i18n.t().colors[c]"
+          [attr.data-testid]="'collection-color-' + c"
           (click)="store.updateCollectionColor(activeCol, c)"
         ></button>
       }
@@ -666,7 +667,7 @@
   }
   <div class="nx-pill-group">
     @if (activeCol.canEdit !== false && activeCol.shareDirection !== 'shared_with_me' && !isJoinedCollection(activeCol)) {
-      <button type="button" class="nx-mini-pill" (click)="renameCollection(activeCol)">
+      <button type="button" class="nx-mini-pill" data-testid="collection-rename" (click)="renameCollection(activeCol)">
         {{ i18n.t().renameCollection }}
       </button>
     }
@@ -680,7 +681,7 @@
         {{ i18n.t().leaveCollection }}
       </button>
     } @else if (activeCol.canEdit !== false && activeCol.shareDirection !== 'shared_with_me') {
-      <button type="button" class="nx-mini-pill nx-danger-pill" (click)="deleteCollection(activeCol)">
+      <button type="button" class="nx-mini-pill nx-danger-pill" data-testid="collection-delete" (click)="deleteCollection(activeCol)">
         {{ i18n.t().delete }}
       </button>
     }
@@ -914,6 +915,7 @@
                   type="button"
                   class="nx-mini-pill"
                   [class.active]="!note.collectionId"
+                  data-testid="move-to-no-collection"
                   (click)="store.moveNoteToCollection(note, null)"
                 >
                   {{ i18n.t().noCollection }}
@@ -923,6 +925,7 @@
                     type="button"
                     class="nx-mini-pill"
                     [class.active]="note.collectionId === col.id"
+                    data-testid="move-to-collection"
                     (click)="store.moveNoteToCollection(note, col.id)"
                   >
                     {{ col.title }}
