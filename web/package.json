@@ -1,6 +1,6 @@
 {
   "name": "samlist-web",
-  "version": "1.7.4",
+  "version": "1.8.0",
   "private": true,
   "scripts": {
     "prestart": "node scripts/write-env.mjs",
