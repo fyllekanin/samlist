@@ -3,10 +3,13 @@ package app.samlist.data.remote
 import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
+import com.google.android.gms.auth.GoogleAuthUtil
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
 import app.samlist.data.model.DriveAccountState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +25,8 @@ sealed interface DriveAuthStep {
 interface DriveTokenProvider {
     val accountState: StateFlow<DriveAccountState>
     suspend fun getSilentAccessToken(): String?
+    /** Forget a token the server rejected (401), so the next [getSilentAccessToken] fetches a new one */
+    suspend fun invalidateAccessToken(token: String) {}
     fun updateAccountIdentity(email: String?, displayName: String?)
     fun markSyncStarted()
     fun markSyncSucceeded(timestampMs: Long)
@@ -114,6 +119,12 @@ class DriveAuthManager(
             }
         } catch (_: Exception) {
             null
+        }
+    }
+
+    override suspend fun invalidateAccessToken(token: String) {
+        withContext(Dispatchers.IO) {
+            runCatching { GoogleAuthUtil.clearToken(appContext, token) }
         }
     }
 

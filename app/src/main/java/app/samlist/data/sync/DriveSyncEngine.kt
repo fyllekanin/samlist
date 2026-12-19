@@ -60,6 +60,21 @@ class DriveSyncEngine(
         }
 
         tokenProvider.markSyncStarted()
+        var result = syncAllWith(token)
+        if (result.isAuthFailure()) {
+            // Google Play services can keep handing out a token Google no longer accepts: drop it and retry once
+            tokenProvider.invalidateAccessToken(token)
+            val fresh = tokenProvider.getSilentAccessToken()
+            if (!fresh.isNullOrBlank() && fresh != token) result = syncAllWith(fresh)
+        }
+        result.onFailure { err -> tokenProvider.markSyncFailed(err.message ?: "Google Drive sync failed.") }
+        return result
+    }
+
+    private fun Result<*>.isAuthFailure(): Boolean =
+        (exceptionOrNull() as? DriveApiException)?.statusCode == 401
+
+    private suspend fun syncAllWith(token: String): Result<Unit> {
         return runCatching {
             val aboutUser = remoteClient.getAboutUser(token)
             val currentUserEmail = aboutUser?.emailAddress?.trim()?.lowercase()
@@ -182,8 +197,6 @@ class DriveSyncEngine(
 
             onDataChanged()
             tokenProvider.markSyncSucceeded(System.currentTimeMillis())
-        }.onFailure { err ->
-            tokenProvider.markSyncFailed(err.message ?: "Google Drive sync failed.")
         }
     }
 
@@ -397,6 +410,7 @@ class DriveSyncEngine(
             pushLocalEntity(token, local, parentFolderId = parentFolderId, forceOverwrite = forceOverwrite)
             tokenProvider.markSyncSucceeded(System.currentTimeMillis())
         }.onFailure { err ->
+            if ((err as? DriveApiException)?.statusCode == 401) tokenProvider.invalidateAccessToken(token)
             tokenProvider.markSyncFailed(err.message ?: "Failed to sync note.")
         }
     }

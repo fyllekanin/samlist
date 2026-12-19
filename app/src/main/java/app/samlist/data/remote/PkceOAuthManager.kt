@@ -279,6 +279,10 @@ class CloudTokenRouter(
         CloudProvider.DROPBOX -> pkceAuth.getValidAccessToken()
     }
 
+    override suspend fun invalidateAccessToken(token: String) {
+        if (_activeProvider.value == CloudProvider.GOOGLE_DRIVE) googleAuth.invalidateAccessToken(token)
+    }
+
     override fun updateAccountIdentity(email: String?, displayName: String?) = when (_activeProvider.value) {
         CloudProvider.GOOGLE_DRIVE -> googleAuth.updateAccountIdentity(email, displayName)
         CloudProvider.DROPBOX -> pkceAuth.updateAccountIdentity(email, displayName)
