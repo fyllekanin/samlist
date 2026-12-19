@@ -35,6 +35,7 @@ export interface Translations {
   clearSearch: string;
   newListOrCollection: string;
   allYourLists: string;
+  openInFocus: string;
   boardHint: string;
   pin: string;
   unpin: string;
@@ -267,6 +268,7 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     clearSearch: 'Clear search',
     newListOrCollection: 'New list or collection',
     allYourLists: 'All your lists',
+    openInFocus: 'Open in Focus',
     boardHint: 'Click any list to focus, or tick items straight on the card.',
     pin: 'Pin',
     unpin: 'Unpin',
@@ -600,6 +602,7 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     clearSearch: 'Rensa sökning',
     newListOrCollection: 'Ny lista eller samling',
     allYourLists: 'Alla dina listor',
+    openInFocus: 'Öppna i fokusvy',
     boardHint: 'Klicka på en lista för fokusläge, eller bocka av direkt på kortet.',
     pin: 'Fäst',
     unpin: 'Lossa',

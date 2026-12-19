@@ -19,6 +19,7 @@ export const TRANSLATIONS: Translations = {
   clearSearch: 'Tyhjennä haku',
   newListOrCollection: 'Uusi lista tai kokoelma',
   allYourLists: 'Kaikki listasi',
+  openInFocus: 'Avaa Fokus-näkymässä',
   boardHint: 'Napsauta listaa keskittyäksesi tai ruksaa suoraan kortilla.',
   pin: 'Kiinnitä',
   unpin: 'Irrota',

@@ -19,6 +19,7 @@ export const TRANSLATIONS: Translations = {
   clearSearch: 'Zoekopdracht wissen',
   newListOrCollection: 'Nieuwe lijst of collectie',
   allYourLists: 'Al je lijsten',
+  openInFocus: 'Openen in Focus',
   boardHint: 'Klik op een lijst om te focussen, of vink items direct op de kaart af.',
   pin: 'Vastpinnen',
   unpin: 'Losmaken',

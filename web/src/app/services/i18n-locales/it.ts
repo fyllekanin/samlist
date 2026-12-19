@@ -19,6 +19,7 @@ export const TRANSLATIONS: Translations = {
   clearSearch: 'Cancella ricerca',
   newListOrCollection: 'Nuova lista o raccolta',
   allYourLists: 'Tutte le tue liste',
+  openInFocus: 'Apri in Focus',
   boardHint: 'Fai clic su una lista per metterla a fuoco, oppure spunta direttamente sulla scheda.',
   pin: 'Fissa',
   unpin: 'Sblocca',

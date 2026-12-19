@@ -1,4 +1,5 @@
 import { Component, DestroyRef, ElementRef, HostListener, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import {
@@ -28,12 +29,25 @@ import {
 import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../../utils/markdown.util';
 
 const DESKTOP_VIEW_KEY = 'samlist_desktop_view_v1';
+
+/**
+ * What the workspace shows, kept in each browser history entry so Back / Forward undo navigation inside the app:
+ * Focus/Board switch, opening a collection, a list opened from the board, and the mobile editor.
+ */
+interface NavSnapshot {
+  samlistNav: 1;
+  idx: number;
+  view: 'split' | 'board';
+  col: string | null;
+  boardNote: string | null;
+  mobileNote: string | null;
+}
 const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v1';
 
 @Component({
   selector: 'sl-workspace-page',
   standalone: true,
-  imports: [FormsModule, RouterLink, CloudConnectModalComponent, WorkspaceTopbarComponent, GlobalBannersComponent, LandingComponent],
+  imports: [FormsModule, NgTemplateOutlet, RouterLink, CloudConnectModalComponent, WorkspaceTopbarComponent, GlobalBannersComponent, LandingComponent],
   templateUrl: './workspace-page.component.html',
   styleUrl: './workspace-page.component.css',
 })
@@ -54,11 +68,14 @@ export class WorkspacePageComponent {
     localStorage.getItem(DESKTOP_VIEW_KEY) === 'board' ? 'board' : 'split'
   );
 
-  /** Focus / Board chosen by the user: remembered across visits (opening or creating a list still jumps to Focus). */
+  /** Focus / Board chosen by the user: remembered across visits, and Back switches it back. */
   chooseDesktopView(view: 'split' | 'board'): void {
-    this.desktopView.set(view);
-    localStorage.setItem(DESKTOP_VIEW_KEY, view);
+    if (view === this.desktopView() && !this.boardNoteId()) return;
+    this.navigate({ view, boardNote: null });
   }
+
+  /** The list opened from a board card: shown in a dialog over the board instead of switching to Focus */
+  readonly boardNoteId = signal<string | null>(null);
   readonly filterMode = signal<'all' | 'shared'>('all');
   readonly search = signal('');
   readonly selectedCollectionId = signal<string | null>(null);
@@ -109,7 +126,10 @@ export class WorkspacePageComponent {
   private readonly orderRevision = signal(0);
   private orderCounter = 0;
   private minOrder = 0;
-  private pushedMobileHistory = false;
+  private readonly initialView = this.desktopView();
+  /** Snapshots of the history entries made in this page load, by index, to tell whether Back is the way "up" */
+  private readonly navEntries: NavSnapshot[] = [];
+  private navIdx = 0;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private editOpTimer: ReturnType<typeof setTimeout> | null = null;
   private titleOpTimer: ReturnType<typeof setTimeout> | null = null;
@@ -162,12 +182,22 @@ export class WorkspacePageComponent {
     return id ? (this.store.collections().find((c) => c.id === id) ?? null) : null;
   });
 
+  /** Collections shown as folders at the top level (like the app's home): open one to see its lists */
+  readonly browseCollections = computed<NoteCollection[]>(() => {
+    if (this.selectedCollectionId()) return [];
+    const q = this.search().trim().toLowerCase();
+    return this.filteredCollections().filter((c) => !q || c.title.toLowerCase().includes(q));
+  });
+
   readonly visibleNotes = computed(() => {
     const q = this.search().trim().toLowerCase();
     const mode = this.filterMode();
     const colId = this.selectedCollectionId();
+    // At the top level a list inside a shown collection lives in that folder; a search looks everywhere
+    const folderIds = new Set(colId || q ? [] : this.filteredCollections().map((c) => c.id));
     return this.allActiveNotes().filter((n) => {
       if (colId && n.collectionId !== colId) return false;
+      if (n.collectionId && folderIds.has(n.collectionId)) return false;
       if (mode === 'shared' && !this.isSharedNote(n)) return false;
       if (!q) return true;
       return (
@@ -218,10 +248,23 @@ export class WorkspacePageComponent {
       }
       const isEditingSurfaceVisible = this.isMobileViewport()
         ? this.mobileEditorOpen()
-        : this.desktopView() === 'split';
+        : this.desktopView() === 'split' || Boolean(this.boardNoteId());
       const note = isEditingSurfaceVisible ? this.selectedNote() : null;
       this.store.editingNoteId.set(note?.id ?? null);
     });
+
+    // A list deleted (or moved away) while open on the board closes its dialog
+    effect(() => {
+      const id = this.boardNoteId();
+      if (id && !this.store.notes().some((n) => n.id === id)) untracked(() => this.closeBoardNote());
+    });
+
+    if (typeof window !== 'undefined') {
+      const existing = window.history.state as Partial<NavSnapshot> | null;
+      // After a reload the page starts at the top level; keep the entry's place in the history
+      if (existing?.samlistNav) this.navIdx = existing.idx ?? 0;
+      this.recordEntry('replace');
+    }
 
     this.destroyRef.onDestroy(() => {
       this.clearOpTimers();
@@ -237,19 +280,141 @@ export class WorkspacePageComponent {
     }
   }
 
-  @HostListener('window:popstate')
-  onWindowPopState(): void {
-    if (this.mobileEditorOpen()) {
-      this.pushedMobileHistory = false;
-      this.closeMobileEditor(true);
+  @HostListener('window:popstate', ['$event'])
+  onWindowPopState(event?: PopStateEvent): void {
+    const state = (event?.state ?? null) as Partial<NavSnapshot> | null;
+    // An entry made outside this model (first page load, OAuth / share-link redirects) is the plain start view
+    const snap: NavSnapshot = state?.samlistNav
+      ? (state as NavSnapshot)
+      : { samlistNav: 1, idx: 0, view: this.initialView, col: null, boardNote: null, mobileNote: null };
+    this.navIdx = snap.idx;
+    this.navEntries[snap.idx] = snap;
+    this.applySnapshot(snap);
+  }
+
+  private snapshot(): NavSnapshot {
+    return {
+      samlistNav: 1,
+      idx: this.navIdx,
+      view: this.desktopView(),
+      col: this.selectedCollectionId(),
+      boardNote: this.boardNoteId(),
+      mobileNote: this.mobileEditorOpen() ? this.selectedNoteId() : null,
+    };
+  }
+
+  private recordEntry(mode: 'push' | 'replace'): void {
+    if (typeof window === 'undefined') return;
+    if (mode === 'push') this.navIdx += 1;
+    const snap = this.snapshot();
+    this.navEntries[this.navIdx] = snap;
+    this.navEntries.length = this.navIdx + 1; // a new entry drops the old forward history
+    if (mode === 'push') window.history.pushState(snap, '');
+    else window.history.replaceState(snap, '');
+  }
+
+  /** Moves to a new view and records it, so Back returns to the current one */
+  private navigate(change: Partial<Omit<NavSnapshot, 'samlistNav' | 'idx'>>, mode: 'push' | 'replace' = 'push'): void {
+    this.applySnapshot({ ...this.snapshot(), ...change });
+    this.recordEntry(mode);
+  }
+
+  /**
+   * Goes "up" (out of a collection, closing a dialog or the mobile editor). When the previous entry is exactly that
+   * view, this is a plain Back, so the history doesn't fill with copies; otherwise a new entry is made.
+   */
+  private navigateUp(change: Partial<Omit<NavSnapshot, 'samlistNav' | 'idx'>>, fallback: 'push' | 'replace'): void {
+    const target = { ...this.snapshot(), ...change };
+    const prev = this.navEntries[this.navIdx - 1];
+    const same =
+      prev &&
+      prev.view === target.view &&
+      prev.col === target.col &&
+      prev.boardNote === target.boardNote &&
+      prev.mobileNote === target.mobileNote;
+    if (same && typeof window !== 'undefined') {
+      this.applySnapshot(target); // right away; the popstate that follows applies the same view
+      window.history.back();
+      return;
+    }
+    this.navigate(change, fallback);
+  }
+
+  private applySnapshot(snap: NavSnapshot): void {
+    const noteExists = (id: string | null) => Boolean(id && this.store.notes().some((n) => n.id === id));
+    if (snap.view !== this.desktopView()) {
+      this.desktopView.set(snap.view);
+      localStorage.setItem(DESKTOP_VIEW_KEY, snap.view);
+    }
+    const col = snap.col && this.store.collections().some((c) => c.id === snap.col) ? snap.col : null;
+    if (col !== this.selectedCollectionId()) {
+      this.editingRowId.set(null);
+      this.selectedCollectionId.set(col);
+    }
+    const boardNote = snap.view === 'board' && noteExists(snap.boardNote) ? snap.boardNote : null;
+    if (boardNote !== this.boardNoteId()) {
+      if (boardNote) this.openNote(boardNote);
+      else this.flushOpenNote();
+      this.boardNoteId.set(boardNote);
+    }
+    const mobileNote = noteExists(snap.mobileNote) ? snap.mobileNote : null;
+    if (mobileNote && (!this.mobileEditorOpen() || this.selectedNoteId() !== mobileNote)) {
+      this.selectedNoteId.set(mobileNote);
+      this.mobileEditorOpen.set(true);
+    } else if (!mobileNote && this.mobileEditorOpen()) {
+      this.flushOpenNote();
+      this.mobileEditorOpen.set(false);
     }
   }
 
+  private flushOpenNote(): void {
+    this.clearOpTimers();
+    const id = this.selectedNoteId();
+    if (id) void this.store.flushPendingNoteSave(id);
+  }
+
+  /** The logo goes home: out of any collection, dialog or open editor */
   onBrandClick(): void {
-    if (this.mobileEditorOpen()) {
-      this.closeMobileEditor(true);
-    }
-    this.selectedCollectionId.set(null);
+    if (!this.selectedCollectionId() && !this.boardNoteId() && !this.mobileEditorOpen()) return;
+    this.navigateUp({ col: null, boardNote: null, mobileNote: null }, 'push');
+  }
+
+  /** Opens a collection like a folder; Back returns to the previous view */
+  openCollection(colId: string): void {
+    if (this.selectedCollectionId() === colId) return;
+    this.search.set('');
+    // Switching straight between collections replaces the entry, so Back still leads out of them
+    this.navigate({ col: colId, boardNote: null }, this.selectedCollectionId() ? 'replace' : 'push');
+    const canvas = this.canvasScroll()?.nativeElement;
+    if (canvas && this.desktopView() === 'board') canvas.scrollTop = 0;
+  }
+
+  leaveCollection(): void {
+    if (!this.selectedCollectionId()) return;
+    this.navigateUp({ col: null, boardNote: null }, 'push');
+  }
+
+  openBoardNote(id: string): void {
+    this.navigate({ boardNote: id });
+  }
+
+  closeBoardNote(): void {
+    if (!this.boardNoteId()) return;
+    this.navigateUp({ boardNote: null }, 'replace');
+  }
+
+  collectionNotes(colId: string): Note[] {
+    return this.allActiveNotes().filter((n) => n.collectionId === colId);
+  }
+
+  listsCountLabel(n: number): string {
+    return n === 1 ? this.i18n.t().listsCountOne : this.i18n.t().listsCountMany(n);
+  }
+
+  /** The collection a list sits in, shown when the list appears outside it (search results) */
+  noteCollectionTitle(note: Note): string | null {
+    if (!note.collectionId || this.selectedCollectionId() === note.collectionId) return null;
+    return this.store.collections().find((c) => c.id === note.collectionId)?.title ?? null;
   }
 
   sidebarEmptyMessage(): string {
@@ -278,6 +443,8 @@ export class WorkspacePageComponent {
         this.showDocSettings.set(false);
       } else if (this.showFind()) {
         this.toggleFind();
+      } else if (this.boardNoteId()) {
+        this.closeBoardNote();
       } else if (this.mobileEditorOpen()) {
         this.closeMobileEditor();
       }
@@ -294,7 +461,9 @@ export class WorkspacePageComponent {
     }
 
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
-      const editorVisible = (this.isMobileViewport() ? this.mobileEditorOpen() : this.desktopView() === 'split') && Boolean(this.selectedNote());
+      const editorVisible =
+        (this.isMobileViewport() ? this.mobileEditorOpen() : this.desktopView() === 'split' || Boolean(this.boardNoteId())) &&
+        Boolean(this.selectedNote());
       if (editorVisible) {
         event.preventDefault();
         this.showFind.set(true);
@@ -367,7 +536,9 @@ export class WorkspacePageComponent {
     this.orderRevision.update((v) => v + 1);
     this.selectedNoteId.set(null);
     this.selectedCollectionId.set(null);
-    if (this.mobileEditorOpen()) this.closeMobileEditor();
+    this.boardNoteId.set(null);
+    this.mobileEditorOpen.set(false);
+    this.recordEntry('replace');
     this.store.disconnectDrive();
   }
 
@@ -405,10 +576,6 @@ export class WorkspacePageComponent {
     return active.slice(0, 3).join(' · ');
   }
 
-  toggleCollectionFilter(colId: string): void {
-    this.editingRowId.set(null);
-    this.selectedCollectionId.set(this.selectedCollectionId() === colId ? null : colId);
-  }
 
   renameCollection(col: NoteCollection): void {
     this.collectionDialogTitle.set(col.title);
@@ -428,14 +595,14 @@ export class WorkspacePageComponent {
       await this.store.createCollection(title);
       this.store.activeCollectionId.set(null);
       const created = this.store.collections().find((c) => !beforeIds.has(c.id));
-      if (created) this.selectedCollectionId.set(created.id);
+      if (created) this.openCollection(created.id);
     }
   }
 
   async deleteCollection(col: NoteCollection): Promise<void> {
     await this.store.deleteCollection(col);
     if (!this.store.collections().some((c) => c.id === col.id)) {
-      this.selectedCollectionId.set(null);
+      this.leaveCollection();
     }
   }
 
@@ -450,10 +617,7 @@ export class WorkspacePageComponent {
     this.selectedNoteId.set(id);
     if (isMobile) {
       this.mobileEditorOpen.set(true);
-      if (wasMobileClosed && !this.pushedMobileHistory && typeof window !== 'undefined') {
-        window.history.pushState({ samlistMobileEditor: id }, '');
-        this.pushedMobileHistory = true;
-      }
+      if (wasMobileClosed) this.recordEntry('push'); // phone Back closes the editor
     }
     this.showDocSettings.set(false);
     this.rawMode.set(false);
@@ -465,20 +629,26 @@ export class WorkspacePageComponent {
     if (canvas) canvas.scrollTop = 0;
   }
 
-  closeMobileEditor(fromPopState = false): void {
-    this.clearOpTimers();
-    const id = this.selectedNoteId();
-    if (id) void this.store.flushPendingNoteSave(id);
-    this.mobileEditorOpen.set(false);
-    if (!fromPopState && this.pushedMobileHistory && typeof window !== 'undefined') {
-      this.pushedMobileHistory = false;
-      window.history.back();
-    }
+  closeMobileEditor(): void {
+    if (!this.mobileEditorOpen()) return;
+    this.navigateUp({ mobileNote: null }, 'replace');
   }
 
+  /** From the board dialog: continue in Focus (Back returns to the board with the list open) */
   openInFocus(id: string): void {
+    this.navigate({ view: 'split', boardNote: null });
     this.openNote(id);
-    this.desktopView.set('split');
+  }
+
+  /** Types the note handed to the shared editor template (template contexts are untyped) */
+  asNote(note: unknown): Note {
+    return note as Note;
+  }
+
+  /** A list just made or duplicated: on the board it opens over the board, otherwise in the editor */
+  private showCreatedNote(id: string): void {
+    if (!this.isMobileViewport() && this.desktopView() === 'board') this.openBoardNote(id);
+    else this.openNote(id);
   }
 
   doneCount(note: Note): number {
@@ -1032,15 +1202,13 @@ export class WorkspacePageComponent {
         }
         if (this.search().trim()) this.search.set('');
         this.rankAtTop(created.id);
-        this.desktopView.set('split');
-        this.openNote(created.id);
+        this.showCreatedNote(created.id);
       }
     });
     const createdNow = this.store.notes().find((n) => !beforeIds.has(n.id));
     if (createdNow) {
       this.rankAtTop(createdNow.id);
-      this.desktopView.set('split');
-      this.openNote(createdNow.id);
+      this.showCreatedNote(createdNow.id);
     }
   }
 
@@ -1082,8 +1250,7 @@ export class WorkspacePageComponent {
       }
       if (this.search().trim()) this.search.set('');
       this.rankAtTop(created.id);
-      this.desktopView.set('split');
-      this.openNote(created.id);
+      this.showCreatedNote(created.id);
       setTimeout(() => this.docTitleInput()?.nativeElement.focus(), 30);
     }
   }

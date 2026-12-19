@@ -19,6 +19,7 @@ export const TRANSLATIONS: Translations = {
   clearSearch: 'Tøm søk',
   newListOrCollection: 'Ny liste eller samling',
   allYourLists: 'Alle listene dine',
+  openInFocus: 'Åpne i Fokus',
   boardHint: 'Klikk på en liste for fokus, eller kryss av rett på kortet.',
   pin: 'Fest',
   unpin: 'Løsne',

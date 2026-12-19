@@ -19,6 +19,7 @@ export const TRANSLATIONS: Translations = {
   clearSearch: 'Effacer la recherche',
   newListOrCollection: 'Nouvelle liste ou collection',
   allYourLists: 'Toutes vos listes',
+  openInFocus: 'Ouvrir en Focus',
   boardHint: 'Cliquez sur une liste pour la mettre en avant, ou cochez directement sur la carte.',
   pin: 'Épingler',
   unpin: 'Désépingler',
