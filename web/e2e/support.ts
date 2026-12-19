@@ -31,15 +31,20 @@ function acceptDialogs(page: Page): void {
 }
 
 export async function createChecklist(page: Page, title: string, items: string[]): Promise<void> {
+  await createList(page, 'checklist', title);
+  for (const item of items) await addItem(page, item);
+  await expect(page.getByTestId('list-item')).toHaveCount(items.length);
+}
+
+/** Creates an empty list of the given type and names it. */
+export async function createList(page: Page, type: 'checklist' | 'bullet' | 'text', title: string): Promise<void> {
   await page.getByTestId('new-list').click();
-  await page.getByTestId('new-checklist').click();
+  await page.getByTestId(`new-${type}`).click();
   const titleInput = page.getByTestId('list-title');
   // The editor switches to the new (untitled) list right after creating it; wait for that before typing
   await expect(titleInput).toHaveValue('');
   await expect(titleInput).toBeFocused();
   await titleInput.fill(title);
-  for (const item of items) await addItem(page, item);
-  await expect(page.getByTestId('list-item')).toHaveCount(items.length);
 }
 
 export async function addItem(page: Page, text: string): Promise<void> {

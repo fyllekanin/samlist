@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FakeDropbox } from './fakes/fake-dropbox';
-import { addItem, createChecklist, expectItems, openAsCloudUser, openAsGuest, type Person } from './support';
+import { addItem, createChecklist, createList, expectItems, openAsCloudUser, openAsGuest, type Person } from './support';
 
 const ownerCloud = () => new FakeDropbox({ displayName: 'Olivia Owner', email: 'olivia@example.test' });
 
@@ -380,13 +380,9 @@ test('deleting the shared collection stops it for the guest; the lists stay with
 
 test('bullet lists and plain text in a shared collection travel too', async ({ browser }) => {
   const { o, g } = await sharedTrip(browser);
-  await g.page.getByTestId('new-list').click();
-  await g.page.getByTestId('new-bullet').click();
-  await g.page.getByTestId('list-title').fill('Ideas');
+  await createList(g.page, 'bullet', 'Ideas');
   await addItem(g.page, 'Museum');
-  await g.page.getByTestId('new-list').click();
-  await g.page.getByTestId('new-text').click();
-  await g.page.getByTestId('list-title').fill('Notes');
+  await createList(g.page, 'text', 'Notes');
   await g.page.locator('textarea.nx-doc-textarea').fill('Check in at 3pm');
 
   await expect(async () => {
