@@ -8,11 +8,13 @@ import app.samlist.data.model.NoteCollection
 import app.samlist.data.model.NoteColor
 import app.samlist.data.model.NoteType
 import app.samlist.data.repository.NoteRepository
+import app.samlist.data.repository.CollectionLinkManager
 import app.samlist.ui.editor.ShareFeedback
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -20,7 +22,13 @@ data class CollectionDetailUiState(
     val collection: NoteCollection? = null,
     val notes: List<Note> = emptyList(),
     val isDriveConnected: Boolean = false,
-    val shareFeedback: ShareFeedback? = null
+    val shareFeedback: ShareFeedback? = null,
+    /** Share link of the collection (also for members, who may pass it on); null when none or stopped */
+    val linkUrl: String? = null,
+    /** You joined this collection by link (you can leave it, not stop it) */
+    val isJoinedByLink: Boolean = false,
+    /** The owner stopped sharing a collection you joined by link */
+    val linkStopped: Boolean = false
 )
 
 class CollectionDetailViewModel(
@@ -30,17 +38,26 @@ class CollectionDetailViewModel(
 
     private val shareFeedback = MutableStateFlow<ShareFeedback?>(null)
 
+    private val links = repository.collectionLinks
+    private val linkRecords = if (links != null) combine(links.owned, links.joined) { o, j -> o to j } else flowOf(null)
+
     val uiState: StateFlow<CollectionDetailUiState> = combine(
         repository.observeCollection(collectionId),
         repository.observeNotesInCollection(collectionId),
         repository.accountState,
-        shareFeedback
-    ) { collection, notes, account, feedback ->
+        shareFeedback,
+        linkRecords
+    ) { collection, notes, account, feedback, _ ->
+        val link = collection?.let { links?.linkFor(it.id, it.driveFolderId) }
+        val joined = link as? CollectionLinkManager.Link.Joined
         CollectionDetailUiState(
             collection = collection,
             notes = notes.filterNot { it.isArchived },
             isDriveConnected = account.isConnected,
-            shareFeedback = feedback
+            shareFeedback = feedback,
+            linkUrl = links?.linkUrl(link),
+            isJoinedByLink = joined != null,
+            linkStopped = joined?.record?.revoked == true
         )
     }.stateIn(
         scope = viewModelScope,
@@ -117,6 +134,39 @@ class CollectionDetailViewModel(
                 onSuccess = { ShareFeedback.Removed(email) },
                 onFailure = { err -> ShareFeedback.RemoveFailed(err.message.orEmpty()) }
             )
+        }
+    }
+
+    val linkBusy = MutableStateFlow(false)
+    val linkError = MutableStateFlow<String?>(null)
+
+    fun createLink(onCreated: (String) -> Unit = {}) {
+        val manager = links ?: return
+        linkBusy.value = true
+        linkError.value = null
+        viewModelScope.launch {
+            manager.createLink(collectionId)
+                .onSuccess(onCreated)
+                .onFailure { linkError.value = it.message }
+            linkBusy.value = false
+        }
+    }
+
+    fun stopLink() {
+        val manager = links ?: return
+        linkBusy.value = true
+        viewModelScope.launch {
+            runCatching { manager.stopSharing(collectionId) }
+            linkBusy.value = false
+        }
+    }
+
+    /** Leave a collection you joined by link (or clear one whose owner stopped sharing it) */
+    fun leaveLinkedCollection(onGone: () -> Unit) {
+        val manager = links ?: return
+        viewModelScope.launch {
+            runCatching { manager.leave(collectionId) }
+            if (repository.getCollection(collectionId) == null) onGone()
         }
     }
 

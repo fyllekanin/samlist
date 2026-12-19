@@ -7,6 +7,11 @@ export const APP_ROUTES: Routes = [
       import('./pages/workspace-page/workspace-page.component').then((m) => m.WorkspacePageComponent),
   },
   {
+    path: 'c/:roomId',
+    loadComponent: () =>
+      import('./pages/workspace-page/workspace-page.component').then((m) => m.WorkspacePageComponent),
+  },
+  {
     path: 's/:roomId',
     loadComponent: () =>
       import('./pages/workspace-page/workspace-page.component').then((m) => m.WorkspacePageComponent),

@@ -17,7 +17,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import app.samlist.data.model.NoteType
 import app.samlist.data.reminder.NotificationHelper
 import app.samlist.data.remote.CloudProvider
@@ -47,6 +50,17 @@ class MainActivity : AppCompatActivity() {
         }
 
         val app = application as SamlistApplication
+
+        // While the app is on screen: pick up others' changes to shared lists and collections (new lists in a shared
+        // collection, edits to lists that aren't open) right away and every 30 s, like the web app does
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    runCatching { app.noteRepository.syncAllShareLinks() }
+                    delay(FOREGROUND_SHARE_SYNC_MS)
+                }
+            }
+        }
 
         setContent {
             val scope = rememberCoroutineScope()
@@ -150,8 +164,9 @@ class MainActivity : AppCompatActivity() {
         if (intent == null) return
         val dataUri = intent.data
         if (intent.action == Intent.ACTION_VIEW && dataUri != null &&
-            ((dataUri.scheme == "https" && dataUri.host == "samlist.app" && dataUri.path?.startsWith("/s/") == true) ||
-                (dataUri.scheme == "app.samlist" && dataUri.host == "s"))
+            ((dataUri.scheme == "https" && dataUri.host == "samlist.app" &&
+                (dataUri.path?.startsWith("/s/") == true || dataUri.path?.startsWith("/c/") == true)) ||
+                (dataUri.scheme == "app.samlist" && (dataUri.host == "s" || dataUri.host == "c")))
         ) {
             val rawLink = dataUri.toString()
             setIntent(Intent(this, MainActivity::class.java))
@@ -229,5 +244,6 @@ class MainActivity : AppCompatActivity() {
         const val ACTION_NEW_CHECKLIST = "app.samlist.ACTION_NEW_CHECKLIST"
         const val ACTION_NEW_NOTE = "app.samlist.ACTION_NEW_NOTE"
         const val ACTION_OPEN_GROCERY = "app.samlist.ACTION_OPEN_GROCERY"
+        private const val FOREGROUND_SHARE_SYNC_MS = 30_000L
     }
 }

@@ -267,8 +267,6 @@
     <string name="collection_empty_screen_body">Tik op + Nieuwe lijst om checklists, opsommingen of notities aan deze collectie toe te voegen.</string>
     <string name="action_new_list">Nieuwe lijst</string>
     <string name="collection_share_sheet_title">Hele collectie delen</string>
-    <string name="collection_share_banner">Alle lijsten in deze collectie worden automatisch gedeeld met iedereen die toegang heeft.</string>
-    <string name="collection_share_drive_not_connected">Koppel Google Drive op het startscherm om deze collectiemap live te delen. E-mailadressen die je hier toevoegt worden automatisch gedeeld zodra je bent gekoppeld.</string>
     <string name="collection_only_you">Alleen jij hebt toegang tot deze collectie.</string>
     <string name="collection_menu_rename">Collectie hernoemen</string>
     <string name="collection_menu_delete">Collectie verwijderen</string>
@@ -382,7 +380,7 @@
     <string name="editor_archived_banner">Deze notitie is gearchiveerd.</string>
     <string name="editor_apply_raw_mode">Toepassen &amp; ruwe modus sluiten</string>
     <string name="confirm_delete_title">Deze notitie verwijderen?</string>
-    <string name="confirm_delete_note_body">Hiermee wordt de notitie permanent uit Samlist verwijderd en gaat het bestand in Google Drive naar de prullenbak.</string>
+    <string name="confirm_delete_note_body">De lijst wordt uit Samlist verwijderd. Staat hij in je cloud, dan gaat het bestand daar naar de prullenbak.</string>
     <string name="confirm_delete_collection_title">Deze collectie verwijderen?</string>
     <string name="confirm_delete_collection_body">De collectiemap wordt verwijderd, maar de lijsten erin blijven bewaard als losse lijsten.</string>
 
@@ -426,4 +424,15 @@
     <string name="guest_joined_local_only">Deze lijst is alleen op dit apparaat opgeslagen. Koppel een cloud om hem op al je apparaten te hebben.</string>
     <string name="join_shared_link_joined">Je doet nu mee aan ‘%1$s’. Wijzigingen worden gesynchroniseerd met iedereen die de link heeft.</string>
     <string name="cd_in_collection">In collectie</string>
+    <string name="collection_link_joined">Je doet mee aan ‘%1$s’. Lijsten die iemand hier toevoegt, ziet iedereen.</string>
+    <string name="collection_link_desc">Iedereen met de link kan elke lijst in deze collectie bekijken en bewerken, ook lijsten die later worden toegevoegd — met Google Drive, Dropbox of helemaal zonder account. End-to-end versleuteld.</string>
+    <string name="collection_link_confirm_stop">Stoppen met delen van deze collectie? Iedereen houdt alleen-lezen kopieën van jouw lijsten, en lijsten van anderen blijven bij hen.</string>
+    <string name="collection_leave">Collectie verlaten</string>
+    <string name="collection_leave_confirm">‘%1$s’ verlaten? Lijsten die anderen deelden, verdwijnen hier. Je eigen lijsten blijven bij jou, maar worden niet meer gedeeld.</string>
+    <string name="collection_link_stopped">%1$s deelt deze collectie niet meer. Lijsten van anderen zijn nu alleen-lezen kopieën.</string>
+    <string name="collection_remove">Verwijderen</string>
+    <string name="collection_members_hint">Iedereen in deze collectie ziet elke lijst erin, ook lijsten die iemand later toevoegt.</string>
+    <string name="share_migrate_note">Gedeeld per e-mail, dat niet ieders app bereikt. Stap over op een link die voor iedereen werkt en stuur hem naar de mensen hieronder.</string>
+    <string name="share_migrate_action">Overstappen op link en versturen</string>
+    <string name="confirm_remove_from_shared_collection">‘%1$s’ voor iedereen uit ‘%2$s’ verwijderen? Hij blijft bij degene die hem maakte.</string>
 </resources>

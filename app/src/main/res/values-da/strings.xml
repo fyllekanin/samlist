@@ -267,8 +267,6 @@
     <string name="collection_empty_screen_body">Tryk på + Ny liste for at tilføje tjeklister, punktlister eller noter i denne samling.</string>
     <string name="action_new_list">Ny liste</string>
     <string name="collection_share_sheet_title">Del hele samlingen</string>
-    <string name="collection_share_banner">Alle lister i denne samling deles automatisk med alle, der har adgang.</string>
-    <string name="collection_share_drive_not_connected">Forbind Google Drive på startskærmen for at dele denne samlingsmappe live. E-mails tilføjet her deles automatisk, når du forbinder.</string>
     <string name="collection_only_you">Kun du har adgang til denne samling.</string>
     <string name="collection_menu_rename">Omdøb samling</string>
     <string name="collection_menu_delete">Slet samling</string>
@@ -382,7 +380,7 @@
     <string name="editor_archived_banner">Denne note er arkiveret.</string>
     <string name="editor_apply_raw_mode">Anvend &amp; afslut rå tilstand</string>
     <string name="confirm_delete_title">Slet denne note?</string>
-    <string name="confirm_delete_note_body">Dette fjerner noten permanent fra Samlist og flytter Google Drive-filen til papirkurven.</string>
+    <string name="confirm_delete_note_body">Listen fjernes fra Samlist. Hvis den er gemt i din sky, flyttes filen til papirkurven der.</string>
     <string name="confirm_delete_collection_title">Slet denne samling?</string>
     <string name="confirm_delete_collection_body">Samlingsmappen fjernes, og listerne indeni beholdes som selvstændige lister.</string>
 
@@ -426,4 +424,15 @@
     <string name="guest_joined_local_only">Denne liste er kun gemt på denne enhed. Forbind en sky for at have den på alle dine enheder.</string>
     <string name="join_shared_link_joined">Du er nu med i “%1$s”. Ændringer synkroniseres med alle, der har linket.</string>
     <string name="cd_in_collection">I samling</string>
+    <string name="collection_link_joined">Du er med i “%1$s”. Lister som nogen tilføjer her, vises for alle.</string>
+    <string name="collection_link_desc">Alle med linket kan se og redigere alle lister i samlingen, også lister der tilføjes senere — med Google Drive, Dropbox eller helt uden konto. End-to-end-krypteret.</string>
+    <string name="collection_link_confirm_stop">Stop med at dele samlingen? Alle beholder skrivebeskyttede kopier af dine lister, og lister andre har tilføjet, bliver hos dem.</string>
+    <string name="collection_leave">Forlad samlingen</string>
+    <string name="collection_leave_confirm">Forlad “%1$s”? Lister andre har delt, forsvinder herfra. Dine egne lister bliver hos dig, men deles ikke længere.</string>
+    <string name="collection_link_stopped">%1$s er holdt op med at dele samlingen. Lister fra andre er nu skrivebeskyttede kopier.</string>
+    <string name="collection_remove">Fjern</string>
+    <string name="collection_members_hint">Alle i samlingen ser alle lister i den, også lister som nogen tilføjer senere.</string>
+    <string name="share_migrate_note">Delt via e-mail, som ikke når alles app. Skift til et link, der virker for alle, og send det til personerne nedenfor.</string>
+    <string name="share_migrate_action">Skift til link og send det</string>
+    <string name="confirm_remove_from_shared_collection">Fjern “%1$s” fra “%2$s” for alle? Den bliver hos den, der lavede den.</string>
 </resources>

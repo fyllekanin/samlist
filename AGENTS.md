@@ -79,7 +79,8 @@ cd sync && npm run typecheck           # Worker type check
   "Connect Cloud" chooser `cloud-connect-modal` (opened via the page's `cloudModalOpen`). Wrapper-only children use
   `:host { display: contents; }` so the page layout is unchanged; component styles are scoped, so a child's CSS lives
   with the child. The editor still lives in the page: it shares ordering, toasts, undo and edit timers with the feed.
-- `components/share-modal/` — share by email (native provider sharing) + universal share link.
+- `components/share-modal/` — share by link (the only way to share since Dec 2026). Lists shared by email in older
+  versions still list their people (owners can remove them) plus a "switch to a link" card.
 - i18n: `services/i18n.service.ts` (interface + en/sv) + `i18n-locales/*.ts` (other 8 languages). Add every new string as a key in all 10; don't use inline `i18n.lang() === 'sv' ? … : …` (only `seo.service.ts` does, on purpose). Android: `res/values*/strings.xml`, same 10 languages.
 - **Service worker** (production builds only, `web/ngsw-config.json`, registered in `main.ts`): caches the app shell so
   samlist.app opens offline; never caches cloud/relay traffic (cross-origin). New deploys download in the background and
@@ -157,8 +158,8 @@ Goal: unify the Google Drive + Dropbox journey — a Drive user and a Dropbox us
   `shareContentChanged` once the user pauses.
 - **Live updates**: Web `ShareLinkService.watchShareRoom`; Android `ShareRoomWatcher` (opened by `EditorViewModel` while a share-linked list is
   open, 15 s poll fallback while the socket is down); both reuse the PUT `clientId` so the relay doesn't echo our own saves.
-  Lists that are not open: Web re-syncs all share links every 30 s while the tab is visible and on tab focus; Android via
-  WorkManager (15 min) and on app open.
+  Lists that are not open: Web re-syncs all share links every 30 s while the tab is visible and on tab focus; Android every
+  30 s while the app is on screen (`MainActivity`), and via WorkManager (15 min) in the background.
 - **Link records across the user's devices**: `/Samlist/.samlist-share-links.json` in the connected cloud (Drive: tagged `samlist_sidecar`, never
   `samlist_app`; Dropbox: not `.md`, so never listed as a note). Keyed by roomId; owned lists are matched to local notes by `driveFileId`
   (local note ids differ per platform). Deletions travel as tombstones (`removed`, pruned after 180 days). Format/merge: Web
@@ -168,6 +169,41 @@ Goal: unify the Google Drive + Dropbox journey — a Drive user and a Dropbox us
 - Android `DriveSyncWorker` (background) also runs share-record + share-link sync after a successful cloud sync.
 - Share sync is serialized **per list** on both platforms (Web: promise chain per note; Android: one `Mutex` per note,
   `syncAllShareLinks` runs up to 4 lists at a time).
+
+## Collection links (Dec 2026)
+
+Why: with the `drive.file` scope a user never sees files another person's app created, even inside a folder they own
+(a partner's new list in a Drive-shared collection stays invisible). Collection links route a whole collection through
+the relay instead, for any mix of Drive, Dropbox and no-cloud people.
+
+- Link `https://samlist.app/c/<roomId>#<key>`: same relay rooms as list links, no worker change. The room's snapshot
+  `rawMarkdown` is the collection's **index**: `<!-- samlist:collection-link v1 -->` + JSON `{v, color, folderId, ownerName,
+  lists:[{roomId, key, fileId, addedAt}], removed:{roomId: ts}}`. Every list in it has its own list link; opening the
+  collection link joins them all (quietly, into the collection) and lists added later by anyone.
+- Format/merge: Web `utils/collection-links.util.ts` ⇄ Android `data/remote/CollectionLinks.kt` (must stay identical; cases
+  in `web/scripts/collection-links.parity.cases.json`, run by `parity.spec.ts` and `CollectionLinksTest`). Sync logic:
+  Web `services/store/collection-links.feature.ts` ⇄ Android `data/repository/CollectionLinkManager.kt`.
+- Sync per collection: this device's entries (its joined lists + its own lists, which get a list link quietly and are
+  remembered in `createdLists`) are merged with the relay's; a list that was in the collection at the last sync (base,
+  device-local) and no longer is here becomes a tombstone in `removed` = taken out for everyone. Removing a joined list
+  inside a linked collection therefore removes it for everyone; your own list taken out by someone else moves out of
+  the collection (and its link stops if the collection created it).
+- Each member keeps an ordinary local collection: the owner's own; a guest's `clink_<roomId>` (a folder in their own
+  cloud when connected), or the collection they already have by email share (matched by `manifest.folderId`). Lists the
+  member already has as a cloud file (shared by email) are skipped by `fileId`. Collections are matched to link records
+  by cloud folder first, then id (ids differ per device; on Web, Dropbox collection ids change once uploaded).
+- Records: `/Samlist/.samlist-collection-links.json` (separate from the list-link records so older app versions never
+  treat a collection room as a list). Owned `{roomId, key, ownerToken, folderId, collectionId, createdLists, changedAt}`,
+  joined adds `revoked`. Web `samlist_*_collection_link*` localStorage keys, Android prefs `samlist_collection_links`.
+- Stop sharing (owner) revokes the room and every list link the collection created; members see "X stopped sharing" with
+  read-only copies and a Remove button, and stop their own lists' links too. Leave (member) first takes the member's own
+  lists out of the index (so nobody keeps a stale copy), then drops others' lists; their own lists stay, no longer shared.
+  Opening the link again after leaving rejoins fully (clears this device's "left" tombstones for its lists).
+  Members can copy the link (anyone with it can edit anyway) but not stop it.
+- A list deleted during its undo window still counts as present, and stays in the base, so it is taken out for everyone
+  once the window is over (`applyManifest` keeps it in the base on both platforms).
+- **Links only**: email sharing and the Drive import picker were removed (Dec 2026). With `drive.file`, email shares
+  broke as soon as a folder held someone else's file. Old `sharedWith` data is still read and shown.
 
 ## Conventions / gotchas
 - Keep Web and Android behaviour in parity; features usually land in both in one commit.

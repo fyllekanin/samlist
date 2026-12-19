@@ -267,8 +267,6 @@
     <string name="collection_empty_screen_body">Napauta + Uusi lista lisätäksesi tarkistuslistoja, luettelolistoja tai muistiinpanoja tähän kokoelmaan.</string>
     <string name="action_new_list">Uusi lista</string>
     <string name="collection_share_sheet_title">Jaa koko kokoelma</string>
-    <string name="collection_share_banner">Kaikki tämän kokoelman listat jaetaan automaattisesti kaikille, joilla on pääsy.</string>
-    <string name="collection_share_drive_not_connected">Yhdistä Google Drive aloitusnäytöstä jakaaksesi tämän kokoelmakansion reaaliajassa. Tähän lisätyt sähköpostit jaetaan automaattisesti, kun yhteys on muodostettu.</string>
     <string name="collection_only_you">Vain sinulla on pääsy tähän kokoelmaan.</string>
     <string name="collection_menu_rename">Nimeä kokoelma uudelleen</string>
     <string name="collection_menu_delete">Poista kokoelma</string>
@@ -382,7 +380,7 @@
     <string name="editor_archived_banner">Tämä muistiinpano on arkistoitu.</string>
     <string name="editor_apply_raw_mode">Ota käyttöön &amp; poistu raakatilasta</string>
     <string name="confirm_delete_title">Poistetaanko tämä muistiinpano?</string>
-    <string name="confirm_delete_note_body">Tämä poistaa muistiinpanon pysyvästi Samlistista ja siirtää sen Google Drive -tiedoston roskakoriin.</string>
+    <string name="confirm_delete_note_body">Lista poistetaan Samlistista. Jos se on tallennettu pilveesi, sen tiedosto siirretään siellä roskakoriin.</string>
     <string name="confirm_delete_collection_title">Poistetaanko tämä kokoelma?</string>
     <string name="confirm_delete_collection_body">Kokoelmakansio poistetaan, ja sen sisällä olevat listat säilytetään erillisinä listoina.</string>
 
@@ -426,4 +424,15 @@
     <string name="guest_joined_local_only">Tämä lista on tallennettu vain tälle laitteelle. Yhdistä pilvi, niin se on kaikilla laitteillasi.</string>
     <string name="join_shared_link_joined">Liityit listaan ”%1$s”. Muutokset synkronoituvat kaikille, joilla on linkki.</string>
     <string name="cd_in_collection">Kokoelmassa</string>
+    <string name="collection_link_joined">Liityit kokoelmaan ”%1$s”. Kaikki näkevät listat, joita joku lisää tänne.</string>
+    <string name="collection_link_desc">Kaikki, joilla on linkki, voivat nähdä ja muokata kokoelman jokaista listaa, myös myöhemmin lisättyjä — Google Drivella, Dropboxilla tai ilman tiliä. Päästä päähän salattu.</string>
+    <string name="collection_link_confirm_stop">Lopetetaanko kokoelman jakaminen? Kaikki säilyttävät listoistasi vain luku -kopiot, ja muiden lisäämät listat jäävät heille.</string>
+    <string name="collection_leave">Poistu kokoelmasta</string>
+    <string name="collection_leave_confirm">Poistutaanko kokoelmasta ”%1$s”? Muiden jakamat listat poistuvat täältä. Omat listasi jäävät sinulle, mutta niitä ei enää jaeta.</string>
+    <string name="collection_link_stopped">%1$s lopetti tämän kokoelman jakamisen. Muiden listat ovat nyt vain luku -kopioita.</string>
+    <string name="collection_remove">Poista</string>
+    <string name="collection_members_hint">Kaikki kokoelmassa näkevät sen jokaisen listan, myös listat, jotka joku lisää myöhemmin.</string>
+    <string name="share_migrate_note">Jaettu sähköpostilla, mikä ei tavoita kaikkien sovellusta. Vaihda linkkiin, joka toimii kaikille, ja lähetä se alla oleville henkilöille.</string>
+    <string name="share_migrate_action">Vaihda linkkiin ja lähetä</string>
+    <string name="confirm_remove_from_shared_collection">Poistetaanko ”%1$s” kokoelmasta ”%2$s” kaikilta? Se jää tekijälleen.</string>
 </resources>

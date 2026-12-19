@@ -92,6 +92,21 @@ export interface Translations {
   guestJoinedLocalOnly: string;
   dismiss: string;
   invalidShareLink: string;
+  you: string;
+  untitledCollection: string;
+  sharedCollectionGone: string;
+  collectionShareLinkDesc: string;
+  collectionMembersHint: string;
+  confirmStopSharingCollection: string;
+  joinedSharedCollection: (title: string) => string;
+  leaveCollection: string;
+  confirmLeaveCollection: (title: string) => string;
+  collectionStoppedBanner: (name: string) => string;
+  removeCollection: string;
+  ownerFallbackName: string;
+  shareMigrateNote: string;
+  shareMigrateAction: string;
+  confirmRemoveFromSharedCollection: (title: string, collection: string) => string;
   sharedListGone: string;
   cloudSessionExpired: (provider: string) => string;
   cloudUnreachable: (provider: string) => string;
@@ -325,6 +340,21 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     guestJoinedLocalOnly: 'This list is only saved in this browser. Connect a cloud to keep it on all your devices.',
     dismiss: 'Dismiss',
     invalidShareLink: 'Invalid share link. Make sure the full link (including #…) was copied.',
+    you: "You",
+    untitledCollection: "Untitled collection",
+    sharedCollectionGone: "This shared collection is no longer available, or the owner stopped sharing it.",
+    collectionShareLinkDesc: "Anyone with the link can view and edit every list in this collection, including lists added later — with Google Drive, Dropbox or no account at all. End-to-end encrypted.",
+    collectionMembersHint: "Everyone in this collection sees every list in it, including lists anyone adds later.",
+    confirmStopSharingCollection: "Stop sharing this collection? Everyone keeps read-only copies of your lists, and lists others added stay with them.",
+    joinedSharedCollection: (title) => `You joined “${title}”. Lists anyone adds here show up for everyone.`,
+    leaveCollection: "Leave collection",
+    confirmLeaveCollection: (title) => `Leave “${title}”? Lists others shared go away from here. Your own lists stay with you, no longer shared.`,
+    collectionStoppedBanner: (name) => `${name} stopped sharing this collection. Lists from others are read-only copies now.`,
+    removeCollection: "Remove",
+    ownerFallbackName: 'The owner',
+    shareMigrateNote: "Shared by email, which doesn’t reach everyone’s app. Switch to a link that works for everyone and send it to the people below.",
+    shareMigrateAction: "Switch to a link and send it",
+    confirmRemoveFromSharedCollection: (title, collection) => `Remove “${title}” from “${collection}” for everyone? It stays with the person who made it.`,
     sharedListGone: 'This shared list is no longer available, or the owner stopped sharing it.',
     cloudSessionExpired: (provider) => `Your ${provider} session expired. Connect again to keep syncing.`,
     cloudUnreachable: (provider) => `Could not reach ${provider} — check your internet connection.`,
@@ -503,7 +533,7 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     privacySections: [
       {
         heading: '1. Serverless by Design (No Developer Database)',
-        body: 'Samlist ("we", "the app") is a client-side application for Web (samlist.app) and Android (app.samlist). We do not operate a user database, analytics tracker, or ad network, and we never store, sell, or inspect your list contents. An optional ephemeral WebSocket relay (sync.samlist.app) relays active presence ("viewing/editing") and client-side AES-256-GCM end-to-end encrypted live edits in memory (keeping up to 30 encrypted ops for up to 5 minutes in RAM for reconnect catch-up) — zero plaintext list contents or Google tokens are ever readable or persisted on Cloudflare.',
+        body: 'Samlist ("we", "the app") is a client-side application for Web (samlist.app) and Android (app.samlist). We do not operate a user database, analytics tracker, or ad network, and we never store, sell, or inspect your list contents. An optional ephemeral WebSocket relay (sync.samlist.app) relays active presence ("viewing/editing") and client-side AES-256-GCM end-to-end encrypted live edits in memory (keeping up to 30 encrypted ops for up to 5 minutes in RAM for reconnect catch-up) — zero plaintext list contents or Google tokens are ever readable or persisted on Cloudflare. Shared lists and collections are kept on the relay only as encrypted snapshots it cannot read: the key is part of the link and never reaches the server. A snapshot is deleted when sharing stops, or after 30 days without use.',
       },
       {
         heading: '2. Google Drive Data Usage & Limited Use Compliance',
@@ -539,7 +569,7 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
       },
       {
         heading: '3. Shared Lists & Collaborators',
-        body: 'When you share a list or collection with another email address, Samlist applies standard Google Drive sharing permissions on your behalf. You are responsible for managing who you grant access to.',
+        body: 'Lists and collections are shared with a link. Anyone who has the link can view and edit what it shares, so only send it to people you trust; you can stop sharing at any time. People you shared with by email in earlier versions keep that access until you remove them.',
       },
       {
         heading: '4. No Warranty',
@@ -659,6 +689,21 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     guestJoinedLocalOnly: 'Den här listan sparas bara i den här webbläsaren. Anslut ett moln för att ha den på alla dina enheter.',
     dismiss: 'Stäng',
     invalidShareLink: 'Ogiltig delningslänk. Kontrollera att hela länken (inklusive #…) följde med.',
+    you: "Du",
+    untitledCollection: "Namnlös samling",
+    sharedCollectionGone: "Den här delade samlingen finns inte längre, eller så har ägaren slutat dela den.",
+    collectionShareLinkDesc: "Alla med länken kan se och redigera alla listor i samlingen, även listor som läggs till senare — med Google Drive, Dropbox eller helt utan konto. Krypterad ände-till-ände.",
+    collectionMembersHint: "Alla i samlingen ser alla listor i den, även listor som någon lägger till senare.",
+    confirmStopSharingCollection: "Sluta dela samlingen? Alla behåller skrivskyddade kopior av dina listor, och listor som andra lagt till stannar hos dem.",
+    joinedSharedCollection: (title) => `Du gick med i ”${title}”. Listor som någon lägger till här syns för alla.`,
+    leaveCollection: "Lämna samlingen",
+    confirmLeaveCollection: (title) => `Lämna ”${title}”? Listor som andra delat försvinner härifrån. Dina egna listor stannar hos dig, men delas inte längre.`,
+    collectionStoppedBanner: (name) => `${name} slutade dela samlingen. Listor från andra är nu skrivskyddade kopior.`,
+    removeCollection: "Ta bort",
+    ownerFallbackName: 'Ägaren',
+    shareMigrateNote: "Delad via e-post, som inte når allas app. Byt till en länk som fungerar för alla och skicka den till personerna nedan.",
+    shareMigrateAction: "Byt till länk och skicka",
+    confirmRemoveFromSharedCollection: (title, collection) => `Ta bort ”${title}” från ”${collection}” för alla? Den finns kvar hos den som skapade den.`,
     sharedListGone: 'Den här delade listan finns inte längre, eller så har ägaren slutat dela den.',
     cloudSessionExpired: (provider) => `Sessionen för ${provider} gick ut. Anslut igen för att fortsätta synka.`,
     cloudUnreachable: (provider) => `Kunde inte nå ${provider} — kontrollera internetuppkopplingen.`,
@@ -838,7 +883,7 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     privacySections: [
       {
         heading: '1. Serverlös arkitektur (ingen användardatabas)',
-        body: 'Samlist är en klientapplikation för webb (samlist.app) och Android (app.samlist). Vi driver ingen databas, spårning eller annonsering och lagrar, säljer eller läser aldrig innehållet i dina listor. En valfri tillfällig WebSocket-relätjänst (sync.samlist.app) skickar närvarosignaler ("tittar/redigerar") och klientkrypterade (AES-256-GCM) live-ändringar i arbetsminnet (högst 30 krypterade ändringar i max 5 minuter i RAM för återanslutning) — ingen klartext eller Google-token kan någonsin läsas eller sparas permanent hos Cloudflare.',
+        body: 'Samlist är en klientapplikation för webb (samlist.app) och Android (app.samlist). Vi driver ingen databas, spårning eller annonsering och lagrar, säljer eller läser aldrig innehållet i dina listor. En valfri tillfällig WebSocket-relätjänst (sync.samlist.app) skickar närvarosignaler ("tittar/redigerar") och klientkrypterade (AES-256-GCM) live-ändringar i arbetsminnet (högst 30 krypterade ändringar i max 5 minuter i RAM för återanslutning) — ingen klartext eller Google-token kan någonsin läsas eller sparas permanent hos Cloudflare. Delade listor och samlingar sparas på reläet bara som krypterade ögonblicksbilder som det inte kan läsa: nyckeln är en del av länken och når aldrig servern. En ögonblicksbild raderas när delningen stoppas, eller efter 30 dagar utan användning.',
       },
       {
         heading: '2. Användning av Google Drive-data (Limited Use)',
@@ -874,7 +919,7 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
       },
       {
         heading: '3. Delade listor och samarbetspartners',
-        body: 'När du delar en lista eller samling med en e-postadress sätter Samlist vanliga delningsbehörigheter i Google Drive på ditt uppdrag. Du ansvarar själv för vilka personer du ger åtkomst.',
+        body: 'Listor och samlingar delas med en länk. Alla som har länken kan se och redigera det den delar, så skicka den bara till personer du litar på; du kan sluta dela när som helst. Personer du delade med via e-post i tidigare versioner behåller den åtkomsten tills du tar bort dem.',
       },
       {
         heading: '4. Ingen garanti',

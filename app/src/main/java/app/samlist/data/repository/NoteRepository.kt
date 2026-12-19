@@ -34,6 +34,7 @@ import app.samlist.data.remote.ShareFetchResult
 import app.samlist.data.remote.ShareJoinException
 import app.samlist.data.remote.ShareLinkClient
 import app.samlist.data.remote.ShareLinkRecords
+import app.samlist.data.remote.CollectionLinkStore
 import app.samlist.data.remote.SharePushResult
 import app.samlist.data.remote.ShareRoomWatcher
 import app.samlist.data.remote.ShareSnapshotPayload
@@ -69,6 +70,7 @@ class NoteRepository(
     private val reminderScheduler: ReminderScheduler = NoOpReminderScheduler,
     private val geofenceController: GeofenceSyncController = NoOpGeofenceSyncController,
     private val shareLinkClient: ShareLinkClient? = null,
+    collectionLinkStore: CollectionLinkStore? = null,
     private val onLocalChangeTriggerSync: () -> Unit = {},
     private val onNotesChanged: () -> Unit = {},
     /** Someone else's change arrived through a share link (previous → updated), e.g. for change notifications. */
@@ -77,6 +79,27 @@ class NoteRepository(
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val widgetToggleMutex = Mutex()
     private val deletedCollectionChildren = mutableMapOf<String, List<String>>()
+
+    /** Collections shared by link (null in tests / without share-link support) */
+    val collectionLinks: CollectionLinkManager? =
+        if (collectionLinkStore != null && shareLinkClient != null && collectionDao != null) {
+            CollectionLinkManager(this, collectionLinkStore, shareLinkClient, noteDao, collectionDao, driveSyncGateway, repoScope)
+        } else {
+            null
+        }
+
+    internal fun notifyChanged() = onNotesChanged()
+
+    internal fun triggerSync() = triggerBackgroundSyncIfConnected()
+
+    /** A list with a share link deleted moments ago (its undo window still open) */
+    internal fun isDeletePending(noteId: String): Boolean =
+        recentlyDeletedAt[noteId]?.let { System.currentTimeMillis() - it < ORPHAN_LINK_GRACE_MS } == true
+
+    /** Whether this device has loaded the connected cloud at least once */
+    internal suspend fun hasCloudData(): Boolean =
+        collectionDao?.getAllSnapshot()?.any { !it.driveFolderId.isNullOrBlank() } == true ||
+            noteDao.getAllNotesSnapshot().any { !it.driveFileId.isNullOrBlank() }
 
     fun launchNonCancellable(block: suspend () -> Unit) {
         repoScope.launch {
@@ -174,6 +197,7 @@ class NoteRepository(
             )
         )
         triggerBackgroundSyncIfConnected()
+        collectionLinks?.scheduleSync()
     }
 
     suspend fun updateCollectionColor(collectionId: String, color: NoteColor) {
@@ -187,6 +211,7 @@ class NoteRepository(
             )
         )
         triggerBackgroundSyncIfConnected()
+        collectionLinks?.scheduleSync()
     }
 
     suspend fun toggleCollectionPin(collectionId: String) {
@@ -284,6 +309,8 @@ class NoteRepository(
         val dao = collectionDao ?: return null
         val existing = dao.getById(collectionId) ?: return null
         val snapshot = existing.toDomain()
+        // A collection you share by link: stop the link (its lists stay yours)
+        if (collectionLinks?.linkFor(existing) is CollectionLinkManager.Link.Owner) collectionLinks.stopSharing(collectionId)
 
         // Detach child notes to standalone AND move them out of the Drive folder BEFORE trashing
         // so Google Drive does not trash every list inside the collection
@@ -372,6 +399,7 @@ class NoteRepository(
                 previousCollectionId = previousCollectionId
             )
         }
+        collectionLinks?.scheduleSync()
         triggerBackgroundSyncIfConnected()
     }
 
@@ -541,7 +569,11 @@ class NoteRepository(
         } else {
             parentCollection?.sharedWith.orEmpty()
         }
+        val parentEntity = collectionId?.let { collectionDao?.getById(it) }
+        val inLinkedCollection = collectionLinks?.linkFor(parentEntity) != null
         val direction = when {
+            // Your own list in a collection shared by link: you share it with everyone in it
+            inLinkedCollection -> ShareDirection.SHARED_BY_ME
             parentCollection != null -> parentCollection.shareDirection
             effectiveSharedWith.isNotEmpty() -> ShareDirection.SHARED_BY_ME
             else -> ShareDirection.PERSONAL
@@ -557,13 +589,14 @@ class NoteRepository(
             locationAlertEnabled = category != NoteCategory.NONE,
             isPinned = false,
             shareDirection = direction.name,
-            ownerName = parentCollection?.ownerName ?: "You",
+            ownerName = if (inLinkedCollection) "You" else parentCollection?.ownerName ?: "You",
             sharedWithCsv = effectiveSharedWith.joinToString(","),
             syncStatus = if (driveSyncGateway.isConnected) SyncStatus.PENDING_UPLOAD.name else SyncStatus.LOCAL_ONLY.name,
             createdAt = now,
             updatedAt = now
         )
         noteDao.upsert(entity)
+        if (inLinkedCollection) collectionLinks?.scheduleSync()
         triggerBackgroundSyncIfConnected()
         return entity.toDomain()
     }
@@ -970,6 +1003,7 @@ class NoteRepository(
         } else {
             noteDao.deleteById(noteId)
         }
+        if (existing.collectionId != null) collectionLinks?.scheduleSync()
         onNotesChanged()
         return snapshot
     }
@@ -985,6 +1019,7 @@ class NoteRepository(
             reminderScheduler.schedule(note.id, it)
         }
         triggerBackgroundSyncIfConnected()
+        if (note.collectionId != null) collectionLinks?.scheduleSync()
     }
 
     suspend fun duplicateNote(sourceNoteId: String, copySuffix: String): Note? {
@@ -1251,7 +1286,7 @@ class NoteRepository(
 
     fun createShareRoomWatcher(): ShareRoomWatcher? = shareLinkClient?.createRoomWatcher()
 
-    private fun myShareName(fallback: String): String =
+    internal fun myShareName(fallback: String): String =
         driveSyncGateway.accountState.value.displayName?.takeIf { it.isNotBlank() }
             ?: driveSyncGateway.accountState.value.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
             ?: fallback
@@ -1340,12 +1375,21 @@ class NoteRepository(
         client.ownedLinks.value.values.firstOrNull { it.roomId == parsed.roomId }?.let { owned ->
             if (noteDao.getNoteById(owned.noteId) != null) return Result.success(owned.noteId)
         }
+        return joinShareRoom(parsed.roomId, parsed.key, collectionId = null)
+    }
+
+    /** Joins a list room (from a list link, or a list in a shared collection: then it goes into [collectionId]). */
+    suspend fun joinShareRoom(roomId: String, key: String, collectionId: String?): Result<String> {
+        val client = shareLinkClient
+            ?: return Result.failure(ShareJoinException(ShareJoinException.Reason.UNAVAILABLE, "Share links unavailable"))
+        val parsed = app.samlist.data.remote.ParsedShareLink(roomId, key)
         return when (val fetched = client.fetchSnapshot(parsed.roomId, parsed.key)) {
             is ShareFetchResult.Revoked -> Result.failure(ShareJoinException(ShareJoinException.Reason.GONE, "This shared list is no longer available."))
             is ShareFetchResult.Error -> Result.failure(IllegalStateException(fetched.message))
             is ShareFetchResult.Ok -> {
                 val noteId = "${ShareLinkClient.JOINED_NOTE_ID_PREFIX}${parsed.roomId}"
-                noteDao.upsert(buildJoinedEntity(noteId, fetched, noteDao.getNoteById(noteId)))
+                val previous = noteDao.getNoteById(noteId)
+                noteDao.upsert(buildJoinedEntity(noteId, fetched, previous).let { if (collectionId != null) it.copy(collectionId = collectionId) else it })
                 client.saveJoinedLink(
                     JoinedShareLink(
                         noteId = noteId,
@@ -1373,6 +1417,7 @@ class NoteRepository(
         noteDao.deleteById(noteId)
         onNotesChanged()
         onShareLinksChanged()
+        collectionLinks?.scheduleSync()
     }
 
     private fun buildJoinedEntity(noteId: String, fetched: ShareFetchResult.Ok, existing: NoteEntity?): NoteEntity {
@@ -1388,6 +1433,7 @@ class NoteRepository(
             rawMarkdown = rawMarkdown,
             isPinned = existing?.isPinned ?: false,
             canEdit = true,
+            collectionId = existing?.collectionId,
             shareDirection = ShareDirection.SHARED_WITH_ME.name,
             ownerName = fetched.snapshot.updatedBy.ifBlank { "Shared link" },
             sharedWithCsv = "",
@@ -1616,6 +1662,8 @@ class NoteRepository(
 
     suspend fun syncAllShareLinks() {
         val client = shareLinkClient ?: return
+        // Shared collections first: they may bring new lists to sync
+        collectionLinks?.let { runCatching { it.syncAll() } }
         pruneJoinedShareLinks()
         revokeOrphanedOwnedLinks()
         val ids = client.ownedLinks.value.keys +
@@ -1684,6 +1732,7 @@ class NoteRepository(
         if (merged.normalized() != remote.normalized() && !(remoteRaw == null && merged.isEmpty)) {
             driveSyncGateway.writeSidecarFile(ShareLinkRecords.FILE_NAME, ShareLinkRecords.serialize(merged))
         }
+        collectionLinks?.let { runCatching { it.syncRecords() } }
     }
 
     private suspend fun applyShareLinkRecords(

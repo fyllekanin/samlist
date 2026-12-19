@@ -55,6 +55,8 @@ export async function createShareLink(page: Page): Promise<string> {
   const create = page.getByTestId('share-link-create');
   const urlInput = page.getByTestId('share-link-url');
   await expect(create.or(urlInput)).toBeVisible();
+  // Links are the only way to share: no email invites
+  await expect(page.getByRole('dialog').locator('input[type="email"]')).toHaveCount(0);
   if (await create.isVisible()) await create.click();
   await expect(urlInput).toHaveValue(/\/s\/[A-Za-z0-9_-]+#[A-Za-z0-9_-]+$/);
   const url = await urlInput.inputValue();

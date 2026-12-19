@@ -267,8 +267,6 @@
     <string name="collection_empty_screen_body">Pulsa + Nueva lista para añadir listas de tareas, con viñetas o notas aquí dentro.</string>
     <string name="action_new_list">Nueva lista</string>
     <string name="collection_share_sheet_title">Compartir toda la colección</string>
-    <string name="collection_share_banner">Todas las listas de esta colección se comparten automáticamente con quienes tengan acceso.</string>
-    <string name="collection_share_drive_not_connected">Conecta Google Drive en la pantalla de inicio para compartir esta carpeta en tiempo real. Los correos añadidos aquí se compartirán al conectar.</string>
     <string name="collection_only_you">Solo tú tienes acceso a esta colección.</string>
     <string name="collection_menu_rename">Renombrar colección</string>
     <string name="collection_menu_delete">Eliminar colección</string>
@@ -382,7 +380,7 @@
     <string name="editor_archived_banner">Esta nota está archivada.</string>
     <string name="editor_apply_raw_mode">Aplicar y salir del modo sin formato</string>
     <string name="confirm_delete_title">¿Eliminar esta nota?</string>
-    <string name="confirm_delete_note_body">Esto eliminará la nota de Samlist de forma permanente y moverá su archivo de Google Drive a la papelera.</string>
+    <string name="confirm_delete_note_body">La lista se elimina de Samlist. Si está guardada en tu nube, su archivo se mueve a la papelera allí.</string>
     <string name="confirm_delete_collection_title">¿Eliminar esta colección?</string>
     <string name="confirm_delete_collection_body">Se eliminará la carpeta de la colección y las listas de su interior se conservarán como listas independientes.</string>
 
@@ -426,4 +424,15 @@
     <string name="guest_joined_local_only">Esta lista solo está guardada en este dispositivo. Conecta una nube para tenerla en todos tus dispositivos.</string>
     <string name="join_shared_link_joined">Te has unido a «%1$s». Los cambios se sincronizan con todos los que tienen el enlace.</string>
     <string name="cd_in_collection">En colección</string>
+    <string name="collection_link_joined">Te uniste a “%1$s”. Las listas que alguien añada aquí las verán todos.</string>
+    <string name="collection_link_desc">Cualquiera con el enlace puede ver y editar todas las listas de esta colección, incluidas las que se añadan después — con Google Drive, Dropbox o sin cuenta. Cifrado de extremo a extremo.</string>
+    <string name="collection_link_confirm_stop">¿Dejar de compartir esta colección? Todos conservan copias de solo lectura de tus listas, y las listas de otros se quedan con ellos.</string>
+    <string name="collection_leave">Salir de la colección</string>
+    <string name="collection_leave_confirm">¿Salir de “%1$s”? Las listas que otros compartieron desaparecen de aquí. Tus propias listas se quedan contigo, sin compartir.</string>
+    <string name="collection_link_stopped">%1$s dejó de compartir esta colección. Las listas de otros ahora son copias de solo lectura.</string>
+    <string name="collection_remove">Quitar</string>
+    <string name="collection_members_hint">Todos en esta colección ven todas sus listas, incluidas las que alguien añada después.</string>
+    <string name="share_migrate_note">Compartido por correo, que no llega a la app de todos. Cambia a un enlace que funciona para todos y envíalo a las personas de abajo.</string>
+    <string name="share_migrate_action">Cambiar a enlace y enviarlo</string>
+    <string name="confirm_remove_from_shared_collection">¿Quitar “%1$s” de “%2$s” para todos? Se queda con quien la creó.</string>
 </resources>

@@ -54,7 +54,8 @@ fun SamlistNavHost(
 
     LaunchedEffect(deepLinkNoteId) {
         if (!deepLinkNoteId.isNullOrBlank()) {
-            navController.navigate("editor/$deepLinkNoteId") {
+            val collectionId = app.samlist.ui.common.collectionIdFromOpenTarget(deepLinkNoteId)
+            navController.navigate(if (collectionId != null) "collection/$collectionId" else "editor/$deepLinkNoteId") {
                 launchSingleTop = true
             }
             onConsumeDeepLink()

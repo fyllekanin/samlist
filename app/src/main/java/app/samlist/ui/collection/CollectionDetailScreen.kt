@@ -63,6 +63,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -121,6 +122,9 @@ fun CollectionDetailScreen(
     var showMoreMenu by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showLeaveConfirm by remember { mutableStateOf(false) }
+    val linkBusy by viewModel.linkBusy.collectAsStateWithLifecycle()
+    val linkError by viewModel.linkError.collectAsStateWithLifecycle()
 
     val screenBg by animateColorAsState(
         targetValue = (collection?.color ?: NoteColor.DEFAULT).cardContainerColor(),
@@ -176,7 +180,7 @@ fun CollectionDetailScreen(
                             )
                         )
                     }
-                    IconButton(onClick = { showShareSheet = true }) {
+                    if (!uiState.linkStopped) IconButton(onClick = { showShareSheet = true }) {
                         Icon(
                             imageVector = Icons.Default.PersonAdd,
                             contentDescription = stringResource(R.string.cd_share_collection),
@@ -195,6 +199,19 @@ fun CollectionDetailScreen(
                             expanded = showMoreMenu,
                             onDismissRequest = { showMoreMenu = false }
                         ) {
+                          if (uiState.isJoinedByLink) {
+                            // A collection you joined by link: you can leave it, the owner manages it
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.collection_leave), color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = {
+                                    Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    if (uiState.linkStopped) viewModel.leaveLinkedCollection(onNavigateBack) else showLeaveConfirm = true
+                                }
+                            )
+                          } else {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.collection_menu_rename)) },
                                 leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
@@ -223,6 +240,7 @@ fun CollectionDetailScreen(
                                     showDeleteConfirm = true
                                 }
                             )
+                          }
                         }
                     }
                 }
@@ -288,6 +306,35 @@ fun CollectionDetailScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                }
+            }
+
+            if (uiState.linkStopped && collection != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.collection_link_stopped,
+                                collection.ownerName ?: stringResource(R.string.share_another_person)
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { viewModel.leaveLinkedCollection(onNavigateBack) }) {
+                            Text(stringResource(R.string.collection_remove))
+                        }
                     }
                 }
             }
@@ -400,9 +447,14 @@ fun CollectionDetailScreen(
             shareDirection = collection.shareDirection,
             ownerName = collection.ownerName,
             sharedWith = collection.sharedWith,
-            isDriveConnected = uiState.isDriveConnected,
             feedback = uiState.shareFeedback,
-            onAddEmail = viewModel::addCollaborator,
+            linkUrl = uiState.linkUrl,
+            isJoinedByLink = uiState.isJoinedByLink,
+            linkBusy = linkBusy,
+            linkError = linkError,
+            onCreateLink = { onCreated -> viewModel.createLink(onCreated) },
+            onStopLink = viewModel::stopLink,
+            onLeave = { showLeaveConfirm = true },
             onRemoveEmail = viewModel::removeCollaborator,
             onDismiss = {
                 viewModel.clearShareFeedback()
@@ -473,6 +525,27 @@ fun CollectionDetailScreen(
         }
     }
 
+    if (showLeaveConfirm && collection != null) {
+        AlertDialog(
+            onDismissRequest = { showLeaveConfirm = false },
+            text = { Text(stringResource(R.string.collection_leave_confirm, collection.title)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showLeaveConfirm = false
+                    showShareSheet = false
+                    viewModel.leaveLinkedCollection(onNavigateBack)
+                }) {
+                    Text(stringResource(R.string.collection_leave), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLeaveConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
     if (showDeleteConfirm && collection != null) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
@@ -537,28 +610,19 @@ private fun ShareCollectionBottomSheet(
     shareDirection: ShareDirection,
     ownerName: String?,
     sharedWith: List<String>,
-    isDriveConnected: Boolean,
     feedback: ShareFeedback?,
-    onAddEmail: (String, String) -> Unit,
+    linkUrl: String?,
+    isJoinedByLink: Boolean,
+    linkBusy: Boolean,
+    linkError: String?,
+    onCreateLink: (onCreated: (String) -> Unit) -> Unit,
+    onStopLink: () -> Unit,
+    onLeave: () -> Unit,
     onRemoveEmail: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var emailInput by remember { mutableStateOf("") }
-    var selectedRole by remember { mutableStateOf("writer") }
-    var recentEmails by remember { mutableStateOf(ShareHistoryPreferences.loadEmails(context)) }
     val isSharedWithMe = shareDirection == ShareDirection.SHARED_WITH_ME
-    val alreadySharedSet = remember(sharedWith) { sharedWith.map { it.lowercase() }.toSet() }
-    val suggestedEmails = remember(recentEmails, alreadySharedSet, emailInput) {
-        val q = emailInput.trim().lowercase()
-        recentEmails.filter { email ->
-            email !in alreadySharedSet && (q.isEmpty() || email.contains(q))
-        }.take(6)
-    }
-    val isEmailValid = remember(emailInput) {
-        val trimmed = emailInput.trim()
-        trimmed.isNotEmpty() && Patterns.EMAIL_ADDRESS.matcher(trimmed).matches()
-    }
 
     val feedbackMessage = when (feedback) {
         is ShareFeedback.SharedViaDrive -> stringResource(R.string.share_feedback_shared_drive, feedback.email)
@@ -584,8 +648,21 @@ private fun ShareCollectionBottomSheet(
                 style = MaterialTheme.typography.titleMedium
             )
 
-            Text(
-                text = stringResource(R.string.collection_share_banner),
+            if (!isJoinedByLink || linkUrl != null) {
+                CollectionLinkSection(
+                    collectionTitle = collectionTitle,
+                    linkUrl = linkUrl,
+                    canStop = !isJoinedByLink,
+                    busy = linkBusy,
+                    error = linkError,
+                    onCreate = { onCreateLink {} },
+                    onStop = onStopLink
+                )
+            }
+
+            // The link's own text already says what sharing does: explain members once there are some
+            if (isJoinedByLink || linkUrl != null) Text(
+                text = stringResource(R.string.collection_members_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -601,17 +678,9 @@ private fun ShareCollectionBottomSheet(
                 )
             }
 
-            if (!isDriveConnected) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = stringResource(R.string.collection_share_drive_not_connected),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(12.dp)
-                    )
+            if (isJoinedByLink) {
+                OutlinedButton(onClick = onLeave) {
+                    Text(stringResource(R.string.collection_leave), color = MaterialTheme.colorScheme.error)
                 }
             }
 
@@ -630,88 +699,8 @@ private fun ShareCollectionBottomSheet(
                 }
             }
 
-            if (!isSharedWithMe) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilterChip(
-                        selected = selectedRole == "writer",
-                        onClick = { selectedRole = "writer" },
-                        label = { Text(stringResource(R.string.share_role_editor)) }
-                    )
-                    FilterChip(
-                        selected = selectedRole == "reader",
-                        onClick = { selectedRole = "reader" },
-                        label = { Text(stringResource(R.string.share_role_viewer)) }
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = emailInput,
-                        onValueChange = { emailInput = it },
-                        placeholder = { Text(stringResource(R.string.share_email_placeholder)) },
-                        singleLine = true,
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Email,
-                            imeAction = androidx.compose.ui.text.input.ImeAction.Done
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Button(
-                        onClick = {
-                            val clean = emailInput.trim().lowercase()
-                            ShareHistoryPreferences.recordEmail(context, clean)
-                            recentEmails = ShareHistoryPreferences.loadEmails(context)
-                            onAddEmail(clean, selectedRole)
-                            emailInput = ""
-                        },
-                        enabled = isEmailValid
-                    ) {
-                        Text(stringResource(R.string.action_share))
-                    }
-                }
-
-                if (suggestedEmails.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.share_recent_recipients),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        suggestedEmails.forEach { email ->
-                            FilterChip(
-                                selected = false,
-                                onClick = {
-                                    ShareHistoryPreferences.recordEmail(context, email)
-                                    recentEmails = ShareHistoryPreferences.loadEmails(context)
-                                    onAddEmail(email, selectedRole)
-                                    emailInput = ""
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Add,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                label = { Text(email) }
-                            )
-                        }
-                    }
-                }
-            }
-
             if (sharedWith.isEmpty()) {
-                Text(
+                if (linkUrl == null && !isJoinedByLink) Text(
                     text = stringResource(R.string.collection_only_you),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -746,27 +735,121 @@ private fun ShareCollectionBottomSheet(
                         }
                     }
                 }
-                OutlinedButton(
-                    onClick = {
-                        val displayTitle = collectionTitle.trim().ifBlank { context.getString(R.string.app_name) }
-                        val inviteText = context.getString(R.string.share_invite_message, displayTitle)
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, inviteText)
+                if (!isSharedWithMe) {
+                    // Shared by email earlier: that doesn't reach everyone's app, so offer the link for the same people
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(text = stringResource(R.string.share_migrate_note), style = MaterialTheme.typography.bodySmall)
+                            Button(
+                                enabled = !linkBusy,
+                                onClick = {
+                                    val send = { url: String ->
+                                        val intent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, "$collectionTitle\n$url")
+                                        }
+                                        context.startActivity(Intent.createChooser(intent, null))
+                                    }
+                                    if (linkUrl != null) send(linkUrl) else onCreateLink(send)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(stringResource(if (linkUrl != null) R.string.share_link_send else R.string.share_migrate_action))
+                            }
                         }
-                        context.startActivity(Intent.createChooser(shareIntent, null))
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Share,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.share_send_invite_btn))
+                    }
                 }
             }
         }
+    }
+}
+
+/** Share the whole collection by link: create it, copy or send it, stop it (owners only). */
+@Composable
+private fun CollectionLinkSection(
+    collectionTitle: String,
+    linkUrl: String?,
+    canStop: Boolean,
+    busy: Boolean,
+    error: String?,
+    onCreate: () -> Unit,
+    onStop: () -> Unit
+) {
+    val context = LocalContext.current
+    var copied by remember(linkUrl) { mutableStateOf(false) }
+    var confirmStop by remember { mutableStateOf(false) }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(text = stringResource(R.string.share_link_title), style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = stringResource(R.string.collection_link_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            error?.let { Text(text = it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            if (linkUrl != null) {
+                OutlinedTextField(value = linkUrl, onValueChange = {}, readOnly = true, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = !busy,
+                        onClick = {
+                            val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                            cm?.setPrimaryClip(android.content.ClipData.newPlainText("Samlist Share Link", linkUrl))
+                            copied = true
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(if (copied) R.string.share_link_copied else R.string.share_link_copy))
+                    }
+                    OutlinedButton(
+                        enabled = !busy,
+                        onClick = {
+                            val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(android.content.Intent.EXTRA_TEXT, "$collectionTitle\n$linkUrl")
+                            }
+                            context.startActivity(android.content.Intent.createChooser(send, null))
+                        }
+                    ) {
+                        Text(stringResource(R.string.share_link_send))
+                    }
+                }
+                if (canStop) {
+                    TextButton(enabled = !busy, onClick = { confirmStop = true }) {
+                        Text(stringResource(R.string.share_link_stop), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            } else {
+                Button(enabled = !busy, onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(if (busy) R.string.share_link_creating else R.string.share_link_create))
+                }
+            }
+        }
+    }
+    if (confirmStop) {
+        AlertDialog(
+            onDismissRequest = { confirmStop = false },
+            text = { Text(stringResource(R.string.collection_link_confirm_stop)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmStop = false
+                    onStop()
+                }) {
+                    Text(stringResource(R.string.share_link_stop), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmStop = false }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
     }
 }

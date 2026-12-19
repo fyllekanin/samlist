@@ -1,0 +1,83 @@
+{
+  "manifestMerge": [
+    {
+      "name": "lists added on both sides are all kept",
+      "local": { "color": "default", "folderId": null, "lists": [{ "roomId": "A", "key": "ka", "fileId": "f1", "addedAt": 10 }], "removed": {} },
+      "remote": { "color": "default", "folderId": "F", "lists": [{ "roomId": "B", "key": "kb", "fileId": null, "addedAt": 20 }], "removed": {} },
+      "baseColor": "default",
+      "now": 1000,
+      "expected": { "color": "default", "folderId": "F", "lists": [{ "roomId": "A", "key": "ka", "fileId": "f1", "addedAt": 10 }, { "roomId": "B", "key": "kb", "fileId": null, "addedAt": 20 }], "removed": {} }
+    },
+    {
+      "name": "a list taken out on either side stays out",
+      "local": { "color": "default", "folderId": "F", "lists": [{ "roomId": "A", "key": "ka", "fileId": null, "addedAt": 10 }], "removed": { "B": 50 } },
+      "remote": { "color": "default", "folderId": "F", "lists": [{ "roomId": "B", "key": "kb", "fileId": null, "addedAt": 20 }, { "roomId": "A", "key": "ka", "fileId": null, "addedAt": 10 }], "removed": { "C": 40 } },
+      "baseColor": "default",
+      "now": 1000,
+      "expected": { "color": "default", "folderId": "F", "lists": [{ "roomId": "A", "key": "ka", "fileId": null, "addedAt": 10 }], "removed": { "B": 50, "C": 40 } }
+    },
+    {
+      "name": "color changed here wins, otherwise the relay's color",
+      "local": { "color": "sage", "folderId": null, "lists": [], "removed": {} },
+      "remote": { "color": "rose", "folderId": null, "lists": [], "removed": {} },
+      "baseColor": "default",
+      "now": 1000,
+      "expected": { "color": "sage", "folderId": null, "lists": [], "removed": {} }
+    },
+    {
+      "name": "color unchanged here takes the relay's",
+      "local": { "color": "default", "folderId": null, "lists": [], "removed": {} },
+      "remote": { "color": "rose", "folderId": null, "lists": [], "removed": {} },
+      "baseColor": "default",
+      "now": 1000,
+      "expected": { "color": "rose", "folderId": null, "lists": [], "removed": {} }
+    },
+    {
+      "name": "same list on both sides keeps a known file id and the earliest time",
+      "local": { "color": "default", "folderId": null, "lists": [{ "roomId": "A", "key": "ka", "fileId": "f1", "addedAt": 30 }], "removed": {} },
+      "remote": { "color": "default", "folderId": null, "lists": [{ "roomId": "A", "key": "ka", "fileId": null, "addedAt": 10 }], "removed": {} },
+      "baseColor": null,
+      "now": 1000,
+      "expected": { "color": "default", "folderId": null, "lists": [{ "roomId": "A", "key": "ka", "fileId": "f1", "addedAt": 10 }], "removed": {} }
+    },
+    {
+      "name": "the owner's name is kept from the relay, else from here",
+      "local": { "color": "default", "folderId": null, "ownerName": "Me", "lists": [], "removed": {} },
+      "remote": { "color": "default", "folderId": null, "ownerName": null, "lists": [], "removed": {} },
+      "baseColor": "default",
+      "now": 1000,
+      "expected": { "color": "default", "folderId": null, "ownerName": "Me", "lists": [], "removed": {} }
+    },
+    {
+      "name": "old removals are forgotten after 180 days",
+      "local": { "color": "default", "folderId": null, "lists": [], "removed": { "OLD": 1 } },
+      "remote": { "color": "default", "folderId": null, "lists": [], "removed": { "NEW": 15552000000 } },
+      "baseColor": null,
+      "now": 15552000002,
+      "expected": { "color": "default", "folderId": null, "lists": [], "removed": { "NEW": 15552000000 } }
+    }
+  ],
+  "manifestText": [
+    {
+      "name": "serialized index",
+      "manifest": { "color": "sage", "folderId": "F", "ownerName": "Eva", "lists": [{ "roomId": "B", "key": "kb", "fileId": null, "addedAt": 2 }, { "roomId": "A", "key": "ka", "fileId": "f", "addedAt": 1 }], "removed": { "Z": 3 } },
+      "text": "<!-- samlist:collection-link v1 -->{\"v\":1,\"color\":\"sage\",\"folderId\":\"F\",\"ownerName\":\"Eva\",\"lists\":[{\"roomId\":\"A\",\"key\":\"ka\",\"fileId\":\"f\",\"addedAt\":1},{\"roomId\":\"B\",\"key\":\"kb\",\"fileId\":null,\"addedAt\":2}],\"removed\":{\"Z\":3}}"
+    }
+  ],
+  "recordMerge": [
+    {
+      "name": "newest change wins and list links from both devices are kept",
+      "a": { "v": 1, "owned": [{ "roomId": "C1", "key": "k", "ownerToken": "t", "folderId": "F1", "collectionId": "c-a", "createdLists": ["L1"], "changedAt": 10 }], "joined": [], "removed": {} },
+      "b": { "v": 1, "owned": [{ "roomId": "C1", "key": "k", "ownerToken": "t", "folderId": null, "collectionId": "c-b", "createdLists": ["L2"], "changedAt": 20 }], "joined": [], "removed": {} },
+      "now": 1000,
+      "expected": { "v": 1, "owned": [{ "roomId": "C1", "key": "k", "ownerToken": "t", "folderId": "F1", "collectionId": "c-b", "createdLists": ["L1", "L2"], "changedAt": 20 }], "joined": [], "removed": {} }
+    },
+    {
+      "name": "a tombstone drops older records, owning beats joining",
+      "a": { "v": 1, "owned": [{ "roomId": "C2", "key": "k", "ownerToken": "t", "folderId": null, "collectionId": "x", "createdLists": [], "changedAt": 5 }], "joined": [{ "roomId": "C3", "key": "k", "folderId": null, "collectionId": "y", "createdLists": [], "revoked": false, "changedAt": 5 }], "removed": {} },
+      "b": { "v": 1, "owned": [], "joined": [{ "roomId": "C2", "key": "k", "folderId": null, "collectionId": "z", "createdLists": [], "revoked": false, "changedAt": 9 }], "removed": { "C3": 7 } },
+      "now": 1000,
+      "expected": { "v": 1, "owned": [{ "roomId": "C2", "key": "k", "ownerToken": "t", "folderId": null, "collectionId": "x", "createdLists": [], "changedAt": 5 }], "joined": [], "removed": { "C3": 7 } }
+    }
+  ]
+}

@@ -76,6 +76,21 @@ export const TRANSLATIONS: Translations = {
   guestJoinedLocalOnly: 'Denne liste er kun gemt i denne browser. Forbind en sky for at have den på alle dine enheder.',
   dismiss: 'Luk',
   invalidShareLink: 'Ugyldigt delingslink. Sørg for, at hele linket (inklusive #…) blev kopieret.',
+  you: "Dig",
+  untitledCollection: "Unavngiven samling",
+  sharedCollectionGone: "Denne delte samling findes ikke længere, eller ejeren er holdt op med at dele den.",
+  collectionShareLinkDesc: "Alle med linket kan se og redigere alle lister i samlingen, også lister der tilføjes senere — med Google Drive, Dropbox eller helt uden konto. End-to-end-krypteret.",
+  collectionMembersHint: "Alle i samlingen ser alle lister i den, også lister som nogen tilføjer senere.",
+  confirmStopSharingCollection: "Stop med at dele samlingen? Alle beholder skrivebeskyttede kopier af dine lister, og lister andre har tilføjet, bliver hos dem.",
+  joinedSharedCollection: (title) => `Du er med i “${title}”. Lister som nogen tilføjer her, vises for alle.`,
+  leaveCollection: "Forlad samlingen",
+  confirmLeaveCollection: (title) => `Forlad “${title}”? Lister andre har delt, forsvinder herfra. Dine egne lister bliver hos dig, men deles ikke længere.`,
+  collectionStoppedBanner: (name) => `${name} er holdt op med at dele samlingen. Lister fra andre er nu skrivebeskyttede kopier.`,
+  removeCollection: "Fjern",
+  ownerFallbackName: 'Ejeren',
+  shareMigrateNote: "Delt via e-mail, som ikke når alles app. Skift til et link, der virker for alle, og send det til personerne nedenfor.",
+  shareMigrateAction: "Skift til link og send det",
+  confirmRemoveFromSharedCollection: (title, collection) => `Fjern “${title}” fra “${collection}” for alle? Den bliver hos den, der lavede den.`,
   sharedListGone: 'Denne delte liste er ikke længere tilgængelig, eller ejeren er stoppet med at dele den.',
   cloudSessionExpired: (provider) => `Din ${provider}-session er udløbet. Forbind igen for at fortsætte synkroniseringen.`,
   cloudUnreachable: (provider) => `Kunne ikke nå ${provider} — tjek din internetforbindelse.`,
@@ -255,7 +270,7 @@ export const TRANSLATIONS: Translations = {
   privacySections: [
     {
       heading: '1. Serverløs arkitektur (ingen brugerdatabase)',
-      body: 'Samlist ("vi", "appen") er en klientapplikation til Web (samlist.app) og Android (app.samlist). Vi driver ingen brugerdatabase, analysesporing eller annoncenetværk, og vi gemmer, sælger eller inspicerer aldrig indholdet af dine lister. Et valgfrit midlertidigt WebSocket-relæ (sync.samlist.app) videresender aktiv tilstedeværelse ("ser/redigerer") og klientkrypterede (AES-256-GCM) live-redigeringer i hukommelsen (op til 30 krypterede ændringer i op til 5 minutter i RAM til genoprettelse af forbindelse) — ingen klartekst eller Google-tokens kan nogensinde læses eller gemmes permanent hos Cloudflare.',
+      body: 'Samlist ("vi", "appen") er en klientapplikation til Web (samlist.app) og Android (app.samlist). Vi driver ingen brugerdatabase, analysesporing eller annoncenetværk, og vi gemmer, sælger eller inspicerer aldrig indholdet af dine lister. Et valgfrit midlertidigt WebSocket-relæ (sync.samlist.app) videresender aktiv tilstedeværelse ("ser/redigerer") og klientkrypterede (AES-256-GCM) live-redigeringer i hukommelsen (op til 30 krypterede ændringer i op til 5 minutter i RAM til genoprettelse af forbindelse) — ingen klartekst eller Google-tokens kan nogensinde læses eller gemmes permanent hos Cloudflare. Delte lister og samlinger gemmes kun på relæet som krypterede øjebliksbilleder, som det ikke kan læse: nøglen er en del af linket og når aldrig serveren. Et øjebliksbillede slettes, når delingen stoppes, eller efter 30 dage uden brug.',
     },
     {
       heading: '2. Brug af Google Drive-data og Limited Use',
@@ -291,7 +306,7 @@ export const TRANSLATIONS: Translations = {
     },
     {
       heading: '3. Delte lister og samarbejdspartnere',
-      body: 'Når du deler en liste eller samling med en anden e-mailadresse, anvender Samlist almindelige Google Drive-delingstilladelser på dine vegne. Du er selv ansvarlig for, hvem du giver adgang til.',
+      body: 'Lister og samlinger deles med et link. Alle med linket kan se og redigere det, linket deler, så send det kun til personer, du stoler på; du kan stoppe delingen når som helst. Personer, du delte med via e-mail i tidligere versioner, beholder den adgang, indtil du fjerner dem.',
     },
     {
       heading: '4. Ingen garanti',

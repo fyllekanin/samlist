@@ -76,6 +76,21 @@ export const TRANSLATIONS: Translations = {
   guestJoinedLocalOnly: 'Deze lijst is alleen in deze browser opgeslagen. Koppel een cloud om hem op al je apparaten te hebben.',
   dismiss: 'Sluiten',
   invalidShareLink: 'Ongeldige deellink. Controleer of de hele link (inclusief #…) is gekopieerd.',
+  you: "Jij",
+  untitledCollection: "Naamloze collectie",
+  sharedCollectionGone: "Deze gedeelde collectie is niet meer beschikbaar, of de eigenaar deelt hem niet meer.",
+  collectionShareLinkDesc: "Iedereen met de link kan elke lijst in deze collectie bekijken en bewerken, ook lijsten die later worden toegevoegd — met Google Drive, Dropbox of helemaal zonder account. End-to-end versleuteld.",
+  collectionMembersHint: "Iedereen in deze collectie ziet elke lijst erin, ook lijsten die iemand later toevoegt.",
+  confirmStopSharingCollection: "Stoppen met delen van deze collectie? Iedereen houdt alleen-lezen kopieën van jouw lijsten, en lijsten van anderen blijven bij hen.",
+  joinedSharedCollection: (title) => `Je doet mee aan ‘${title}’. Lijsten die iemand hier toevoegt, ziet iedereen.`,
+  leaveCollection: "Collectie verlaten",
+  confirmLeaveCollection: (title) => `‘${title}’ verlaten? Lijsten die anderen deelden, verdwijnen hier. Je eigen lijsten blijven bij jou, maar worden niet meer gedeeld.`,
+  collectionStoppedBanner: (name) => `${name} deelt deze collectie niet meer. Lijsten van anderen zijn nu alleen-lezen kopieën.`,
+  removeCollection: "Verwijderen",
+  ownerFallbackName: 'De eigenaar',
+  shareMigrateNote: "Gedeeld per e-mail, dat niet ieders app bereikt. Stap over op een link die voor iedereen werkt en stuur hem naar de mensen hieronder.",
+  shareMigrateAction: "Overstappen op link en versturen",
+  confirmRemoveFromSharedCollection: (title, collection) => `‘${title}’ voor iedereen uit ‘${collection}’ verwijderen? Hij blijft bij degene die hem maakte.`,
   sharedListGone: 'Deze gedeelde lijst is niet meer beschikbaar, of de eigenaar deelt hem niet meer.',
   cloudSessionExpired: (provider) => `Je ${provider}-sessie is verlopen. Maak opnieuw verbinding om te blijven synchroniseren.`,
   cloudUnreachable: (provider) => `Kon ${provider} niet bereiken — controleer je internetverbinding.`,
@@ -254,7 +269,7 @@ export const TRANSLATIONS: Translations = {
   privacySections: [
     {
       heading: '1. Serverloos ontwerp (geen gebruikersdatabase)',
-      body: 'Samlist ("wij", "de app") is een client-side applicatie voor Web (samlist.app) en Android (app.samlist). Wij beheren geen gebruikersdatabase, analysetrackers of advertentienetwerken, en wij slaan de inhoud van je lijsten nooit op, verkopen deze niet en lezen deze niet mee. Een optionele tijdelijke WebSocket-relay (sync.samlist.app) stuurt actieve aanwezigheid ("bekijkt/bewerkt") en client-side met AES-256-GCM end-to-end versleutelde live-bewerkingen door in het werkgeheugen (maximaal 30 versleutelde bewerkingen gedurende maximaal 5 minuten in RAM voor herverbinding) — er zijn nooit onversleutelde lijstinhoud of Google-tokens leesbaar of permanent opgeslagen op Cloudflare.',
+      body: 'Samlist ("wij", "de app") is een client-side applicatie voor Web (samlist.app) en Android (app.samlist). Wij beheren geen gebruikersdatabase, analysetrackers of advertentienetwerken, en wij slaan de inhoud van je lijsten nooit op, verkopen deze niet en lezen deze niet mee. Een optionele tijdelijke WebSocket-relay (sync.samlist.app) stuurt actieve aanwezigheid ("bekijkt/bewerkt") en client-side met AES-256-GCM end-to-end versleutelde live-bewerkingen door in het werkgeheugen (maximaal 30 versleutelde bewerkingen gedurende maximaal 5 minuten in RAM voor herverbinding) — er zijn nooit onversleutelde lijstinhoud of Google-tokens leesbaar of permanent opgeslagen op Cloudflare. Gedeelde lijsten en verzamelingen staan op de relay alleen als versleutelde momentopnames die hij niet kan lezen: de sleutel zit in de link en bereikt de server nooit. Een momentopname wordt verwijderd als het delen stopt, of na 30 dagen zonder gebruik.',
     },
     {
       heading: '2. Gebruik van Google Drive-gegevens & Limited Use',
@@ -290,7 +305,7 @@ export const TRANSLATIONS: Translations = {
     },
     {
       heading: '3. Gedeelde lijsten & bijdragers',
-      body: 'Wanneer je een lijst of verzameling deelt met een ander e-mailadres, past Samlist namens jou standaard deelrechten van Google Drive toe. Je bent zelf verantwoordelijk voor het beheren van wie je toegang geeft.',
+      body: 'Lijsten en verzamelingen deel je met een link. Iedereen met de link kan bekijken en bewerken wat die deelt, dus stuur hem alleen naar mensen die je vertrouwt; je kunt het delen op elk moment stoppen. Mensen met wie je in eerdere versies per e-mail deelde, houden die toegang tot je ze verwijdert.',
     },
     {
       heading: '4. Geen garantie',

@@ -76,6 +76,21 @@ export const TRANSLATIONS: Translations = {
   guestJoinedLocalOnly: 'Cette liste n’est enregistrée que dans ce navigateur. Connectez un cloud pour l’avoir sur tous vos appareils.',
   dismiss: 'Ignorer',
   invalidShareLink: 'Lien de partage invalide. Vérifiez que le lien complet (y compris #…) a été copié.',
+  you: "Vous",
+  untitledCollection: "Collection sans titre",
+  sharedCollectionGone: "Cette collection partagée n’est plus disponible, ou son propriétaire a arrêté de la partager.",
+  collectionShareLinkDesc: "Toute personne ayant le lien peut voir et modifier chaque liste de cette collection, y compris celles ajoutées plus tard — avec Google Drive, Dropbox ou sans compte. Chiffré de bout en bout.",
+  collectionMembersHint: "Tout le monde dans cette collection voit chacune de ses listes, y compris celles ajoutées plus tard.",
+  confirmStopSharingCollection: "Arrêter de partager cette collection ? Chacun garde une copie en lecture seule de vos listes, et les listes des autres restent chez eux.",
+  joinedSharedCollection: (title) => `Vous avez rejoint « ${title} ». Les listes que quelqu’un ajoute ici apparaissent pour tout le monde.`,
+  leaveCollection: "Quitter la collection",
+  confirmLeaveCollection: (title) => `Quitter « ${title} » ? Les listes partagées par d’autres disparaissent d’ici. Vos propres listes restent chez vous, sans être partagées.`,
+  collectionStoppedBanner: (name) => `${name} a arrêté de partager cette collection. Les listes des autres sont maintenant des copies en lecture seule.`,
+  removeCollection: "Retirer",
+  ownerFallbackName: 'Le propriétaire',
+  shareMigrateNote: "Partagé par e-mail, ce qui n’atteint pas l’app de tout le monde. Passez à un lien qui fonctionne pour tous et envoyez-le aux personnes ci-dessous.",
+  shareMigrateAction: "Passer au lien et l’envoyer",
+  confirmRemoveFromSharedCollection: (title, collection) => `Retirer « ${title} » de « ${collection} » pour tout le monde ? Elle reste chez la personne qui l’a créée.`,
   sharedListGone: 'Cette liste partagée n’est plus disponible, ou le propriétaire a cessé de la partager.',
   cloudSessionExpired: (provider) => `Votre session ${provider} a expiré. Reconnectez-vous pour continuer la synchronisation.`,
   cloudUnreachable: (provider) => `Impossible de joindre ${provider} — vérifiez votre connexion internet.`,
@@ -254,7 +269,7 @@ export const TRANSLATIONS: Translations = {
   privacySections: [
     {
       heading: '1. Sans serveur par conception (aucune base de données développeur)',
-      body: 'Samlist (« nous », « l’application ») est une application client pour Web (samlist.app) et Android (app.samlist). Nous n’exploitons aucune base de données utilisateur, aucun outil d’analyse ni réseau publicitaire, et nous ne stockons, ne vendons ni n’inspectons jamais le contenu de vos listes. Un relais WebSocket éphémère optionnel (sync.samlist.app) transmet la présence active (« consulte/modifie ») et les modifications en direct chiffrées de bout en bout côté client en AES-256-GCM en mémoire (en conservant jusqu’à 30 opérations chiffrées pendant 5 minutes maximum en RAM pour la reconnexion) — aucun contenu en clair ni jeton Google n’est jamais lisible ou enregistré sur Cloudflare.',
+      body: 'Samlist (« nous », « l’application ») est une application client pour Web (samlist.app) et Android (app.samlist). Nous n’exploitons aucune base de données utilisateur, aucun outil d’analyse ni réseau publicitaire, et nous ne stockons, ne vendons ni n’inspectons jamais le contenu de vos listes. Un relais WebSocket éphémère optionnel (sync.samlist.app) transmet la présence active (« consulte/modifie ») et les modifications en direct chiffrées de bout en bout côté client en AES-256-GCM en mémoire (en conservant jusqu’à 30 opérations chiffrées pendant 5 minutes maximum en RAM pour la reconnexion) — aucun contenu en clair ni jeton Google n’est jamais lisible ou enregistré sur Cloudflare. Les listes et collections partagées sont conservées sur le relais uniquement sous forme d’instantanés chiffrés qu’il ne peut pas lire : la clé fait partie du lien et n’atteint jamais le serveur. Un instantané est supprimé à l’arrêt du partage, ou après 30 jours sans utilisation.',
     },
     {
       heading: '2. Utilisation des données Google Drive et conformité d’utilisation limitée',
@@ -290,7 +305,7 @@ export const TRANSLATIONS: Translations = {
     },
     {
       heading: '3. Listes partagées et collaborateurs',
-      body: 'Lorsque vous partagez une liste ou une collection avec une autre adresse e-mail, Samlist applique les autorisations de partage standard de Google Drive en votre nom. Vous êtes responsable de la gestion des personnes auxquelles vous accordez l’accès.',
+      body: 'Les listes et collections se partagent avec un lien. Toute personne qui a le lien peut voir et modifier ce qu’il partage : ne l’envoyez qu’à des personnes de confiance ; vous pouvez arrêter le partage à tout moment. Les personnes avec qui vous avez partagé par e-mail dans des versions précédentes gardent cet accès jusqu’à ce que vous les retiriez.',
     },
     {
       heading: '4. Absence de garantie',

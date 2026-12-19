@@ -90,12 +90,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="samlist.app" android:pathPrefix="/s/" />
+                <data android:scheme="https" android:host="samlist.app" android:pathPrefix="/c/" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="app.samlist" android:host="s" />
+                <data android:scheme="app.samlist" android:host="c" />
             </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"

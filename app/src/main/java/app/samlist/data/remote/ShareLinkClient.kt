@@ -224,11 +224,10 @@ class ShareLinkClient(
         return runCatching { json.decodeFromString<Map<String, JoinedShareLink>>(raw) }.getOrDefault(emptyMap())
     }
 
-    suspend fun createShareRoom(
-        noteId: String,
-        payload: ShareSnapshotPayload,
-        driveFileId: String? = null
-    ): Result<Pair<OwnedShareLink, String>> = withContext(Dispatchers.IO) {
+    /** A new relay room holding [payload]: its id, key and owner token (the caller keeps them). */
+    data class CreatedRoom(val roomId: String, val key: String, val ownerToken: String, val version: Int, val updatedAt: Long)
+
+    suspend fun createRoom(payload: ShareSnapshotPayload): Result<CreatedRoom> = withContext(Dispatchers.IO) {
         runCatching {
             val roomId = randomBase64Url(18)
             val key = randomBase64Url(32)
@@ -257,19 +256,39 @@ class ShareLinkClient(
             }
             val parsed = runCatching { json.decodeFromString<ShareRoomWriteDto>(respText) }
                 .getOrDefault(ShareRoomWriteDto(1, payload.updatedAt))
-            val link = OwnedShareLink(
-                noteId = noteId,
-                roomId = roomId,
-                key = key,
-                ownerToken = ownerToken,
-                version = parsed.version,
-                updatedAt = parsed.updatedAt.takeIf { it > 0 } ?: payload.updatedAt,
-                changedAt = System.currentTimeMillis(),
-                driveFileId = driveFileId
-            )
-            saveOwnedLink(link)
-            link to buildShareLinkUrl(roomId, key)
+            CreatedRoom(roomId, key, ownerToken, parsed.version, parsed.updatedAt.takeIf { it > 0 } ?: payload.updatedAt)
         }
+    }
+
+    /** Stops a room you own: everyone who has its link sees it stopped. */
+    suspend fun deleteRoom(roomId: String, ownerToken: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder()
+                .url("$SYNC_HTTP_BASE/share/$roomId")
+                .header("X-Owner-Token", ownerToken)
+                .delete()
+                .build()
+            httpClient.newCall(req).execute().use { res -> res.isSuccessful || res.code == 404 }
+        }.getOrDefault(false)
+    }
+
+    suspend fun createShareRoom(
+        noteId: String,
+        payload: ShareSnapshotPayload,
+        driveFileId: String? = null
+    ): Result<Pair<OwnedShareLink, String>> = createRoom(payload).map { room ->
+        val link = OwnedShareLink(
+            noteId = noteId,
+            roomId = room.roomId,
+            key = room.key,
+            ownerToken = room.ownerToken,
+            version = room.version,
+            updatedAt = room.updatedAt,
+            changedAt = System.currentTimeMillis(),
+            driveFileId = driveFileId
+        )
+        saveOwnedLink(link)
+        link to buildShareLinkUrl(room.roomId, room.key)
     }
 
     suspend fun fetchSnapshot(roomId: String, key: String): ShareFetchResult = withContext(Dispatchers.IO) {
@@ -340,20 +359,11 @@ class ShareLinkClient(
         }
     }
 
-    suspend fun revokeShareRoom(noteId: String): Boolean = withContext(Dispatchers.IO) {
-        val existing = _ownedLinks.value[noteId] ?: return@withContext true
-        val ok = runCatching {
-            val req = Request.Builder()
-                .url("$SYNC_HTTP_BASE/share/${existing.roomId}")
-                .header("X-Owner-Token", existing.ownerToken)
-                .delete()
-                .build()
-            httpClient.newCall(req).execute().use { res ->
-                res.isSuccessful || res.code == 404
-            }
-        }.getOrDefault(false)
+    suspend fun revokeShareRoom(noteId: String): Boolean {
+        val existing = _ownedLinks.value[noteId] ?: return true
+        val ok = deleteRoom(existing.roomId, existing.ownerToken)
         removeOwnedLink(noteId)
-        ok
+        return ok
     }
 
     companion object {

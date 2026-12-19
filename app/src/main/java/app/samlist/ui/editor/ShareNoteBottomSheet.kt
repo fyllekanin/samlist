@@ -59,7 +59,7 @@ import app.samlist.R
 import app.samlist.data.model.ShareDirection
 import app.samlist.ui.common.ShareHistoryPreferences
 
-// Share sheet: share link (create / copy / reset / stop), native cloud sharing by email. Split out of EditorScreen.kt.
+// Share sheet: share link (create / copy / reset / stop); lists shared by email earlier can switch to a link. Split out of EditorScreen.kt.
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -69,33 +69,13 @@ internal fun ShareNoteBottomSheet(
     shareDirection: ShareDirection,
     ownerName: String?,
     sharedWith: List<String>,
-    knownEmails: List<String>,
-    excludedEmails: Set<String>,
     isDriveConnected: Boolean,
     feedback: ShareFeedback?,
-    onAddEmail: (String, String) -> Unit,
     onRemoveEmail: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var emailInput by remember { mutableStateOf("") }
-    var selectedRole by remember { mutableStateOf("writer") }
-    var recentEmails by remember { mutableStateOf(ShareHistoryPreferences.loadEmails(context)) }
     val isSharedWithMe = shareDirection == ShareDirection.SHARED_WITH_ME
-    val alreadySharedSet = remember(sharedWith) { sharedWith.map { it.lowercase() }.toSet() }
-    val suggestedEmails = remember(recentEmails, knownEmails, alreadySharedSet, excludedEmails, emailInput) {
-        val q = emailInput.trim().lowercase()
-        (recentEmails + knownEmails)
-            .distinct()
-            .filter { email ->
-                email !in alreadySharedSet && email !in excludedEmails && (q.isEmpty() || email.contains(q))
-            }
-            .take(6)
-    }
-    val isEmailValid = remember(emailInput) {
-        val trimmed = emailInput.trim()
-        trimmed.isNotEmpty() && Patterns.EMAIL_ADDRESS.matcher(trimmed).matches()
-    }
 
     val feedbackMessage = when (feedback) {
         is ShareFeedback.SharedViaDrive -> stringResource(R.string.share_feedback_shared_drive, feedback.email)
@@ -160,11 +140,6 @@ internal fun ShareNoteBottomSheet(
                 var shareLinkCopied by remember { mutableStateOf(false) }
                 var shareLinkError by remember { mutableStateOf<String?>(null) }
                 var confirmLinkAction by remember { mutableStateOf<String?>(null) } // "reset" | "stop"
-                val cloudProviderName = if (isDriveConnected) {
-                    shareApp?.cloudTokenRouter?.activeProvider?.value?.displayName
-                } else {
-                    null
-                }
 
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -306,111 +281,6 @@ internal fun ShareNoteBottomSheet(
                         }
                     )
                 }
-
-                Text(
-                    text = stringResource(R.string.share_invite_email_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-                Text(
-                    text = cloudProviderName?.let { stringResource(R.string.share_invite_email_provider_note, it) }
-                        ?: stringResource(R.string.share_invite_email_not_connected),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Email invites go through the connected cloud: off until one is connected (the note above says so)
-                    FilterChip(
-                        enabled = cloudProviderName != null,
-                        selected = selectedRole == "writer",
-                        onClick = { selectedRole = "writer" },
-                        label = { Text(stringResource(R.string.share_role_editor)) }
-                    )
-                    FilterChip(
-                        enabled = cloudProviderName != null,
-                        selected = selectedRole == "reader",
-                        onClick = { selectedRole = "reader" },
-                        label = { Text(stringResource(R.string.share_role_viewer)) }
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = emailInput,
-                        onValueChange = { emailInput = it },
-                        enabled = cloudProviderName != null,
-                        placeholder = { Text(stringResource(R.string.share_email_placeholder)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Email,
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                if (isEmailValid) {
-                                    val clean = emailInput.trim().lowercase()
-                                    ShareHistoryPreferences.recordEmail(context, clean)
-                                    recentEmails = ShareHistoryPreferences.loadEmails(context)
-                                    onAddEmail(clean, selectedRole)
-                                    emailInput = ""
-                                }
-                            }
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Button(
-                        onClick = {
-                            val clean = emailInput.trim().lowercase()
-                            ShareHistoryPreferences.recordEmail(context, clean)
-                            recentEmails = ShareHistoryPreferences.loadEmails(context)
-                            onAddEmail(clean, selectedRole)
-                            emailInput = ""
-                        },
-                        enabled = isEmailValid && cloudProviderName != null
-                    ) {
-                        Text(stringResource(R.string.action_share))
-                    }
-                }
-
-                if (suggestedEmails.isNotEmpty() && cloudProviderName != null) {
-                    Text(
-                        text = stringResource(R.string.share_recent_recipients),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        suggestedEmails.forEach { email ->
-                            FilterChip(
-                                selected = false,
-                                onClick = {
-                                    ShareHistoryPreferences.recordEmail(context, email)
-                                    recentEmails = ShareHistoryPreferences.loadEmails(context)
-                                    onAddEmail(email, selectedRole)
-                                    emailInput = ""
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Add,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                label = { Text(email) }
-                            )
-                        }
-                    }
-                }
             }
 
             if (sharedWith.isEmpty()) {
@@ -452,25 +322,43 @@ internal fun ShareNoteBottomSheet(
                         }
                     }
                 }
-                OutlinedButton(
-                    onClick = {
-                        val displayTitle = noteTitle.trim().ifBlank { context.getString(R.string.app_name) }
-                        val inviteText = context.getString(R.string.share_invite_message, displayTitle)
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, inviteText)
+                if (!isSharedWithMe) {
+                    // Shared by email (before links were the only way): email access doesn't reach everyone's app,
+                    // so offer the link, ready to send to the same people
+                    val migrateScope = rememberCoroutineScope()
+                    var migrateBusy by remember { mutableStateOf(false) }
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(text = stringResource(R.string.share_migrate_note), style = MaterialTheme.typography.bodySmall)
+                            Button(
+                                enabled = !migrateBusy,
+                                onClick = {
+                                    migrateBusy = true
+                                    migrateScope.launch {
+                                        val url = activeShareUrl
+                                            ?: shareApp?.noteRepository?.createOrGetShareLink(noteId)?.getOrNull()
+                                        migrateBusy = false
+                                        if (url != null) {
+                                            activeShareUrl = url
+                                            val send = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, "$noteTitle\n$url")
+                                            }
+                                            context.startActivity(Intent.createChooser(send, null))
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(stringResource(if (activeShareUrl != null) R.string.share_link_send else R.string.share_migrate_action))
+                            }
                         }
-                        context.startActivity(Intent.createChooser(shareIntent, null))
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Share,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.share_send_invite_btn))
+                    }
                 }
             }
         }

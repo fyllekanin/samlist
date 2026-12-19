@@ -113,7 +113,7 @@
                   <svg class="nx-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
                 </span>
                 <span class="nx-col-title">{{ col.title }}</span>
-                @if (col.sharedWith.length > 0 || col.shareDirection !== 'personal') {
+                @if (isCollectionShared(col)) {
                   <button
                     type="button"
                     class="nx-shared-tag nx-shared-btn"
@@ -232,11 +232,7 @@
                 <button type="button" class="nx-mini-pill" (click)="search.set('')">
                   {{ i18n.t().clearSearch }}
                 </button>
-              } @else if (filterMode() === 'shared' && store.isConnected()) {
-                <button type="button" class="nx-pill-cta nx-pill-sm" (click)="store.importSharedFromDrive()">
-                  {{ i18n.t().importSharedShort }}
-                </button>
-              } @else {
+              } @else if (filterMode() !== 'shared') {
                 <button type="button" class="nx-pill-cta nx-pill-sm" (click)="showNewSheet.set(true)">
                   + {{ i18n.t().newList }}
                 </button>
@@ -380,7 +376,7 @@
                 </div>
                 <div class="nx-nav-meta-row" style="margin-top: auto;">
                   <span class="nx-nav-count">{{ listsCountLabel(notesInCollectionCount(col.id)) }}</span>
-                  @if (col.sharedWith.length > 0 || col.shareDirection !== 'personal') {
+                  @if (isCollectionShared(col)) {
                     <button
                       type="button"
                       class="nx-shared-tag nx-shared-btn"
@@ -646,7 +642,15 @@
 
 <!-- Collection controls (color, rename, share, delete), used in the sidebar and on the board -->
 <ng-template #colManage let-activeCol>
-  @if (activeCol.canEdit !== false && activeCol.shareDirection !== 'shared_with_me') {
+  @if (collectionLinkStopped(activeCol)) {
+    <div class="nx-col-stopped" data-testid="collection-link-stopped">
+      <span>{{ i18n.t().collectionStoppedBanner(activeCol.ownerName || i18n.t().ownerFallbackName) }}</span>
+      <button type="button" class="nx-mini-pill" data-testid="collection-stopped-remove" (click)="leaveSharedCollection(activeCol)">
+        {{ i18n.t().removeCollection }}
+      </button>
+    </div>
+  }
+  @if (activeCol.canEdit !== false && activeCol.shareDirection !== 'shared_with_me' && !isJoinedCollection(activeCol)) {
     <div class="nx-dot-row">
       @for (c of allColors; track c) {
         <button
@@ -661,15 +665,21 @@
     </div>
   }
   <div class="nx-pill-group">
-    @if (activeCol.canEdit !== false && activeCol.shareDirection !== 'shared_with_me') {
+    @if (activeCol.canEdit !== false && activeCol.shareDirection !== 'shared_with_me' && !isJoinedCollection(activeCol)) {
       <button type="button" class="nx-mini-pill" (click)="renameCollection(activeCol)">
         {{ i18n.t().renameCollection }}
       </button>
     }
-    <button type="button" class="nx-mini-pill" (click)="store.sharingCollectionId.set(activeCol.id)">
-      {{ i18n.t().share }}
-    </button>
-    @if (activeCol.canEdit !== false && activeCol.shareDirection !== 'shared_with_me') {
+    @if (!collectionLinkStopped(activeCol)) {
+      <button type="button" class="nx-mini-pill" data-testid="collection-share" (click)="store.sharingCollectionId.set(activeCol.id)">
+        {{ i18n.t().share }}
+      </button>
+    }
+    @if (isJoinedCollection(activeCol) && !collectionLinkStopped(activeCol)) {
+      <button type="button" class="nx-mini-pill nx-danger-pill" data-testid="collection-leave" (click)="leaveSharedCollection(activeCol)">
+        {{ i18n.t().leaveCollection }}
+      </button>
+    } @else if (activeCol.canEdit !== false && activeCol.shareDirection !== 'shared_with_me') {
       <button type="button" class="nx-mini-pill nx-danger-pill" (click)="deleteCollection(activeCol)">
         {{ i18n.t().delete }}
       </button>
@@ -762,7 +772,7 @@
             data-testid="leave-list"
             (click)="onLeaveSharedLink(note)"
           >
-            {{ i18n.t().leaveList }}
+            {{ sharedLinkCollectionOf(note) ? i18n.t().removeCollection : i18n.t().leaveList }}
           </button>
         } @else {
           <button type="button" class="nx-share-btn" data-testid="open-share" (click)="store.sharingNoteId.set(note.id)">

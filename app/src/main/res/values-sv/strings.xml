@@ -267,8 +267,6 @@
     <string name="collection_empty_screen_body">Tryck på + Ny lista för att lägga till checklistor, punktlistor eller texter i samlingen.</string>
     <string name="action_new_list">Ny lista</string>
     <string name="collection_share_sheet_title">Dela hela samlingen</string>
-    <string name="collection_share_banner">Alla listor i den här samlingen delas automatiskt med alla som har åtkomst.</string>
-    <string name="collection_share_drive_not_connected">Anslut Google Drive på startskärmen för att dela samlingsmappen direkt. Adresser du lägger till här delas automatiskt när du ansluter.</string>
     <string name="collection_only_you">Bara du har åtkomst till den här samlingen.</string>
     <string name="collection_menu_rename">Byt namn</string>
     <string name="collection_menu_delete">Ta bort samling</string>
@@ -382,7 +380,7 @@
     <string name="editor_archived_banner">Den här anteckningen är arkiverad.</string>
     <string name="editor_apply_raw_mode">Använd &amp; stäng råläge</string>
     <string name="confirm_delete_title">Ta bort anteckningen?</string>
-    <string name="confirm_delete_note_body">Anteckningen tas bort från Samlist och filen på Google Drive flyttas till papperskorgen.</string>
+    <string name="confirm_delete_note_body">Listan tas bort från Samlist. Om den är sparad i ditt moln flyttas filen till papperskorgen där.</string>
     <string name="confirm_delete_collection_title">Ta bort samlingen?</string>
     <string name="confirm_delete_collection_body">Samlingsmappen tas bort, men alla listor inuti behålls som fristående listor.</string>
 
@@ -426,4 +424,15 @@
     <string name="guest_joined_local_only">Den här listan sparas bara på den här enheten. Anslut ett moln för att ha den på alla dina enheter.</string>
     <string name="join_shared_link_joined">Du gick med i ”%1$s”. Ändringar synkas med alla som har länken.</string>
     <string name="cd_in_collection">I samling</string>
+    <string name="collection_link_joined">Du gick med i ”%1$s”. Listor som någon lägger till här syns för alla.</string>
+    <string name="collection_link_desc">Alla med länken kan se och redigera alla listor i samlingen, även listor som läggs till senare — med Google Drive, Dropbox eller helt utan konto. Krypterad ände-till-ände.</string>
+    <string name="collection_link_confirm_stop">Sluta dela samlingen? Alla behåller skrivskyddade kopior av dina listor, och listor som andra lagt till stannar hos dem.</string>
+    <string name="collection_leave">Lämna samlingen</string>
+    <string name="collection_leave_confirm">Lämna ”%1$s”? Listor som andra delat försvinner härifrån. Dina egna listor stannar hos dig, men delas inte längre.</string>
+    <string name="collection_link_stopped">%1$s slutade dela samlingen. Listor från andra är nu skrivskyddade kopior.</string>
+    <string name="collection_remove">Ta bort</string>
+    <string name="collection_members_hint">Alla i samlingen ser alla listor i den, även listor som någon lägger till senare.</string>
+    <string name="share_migrate_note">Delad via e-post, som inte når allas app. Byt till en länk som fungerar för alla och skicka den till personerna nedan.</string>
+    <string name="share_migrate_action">Byt till länk och skicka</string>
+    <string name="confirm_remove_from_shared_collection">Ta bort ”%1$s” från ”%2$s” för alla? Den finns kvar hos den som skapade den.</string>
 </resources>

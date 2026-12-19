@@ -24,14 +24,3 @@
     <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="store.syncNotice.set(null)">✕</button>
   </div>
 }
-@if (store.importFlowRequested()) {
-  <div class="nx-global-banner nx-banner-accent">
-    <span><strong>{{ i18n.t().importFromAndroidBannerTitle }}</strong> — {{ i18n.t().importFromAndroidBannerBody }}</span>
-    <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
-      <button type="button" class="nx-pill-cta nx-pill-sm" (click)="store.importSharedFromDrive()">
-        {{ i18n.t().importSharedBtn }}
-      </button>
-      <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="store.importFlowRequested.set(false)">✕</button>
-    </div>
-  </div>
-}

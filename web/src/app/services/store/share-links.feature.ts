@@ -122,9 +122,13 @@ export class ShareLinksFeature {
     return buildShareLinkUrl(owned.roomId, owned.key);
   }
 
-  async createOrGetShareLink(noteId: string): Promise<string | null> {
+  /**
+   * `quiet`: for a collection sharing its lists in the background (no busy state, no error banner, and the records
+   * file was just read by the collection sync).
+   */
+  async createOrGetShareLink(noteId: string, opts: { quiet?: boolean } = {}): Promise<string | null> {
     // Another of your devices may have shared this list since we last looked: reuse its link
-    if (!this.store.ownedShareLinks()[noteId] && this.store.accessToken() && this.store.isOnline()) {
+    if (!opts.quiet && !this.store.ownedShareLinks()[noteId] && this.store.accessToken() && this.store.isOnline()) {
       this.store.shareLinkBusy.set(true);
       await this.syncShareLinkRecords().catch(() => {});
       this.store.shareLinkBusy.set(false);
@@ -134,8 +138,10 @@ export class ShareLinksFeature {
     const note = this.store.notes().find((n) => n.id === noteId);
     if (!note || note.shareLinkRole === 'joined') return null;
 
-    this.store.shareLinkBusy.set(true);
-    this.store.syncError.set(null);
+    if (!opts.quiet) {
+      this.store.shareLinkBusy.set(true);
+      this.store.syncError.set(null);
+    }
     try {
       const myName =
         this.store.driveUser()?.displayName?.trim() ||
@@ -166,10 +172,10 @@ export class ShareLinksFeature {
       );
       return shareUrl;
     } catch (err) {
-      this.store.syncError.set(err instanceof Error ? err.message : 'Could not create share link.');
+      if (!opts.quiet) this.store.syncError.set(err instanceof Error ? err.message : 'Could not create share link.');
       return null;
     } finally {
-      this.store.shareLinkBusy.set(false);
+      if (!opts.quiet) this.store.shareLinkBusy.set(false);
     }
   }
 
@@ -178,13 +184,13 @@ export class ShareLinksFeature {
     return this.createOrGetShareLink(noteId);
   }
 
-  async revokeShareLink(noteId: string): Promise<void> {
+  async revokeShareLink(noteId: string, opts: { quiet?: boolean } = {}): Promise<void> {
     const existing = this.store.ownedShareLinks()[noteId];
     if (!existing) return;
-    this.store.shareLinkBusy.set(true);
+    if (!opts.quiet) this.store.shareLinkBusy.set(true);
     try {
       // Stop listening first: the relay announces the revoke to everyone in the room, us included
-      this.store.shareLinks.unwatchShareRoom();
+      if (this.store.editingNoteId() === noteId) this.store.shareLinks.unwatchShareRoom();
       await this.store.shareLinks.revokeShareRoom(existing.roomId, existing.ownerToken).catch(() => false);
       this.store.shareLinks.removeBase(noteId);
       this.store.shareLinks.addTombstone(existing.roomId);
@@ -206,9 +212,9 @@ export class ShareLinksFeature {
             : n
         )
       );
-      this.store.shareLinks.unwatchShareRoom();
+      if (this.store.editingNoteId() === noteId) this.store.shareLinks.unwatchShareRoom();
     } finally {
-      this.store.shareLinkBusy.set(false);
+      if (!opts.quiet) this.store.shareLinkBusy.set(false);
     }
   }
 
@@ -223,26 +229,30 @@ export class ShareLinksFeature {
     return this.joinShareLink(parsed.roomId, parsed.key);
   }
 
-  async joinShareLink(roomId: string, key: string): Promise<boolean> {
-    this.store.syncError.set(null);
+  /**
+   * Joins a list link. `collectionId` + `quiet`: a list joined as part of a shared collection, in the background
+   * (no busy state, no error banner, not opened, no "you joined" notice).
+   */
+  async joinShareLink(roomId: string, key: string, opts: { collectionId?: string; quiet?: boolean } = {}): Promise<boolean> {
+    if (!opts.quiet) this.store.syncError.set(null);
     // Your own link: open your list instead of joining it as a second copy
     const ownedNoteId = Object.values(this.store.ownedShareLinks()).find((l) => l.roomId === roomId)?.noteId;
     if (ownedNoteId && this.store.notes().some((n) => n.id === ownedNoteId)) {
-      this.store.editingNoteId.set(ownedNoteId);
-      this.store.openNoteRequest.set(ownedNoteId);
+      if (!opts.quiet) {
+        this.store.editingNoteId.set(ownedNoteId);
+        this.store.openNoteRequest.set(ownedNoteId);
+      }
       return true;
     }
-    this.store.syncing.set(true);
+    if (!opts.quiet) this.store.syncing.set(true);
     try {
       const res = await this.store.shareLinks.fetchSnapshot(roomId, key);
       if (res.status === 'revoked') {
-        this.store.syncError.set(
-          this.store.i18n.t().sharedListGone
-        );
+        if (!opts.quiet) this.store.syncError.set(this.store.i18n.t().sharedListGone);
         return false;
       }
       if (res.status === 'error') {
-        this.store.syncError.set(res.message);
+        if (!opts.quiet) this.store.syncError.set(res.message);
         return false;
       }
 
@@ -265,20 +275,25 @@ export class ShareLinksFeature {
       this.store.shareLinks.saveJoinedLinks(nextJoined);
       this.scheduleShareRecordsSync();
 
-      const joinedNote = this.buildJoinedNote(noteId, roomId, res.snapshot, res.updatedAt);
+      const existingNote = this.store.notes().find((n) => n.id === noteId);
+      const joinedNote = {
+        ...this.buildJoinedNote(noteId, roomId, res.snapshot, res.updatedAt),
+        collectionId: opts.collectionId ?? existingNote?.collectionId ?? null,
+      };
       this.store.shareLinks.saveBase(noteId, { version: res.version, ...sharedContent(res.snapshot) });
 
-      const alreadyJoined = this.store.notes().some((n) => n.id === noteId);
       this.store.notes.update((prev) =>
-        alreadyJoined ? prev.map((n) => (n.id === noteId ? joinedNote : n)) : [joinedNote, ...prev]
+        existingNote ? prev.map((n) => (n.id === noteId ? joinedNote : n)) : [joinedNote, ...prev]
       );
-      this.store.editingNoteId.set(noteId);
-      this.store.openNoteRequest.set(noteId);
-      if (!alreadyJoined) this.store.joinedNotice.set(joinedNote.title);
+      if (!opts.quiet) {
+        this.store.editingNoteId.set(noteId);
+        this.store.openNoteRequest.set(noteId);
+        if (!existingNote) this.store.joinedNotice.set(joinedNote.title);
+      }
       this.store.remoteUpdateVersion.update((v) => v + 1);
       return true;
     } finally {
-      this.store.syncing.set(false);
+      if (!opts.quiet) this.store.syncing.set(false);
     }
   }
 
@@ -295,10 +310,15 @@ export class ShareLinksFeature {
       this.store.editingNoteId.set(null);
       this.store.shareLinks.unwatchShareRoom();
     }
+    this.store.collectionLinks.scheduleSync();
   }
 
   async handleIncomingShareLinkUrl(): Promise<void> {
     if (typeof window === 'undefined') return;
+    if (window.location.pathname.startsWith('/c/')) {
+      await this.store.collectionLinks.handleIncomingUrl();
+      return;
+    }
     const full = `${window.location.pathname}${window.location.hash}`;
     const parsed = parseShareLinkUrl(full);
     if (!parsed) {
@@ -486,7 +506,7 @@ export class ShareLinksFeature {
     );
   }
 
-  private myShareName(fallback: string): string {
+  myShareName(fallback: string): string {
     return (
       this.store.driveUser()?.displayName?.trim() ||
       this.store.driveUser()?.emailAddress?.split('@')[0]?.trim() ||
@@ -566,7 +586,7 @@ export class ShareLinksFeature {
 
   private shareRecordsChain: Promise<void> = Promise.resolve();
 
-  private scheduleShareRecordsSync(): void {
+  scheduleShareRecordsSync(): void {
     if (!this.store.accessToken()) return;
     if (this.shareRecordsTimer) clearTimeout(this.shareRecordsTimer);
     this.shareRecordsTimer = setTimeout(() => {
@@ -577,7 +597,10 @@ export class ShareLinksFeature {
 
   /** Merges this device's link records with `/Samlist/.samlist-share-links.json` (read-merge-apply-write). */
   syncShareLinkRecords(): Promise<void> {
-    const run = this.shareRecordsChain.catch(() => {}).then(() => this.syncShareLinkRecordsNow());
+    const run = this.shareRecordsChain
+      .catch(() => {})
+      .then(() => this.syncShareLinkRecordsNow())
+      .then(() => this.store.collectionLinks.syncRecords().catch(() => {}));
     this.shareRecordsChain = run;
     return run;
   }
@@ -734,6 +757,8 @@ export class ShareLinksFeature {
 
   async syncAllShareLinks(): Promise<void> {
     if (!this.store.isOnline()) return;
+    // Shared collections first: they join lists added by others and share lists added here
+    await this.store.collectionLinks.syncAll().catch(() => {});
     if (this.store.cloudNotesFetched) await this.revokeOrphanedOwnedLinks();
     const ownedIds = Object.keys(this.store.ownedShareLinks());
     for (const id of ownedIds) {
@@ -792,6 +817,7 @@ export class ShareLinksFeature {
         n.id === noteId ? { ...n, canEdit: false, shareLinkRevoked: true } : n
       )
     );
-    this.store.shareLinks.unwatchShareRoom();
+    // Only the open list is watched: a stopped list elsewhere (e.g. in a shared collection) must not cut it off
+    if (this.store.editingNoteId() === noteId) this.store.shareLinks.unwatchShareRoom();
   }
 }

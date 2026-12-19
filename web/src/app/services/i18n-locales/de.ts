@@ -76,6 +76,21 @@ export const TRANSLATIONS: Translations = {
   guestJoinedLocalOnly: 'Diese Liste ist nur in diesem Browser gespeichert. Verbinde eine Cloud, um sie auf all deinen Geräten zu haben.',
   dismiss: 'Ausblenden',
   invalidShareLink: 'Ungültiger Freigabelink. Prüfe, ob der ganze Link (inklusive #…) kopiert wurde.',
+  you: "Du",
+  untitledCollection: "Unbenannte Sammlung",
+  sharedCollectionGone: "Diese geteilte Sammlung gibt es nicht mehr, oder der Besitzer teilt sie nicht mehr.",
+  collectionShareLinkDesc: "Alle mit dem Link können jede Liste dieser Sammlung sehen und bearbeiten, auch später hinzugefügte – mit Google Drive, Dropbox oder ganz ohne Konto. Ende-zu-Ende-verschlüsselt.",
+  collectionMembersHint: "Alle in dieser Sammlung sehen jede Liste darin, auch Listen, die jemand später hinzufügt.",
+  confirmStopSharingCollection: "Teilen der Sammlung beenden? Alle behalten schreibgeschützte Kopien deiner Listen, und Listen anderer bleiben bei ihnen.",
+  joinedSharedCollection: (title) => `Du bist „${title}“ beigetreten. Listen, die hier jemand hinzufügt, sehen alle.`,
+  leaveCollection: "Sammlung verlassen",
+  confirmLeaveCollection: (title) => `„${title}“ verlassen? Listen, die andere geteilt haben, verschwinden hier. Deine eigenen Listen bleiben bei dir, aber nicht mehr geteilt.`,
+  collectionStoppedBanner: (name) => `${name} teilt diese Sammlung nicht mehr. Listen anderer sind jetzt schreibgeschützte Kopien.`,
+  removeCollection: "Entfernen",
+  ownerFallbackName: 'Der Besitzer',
+  shareMigrateNote: "Per E-Mail geteilt – das erreicht nicht jede App. Wechsle zu einem Link, der für alle funktioniert, und schick ihn an die Personen unten.",
+  shareMigrateAction: "Zu Link wechseln und senden",
+  confirmRemoveFromSharedCollection: (title, collection) => `„${title}“ für alle aus „${collection}“ entfernen? Sie bleibt bei der Person, die sie erstellt hat.`,
   sharedListGone: 'Diese geteilte Liste ist nicht mehr verfügbar oder der Besitzer teilt sie nicht mehr.',
   cloudSessionExpired: (provider) => `Deine ${provider}-Sitzung ist abgelaufen. Verbinde dich erneut, um weiter zu synchronisieren.`,
   cloudUnreachable: (provider) => `${provider} ist nicht erreichbar – prüfe deine Internetverbindung.`,
@@ -254,7 +269,7 @@ export const TRANSLATIONS: Translations = {
   privacySections: [
     {
       heading: '1. Serverloses Design (keine Entwickler-Datenbank)',
-      body: 'Samlist („wir“, „die App“) ist eine clientseitige Anwendung für Web (samlist.app) und Android (app.samlist). Wir betreiben keine Benutzerdatenbank, keinen Analyse-Tracker und kein Werbenetzwerk und speichern, verkaufen oder prüfen niemals den Inhalt deiner Listen. Ein optionales flüchtiges WebSocket-Relay (sync.samlist.app) leitet aktive Anwesenheitsstatus („sieht zu/bearbeitet“) und clientseitig mit AES-256-GCM Ende-zu-Ende-verschlüsselte Live-Änderungen im Arbeitsspeicher weiter (maximal 30 verschlüsselte Vorgänge für bis zu 5 Minuten im RAM für den Wiederverbindungs-Abgleich) — weder Klartextinhalte noch Google-Tokens sind jemals auf Cloudflare lesbar oder dauerhaft gespeichert.',
+      body: 'Samlist („wir“, „die App“) ist eine clientseitige Anwendung für Web (samlist.app) und Android (app.samlist). Wir betreiben keine Benutzerdatenbank, keinen Analyse-Tracker und kein Werbenetzwerk und speichern, verkaufen oder prüfen niemals den Inhalt deiner Listen. Ein optionales flüchtiges WebSocket-Relay (sync.samlist.app) leitet aktive Anwesenheitsstatus („sieht zu/bearbeitet“) und clientseitig mit AES-256-GCM Ende-zu-Ende-verschlüsselte Live-Änderungen im Arbeitsspeicher weiter (maximal 30 verschlüsselte Vorgänge für bis zu 5 Minuten im RAM für den Wiederverbindungs-Abgleich) — weder Klartextinhalte noch Google-Tokens sind jemals auf Cloudflare lesbar oder dauerhaft gespeichert. Geteilte Listen und Sammlungen liegen auf dem Relay nur als verschlüsselte Schnappschüsse, die es nicht lesen kann: Der Schlüssel ist Teil des Links und erreicht nie den Server. Ein Schnappschuss wird gelöscht, wenn das Teilen endet, oder nach 30 Tagen ohne Nutzung.',
     },
     {
       heading: '2. Nutzung von Google Drive-Daten & Limited Use',
@@ -290,7 +305,7 @@ export const TRANSLATIONS: Translations = {
     },
     {
       heading: '3. Geteilte Listen & Mitwirkende',
-      body: 'Wenn du eine Liste oder Sammlung mit einer anderen E-Mail-Adresse teilst, vergibt Samlist in deinem Auftrag die üblichen Google Drive-Freigabeberechtigungen. Du bist selbst dafür verantwortlich, wem du Zugriff gewährst.',
+      body: 'Listen und Sammlungen werden per Link geteilt. Wer den Link hat, kann das Geteilte ansehen und bearbeiten – schick ihn also nur an Personen, denen du vertraust; du kannst das Teilen jederzeit beenden. Personen, mit denen du in früheren Versionen per E-Mail geteilt hast, behalten diesen Zugriff, bis du sie entfernst.',
     },
     {
       heading: '4. Keine Gewährleistung',

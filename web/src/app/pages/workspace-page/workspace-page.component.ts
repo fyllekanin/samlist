@@ -458,6 +458,7 @@ export class WorkspacePageComponent {
   /** Opens a collection like a folder; Back returns to the previous view */
   openCollection(colId: string): void {
     if (this.selectedCollectionId() === colId) return;
+    this.openCollectionFolderId = this.store.collections().find((c) => c.id === colId)?.driveFolderId ?? null;
     this.search.set('');
     // Switching straight between collections replaces the entry, so Back still leads out of them
     this.navigate({ col: colId, boardNote: null }, this.selectedCollectionId() ? 'replace' : 'push');
@@ -581,6 +582,53 @@ export class WorkspacePageComponent {
       this.showToast(this.i18n.t().joinedSharedList(title));
     });
   });
+  private readonly collectionJoinedEffect = effect(() => {
+    const notice = this.store.collectionJoinedNotice();
+    if (!notice) return;
+    untracked(() => {
+      this.store.collectionJoinedNotice.set(null);
+      this.showToast(this.i18n.t().joinedSharedCollection(notice.title));
+    });
+  });
+  /**
+   * A collection can get a new id when it comes back from the cloud (e.g. Dropbox, right after it was made): follow the
+   * open collection to its new id by its cloud folder instead of dropping back to the top level.
+   */
+  private openCollectionFolderId: string | null = null;
+  private readonly followRenamedCollectionEffect = effect(() => {
+    const id = this.selectedCollectionId();
+    const cols = this.store.collections();
+    untracked(() => {
+      if (!id) {
+        this.openCollectionFolderId = null;
+        return;
+      }
+      const current = cols.find((c) => c.id === id);
+      if (current) {
+        this.openCollectionFolderId = current.driveFolderId;
+        return;
+      }
+      const moved = this.openCollectionFolderId ? cols.find((c) => c.driveFolderId === this.openCollectionFolderId) : undefined;
+      if (moved) {
+        this.selectedCollectionId.set(moved.id);
+        this.recordEntry('replace');
+      }
+    });
+  });
+  /** A collection link was opened: show that collection */
+  private readonly openCollectionRequestEffect = effect(() => {
+    const req = this.store.openCollectionRequest();
+    if (!req || !this.store.showWorkspace()) return;
+    const col = this.store
+      .collections()
+      .find((c) => c.id === req.id || (Boolean(req.folderId) && c.driveFolderId === req.folderId));
+    if (!col) return;
+    untracked(() => {
+      this.store.openCollectionRequest.set(null);
+      if (this.mobileEditorOpen()) this.closeMobileEditor();
+      this.openCollection(col.id);
+    });
+  });
   private readonly openRequestEffect = effect(() => {
     const id = this.store.openNoteRequest();
     if (!id || !this.store.notes().some((n) => n.id === id)) return;
@@ -596,11 +644,45 @@ export class WorkspacePageComponent {
     this.guestCloudPromptDismissed.set(true);
   }
   onLeaveSharedLink(note: Note): void {
-    const msg =
-      this.i18n.t().confirmLeaveList(note.title);
+    // In a shared collection, a list you didn't make leaves the collection for everyone
+    const col = this.sharedLinkCollectionOf(note);
+    const msg = col
+      ? this.i18n.t().confirmRemoveFromSharedCollection(note.title || this.i18n.t().types[note.type], col.title)
+      : this.i18n.t().confirmLeaveList(note.title);
     if (window.confirm(msg)) {
       this.store.links.leaveJoinedShareLink(note.id);
     }
+  }
+
+  /** The collection a list is in, when that collection is shared by link and still live */
+  sharedLinkCollectionOf(note: Note): NoteCollection | null {
+    const col = note.collectionId ? this.store.collections().find((c) => c.id === note.collectionId) : undefined;
+    const link = this.store.collectionLinks.linkFor(col);
+    if (!col || !link) return null;
+    return link.role === 'joined' && link.record.revoked ? null : col;
+  }
+
+  /** Shared by email, or by link (as owner or member) */
+  isCollectionShared(col: NoteCollection): boolean {
+    return col.sharedWith.length > 0 || col.shareDirection !== 'personal' || Boolean(this.store.collectionLinks.linkFor(col));
+  }
+
+  /** You joined this collection by link and its owner stopped sharing it */
+  collectionLinkStopped(col: NoteCollection): boolean {
+    const link = this.store.collectionLinks.linkFor(col);
+    return link?.role === 'joined' && link.record.revoked;
+  }
+
+  isJoinedCollection(col: NoteCollection): boolean {
+    return this.store.collectionLinks.linkFor(col)?.role === 'joined';
+  }
+
+  /** Leave a collection you joined by link (or clear one whose owner stopped sharing it) */
+  leaveSharedCollection(col: NoteCollection): void {
+    if (!this.collectionLinkStopped(col) && !window.confirm(this.i18n.t().confirmLeaveCollection(col.title))) return;
+    void this.store.collectionLinks.leave(col.id).then(() => {
+      if (!this.store.collections().some((c) => c.id === col.id)) this.leaveCollection();
+    });
   }
 
   onDisconnectDrive(): void {

@@ -267,8 +267,6 @@
     <string name="collection_empty_screen_body">Tap + New list to add checklists, bullet lists, or notes inside this collection.</string>
     <string name="action_new_list">New list</string>
     <string name="collection_share_sheet_title">Share entire collection</string>
-    <string name="collection_share_banner">All lists inside this collection are automatically shared with everyone who has access.</string>
-    <string name="collection_share_drive_not_connected">Connect Google Drive on the home screen to share this collection folder live. Emails added here will share automatically once connected.</string>
     <string name="collection_only_you">Only you have access to this collection.</string>
     <string name="collection_menu_rename">Rename collection</string>
     <string name="collection_menu_delete">Delete collection</string>
@@ -382,7 +380,7 @@
     <string name="editor_archived_banner">This note is archived.</string>
     <string name="editor_apply_raw_mode">Apply &amp; exit raw mode</string>
     <string name="confirm_delete_title">Delete this note?</string>
-    <string name="confirm_delete_note_body">This will permanently remove the note from Samlist and move its Google Drive file to trash.</string>
+    <string name="confirm_delete_note_body">The list is removed from Samlist. If it’s saved in your cloud, its file is moved to the trash there.</string>
     <string name="confirm_delete_collection_title">Delete this collection?</string>
     <string name="confirm_delete_collection_body">The collection folder will be removed, and any lists inside will be kept as standalone lists.</string>
 
@@ -426,4 +424,15 @@
     <string name="guest_joined_local_only">This list is only saved on this device. Connect a cloud to keep it on all your devices.</string>
     <string name="join_shared_link_joined">You joined “%1$s”. Changes sync with everyone who has the link.</string>
     <string name="cd_in_collection">In collection</string>
+    <string name="collection_link_joined">You joined “%1$s”. Lists anyone adds here show up for everyone.</string>
+    <string name="collection_link_desc">Anyone with the link can view and edit every list in this collection, including lists added later — with Google Drive, Dropbox or no account at all. End-to-end encrypted.</string>
+    <string name="collection_link_confirm_stop">Stop sharing this collection? Everyone keeps read-only copies of your lists, and lists others added stay with them.</string>
+    <string name="collection_leave">Leave collection</string>
+    <string name="collection_leave_confirm">Leave “%1$s”? Lists others shared go away from here. Your own lists stay with you, no longer shared.</string>
+    <string name="collection_link_stopped">%1$s stopped sharing this collection. Lists from others are read-only copies now.</string>
+    <string name="collection_remove">Remove</string>
+    <string name="collection_members_hint">Everyone in this collection sees every list in it, including lists anyone adds later.</string>
+    <string name="share_migrate_note">Shared by email, which doesn’t reach everyone’s app. Switch to a link that works for everyone and send it to the people below.</string>
+    <string name="share_migrate_action">Switch to a link and send it</string>
+    <string name="confirm_remove_from_shared_collection">Remove “%1$s” from “%2$s” for everyone? It stays with the person who made it.</string>
 </resources>

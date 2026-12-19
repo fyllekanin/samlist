@@ -76,6 +76,21 @@ export const TRANSLATIONS: Translations = {
   guestJoinedLocalOnly: 'Questa lista è salvata solo in questo browser. Collega un cloud per averla su tutti i tuoi dispositivi.',
   dismiss: 'Ignora',
   invalidShareLink: 'Link non valido. Assicurati di aver copiato il link completo (incluso #…).',
+  you: "Tu",
+  untitledCollection: "Raccolta senza nome",
+  sharedCollectionGone: "Questa raccolta condivisa non è più disponibile, oppure il proprietario ha smesso di condividerla.",
+  collectionShareLinkDesc: "Chiunque abbia il link può vedere e modificare ogni lista della raccolta, anche quelle aggiunte in seguito — con Google Drive, Dropbox o senza account. Crittografato end-to-end.",
+  collectionMembersHint: "Tutti nella raccolta vedono ogni sua lista, anche quelle che qualcuno aggiunge in seguito.",
+  confirmStopSharingCollection: "Smettere di condividere questa raccolta? Tutti conservano copie di sola lettura delle tue liste, e le liste degli altri restano a loro.",
+  joinedSharedCollection: (title) => `Ti sei unito a “${title}”. Le liste che qualcuno aggiunge qui le vedono tutti.`,
+  leaveCollection: "Lascia la raccolta",
+  confirmLeaveCollection: (title) => `Lasciare “${title}”? Le liste condivise da altri spariscono da qui. Le tue liste restano a te, non più condivise.`,
+  collectionStoppedBanner: (name) => `${name} ha smesso di condividere questa raccolta. Le liste degli altri ora sono copie di sola lettura.`,
+  removeCollection: "Rimuovi",
+  ownerFallbackName: 'Il proprietario',
+  shareMigrateNote: "Condiviso via email, che non raggiunge l’app di tutti. Passa a un link che funziona per tutti e invialo alle persone qui sotto.",
+  shareMigrateAction: "Passa al link e invialo",
+  confirmRemoveFromSharedCollection: (title, collection) => `Rimuovere “${title}” da “${collection}” per tutti? Resta a chi l’ha creata.`,
   sharedListGone: 'Questa lista condivisa non è più disponibile, oppure il proprietario ha smesso di condividerla.',
   cloudSessionExpired: (provider) => `La sessione di ${provider} è scaduta. Ricollegati per continuare a sincronizzare.`,
   cloudUnreachable: (provider) => `Impossibile raggiungere ${provider}: controlla la connessione a internet.`,
@@ -254,7 +269,7 @@ export const TRANSLATIONS: Translations = {
   privacySections: [
     {
       heading: '1. Serverless per scelta (nessun database dello sviluppatore)',
-      body: 'Samlist ("noi", "l’app") è un’applicazione client-side per Web (samlist.app) e Android (app.samlist). Non gestiamo alcun database utenti, tracker di analisi o rete pubblicitaria e non archiviamo, vendiamo né ispezioniamo mai il contenuto delle tue liste. Un relay WebSocket temporaneo opzionale (sync.samlist.app) inoltra in memoria la presenza attiva ("visualizzazione/modifica") e le modifiche live cifrate end-to-end lato client con AES-256-GCM (mantenendo fino a 30 operazioni cifrate per un massimo di 5 minuti in RAM per il recupero dopo la riconnessione) — nessun contenuto in chiaro delle liste né token Google sono mai leggibili o salvati in modo permanente su Cloudflare.',
+      body: 'Samlist ("noi", "l’app") è un’applicazione client-side per Web (samlist.app) e Android (app.samlist). Non gestiamo alcun database utenti, tracker di analisi o rete pubblicitaria e non archiviamo, vendiamo né ispezioniamo mai il contenuto delle tue liste. Un relay WebSocket temporaneo opzionale (sync.samlist.app) inoltra in memoria la presenza attiva ("visualizzazione/modifica") e le modifiche live cifrate end-to-end lato client con AES-256-GCM (mantenendo fino a 30 operazioni cifrate per un massimo di 5 minuti in RAM per il recupero dopo la riconnessione) — nessun contenuto in chiaro delle liste né token Google sono mai leggibili o salvati in modo permanente su Cloudflare. Liste e raccolte condivise sono conservate sul relay solo come istantanee cifrate che non può leggere: la chiave fa parte del link e non raggiunge mai il server. Un’istantanea viene eliminata quando la condivisione si interrompe, o dopo 30 giorni di inutilizzo.',
     },
     {
       heading: '2. Uso dei dati di Google Drive e conformità Limited Use',
@@ -290,7 +305,7 @@ export const TRANSLATIONS: Translations = {
     },
     {
       heading: '3. Liste condivise e collaboratori',
-      body: 'Quando condividi una lista o una raccolta con un altro indirizzo email, Samlist applica per tuo conto le autorizzazioni standard di condivisione di Google Drive. Sei responsabile di gestire a chi concedi l’accesso.',
+      body: 'Liste e raccolte si condividono con un link. Chiunque abbia il link può vedere e modificare ciò che condivide, quindi invialo solo a persone di cui ti fidi; puoi smettere di condividere in qualsiasi momento. Le persone con cui hai condiviso via email nelle versioni precedenti mantengono quell’accesso finché non le rimuovi.',
     },
     {
       heading: '4. Nessuna garanzia',

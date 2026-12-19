@@ -291,3 +291,4 @@
 .nx-board-col-manage { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 10px; }
 .nx-board-col-manage .nx-pill-group { justify-content: flex-start; }
 .nx-board-col-manage .nx-danger-pill { margin-left: 0; }
+.nx-col-stopped { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 0.8rem; padding: 8px 10px; border-radius: 10px; background: rgba(234, 88, 12, 0.1); color: var(--text); width: 100%; }

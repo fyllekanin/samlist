@@ -931,7 +931,9 @@ fun HomeScreen(
                 onDisconnectGoogleDrive()
             },
             onDismiss = { showDriveSheet = false },
-            onOpenJoined = onOpenNote
+            onOpenJoined = { target ->
+                app.samlist.ui.common.collectionIdFromOpenTarget(target)?.let(onOpenCollection) ?: onOpenNote(target)
+            }
         )
     }
 

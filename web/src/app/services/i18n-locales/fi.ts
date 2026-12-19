@@ -76,6 +76,21 @@ export const TRANSLATIONS: Translations = {
   guestJoinedLocalOnly: 'Tämä lista on tallennettu vain tähän selaimeen. Yhdistä pilvi, niin se on kaikilla laitteillasi.',
   dismiss: 'Sulje',
   invalidShareLink: 'Virheellinen jakolinkki. Varmista, että koko linkki (myös #…) kopioitiin.',
+  you: "Sinä",
+  untitledCollection: "Nimetön kokoelma",
+  sharedCollectionGone: "Tätä jaettua kokoelmaa ei enää ole, tai omistaja lopetti sen jakamisen.",
+  collectionShareLinkDesc: "Kaikki, joilla on linkki, voivat nähdä ja muokata kokoelman jokaista listaa, myös myöhemmin lisättyjä — Google Drivella, Dropboxilla tai ilman tiliä. Päästä päähän salattu.",
+  collectionMembersHint: "Kaikki kokoelmassa näkevät sen jokaisen listan, myös listat, jotka joku lisää myöhemmin.",
+  confirmStopSharingCollection: "Lopetetaanko kokoelman jakaminen? Kaikki säilyttävät listoistasi vain luku -kopiot, ja muiden lisäämät listat jäävät heille.",
+  joinedSharedCollection: (title) => `Liityit kokoelmaan ”${title}”. Kaikki näkevät listat, joita joku lisää tänne.`,
+  leaveCollection: "Poistu kokoelmasta",
+  confirmLeaveCollection: (title) => `Poistutaanko kokoelmasta ”${title}”? Muiden jakamat listat poistuvat täältä. Omat listasi jäävät sinulle, mutta niitä ei enää jaeta.`,
+  collectionStoppedBanner: (name) => `${name} lopetti tämän kokoelman jakamisen. Muiden listat ovat nyt vain luku -kopioita.`,
+  removeCollection: "Poista",
+  ownerFallbackName: 'Omistaja',
+  shareMigrateNote: "Jaettu sähköpostilla, mikä ei tavoita kaikkien sovellusta. Vaihda linkkiin, joka toimii kaikille, ja lähetä se alla oleville henkilöille.",
+  shareMigrateAction: "Vaihda linkkiin ja lähetä",
+  confirmRemoveFromSharedCollection: (title, collection) => `Poistetaanko ”${title}” kokoelmasta ”${collection}” kaikilta? Se jää tekijälleen.`,
   sharedListGone: 'Tämä jaettu lista ei ole enää saatavilla, tai omistaja lopetti jakamisen.',
   cloudSessionExpired: (provider) => `${provider}-istunto vanheni. Yhdistä uudelleen jatkaaksesi synkronointia.`,
   cloudUnreachable: (provider) => `Palveluun ${provider} ei saatu yhteyttä — tarkista internetyhteys.`,
@@ -254,7 +269,7 @@ export const TRANSLATIONS: Translations = {
   privacySections: [
     {
       heading: '1. Palvelimeton rakenne (ei kehittäjän tietokantaa)',
-      body: 'Samlist ("me", "sovellus") on asiakaspuolen sovellus Webille (samlist.app) ja Androidille (app.samlist). Emme ylläpidä käyttäjätietokantaa, analytiikkaseurantaa tai mainosverkostoa emmekä koskaan tallenna, myy tai tarkastele listojesi sisältöä. Valinnainen väliaikainen WebSocket-välityspalvelu (sync.samlist.app) välittää läsnäolotietoja ("katsoo/muokkaa") ja asiakaspuolella AES-256-GCM-salattuja reaaliaikaisia muokkauksia keskusmuistissa (enintään 30 salattua toimintoa enintään 5 minuutin ajan RAM-muistissa uudelleenyhdistämistä varten) — selväkielisiä listasisältöjä tai Google-tunnisteita ei koskaan lueta tai tallenneta pysyvästi Cloudflaren palvelimille.',
+      body: 'Samlist ("me", "sovellus") on asiakaspuolen sovellus Webille (samlist.app) ja Androidille (app.samlist). Emme ylläpidä käyttäjätietokantaa, analytiikkaseurantaa tai mainosverkostoa emmekä koskaan tallenna, myy tai tarkastele listojesi sisältöä. Valinnainen väliaikainen WebSocket-välityspalvelu (sync.samlist.app) välittää läsnäolotietoja ("katsoo/muokkaa") ja asiakaspuolella AES-256-GCM-salattuja reaaliaikaisia muokkauksia keskusmuistissa (enintään 30 salattua toimintoa enintään 5 minuutin ajan RAM-muistissa uudelleenyhdistämistä varten) — selväkielisiä listasisältöjä tai Google-tunnisteita ei koskaan lueta tai tallenneta pysyvästi Cloudflaren palvelimille. Jaetut listat ja kokoelmat säilytetään välityspalvelimella vain salattuina tilannevedoksina, joita se ei voi lukea: avain on osa linkkiä eikä koskaan päädy palvelimelle. Tilannevedos poistetaan, kun jakaminen lopetetaan, tai 30 päivän käyttämättömyyden jälkeen.',
     },
     {
       heading: '2. Google Drive -tietojen käyttö ja Limited Use -vaatimukset',
@@ -290,7 +305,7 @@ export const TRANSLATIONS: Translations = {
     },
     {
       heading: '3. Jaetut listat ja yhteiskäyttäjät',
-      body: 'Kun jaat listan tai kokoelman toisen sähköpostiosoitteen kanssa, Samlist asettaa tavalliset Google Drive -jako-oikeudet puolestasi. Olet itse vastuussa siitä, kenelle myönnät pääsyn.',
+      body: 'Listat ja kokoelmat jaetaan linkillä. Kuka tahansa, jolla on linkki, voi nähdä ja muokata sen jakamaa sisältöä, joten lähetä se vain luotettaville henkilöille; voit lopettaa jakamisen milloin tahansa. Henkilöt, joille jaoit sähköpostilla aiemmissa versioissa, säilyttävät pääsyn, kunnes poistat heidät.',
     },
     {
       heading: '4. Ei takuuta',

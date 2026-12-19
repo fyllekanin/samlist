@@ -267,8 +267,6 @@
     <string name="collection_empty_screen_body">Tippe auf + Neue Liste, um Checklisten, Stichpunktlisten oder Notizen in dieser Sammlung anzulegen.</string>
     <string name="action_new_list">Neue Liste</string>
     <string name="collection_share_sheet_title">Gesamte Sammlung teilen</string>
-    <string name="collection_share_banner">Alle Listen in dieser Sammlung werden automatisch mit allen geteilt, die Zugriff haben.</string>
-    <string name="collection_share_drive_not_connected">Verbinde Google Drive auf dem Startbildschirm, um diesen Sammlungsordner live zu teilen. Hier eingetragene E-Mail-Adressen werden nach dem Verbinden automatisch geteilt.</string>
     <string name="collection_only_you">Nur du hast Zugriff auf diese Sammlung.</string>
     <string name="collection_menu_rename">Sammlung umbenennen</string>
     <string name="collection_menu_delete">Sammlung löschen</string>
@@ -382,7 +380,7 @@
     <string name="editor_archived_banner">Diese Notiz ist archiviert.</string>
     <string name="editor_apply_raw_mode">Übernehmen &amp; Rohmodus beenden</string>
     <string name="confirm_delete_title">Diese Notiz löschen?</string>
-    <string name="confirm_delete_note_body">Die Notiz wird dauerhaft aus Samlist entfernt und die zugehörige Datei in Google Drive in den Papierkorb verschoben.</string>
+    <string name="confirm_delete_note_body">Die Liste wird aus Samlist entfernt. Ist sie in deiner Cloud gespeichert, wird die Datei dort in den Papierkorb verschoben.</string>
     <string name="confirm_delete_collection_title">Diese Sammlung löschen?</string>
     <string name="confirm_delete_collection_body">Der Sammlungsordner wird entfernt, alle enthaltenen Listen bleiben als einzelne Listen erhalten.</string>
 
@@ -426,4 +424,15 @@
     <string name="guest_joined_local_only">Diese Liste ist nur auf diesem Gerät gespeichert. Verbinde eine Cloud, um sie auf all deinen Geräten zu haben.</string>
     <string name="join_shared_link_joined">Du bist „%1$s“ beigetreten. Änderungen werden mit allen synchronisiert, die den Link haben.</string>
     <string name="cd_in_collection">In Sammlung</string>
+    <string name="collection_link_joined">Du bist „%1$s“ beigetreten. Listen, die hier jemand hinzufügt, sehen alle.</string>
+    <string name="collection_link_desc">Alle mit dem Link können jede Liste dieser Sammlung sehen und bearbeiten, auch später hinzugefügte – mit Google Drive, Dropbox oder ganz ohne Konto. Ende-zu-Ende-verschlüsselt.</string>
+    <string name="collection_link_confirm_stop">Teilen der Sammlung beenden? Alle behalten schreibgeschützte Kopien deiner Listen, und Listen anderer bleiben bei ihnen.</string>
+    <string name="collection_leave">Sammlung verlassen</string>
+    <string name="collection_leave_confirm">„%1$s“ verlassen? Listen, die andere geteilt haben, verschwinden hier. Deine eigenen Listen bleiben bei dir, aber nicht mehr geteilt.</string>
+    <string name="collection_link_stopped">%1$s teilt diese Sammlung nicht mehr. Listen anderer sind jetzt schreibgeschützte Kopien.</string>
+    <string name="collection_remove">Entfernen</string>
+    <string name="collection_members_hint">Alle in dieser Sammlung sehen jede Liste darin, auch Listen, die jemand später hinzufügt.</string>
+    <string name="share_migrate_note">Per E-Mail geteilt – das erreicht nicht jede App. Wechsle zu einem Link, der für alle funktioniert, und schick ihn an die Personen unten.</string>
+    <string name="share_migrate_action">Zu Link wechseln und senden</string>
+    <string name="confirm_remove_from_shared_collection">„%1$s“ für alle aus „%2$s“ entfernen? Sie bleibt bei der Person, die sie erstellt hat.</string>
 </resources>

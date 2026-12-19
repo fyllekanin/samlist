@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ENV } from '../config/env.generated';
 import {
   CloudProvider,
@@ -42,6 +42,8 @@ import {
   serializeRecordSet,
 } from '../utils/share-link-records.util';
 import { STORAGE_NOTES, STORAGE_LOCAL_MODE, STORAGE_COLLECTIONS, STORAGE_DRIVE_CACHE_NOTES, STORAGE_DRIVE_CACHE_COLLECTIONS, STORAGE_DIRTY_NOTES, STORAGE_DRIVE_SESSION, STORAGE_LAST_EMAIL, STORAGE_RECENT_SHARE_EMAILS, STORAGE_CLIENT_ID, STORAGE_API_KEY, STORAGE_DROPBOX_APP_KEY, PersistedDriveSession, LiveRowConflict, LiveWhisper, SHARE_LINKS_REFRESH_MS } from './store/store-shared';
+import { CollectionLinksFeature } from './store/collection-links.feature';
+import type { JoinedCollectionLinkRecord, OwnedCollectionLinkRecord } from '../utils/collection-links.util';
 import { ShareLinksFeature } from './store/share-links.feature';
 import { LiveCollabFeature } from './store/live-collab.feature';
 import { EmailSharingFeature } from './store/email-sharing.feature';
@@ -58,6 +60,7 @@ export class SamlistStoreService {
 
   // Feature areas (logic lives there, state stays here)
   readonly links = new ShareLinksFeature(this);
+  readonly collectionLinks = new CollectionLinksFeature(this);
   readonly live = new LiveCollabFeature(this);
   readonly emailSharing = new EmailSharingFeature(this);
   readonly noteActions = new NoteActionsFeature(this);
@@ -65,6 +68,13 @@ export class SamlistStoreService {
   readonly ownedShareLinks = signal<Record<string, OwnedShareLink>>(this.shareLinks.loadOwnedLinks());
   readonly joinedShareLinks = signal<JoinedShareLink[]>(this.shareLinks.loadJoinedLinks());
   readonly shareLinkBusy = signal(false);
+  readonly ownedCollectionLinks = signal<OwnedCollectionLinkRecord[]>(this.collectionLinks.loadOwned());
+  readonly joinedCollectionLinks = signal<JoinedCollectionLinkRecord[]>(this.collectionLinks.loadJoined());
+  /** A collection to open in the workspace (set when a collection link is opened) */
+  /** A collection to show (by id, or by its cloud folder once a refresh has given it another id) */
+  readonly openCollectionRequest = signal<{ id: string; folderId: string | null } | null>(null);
+  /** "You joined …" for a collection link */
+  readonly collectionJoinedNotice = signal<{ title: string; count: number } | null>(null);
 
   readonly activeProvider = signal<CloudProvider>('google_drive');
   private activeRefreshToken: string | null = null;
@@ -290,6 +300,16 @@ export class SamlistStoreService {
     void this.links.handleIncomingShareLinkUrl();
     void this.links.syncAllShareLinks();
 
+    // Opening a shared list fetches its latest version right away (the live room only reports later changes)
+    effect(() => {
+      const id = this.editingNoteId();
+      if (!id) return;
+      untracked(() => {
+        const note = this.notes().find((n) => n.id === id);
+        if (note?.shareLinkRoomId && !note.shareLinkRevoked && this.isOnline()) void this.links.pullShareLinkByNoteId(id);
+      });
+    });
+
     effect(() => {
       const openNote = this.editingNote();
       if (!openNote || !openNote.shareLinkRoomId || openNote.shareLinkRevoked) {
@@ -437,7 +457,13 @@ export class SamlistStoreService {
       setInterval(() => {
         if (typeof document !== 'undefined' && document.hidden) return;
         if (!this.isOnline()) return;
-        if (Object.keys(this.ownedShareLinks()).length === 0 && !this.joinedShareLinks().some((j) => !j.revoked)) return;
+        if (
+          Object.keys(this.ownedShareLinks()).length === 0 &&
+          !this.joinedShareLinks().some((j) => !j.revoked) &&
+          !this.collectionLinks.hasLinks()
+        ) {
+          return;
+        }
         void this.links.syncAllShareLinks();
       }, SHARE_LINKS_REFRESH_MS);
     }
@@ -545,7 +571,7 @@ export class SamlistStoreService {
       const remote = await this.cloudApi().fetchAllData(cb.tokens.accessToken, user?.emailAddress);
       this.isDriveDataLoaded = true;
       this.cloudNotesFetched = true;
-      this.collections.set(remote.collections);
+      this.collections.set(this.collectionLinks.annotate(remote.collections));
       this.notes.set(this.links.withShareLinkState(remote.notes));
       this.tab.set('all');
       void this.links.syncShareLinkRecords().then(() => this.links.syncAllShareLinks());
@@ -765,8 +791,9 @@ export class SamlistStoreService {
       }
       this.isDriveDataLoaded = true;
       this.cloudNotesFetched = true;
-      this.collections.set(remote.collections);
-      this.notes.set(this.links.withShareLinkState(mergedNotes));
+      const colsBefore = this.collections();
+      this.collections.set(this.collectionLinks.annotate(remote.collections));
+      this.notes.set(this.followCollectionIds(this.links.withShareLinkState(mergedNotes), colsBefore, remote.collections));
       this.tab.set('all');
       void this.links.syncShareLinkRecords().then(() => this.links.syncAllShareLinks());
     } catch (err) {
@@ -792,6 +819,9 @@ export class SamlistStoreService {
         }
       }
       await this.flushAllDirtyNotes();
+      // A list still being uploaded would come back under its cloud id while the local one is kept too (one list, two
+      // ids): let uploads in flight finish first
+      await Promise.allSettled([...this.inFlightNoteCreates.values()]);
       const remote = await this.cloudApi().fetchAllData(token, this.driveUser()?.emailAddress);
       const stillDirty = this.dirtyNoteIds;
       const localById = new Map(this.notes().map((n) => [n.id, n]));
@@ -821,6 +851,7 @@ export class SamlistStoreService {
           mergedNotes.unshift(localOnly);
         }
       }
+      const colsBefore = this.collections();
       const localPinnedColIds = new Set(this.collections().filter((c) => c.isPinned).map((c) => c.id));
       const mergedCols = remote.collections.map((rc) =>
         localPinnedColIds.has(rc.id) ? { ...rc, isPinned: true } : rc
@@ -830,8 +861,8 @@ export class SamlistStoreService {
           mergedCols.unshift(localCol);
         }
       }
-      this.collections.set(mergedCols);
-      this.notes.set(mergedNotes);
+      this.collections.set(this.collectionLinks.annotate(mergedCols));
+      this.notes.set(this.followCollectionIds(mergedNotes, colsBefore, mergedCols));
       this.remoteUpdateVersion.update((v) => v + 1);
       void this.links.syncShareLinkRecords().then(() => this.links.syncAllShareLinks());
     } catch (err) {
@@ -928,6 +959,8 @@ export class SamlistStoreService {
 
   async createNote(type: NoteType, collectionId: string | null = this.activeCollectionId()): Promise<void> {
     const parentCol = this.collections().find((c) => c.id === collectionId) ?? null;
+    // In a collection shared by link the new list is yours, shared with everyone in it
+    const viaLink = Boolean(this.collectionLinks.linkFor(parentCol));
     const raw = serializeMarkdown(type);
     const newNote: Note = {
       id: makeId(),
@@ -940,13 +973,14 @@ export class SamlistStoreService {
       parsed: parseMarkdown(raw, type),
       isPinned: false,
       canEdit: true,
-      shareDirection: parentCol?.shareDirection ?? 'personal',
-      ownerName: parentCol?.ownerName ?? 'You',
-      sharedWith: parentCol?.sharedWith ?? [],
+      shareDirection: viaLink ? 'shared_by_me' : (parentCol?.shareDirection ?? 'personal'),
+      ownerName: viaLink ? 'You' : (parentCol?.ownerName ?? 'You'),
+      sharedWith: viaLink ? [] : (parentCol?.sharedWith ?? []),
       driveFileId: null,
       updatedAt: Date.now(),
     };
     this.notes.update((prev) => [newNote, ...prev]);
+    if (viaLink) this.collectionLinks.scheduleSync();
     this.editingNoteId.set(newNote.id);
 
     const token = this.accessToken();
@@ -1143,6 +1177,22 @@ export class SamlistStoreService {
     });
     this.inFlightNoteCreates.set(note.id, promise);
     return promise;
+  }
+
+  /**
+   * Lists kept from this device (joined lists, unsaved ones) still name a collection by the id it had here; when a
+   * refresh gives that collection another id (its cloud id), follow it there by its cloud folder.
+   */
+  private followCollectionIds(notes: Note[], before: NoteCollection[], after: NoteCollection[]): Note[] {
+    const present = new Set(after.map((c) => c.id));
+    const moved = new Map<string, string>();
+    for (const old of before) {
+      if (present.has(old.id) || !old.driveFolderId) continue;
+      const now = after.find((c) => c.driveFolderId === old.driveFolderId);
+      if (now) moved.set(old.id, now.id);
+    }
+    if (moved.size === 0) return notes;
+    return notes.map((n) => (n.collectionId && moved.has(n.collectionId) ? { ...n, collectionId: moved.get(n.collectionId)! } : n));
   }
 
   async ensureCollectionDriveFolderId(token: string, col: NoteCollection): Promise<string> {
@@ -1405,6 +1455,7 @@ export class SamlistStoreService {
       updatedAt: Date.now(),
     };
     this.notes.update((prev) => prev.map((n) => (n.id === note.id ? updated : n)));
+    if (this.collectionLinks.linkFor(prevCol) || this.collectionLinks.linkFor(nextCol)) this.collectionLinks.scheduleSync();
     const token = this.accessToken();
     if (token && note.driveFileId) {
       try {
@@ -1430,6 +1481,7 @@ export class SamlistStoreService {
     const prevTitle = col.title;
     const updated: NoteCollection = { ...col, title: clean, updatedAt: Date.now() };
     this.collections.update((prev) => prev.map((c) => (c.id === col.id ? updated : c)));
+    this.collectionLinks.scheduleSync();
     const token = this.accessToken();
     if (token) {
       try {
@@ -1442,11 +1494,32 @@ export class SamlistStoreService {
     }
   }
 
+  /** Title / color / owner from a shared collection's index (no new sync round: it came from the sync) */
+  async updateCollectionFromLink(col: NoteCollection, title: string, color: NoteColor, ownerName: string | null): Promise<void> {
+    const updated: NoteCollection = { ...col, title, color, ownerName, updatedAt: Date.now() };
+    this.collections.update((prev) => prev.map((c) => (c.id === col.id ? updated : c)));
+    const token = this.accessToken();
+    const changedInCloud = col.title !== title || col.color !== color;
+    if (token && changedInCloud && col.driveFolderId && col.canEdit !== false && this.isOnline()) {
+      await this.cloudApi().saveCollection(token, updated).catch(() => {});
+    }
+  }
+
+  /** Drops a collection without asking (e.g. after leaving a shared one that had nothing of yours in it) */
+  removeCollectionQuietly(col: NoteCollection): void {
+    this.collections.update((prev) => prev.filter((c) => c.id !== col.id));
+    const token = this.accessToken();
+    if (token && col.driveFolderId && col.shareDirection !== 'shared_with_me') {
+      void this.cloudApi().trashItem(token, col.driveFolderId).catch(() => {});
+    }
+  }
+
   async updateCollectionColor(col: NoteCollection, color: NoteColor): Promise<void> {
     if (col.canEdit === false) return;
     const prevColor = col.color;
     const updated: NoteCollection = { ...col, color, updatedAt: Date.now() };
     this.collections.update((prev) => prev.map((c) => (c.id === col.id ? updated : c)));
+    this.collectionLinks.scheduleSync();
     const token = this.accessToken();
     if (token) {
       try {
@@ -1509,6 +1582,7 @@ export class SamlistStoreService {
       }
       // Undo window over: a deleted list's share link must stop working for guests
       void this.links.revokeOrphanedOwnedLinks();
+      this.collectionLinks.scheduleSync();
     }, 6000);
 
     const token = this.accessToken();
@@ -1562,6 +1636,7 @@ export class SamlistStoreService {
   async deleteCollection(col: NoteCollection): Promise<void> {
     if (!window.confirm(this.i18n.t().confirmDeleteCollection(col.title))) return;
     const childNotes = this.notes().filter((n) => n.collectionId === col.id);
+    if (this.collectionLinks.linkFor(col)?.role === 'owner') void this.collectionLinks.stopSharing(col.id, { quiet: true });
     this.activeCollectionId.set(null);
     this.collections.update((prev) => prev.filter((c) => c.id !== col.id));
     this.notes.update((prev) => prev.map((n) => (n.collectionId === col.id ? { ...n, collectionId: null } : n)));

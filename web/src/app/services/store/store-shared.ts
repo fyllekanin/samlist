@@ -13,6 +13,10 @@ export const STORAGE_LAST_EMAIL = 'samlist_last_email_v1';
 export const STORAGE_RECENT_SHARE_EMAILS = 'samlist_recent_share_emails_v1';
 export const STORAGE_CLIENT_ID = 'samlist_google_client_id';
 export const STORAGE_API_KEY = 'samlist_google_api_key';
+export const STORAGE_OWNED_COLLECTION_LINKS = 'samlist_owned_collection_links_v1';
+export const STORAGE_JOINED_COLLECTION_LINKS = 'samlist_joined_collection_links_v1';
+export const STORAGE_COLLECTION_LINK_TOMBSTONES = 'samlist_collection_link_tombstones_v1';
+export const STORAGE_COLLECTION_LINK_BASES = 'samlist_collection_link_bases_v1';
 export const STORAGE_DROPBOX_APP_KEY = 'samlist_dropbox_app_key';
 
 export interface PersistedDriveSession {

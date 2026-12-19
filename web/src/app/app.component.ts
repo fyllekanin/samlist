@@ -1,6 +1,7 @@
 import { Component, HostListener, inject } from '@angular/core';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { ShareModalComponent } from './components/share-modal/share-modal.component';
+import type { NoteCollection } from './models/samlist.models';
 import { I18nService } from './services/i18n.service';
 import { SamlistStoreService } from './services/samlist-store.service';
 import { ThemeService } from './services/theme.service';
@@ -86,15 +87,12 @@ import { SeoService } from './services/seo.service';
             [title]="note.title ? i18n.t().share + ' · ' + note.title : i18n.t().shareNoteTitle"
             [hint]="note.shareDirection === 'shared_with_me' ? i18n.t().sharedBy(note.ownerName || 'Partner') : null"
             [sharedWith]="note.sharedWith"
-            [suggestedEmails]="store.noteShareSuggestions(note)"
             [readOnly]="note.shareDirection === 'shared_with_me'"
             [error]="store.syncError()"
             [universalShareEnabled]="note.shareLinkRole !== 'joined'"
             [shareLinkUrl]="store.links.getShareLinkUrlForNote(note.id)"
             [shareLinkBusy]="store.shareLinkBusy()"
             [listTitle]="note.title"
-            [emailProvider]="store.isConnected() ? store.providerDisplayName() : null"
-            (addEmail)="store.emailSharing.shareNoteWithEmail(note, $event.email, $event.role)"
             (removeEmail)="store.emailSharing.revokeNoteShare(note, $event)"
             (createShareLink)="store.links.createOrGetShareLink(note.id)"
             (resetShareLink)="store.links.resetShareLink(note.id)"
@@ -106,16 +104,32 @@ import { SeoService } from './services/seo.service';
 
       @if (store.sharingCollection(); as col) {
         @defer (on immediate) {
+          @let colLink = store.collectionLinks.linkFor(col);
           <sl-share-modal
-            [title]="i18n.t().shareCollectionTitle"
-            [hint]="col.shareDirection === 'shared_with_me' ? i18n.t().sharedBy(col.ownerName || 'Partner') : i18n.t().shareCollectionHint"
+            [title]="i18n.t().share + ' · ' + col.title"
+            [hint]="
+              colLink?.role === 'joined'
+                ? i18n.t().sharedBy(col.ownerName || 'Partner') + ' · ' + i18n.t().collectionMembersHint
+                : col.shareDirection === 'shared_with_me'
+                  ? i18n.t().sharedBy(col.ownerName || 'Partner')
+                  : i18n.t().shareCollectionHint
+            "
             [sharedWith]="col.sharedWith"
-            [suggestedEmails]="store.shareSuggestionsExcluding(col.sharedWith)"
-            [emailProvider]="store.isConnected() ? store.providerDisplayName() : null"
-            [readOnly]="col.shareDirection === 'shared_with_me'"
+            [readOnly]="col.shareDirection === 'shared_with_me' || colLink?.role === 'joined'"
             [error]="store.syncError()"
-            (addEmail)="store.emailSharing.shareCollectionWithEmail(col, $event.email, $event.role)"
+            [universalShareEnabled]="col.shareDirection !== 'shared_with_me' && colLink?.role !== 'joined'"
+            [shareLinkUrl]="store.collectionLinks.linkUrl(col)"
+            [shareLinkBusy]="store.shareLinkBusy()"
+            [linkDescription]="i18n.t().collectionShareLinkDesc"
+            [stopSharingConfirm]="i18n.t().confirmStopSharingCollection"
+            [allowReset]="false"
+            [linkCopyOnly]="colLink?.role === 'joined'"
+            [leaveLabel]="colLink?.role === 'joined' ? i18n.t().leaveCollection : null"
+            [listTitle]="col.title"
             (removeEmail)="store.emailSharing.revokeCollectionShare(col, $event)"
+            (createShareLink)="store.collectionLinks.createLink(col.id)"
+            (revokeShareLink)="store.collectionLinks.stopSharing(col.id)"
+            (leave)="leaveCollection(col)"
             (close)="store.sharingCollectionId.set(null)"
           />
         }
@@ -129,6 +143,12 @@ export class AppComponent {
   readonly theme = inject(ThemeService);
   private readonly router = inject(Router);
   private readonly seo = inject(SeoService);
+
+  leaveCollection(col: NoteCollection): void {
+    if (!window.confirm(this.i18n.t().confirmLeaveCollection(col.title))) return;
+    this.store.sharingCollectionId.set(null);
+    void this.store.collectionLinks.leave(col.id);
+  }
 
   @HostListener('window:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {

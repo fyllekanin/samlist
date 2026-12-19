@@ -4,9 +4,18 @@
 //  - share-link-records.parity.cases.json   <-> Android ShareLinkRecordsTest.kt
 //  - grocery-aisles.parity.cases.json       <-> Android GroceryAisleClassifierTest.kt (with public/grocery/aisles.json)
 //  - grocery-names.parity.cases.json        <-> Android GroceryItemFormatterTest.kt
+//  - collection-links.parity.cases.json     <-> Android CollectionLinksTest.kt
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import {
+  mergeCollectionRecordSets,
+  mergeManifests,
+  parseCollectionRecordSet,
+  parseManifest,
+  serializeCollectionRecordSet,
+  serializeManifest,
+} from './collection-links.util';
 import { buildGroceryAisleIndex, classifyWithIndex } from './grocery-aisles.util';
 import { normalizeGroceryName } from './grocery.util';
 import { mergeRecordSets, parseRecordSet, serializeRecordSet } from './share-link-records.util';
@@ -57,5 +66,25 @@ describe('grocery aisles (shared with Android)', () => {
 describe('grocery item keys (shared with Android)', () => {
   it.each(cases('grocery-names.parity.cases.json').map((c) => [JSON.stringify(c.text), c]))('%s', (_name, c) => {
     expect(normalizeGroceryName(c.text)).toBe(c.key);
+  });
+});
+
+describe('collection links (shared with Android)', () => {
+  const file = JSON.parse(readFileSync(resolve(web, 'scripts', 'collection-links.parity.cases.json'), 'utf8'));
+  const manifest = (m: any) => parseManifest(serializeManifest({ v: 1, ...m }));
+
+  it.each((file.manifestMerge as any[]).map((c) => [c.name, c] as [string, any]))('index merge: %s', (_name, c: any) => {
+    const merged = mergeManifests(manifest(c.local), manifest(c.remote), c.baseColor, c.now);
+    expect(serializeManifest(merged)).toBe(serializeManifest(manifest(c.expected)));
+  });
+
+  it.each((file.manifestText as any[]).map((c) => [c.name, c] as [string, any]))('index text: %s', (_name, c: any) => {
+    expect(serializeManifest({ v: 1, ...c.manifest })).toBe(c.text);
+    expect(serializeManifest(parseManifest(c.text))).toBe(c.text);
+  });
+
+  it.each((file.recordMerge as any[]).map((c) => [c.name, c] as [string, any]))('records: %s', (_name, c: any) => {
+    const merged = mergeCollectionRecordSets(parseCollectionRecordSet(JSON.stringify(c.a)), parseCollectionRecordSet(JSON.stringify(c.b)), c.now);
+    expect(serializeCollectionRecordSet(merged)).toBe(serializeCollectionRecordSet(parseCollectionRecordSet(JSON.stringify(c.expected))));
   });
 });

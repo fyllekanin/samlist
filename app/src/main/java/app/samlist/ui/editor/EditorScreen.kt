@@ -536,8 +536,11 @@ fun EditorScreen(
                         HorizontalDivider()
                         DropdownMenuItem(
                             text = {
+                                // Someone else's list in a shared collection is removed (for everyone), not deleted
+                                val inSharedCollection = uiState.isJoinedShareLink &&
+                                    uiState.availableCollections.any { it.id == uiState.collectionId }
                                 Text(
-                                    text = stringResource(R.string.menu_delete_note),
+                                    text = stringResource(if (inSharedCollection) R.string.collection_remove else R.string.menu_delete_note),
                                     color = MaterialTheme.colorScheme.error
                                 )
                             },
@@ -1319,10 +1322,23 @@ fun EditorScreen(
     }
 
     if (showDeleteConfirmDialog) {
+        // Someone else's list in a shared collection: "deleting" takes it out of the collection for everyone
+        val sharedCollection = uiState.availableCollections.firstOrNull { it.id == uiState.collectionId }
+            ?.takeIf { uiState.isJoinedShareLink }
         AlertDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
-            title = { Text(stringResource(R.string.confirm_delete_title)) },
-            text = { Text(stringResource(R.string.confirm_delete_note_body)) },
+            title = if (sharedCollection == null) {
+                { Text(stringResource(R.string.confirm_delete_title)) }
+            } else null,
+            text = {
+                Text(
+                    if (sharedCollection != null) stringResource(
+                        R.string.confirm_remove_from_shared_collection,
+                        uiState.title,
+                        sharedCollection.title
+                    ) else stringResource(R.string.confirm_delete_note_body)
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
@@ -1330,7 +1346,7 @@ fun EditorScreen(
                         viewModel.deleteNote(onNavigateBack)
                     }
                 ) {
-                    Text(stringResource(R.string.menu_delete_note))
+                    Text(stringResource(if (sharedCollection != null) R.string.collection_remove else R.string.menu_delete_note))
                 }
             },
             dismissButton = {
@@ -1342,29 +1358,14 @@ fun EditorScreen(
     }
 
     if (showShareSheet) {
-        val knownEmails = remember(uiState.otherNotes, uiState.availableCollections) {
-            (uiState.otherNotes.flatMap { it.sharedWith } + uiState.availableCollections.flatMap { it.sharedWith })
-                .map { it.trim().lowercase() }
-                .filter { it.isNotBlank() && it.contains("@") }
-                .distinct()
-        }
         ShareNoteBottomSheet(
             noteId = uiState.noteId,
             noteTitle = uiState.title,
             shareDirection = uiState.shareDirection,
             ownerName = uiState.ownerName,
             sharedWith = uiState.sharedWith,
-            knownEmails = knownEmails,
-            excludedEmails = remember(uiState.collectionId, uiState.availableCollections) {
-                val collectionMembers = uiState.availableCollections
-                    .firstOrNull { it.id == uiState.collectionId }?.sharedWith.orEmpty()
-                (collectionMembers + listOfNotNull(repository.accountState.value.email))
-                    .map { it.trim().lowercase() }
-                    .toSet()
-            },
             isDriveConnected = uiState.isDriveConnected,
             feedback = uiState.shareFeedback,
-            onAddEmail = viewModel::addCollaborator,
             onRemoveEmail = viewModel::removeCollaborator,
             onDismiss = {
                 viewModel.clearShareFeedback()

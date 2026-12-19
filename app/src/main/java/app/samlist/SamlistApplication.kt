@@ -158,6 +158,7 @@ class SamlistApplication : Application() {
             reminderScheduler = reminderScheduler,
             geofenceController = storeGeofenceManager,
             shareLinkClient = shareLinkClient,
+            collectionLinkStore = app.samlist.data.remote.CollectionLinkStore(this),
             onLocalChangeTriggerSync = {
                 DriveSyncScheduler.triggerImmediateSync(this)
             },

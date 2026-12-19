@@ -1,13 +1,9 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { Component, inject, input, output, signal } from '@angular/core';
 import { I18nService } from '../../services/i18n.service';
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 @Component({
   selector: 'sl-share-modal',
   standalone: true,
-  imports: [FormsModule],
   template: `
     <div class="modal-backdrop" (click)="close.emit()">
       <div
@@ -28,7 +24,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
               <span>{{ error() }}</span>
             </div>
           }
-          @if (universalShareEnabled() && !readOnly()) {
+          @if ((universalShareEnabled() && !readOnly()) || (linkCopyOnly() && shareLinkUrl())) {
             <div data-testid="share-link-section" style="padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-alt, rgba(128,128,128,0.06)); display: flex; flex-direction: column; gap: 8px;">
               <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
                 <strong style="font-size: 0.9rem;">
@@ -41,7 +37,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
                 }
               </div>
               <p class="muted" style="margin: 0; font-size: 0.8rem;">
-                {{ i18n.t().shareLinkDesc }}
+                {{ linkDescription() || i18n.t().shareLinkDesc }}
               </p>
               @if (shareLinkUrl(); as url) {
                 <input
@@ -64,12 +60,16 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
                       {{ i18n.t().sendLink }}
                     </button>
                   }
-                  <button type="button" class="btn" data-testid="share-link-reset" [disabled]="shareLinkBusy()" (click)="confirmResetLink()">
-                    {{ i18n.t().resetLink }}
-                  </button>
-                  <button type="button" class="btn" style="color: #dc2626;" data-testid="share-link-revoke" [disabled]="shareLinkBusy()" (click)="confirmRevokeLink()">
-                    {{ i18n.t().stopSharing }}
-                  </button>
+                  @if (allowReset()) {
+                    <button type="button" class="btn" data-testid="share-link-reset" [disabled]="shareLinkBusy()" (click)="confirmResetLink()">
+                      {{ i18n.t().resetLink }}
+                    </button>
+                  }
+                  @if (!linkCopyOnly()) {
+                    <button type="button" class="btn" style="color: #dc2626;" data-testid="share-link-revoke" [disabled]="shareLinkBusy()" (click)="confirmRevokeLink()">
+                      {{ i18n.t().stopSharing }}
+                    </button>
+                  }
                 </div>
               } @else {
                 <button type="button" class="btn btn-primary" data-testid="share-link-create" [disabled]="shareLinkBusy()" (click)="createShareLink.emit()">
@@ -83,73 +83,13 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
           @if (hint()) {
             <p class="muted" style="margin: 0;">{{ hint() }}</p>
           }
-          @if (!readOnly()) {
-            @if (universalShareEnabled()) {
-              <strong style="font-size: 0.9rem; margin-top: 4px;">✉ {{ i18n.t().inviteByEmailTitle }}</strong>
-            }
-            <p class="muted" style="margin: 0; font-size: 0.8rem;" data-testid="share-email-provider-note">
-              {{ emailProvider() ? i18n.t().inviteByEmailProviderNote(emailProvider()!) : i18n.t().inviteByEmailNotConnected }}
-            </p>
-            <div style="display: flex; gap: 6px;">
-              <button
-                type="button"
-                class="btn"
-                [class.btn-primary]="role() === 'writer'"
-                style="padding: 5px 10px; font-size: 0.82rem;"
-                (click)="role.set('writer')"
-              >
-                ✎ {{ i18n.t().shareRoleEditor }}
-              </button>
-              <button
-                type="button"
-                class="btn"
-                [class.btn-primary]="role() === 'reader'"
-                style="padding: 5px 10px; font-size: 0.82rem;"
-                (click)="role.set('reader')"
-              >
-                👁 {{ i18n.t().shareRoleViewer }}
-              </button>
-            </div>
-            <form (ngSubmit)="submit()" style="display: flex; gap: 8px;">
-              <input
-                type="email"
-                class="input-field"
-                name="email"
-                data-testid="share-email-input"
-                [ngModel]="email()"
-                (ngModelChange)="email.set($event)"
-                [placeholder]="i18n.t().emailPlaceholder"
-              />
-              <button
-                type="submit"
-                class="btn btn-primary"
-                [disabled]="!isEmailValid()"
-              >
-                {{ i18n.t().share }}
-              </button>
-            </form>
-
-            @if (filteredSuggestions().length > 0) {
-              <div style="display: flex; flex-direction: column; gap: 6px;">
-                <span class="muted" style="font-size: 0.78rem;">{{ i18n.t().shareRecentRecipients }}</span>
-                <div class="chip-row">
-                  @for (addr of filteredSuggestions(); track addr) {
-                    <button
-                      type="button"
-                      class="btn"
-                      style="padding: 4px 10px; font-size: 0.82rem; border-radius: 999px;"
-                      (click)="quickShare(addr)"
-                    >
-                      + {{ addr }}
-                    </button>
-                  }
-                </div>
-              </div>
-            }
+          @if (leaveLabel(); as leaveText) {
+            <button type="button" class="btn" style="color: #dc2626; align-self: flex-start;" data-testid="share-leave" (click)="leave.emit()">
+              {{ leaveText }}
+            </button>
           }
-
           @if (sharedWith().length === 0) {
-            @if (!shareLinkUrl()) {
+            @if (!shareLinkUrl() && !leaveLabel()) {
               <span class="muted">{{ i18n.t().onlyYou }}</span>
             }
           } @else {
@@ -163,9 +103,21 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
                 </div>
               }
             </div>
-            <button type="button" class="btn" style="margin-top: 6px;" (click)="copyInvite()">
-              🔗 {{ copied() ? i18n.t().inviteLinkCopied : (copyFailed() ? (i18n.t().couldNotCopyLink) : i18n.t().copyInviteLink) }}
-            </button>
+            @if (!readOnly() && universalShareEnabled()) {
+              <!-- Shared by email earlier: that doesn't reach everyone's app, so offer the link for the same people -->
+              <div data-testid="share-migrate" style="padding: 10px 12px; border-radius: 12px; background: rgba(124, 58, 237, 0.08); display: flex; flex-direction: column; gap: 8px;">
+                <span style="font-size: 0.8rem;">{{ i18n.t().shareMigrateNote }}</span>
+                @if (shareLinkUrl(); as url) {
+                  <button type="button" class="btn btn-primary" data-testid="share-migrate-send" (click)="canNativeShare ? sendLink(url) : copyUniversalLink(url)">
+                    {{ canNativeShare ? i18n.t().sendLink : (universalCopied() ? i18n.t().linkCopied : i18n.t().copyLink) }}
+                  </button>
+                } @else {
+                  <button type="button" class="btn btn-primary" data-testid="share-migrate-create" [disabled]="shareLinkBusy()" (click)="createShareLink.emit()">
+                    {{ i18n.t().shareMigrateAction }}
+                  </button>
+                }
+              </div>
+            }
           }
         </div>
       </div>
@@ -177,53 +129,29 @@ export class ShareModalComponent {
   readonly title = input.required<string>();
   readonly hint = input<string | null>(null);
   readonly sharedWith = input.required<string[]>();
-  readonly suggestedEmails = input<string[]>([]);
   readonly readOnly = input(false);
   readonly error = input<string | null>(null);
   readonly universalShareEnabled = input(false);
   readonly shareLinkUrl = input<string | null>(null);
   readonly shareLinkBusy = input(false);
-  /** Display name of the connected cloud (email invites use its native sharing), or null when not connected. */
-  readonly emailProvider = input<string | null>(null);
   /** Title of the list being shared, used by the system share sheet. */
   readonly listTitle = input<string>('');
+  /** Collections: their own link description, stop-sharing question, no "new link", and a leave button for guests */
+  readonly linkDescription = input<string | null>(null);
+  readonly stopSharingConfirm = input<string | null>(null);
+  readonly allowReset = input(true);
+  readonly leaveLabel = input<string | null>(null);
+  /** Show the link to copy and pass on, without stopping it (a member who joined by link) */
+  readonly linkCopyOnly = input(false);
+  readonly leave = output<void>();
 
-  readonly addEmail = output<{ email: string; role: 'writer' | 'reader' }>();
   readonly removeEmail = output<string>();
   readonly createShareLink = output<void>();
   readonly resetShareLink = output<void>();
   readonly revokeShareLink = output<void>();
   readonly close = output<void>();
 
-  readonly email = signal('');
-  readonly role = signal<'writer' | 'reader'>('writer');
-  readonly copied = signal(false);
   readonly universalCopied = signal(false);
-  readonly copyFailed = signal(false);
-
-  readonly isEmailValid = computed(() => EMAIL_REGEX.test(this.email().trim()));
-
-  readonly filteredSuggestions = computed(() => {
-    const existing = new Set(this.sharedWith().map((e) => e.trim().toLowerCase()));
-    const q = this.email().trim().toLowerCase();
-    return this.suggestedEmails()
-      .filter((addr) => !existing.has(addr.toLowerCase()) && (!q || addr.toLowerCase().includes(q)))
-      .slice(0, 8);
-  });
-
-  submit(): void {
-    const clean = this.email().trim().toLowerCase();
-    if (!EMAIL_REGEX.test(clean)) return;
-    this.addEmail.emit({ email: clean, role: this.role() });
-    this.email.set('');
-  }
-
-  quickShare(addr: string): void {
-    const clean = addr.trim().toLowerCase();
-    if (!EMAIL_REGEX.test(clean)) return;
-    this.addEmail.emit({ email: clean, role: this.role() });
-    this.email.set('');
-  }
 
   confirmRemove(addr: string): void {
     const msg = this.i18n.t().confirmRemoveAccess(addr);
@@ -240,7 +168,7 @@ export class ShareModalComponent {
   }
 
   confirmRevokeLink(): void {
-    const msg = this.i18n.t().confirmStopSharingLink;
+    const msg = this.stopSharingConfirm() || this.i18n.t().confirmStopSharingLink;
     if (window.confirm(msg)) {
       this.revokeShareLink.emit();
     }
@@ -286,41 +214,4 @@ export class ShareModalComponent {
     }
   }
 
-  async copyInvite(): Promise<void> {
-    const origin = typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'https://samlist.app';
-    const url = `${origin}/?import=1`;
-    let ok = false;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(url);
-        ok = true;
-      }
-    } catch {
-      ok = false;
-    }
-    if (!ok && typeof document !== 'undefined') {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = url;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        ok = document.execCommand('copy');
-        ta.remove();
-      } catch {
-        ok = false;
-      }
-    }
-    if (ok) {
-      this.copyFailed.set(false);
-      this.copied.set(true);
-      setTimeout(() => this.copied.set(false), 2500);
-    } else {
-      this.copyFailed.set(true);
-      setTimeout(() => this.copyFailed.set(false), 3000);
-    }
-  }
 }

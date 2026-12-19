@@ -1,0 +1,736 @@
+import { Note, NoteCollection, NoteColor } from '../../models/samlist.models';
+import {
+  COLLECTION_LINK_RECORDS_FILE,
+  CollectionLinkRecordSet,
+  CollectionManifest,
+  CollectionManifestEntry,
+  JoinedCollectionLinkRecord,
+  OwnedCollectionLinkRecord,
+  buildCollectionLinkUrl,
+  mergeCollectionRecordSets,
+  mergeManifests,
+  parseCollectionLinkUrl,
+  parseCollectionRecordSet,
+  parseManifest,
+  serializeCollectionRecordSet,
+  serializeManifest,
+} from '../../utils/collection-links.util';
+import type { SamlistStoreService } from '../samlist-store.service';
+import {
+  STORAGE_COLLECTION_LINK_BASES,
+  STORAGE_COLLECTION_LINK_TOMBSTONES,
+  STORAGE_JOINED_COLLECTION_LINKS,
+  STORAGE_OWNED_COLLECTION_LINKS,
+} from './store-shared';
+
+/** What this device last synced for a collection link: the base for title/color, and which lists were in it here */
+interface CollectionLinkBase {
+  title: string;
+  color: string;
+  rooms: string[];
+  ownerName?: string | null;
+}
+
+export type CollectionLinkInfo =
+  | { role: 'owner'; record: OwnedCollectionLinkRecord }
+  | { role: 'joined'; record: JoinedCollectionLinkRecord };
+
+function load<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function save(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+/**
+ * Collection links: a whole collection shared through the relay. The collection's room holds its index (every list
+ * in it, each with its own list link), so everyone who opened the collection link gets every list, including lists
+ * anyone adds later, whatever cloud they use (or none). See `utils/collection-links.util.ts` for the formats.
+ *
+ * Each member keeps the collection as an ordinary local collection (in their own cloud if they have one) and this
+ * feature keeps it in step with the index: lists added here are shared and listed, lists listed by others are joined,
+ * lists taken out on either side leave everyone's copy.
+ *
+ * Part of SamlistStoreService (which owns the state); created by it as `store.collectionLinks`.
+ * Mirrors Android `CollectionLinkSync.kt`.
+ */
+export class CollectionLinksFeature {
+  constructor(private readonly store: SamlistStoreService) {}
+
+  private chain: Promise<void> = Promise.resolve();
+  private syncTimer: ReturnType<typeof setTimeout> | null = null;
+  private recordsTimer: ReturnType<typeof setTimeout> | null = null;
+  private recordsChain: Promise<void> = Promise.resolve();
+
+  // ---- State --------------------------------------------------------------------------------------------------
+
+  loadOwned(): OwnedCollectionLinkRecord[] {
+    return load<OwnedCollectionLinkRecord[]>(STORAGE_OWNED_COLLECTION_LINKS, []);
+  }
+
+  loadJoined(): JoinedCollectionLinkRecord[] {
+    return load<JoinedCollectionLinkRecord[]>(STORAGE_JOINED_COLLECTION_LINKS, []);
+  }
+
+  private setOwned(next: OwnedCollectionLinkRecord[]): void {
+    this.store.ownedCollectionLinks.set(next);
+    save(STORAGE_OWNED_COLLECTION_LINKS, next);
+  }
+
+  private setJoined(next: JoinedCollectionLinkRecord[]): void {
+    this.store.joinedCollectionLinks.set(next);
+    save(STORAGE_JOINED_COLLECTION_LINKS, next);
+  }
+
+  private bases(): Record<string, CollectionLinkBase> {
+    return load<Record<string, CollectionLinkBase>>(STORAGE_COLLECTION_LINK_BASES, {});
+  }
+
+  private saveBase(roomId: string, base: CollectionLinkBase | null): void {
+    const all = this.bases();
+    if (base) all[roomId] = base;
+    else delete all[roomId];
+    save(STORAGE_COLLECTION_LINK_BASES, all);
+  }
+
+  private tombstones(): Record<string, number> {
+    return load<Record<string, number>>(STORAGE_COLLECTION_LINK_TOMBSTONES, {});
+  }
+
+  private addTombstone(roomId: string): void {
+    save(STORAGE_COLLECTION_LINK_TOMBSTONES, { ...this.tombstones(), [roomId]: Date.now() });
+  }
+
+  private forgetLeft(collectionRoom: string, listRooms: string[]): void {
+    const cols = this.tombstones();
+    if (collectionRoom in cols) {
+      delete cols[collectionRoom];
+      save(STORAGE_COLLECTION_LINK_TOMBSTONES, cols);
+    }
+    const lists = this.store.shareLinks.loadTombstones();
+    if (listRooms.some((r) => r in lists)) {
+      for (const r of listRooms) delete lists[r];
+      this.store.shareLinks.saveTombstones(lists);
+    }
+  }
+
+  /** The link of a collection, matched by id or by cloud folder (ids differ per device and change on upload) */
+  linkFor(col: NoteCollection | null | undefined): CollectionLinkInfo | null {
+    if (!col) return null;
+    const matches = (r: { collectionId: string; folderId: string | null }) =>
+      r.collectionId === col.id || (Boolean(r.folderId) && r.folderId === col.driveFolderId);
+    const owned = this.store.ownedCollectionLinks().find(matches);
+    if (owned) return { role: 'owner', record: owned };
+    const joined = this.store.joinedCollectionLinks().find(matches);
+    return joined ? { role: 'joined', record: joined } : null;
+  }
+
+  /**
+   * Collections fresh from the cloud know nothing of links: mark those you joined as shared with you (by the owner)
+   * and those you share as shared by you, as they were before the refresh.
+   */
+  annotate(cols: NoteCollection[]): NoteCollection[] {
+    if (!this.hasLinks() && this.store.joinedCollectionLinks().length === 0) return cols;
+    const bases = this.bases();
+    return cols.map((c) => {
+      const link = this.linkFor(c);
+      if (!link) return c;
+      if (link.role === 'owner') return c.shareDirection === 'personal' ? { ...c, shareDirection: 'shared_by_me' } : c;
+      const owner = bases[link.record.roomId]?.ownerName ?? c.ownerName;
+      return c.shareDirection === 'shared_with_me' && c.ownerName === owner ? c : { ...c, shareDirection: 'shared_with_me', ownerName: owner };
+    });
+  }
+
+  linkUrl(col: NoteCollection | null | undefined): string | null {
+    const link = this.linkFor(col);
+    if (!link || (link.role === 'joined' && link.record.revoked)) return null;
+    return buildCollectionLinkUrl(link.record.roomId, link.record.key);
+  }
+
+  private collectionFor(rec: { collectionId: string; folderId: string | null }): NoteCollection | null {
+    const cols = this.store.collections();
+    return (
+      (rec.folderId ? cols.find((c) => c.driveFolderId === rec.folderId) : undefined) ??
+      cols.find((c) => c.id === rec.collectionId) ??
+      null
+    );
+  }
+
+  // ---- Sharing ------------------------------------------------------------------------------------------------
+
+  /** Shares a collection by link (or returns its link): every list in it is shared, and lists added later too. */
+  async createLink(colId: string): Promise<string | null> {
+    // Another of your devices may have shared it already: reuse that link
+    if (this.store.accessToken() && this.store.isOnline()) await this.syncRecords().catch(() => {});
+    const col = this.store.collections().find((c) => c.id === colId);
+    if (!col) return null;
+    const existing = this.linkFor(col);
+    if (existing?.role === 'owner') return buildCollectionLinkUrl(existing.record.roomId, existing.record.key);
+    if (existing) return null;
+
+    this.store.shareLinkBusy.set(true);
+    this.store.syncError.set(null);
+    try {
+      const ownerName = this.store.links.myShareName(this.store.i18n.t().you);
+      const manifest: CollectionManifest = {
+        v: 1,
+        color: col.color,
+        folderId: col.driveFolderId,
+        ownerName,
+        lists: [],
+        removed: {},
+      };
+      const { link } = await this.store.shareLinks.createShareRoom(col.id, {
+        title: col.title,
+        rawMarkdown: serializeManifest(manifest),
+        updatedAt: Date.now(),
+        updatedBy: ownerName,
+      });
+      const rec: OwnedCollectionLinkRecord = {
+        roomId: link.roomId,
+        key: link.key,
+        ownerToken: link.ownerToken,
+        folderId: col.driveFolderId,
+        collectionId: col.id,
+        createdLists: [],
+        changedAt: Date.now(),
+      };
+      this.setOwned([...this.store.ownedCollectionLinks(), rec]);
+      this.saveBase(rec.roomId, { title: col.title, color: col.color, rooms: [] });
+      this.scheduleRecordsSync();
+      // List every list right away, so whoever opens the link straight after gets them all
+      await this.syncOneQueued(rec.roomId);
+      return buildCollectionLinkUrl(rec.roomId, rec.key);
+    } catch (err) {
+      this.store.syncError.set(err instanceof Error ? err.message : 'Could not create share link.');
+      return null;
+    } finally {
+      this.store.shareLinkBusy.set(false);
+    }
+  }
+
+  /**
+   * Stops sharing: the link stops working and so do the links of your lists in it. Everyone keeps read-only copies of
+   * your lists; lists others added stay theirs (you keep read-only copies of those once they notice).
+   */
+  async stopSharing(colId: string, opts: { quiet?: boolean } = {}): Promise<void> {
+    const col = this.store.collections().find((c) => c.id === colId);
+    const link = col ? this.linkFor(col) : null;
+    const rec = link?.role === 'owner' ? link.record : this.store.ownedCollectionLinks().find((r) => r.collectionId === colId);
+    if (!rec) return;
+    if (!opts.quiet) this.store.shareLinkBusy.set(true);
+    try {
+      await this.store.shareLinks.revokeShareRoom(rec.roomId, rec.ownerToken).catch(() => false);
+      await this.revokeCreatedLists(rec.createdLists);
+      this.addTombstone(rec.roomId);
+      this.saveBase(rec.roomId, null);
+      this.setOwned(this.store.ownedCollectionLinks().filter((r) => r.roomId !== rec.roomId));
+      this.scheduleRecordsSync();
+    } finally {
+      if (!opts.quiet) this.store.shareLinkBusy.set(false);
+    }
+  }
+
+  /** Marks lists as taken out of a shared collection's index, for everyone (best effort: skipped when offline) */
+  private async takeOutOfIndex(roomId: string, key: string, rooms: string[]): Promise<void> {
+    if (rooms.length === 0) return;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const res = await this.store.shareLinks.fetchSnapshot(roomId, key);
+      if (res.status !== 'ok') return;
+      const manifest = parseManifest(res.snapshot.rawMarkdown);
+      const gone = new Set(rooms.filter((r) => manifest.lists.some((e) => e.roomId === r)));
+      if (gone.size === 0) return;
+      const now = Date.now();
+      const next = {
+        ...manifest,
+        lists: manifest.lists.filter((e) => !gone.has(e.roomId)),
+        removed: { ...manifest.removed, ...Object.fromEntries([...gone].map((r) => [r, now])) },
+      };
+      const pushed = await this.store.shareLinks.pushSnapshot(
+        roomId,
+        key,
+        {
+          title: res.snapshot.title,
+          rawMarkdown: serializeManifest(next),
+          updatedAt: now,
+          updatedBy: this.store.links.myShareName(this.store.i18n.t().you),
+        },
+        res.version
+      );
+      if (pushed.status !== 'conflict') return;
+    }
+  }
+
+  private async revokeCreatedLists(rooms: string[]): Promise<void> {
+    const owned = Object.values(this.store.ownedShareLinks());
+    for (const roomId of rooms) {
+      const link = owned.find((l) => l.roomId === roomId);
+      if (link) await this.store.links.revokeShareLink(link.noteId, { quiet: true });
+    }
+  }
+
+  // ---- Joining ------------------------------------------------------------------------------------------------
+
+  async handleIncomingUrl(): Promise<void> {
+    if (typeof window === 'undefined') return;
+    const parsed = parseCollectionLinkUrl(`${window.location.pathname}${window.location.hash}`);
+    window.history.replaceState(null, '', '/');
+    if (!parsed) {
+      this.store.syncError.set(this.store.i18n.t().invalidShareLink);
+      return;
+    }
+    await this.join(parsed.roomId, parsed.key);
+  }
+
+  async joinFromUrl(rawUrl: string): Promise<boolean> {
+    const parsed = parseCollectionLinkUrl(rawUrl);
+    if (!parsed) return false;
+    return this.join(parsed.roomId, parsed.key);
+  }
+
+  /** Opens a collection link: the collection appears with every list in it (or your copy opens if you have it). */
+  async join(roomId: string, key: string): Promise<boolean> {
+    this.store.syncError.set(null);
+    const mine = this.store.ownedCollectionLinks().find((r) => r.roomId === roomId);
+    const already = this.store.joinedCollectionLinks().find((r) => r.roomId === roomId && !r.revoked);
+    const known = mine ?? already;
+    const knownCol = known ? this.collectionFor(known) : null;
+    if (knownCol) {
+      this.store.openCollectionRequest.set({ id: knownCol.id, folderId: knownCol.driveFolderId });
+      if (already) void this.syncOneQueued(roomId);
+      return true;
+    }
+
+    this.store.syncing.set(true);
+    try {
+      const res = await this.store.shareLinks.fetchSnapshot(roomId, key);
+      if (res.status === 'revoked') {
+        this.store.syncError.set(this.store.i18n.t().sharedCollectionGone);
+        return false;
+      }
+      if (res.status === 'error') {
+        this.store.syncError.set(res.message);
+        return false;
+      }
+      const manifest = parseManifest(res.snapshot.rawMarkdown);
+      // Opening the link again after leaving is a choice to rejoin: forget that its lists (and it) were left here
+      this.forgetLeft(roomId, manifest.lists.map((e) => e.roomId));
+      const col = this.attachOrCreateCollection(roomId, res.snapshot.title, manifest);
+      const rec: JoinedCollectionLinkRecord = {
+        roomId,
+        key,
+        folderId: col.driveFolderId,
+        collectionId: col.id,
+        createdLists: [],
+        revoked: false,
+        changedAt: Date.now(),
+      };
+      this.setJoined([...this.store.joinedCollectionLinks().filter((r) => r.roomId !== roomId), rec]);
+      this.saveBase(roomId, { title: res.snapshot.title, color: manifest.color, rooms: [], ownerName: manifest.ownerName });
+      this.scheduleRecordsSync();
+      this.store.openCollectionRequest.set({ id: col.id, folderId: col.driveFolderId });
+      await this.syncOneQueued(roomId);
+      const count = this.store.notes().filter((n) => n.collectionId === col.id && !n.parsed.isArchived).length;
+      this.store.collectionJoinedNotice.set({ title: res.snapshot.title, count });
+      return true;
+    } finally {
+      this.store.syncing.set(false);
+    }
+  }
+
+  /**
+   * The local collection for a joined link: the copy you already have when the owner also shared the folder with you
+   * by email (same cloud folder), else a new one (kept in your own cloud too when you have one).
+   */
+  private attachOrCreateCollection(roomId: string, title: string, manifest: CollectionManifest): NoteCollection {
+    const byFolder = manifest.folderId
+      ? this.store.collections().find((c) => c.driveFolderId === manifest.folderId)
+      : undefined;
+    if (byFolder) return byFolder;
+    const col: NoteCollection = {
+      id: `clink_${roomId}`,
+      title: title || this.store.i18n.t().untitledCollection,
+      color: (manifest.color as NoteColor) || 'default',
+      isPinned: false,
+      canEdit: true,
+      shareDirection: 'shared_with_me',
+      ownerName: manifest.ownerName,
+      sharedWith: [],
+      driveFolderId: null,
+      updatedAt: Date.now(),
+    };
+    this.store.collections.update((prev) => [col, ...prev.filter((c) => c.id !== col.id)]);
+    const token = this.store.accessToken();
+    if (token && this.store.isOnline()) {
+      void this.store
+        .ensureCollectionDriveFolderId(token, col)
+        .then((folderId) => this.updateJoined(roomId, { folderId }))
+        .catch(() => {});
+    }
+    return col;
+  }
+
+  private updateJoined(roomId: string, patch: Partial<JoinedCollectionLinkRecord>): void {
+    this.setJoined(this.store.joinedCollectionLinks().map((r) => (r.roomId === roomId ? { ...r, ...patch } : r)));
+    this.scheduleRecordsSync();
+  }
+
+  private updateOwned(roomId: string, patch: Partial<OwnedCollectionLinkRecord>): void {
+    this.setOwned(this.store.ownedCollectionLinks().map((r) => (r.roomId === roomId ? { ...r, ...patch } : r)));
+    this.scheduleRecordsSync();
+  }
+
+  /**
+   * Leaves a joined collection: lists others shared go away from here; your own lists stay with you, no longer shared
+   * (everyone else keeps read-only copies of them). The collection stays if your own lists are in it.
+   */
+  async leave(colId: string): Promise<void> {
+    const col = this.store.collections().find((c) => c.id === colId);
+    const link = this.linkFor(col);
+    if (!col || link?.role !== 'joined') return;
+    const rec = link.record;
+    // Your own lists go with you: take them out of the collection for everyone (else they'd linger with the others
+    // as read-only copies once their links stop)
+    const ownRooms = this.store
+      .notes()
+      .filter((n) => n.collectionId === col.id && n.shareLinkRole !== 'joined')
+      .map((n) => this.store.ownedShareLinks()[n.id]?.roomId)
+      .filter((r): r is string => Boolean(r));
+    await this.takeOutOfIndex(rec.roomId, rec.key, [...new Set([...ownRooms, ...rec.createdLists])]);
+    this.addTombstone(rec.roomId);
+    this.saveBase(rec.roomId, null);
+    this.setJoined(this.store.joinedCollectionLinks().filter((r) => r.roomId !== rec.roomId));
+    this.scheduleRecordsSync();
+    await this.revokeCreatedLists(rec.createdLists);
+    for (const note of this.store.notes().filter((n) => n.collectionId === col.id && n.shareLinkRole === 'joined')) {
+      this.store.links.leaveJoinedShareLink(note.id);
+    }
+    const left = this.store.notes().filter((n) => n.collectionId === col.id);
+    if (left.length === 0) this.store.removeCollectionQuietly(col);
+    else this.store.collections.update((prev) => prev.map((c) => (c.id === col.id ? { ...c, shareDirection: 'personal', ownerName: null } : c)));
+  }
+
+  // ---- Sync -----------------------------------------------------------------------------------------------------
+
+  /** Shortly after a local change (list added / moved / removed, rename): one sync of every shared collection */
+  scheduleSync(): void {
+    if (!this.hasLinks()) return;
+    if (this.syncTimer) clearTimeout(this.syncTimer);
+    this.syncTimer = setTimeout(() => {
+      this.syncTimer = null;
+      void this.syncAll();
+    }, 800);
+  }
+
+  hasLinks(): boolean {
+    return this.store.ownedCollectionLinks().length > 0 || this.store.joinedCollectionLinks().some((r) => !r.revoked);
+  }
+
+  syncAll(): Promise<void> {
+    const rooms = [
+      ...this.store.ownedCollectionLinks().map((r) => r.roomId),
+      ...this.store.joinedCollectionLinks().filter((r) => !r.revoked).map((r) => r.roomId),
+    ];
+    let run = Promise.resolve();
+    for (const roomId of rooms) run = run.then(() => this.syncOneQueued(roomId));
+    return run;
+  }
+
+  private syncOneQueued(roomId: string): Promise<void> {
+    const run = this.chain.catch(() => {}).then(() => (this.store.isOnline() ? this.syncOne(roomId) : undefined));
+    this.chain = run.catch(() => {});
+    return run;
+  }
+
+  private async syncOne(roomId: string): Promise<void> {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const owned = this.store.ownedCollectionLinks().find((r) => r.roomId === roomId);
+      const joined = this.store.joinedCollectionLinks().find((r) => r.roomId === roomId && !r.revoked);
+      const rec = owned ?? joined;
+      if (!rec) return;
+
+      const res = await this.store.shareLinks.fetchSnapshot(roomId, rec.key);
+      if (res.status === 'revoked') {
+        await this.handleRevoked(roomId, Boolean(owned));
+        return;
+      }
+      if (res.status !== 'ok') return;
+      const remote = parseManifest(res.snapshot.rawMarkdown);
+
+      let col = this.collectionFor(rec);
+      if (!col) {
+        if (owned) {
+          // Not loaded yet (a device that hasn't fetched its cloud yet): wait, never take that for "deleted"
+          if (this.store.accessToken() && !this.store.cloudNotesFetched) return;
+          // The collection was deleted: stop sharing it
+          await this.stopSharing(rec.collectionId, { quiet: true });
+          return;
+        }
+        if (this.store.accessToken() && !this.store.cloudNotesFetched) return;
+        // Joined on another of your devices: bring the collection here
+        col = this.attachOrCreateCollection(roomId, res.snapshot.title, remote);
+      }
+      if (col.id !== rec.collectionId || (col.driveFolderId && col.driveFolderId !== rec.folderId)) {
+        this.rehomeLists(rec.collectionId, col.id);
+        if (owned) this.updateOwned(roomId, { collectionId: col.id, folderId: col.driveFolderId ?? rec.folderId });
+        else this.updateJoined(roomId, { collectionId: col.id, folderId: col.driveFolderId ?? rec.folderId });
+      }
+
+      const base = this.bases()[roomId] ?? null;
+      const local = await this.localManifest(col, rec, Boolean(owned), base, remote);
+      const merged = mergeManifests(local, remote, base?.color ?? null);
+      const title = base && col.title !== base.title ? col.title : res.snapshot.title || col.title;
+
+      if (serializeManifest(merged) !== serializeManifest(remote) || title !== res.snapshot.title) {
+        const pushed = await this.store.shareLinks.pushSnapshot(
+          roomId,
+          rec.key,
+          {
+            title,
+            rawMarkdown: serializeManifest(merged),
+            updatedAt: Date.now(),
+            updatedBy: this.store.links.myShareName(this.store.i18n.t().you),
+          },
+          res.version
+        );
+        if (pushed.status === 'conflict') continue; // someone changed it meanwhile: merge again
+        if (pushed.status === 'revoked') {
+          await this.handleRevoked(roomId, Boolean(owned));
+          return;
+        }
+        if (pushed.status !== 'ok') return; // retried on the next sync
+      }
+      await this.applyManifest(col, roomId, merged, title, Boolean(owned));
+      return;
+    }
+  }
+
+  /**
+   * Lists of a collection whose id changed (e.g. it got its cloud id) still point at the old id. Joined lists only
+   * live here, so move them along.
+   */
+  private rehomeLists(fromId: string, toId: string): void {
+    if (fromId === toId) return;
+    if (this.store.collections().some((c) => c.id === fromId)) return;
+    this.store.notes.update((prev) => prev.map((n) => (n.collectionId === fromId ? { ...n, collectionId: toId } : n)));
+  }
+
+  /** Whether a list is this person's own (so they share it), not someone else's copy */
+  private isMine(note: Note): boolean {
+    if (note.shareLinkRole === 'joined' || note.canEdit === false) return false;
+    return !note.driveFileId || note.shareDirection !== 'shared_with_me';
+  }
+
+  /** This device's view of the index: its lists in the collection (sharing new ones) and lists taken out here */
+  private async localManifest(
+    col: NoteCollection,
+    rec: OwnedCollectionLinkRecord | JoinedCollectionLinkRecord,
+    isOwner: boolean,
+    base: CollectionLinkBase | null,
+    remote: CollectionManifest
+  ): Promise<CollectionManifest> {
+    const lists: CollectionManifestEntry[] = [];
+    const present = new Set<string>();
+    const now = Date.now();
+    // A list deleted moments ago may still be undone: it counts as present until the undo window is over
+    const undoNote = this.store.deletedNoteUndo();
+    // A list of this collection still pointing at an id the collection no longer has (it got its cloud id meanwhile)
+    // was never taken out: put it back rather than remove it for everyone
+    const colIds = new Set(this.store.collections().map((c) => c.id));
+    const baseRooms = new Set(base?.rooms ?? []);
+    const strays = this.store
+      .notes()
+      .filter((n) => n.collectionId && !colIds.has(n.collectionId) && n.shareLinkRoomId && baseRooms.has(n.shareLinkRoomId));
+    if (strays.length > 0) {
+      const strayIds = new Set(strays.map((n) => n.id));
+      this.store.notes.update((prev) => prev.map((n) => (strayIds.has(n.id) ? { ...n, collectionId: col.id } : n)));
+    }
+    const inCollection = this.store.notes().filter((n) => n.collectionId === col.id);
+    if (undoNote?.collectionId === col.id) inCollection.push(undoNote);
+
+    const created: string[] = [];
+    for (const note of inCollection) {
+      if (note.shareLinkRole === 'joined') {
+        const j = this.store.joinedShareLinks().find((l) => l.noteId === note.id);
+        if (j) present.add(j.roomId);
+        if (j && !j.revoked) lists.push({ roomId: j.roomId, key: j.key, fileId: null, addedAt: now });
+        continue;
+      }
+      // By id, or by cloud file (a list whose id changed since its link was made)
+      let link =
+        this.store.ownedShareLinks()[note.id] ??
+        (note.driveFileId
+          ? Object.values(this.store.ownedShareLinks()).find((l) => l.driveFileId === note.driveFileId)
+          : undefined);
+      if (!link && this.isMine(note) && note.id !== undoNote?.id) {
+        await this.store.links.createOrGetShareLink(note.id, { quiet: true });
+        link = this.store.ownedShareLinks()[note.id];
+        if (link) created.push(link.roomId);
+      }
+      if (link) {
+        present.add(link.roomId);
+        lists.push({ roomId: link.roomId, key: link.key, fileId: note.driveFileId ?? link.driveFileId ?? null, addedAt: now });
+      }
+    }
+    if (created.length > 0) {
+      const createdLists = [...new Set([...rec.createdLists, ...created])];
+      if (isOwner) this.updateOwned(rec.roomId, { createdLists });
+      else this.updateJoined(rec.roomId, { createdLists });
+    }
+
+    // Lists that were in the collection here last time and no longer are: taken out here (moved, deleted, left)
+    const removed: Record<string, number> = {};
+    for (const roomId of base?.rooms ?? []) {
+      if (!present.has(roomId) && !(roomId in remote.removed)) removed[roomId] = now;
+    }
+    return {
+      v: 1,
+      color: col.color,
+      folderId: isOwner ? col.driveFolderId : null,
+      ownerName: isOwner ? this.store.links.myShareName(this.store.i18n.t().you) : null,
+      lists,
+      removed,
+    };
+  }
+
+  /** Brings this device in line with the merged index: join new lists, drop lists taken out, title and color. */
+  private async applyManifest(
+    col: NoteCollection,
+    roomId: string,
+    manifest: CollectionManifest,
+    title: string,
+    isOwner: boolean
+  ): Promise<void> {
+    const color = (manifest.color as NoteColor) || 'default';
+    if (col.title !== title || col.color !== color || (!isOwner && manifest.ownerName && col.ownerName !== manifest.ownerName)) {
+      await this.store.updateCollectionFromLink(col, title, color, isOwner ? col.ownerName : manifest.ownerName);
+    }
+
+    for (const entry of manifest.lists) {
+      const notes = this.store.notes();
+      const withRoom = notes.find((n) => n.shareLinkRoomId === entry.roomId);
+      if (withRoom) {
+        // A list joined through this collection belongs in it (joined lists only live on this device)
+        if (withRoom.shareLinkRole === 'joined' && withRoom.collectionId !== col.id) {
+          this.store.notes.update((prev) => prev.map((n) => (n.id === withRoom.id ? { ...n, collectionId: col.id } : n)));
+        }
+        continue;
+      }
+      // Already here as a file shared by email (same cloud file): nothing to join
+      if (entry.fileId && notes.some((n) => n.driveFileId === entry.fileId)) continue;
+      // Your own list whose link this device knows but whose list isn't loaded yet
+      if (Object.values(this.store.ownedShareLinks()).some((l) => l.roomId === entry.roomId)) continue;
+      const tomb = this.store.shareLinks.loadTombstones()[entry.roomId];
+      if (tomb !== undefined) continue; // you left this list yourself
+      await this.store.links.joinShareLink(entry.roomId, entry.key, { collectionId: col.id, quiet: true });
+    }
+
+    for (const removedRoom of Object.keys(manifest.removed)) {
+      const note = this.store.notes().find((n) => n.shareLinkRoomId === removedRoom && n.collectionId === col.id);
+      if (!note) continue;
+      if (note.shareLinkRole === 'joined') {
+        this.store.links.leaveJoinedShareLink(note.id);
+      } else {
+        // Your list was taken out of the shared collection by someone else: it stays yours, outside the collection
+        await this.store.moveNoteToCollection(note, null);
+        const rec = isOwner
+          ? this.store.ownedCollectionLinks().find((r) => r.roomId === roomId)
+          : this.store.joinedCollectionLinks().find((r) => r.roomId === roomId);
+        if (rec?.createdLists.includes(removedRoom)) {
+          await this.store.links.revokeShareLink(note.id, { quiet: true });
+          const createdLists = rec.createdLists.filter((r) => r !== removedRoom);
+          if (isOwner) this.updateOwned(roomId, { createdLists });
+          else this.updateJoined(roomId, { createdLists });
+        }
+      }
+    }
+
+    const rooms = this.store
+      .notes()
+      .filter((n) => n.collectionId === col.id && n.shareLinkRoomId)
+      .map((n) => n.shareLinkRoomId!)
+      .filter((r) => !(r in manifest.removed));
+    // A list deleted here whose undo window is still open stays in the base, so it is taken out for everyone once the
+    // window is over (else nothing would remember it was here)
+    const undoNote = this.store.deletedNoteUndo();
+    const undoRoom = undoNote?.collectionId === col.id ? this.store.ownedShareLinks()[undoNote.id]?.roomId : undefined;
+    if (undoRoom && manifest.lists.some((e) => e.roomId === undoRoom)) rooms.push(undoRoom);
+    this.saveBase(roomId, { title, color, rooms: [...new Set(rooms)], ownerName: manifest.ownerName });
+    this.store.remoteUpdateVersion.update((v) => v + 1);
+  }
+
+  private async handleRevoked(roomId: string, isOwner: boolean): Promise<void> {
+    this.saveBase(roomId, null);
+    if (isOwner) {
+      // Stopped from another of your devices (or the link expired)
+      const rec = this.store.ownedCollectionLinks().find((r) => r.roomId === roomId);
+      if (rec) await this.revokeCreatedLists(rec.createdLists);
+      this.addTombstone(roomId);
+      this.setOwned(this.store.ownedCollectionLinks().filter((r) => r.roomId !== roomId));
+      this.scheduleRecordsSync();
+      return;
+    }
+    // The owner stopped sharing: your own lists in it stop being shared too; their lists become read-only copies
+    const rec = this.store.joinedCollectionLinks().find((r) => r.roomId === roomId);
+    if (!rec) return;
+    await this.revokeCreatedLists(rec.createdLists);
+    this.setJoined(this.store.joinedCollectionLinks().map((r) => (r.roomId === roomId ? { ...r, revoked: true, createdLists: [] } : r)));
+  }
+
+  // ---- Records shared by this person's devices --------------------------------------------------------------------
+
+  scheduleRecordsSync(): void {
+    if (!this.store.accessToken()) return;
+    if (this.recordsTimer) clearTimeout(this.recordsTimer);
+    this.recordsTimer = setTimeout(() => {
+      this.recordsTimer = null;
+      void this.syncRecords();
+    }, 1500);
+  }
+
+  syncRecords(): Promise<void> {
+    const run = this.recordsChain.catch(() => {}).then(() => this.syncRecordsNow());
+    this.recordsChain = run.catch(() => {});
+    return run;
+  }
+
+  private async syncRecordsNow(): Promise<void> {
+    const token = this.store.accessToken();
+    if (!token || !this.store.isOnline()) return;
+    const api = this.store.cloudApi();
+    let remoteRaw: string | null;
+    try {
+      remoteRaw = await api.readSidecarFile(token, COLLECTION_LINK_RECORDS_FILE);
+    } catch {
+      return;
+    }
+    const remote = parseCollectionRecordSet(remoteRaw);
+    const local: CollectionLinkRecordSet = {
+      v: 1,
+      owned: this.store.ownedCollectionLinks(),
+      joined: this.store.joinedCollectionLinks(),
+      removed: this.tombstones(),
+    };
+    const merged = mergeCollectionRecordSets(local, remote);
+    save(STORAGE_COLLECTION_LINK_TOMBSTONES, merged.removed);
+    if (serializeCollectionRecordSet(merged) !== serializeCollectionRecordSet(local)) {
+      this.setOwned(merged.owned);
+      this.setJoined(merged.joined);
+    }
+    const out = serializeCollectionRecordSet(merged);
+    const empty = merged.owned.length === 0 && merged.joined.length === 0 && Object.keys(merged.removed).length === 0;
+    if (out !== serializeCollectionRecordSet(remote) && !(empty && remoteRaw === null)) {
+      await api.writeSidecarFile(token, COLLECTION_LINK_RECORDS_FILE, out).catch(() => {});
+    }
+  }
+}
