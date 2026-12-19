@@ -90,3 +90,31 @@ test('Board shows collections as cards; opening one, a list or switching view ar
   await page.goBack();
   await expect(page.getByTestId('view-focus')).toHaveClass(/active/);
 });
+
+test('the open collection and list are in the address, so a reload keeps them', async ({ browser }) => {
+  const { page } = await openAsGuest(browser);
+  await setUp(page);
+
+  // Focus: inside a collection with a list open
+  await page.getByTestId('nav-collection').filter({ hasText: 'Trip' }).click();
+  await navNote(page, 'Packing').click();
+  await expect(page).toHaveURL(/[?&]c=[^&]+&l=[^&]+$/);
+  await page.reload();
+  await expect(page.locator('aside [data-testid="collection-title"]')).toHaveText('Trip');
+  await expect(page.getByTestId('list-title')).toHaveValue('Packing');
+
+  // Board: a list open over the board comes back too
+  await page.getByTestId('view-board').click();
+  await page.getByTestId('board-card').filter({ hasText: 'Packing' }).locator('.nx-board-card-title').click();
+  await expect(page.getByTestId('board-dialog')).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('board-dialog')).toBeVisible();
+  await expect(page.getByTestId('list-title')).toHaveValue('Packing');
+  await expect(page.locator('main [data-testid="collection-title"]')).toHaveText('Trip');
+
+  // Closing it drops the list from the address; leaving the collection drops that too
+  await page.getByTestId('board-dialog-close').click();
+  await expect(page).not.toHaveURL(/l=/);
+  await page.locator('main').getByTestId('collection-back').click();
+  await expect(page).not.toHaveURL(/c=/);
+});

@@ -42,6 +42,15 @@ interface NavSnapshot {
   boardNote: string | null;
   mobileNote: string | null;
 }
+
+/** Address of a view: `/?c=<collection>&l=<list>` on the home page, so reloading or sharing the URL keeps it */
+function urlFor(col: string | null, note: string | null): string {
+  const params = new URLSearchParams();
+  if (col) params.set('c', col);
+  if (note) params.set('l', note);
+  const query = params.toString();
+  return query ? `/?${query}` : '/';
+}
 const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v1';
 
 @Component({
@@ -130,6 +139,9 @@ export class WorkspacePageComponent {
   /** Snapshots of the history entries made in this page load, by index, to tell whether Back is the way "up" */
   private readonly navEntries: NavSnapshot[] = [];
   private navIdx = 0;
+  /** A collection / list named in the address at load, opened once it has loaded */
+  private readonly urlTarget = signal<{ col: string | null; note: string | null } | null>(null);
+  private urlTargetSawSync = false;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private editOpTimer: ReturnType<typeof setTimeout> | null = null;
   private titleOpTimer: ReturnType<typeof setTimeout> | null = null;
@@ -261,10 +273,57 @@ export class WorkspacePageComponent {
 
     if (typeof window !== 'undefined') {
       const existing = window.history.state as Partial<NavSnapshot> | null;
-      // After a reload the page starts at the top level; keep the entry's place in the history
+      // Keep the entry's place in the history after a reload
       if (existing?.samlistNav) this.navIdx = existing.idx ?? 0;
+      const params = new URLSearchParams(window.location.search);
+      const col = params.get('c');
+      const note = params.get('l');
+      if (window.location.pathname === '/' && (col || note)) {
+        this.urlTarget.set({ col, note });
+        setTimeout(() => this.urlTarget.set(null), 20000); // never found: stop waiting
+      }
       this.recordEntry('replace');
     }
+
+    // Open what the address names as soon as it is loaded (cached lists: right away; else after the first sync)
+    effect(() => {
+      const target = this.urlTarget();
+      const notes = this.store.notes();
+      const collections = this.store.collections();
+      const syncing = this.store.syncing();
+      if (!target) return;
+      const col = target.col && collections.some((c) => c.id === target.col) ? target.col : null;
+      const note = target.note && notes.some((n) => n.id === target.note) ? target.note : null;
+      const missing = (target.col && !col) || (target.note && !note);
+      if (syncing) this.urlTargetSawSync = true;
+      if (missing && !(this.urlTargetSawSync && !syncing)) return; // wait for the lists to load
+      untracked(() => {
+        this.urlTarget.set(null);
+        if (col) this.selectedCollectionId.set(col);
+        if (note) {
+          if (!this.isMobileViewport() && this.desktopView() === 'board') this.boardNoteId.set(note);
+          this.openNote(note);
+        }
+        this.recordEntry('replace');
+      });
+    });
+
+    // Keep the address in step with what is shown (switching lists in Focus changes it without a new entry)
+    effect(() => {
+      this.selectedNoteId();
+      this.selectedCollectionId();
+      this.boardNoteId();
+      this.mobileEditorOpen();
+      this.desktopView();
+      this.isMobileViewport();
+      untracked(() => {
+        if (this.urlTarget() || typeof window === 'undefined') return;
+        const state = window.history.state as Partial<NavSnapshot> | null;
+        if (!state?.samlistNav) return;
+        const url = this.urlForCurrentView();
+        if (url && url !== window.location.pathname + window.location.search) this.recordEntry('replace');
+      });
+    });
 
     this.destroyRef.onDestroy(() => {
       this.clearOpTimers();
@@ -308,13 +367,30 @@ export class WorkspacePageComponent {
     if (mode === 'push') this.navIdx += 1;
     const snap = this.snapshot();
     this.navEntries[this.navIdx] = snap;
-    this.navEntries.length = this.navIdx + 1; // a new entry drops the old forward history
-    if (mode === 'push') window.history.pushState(snap, '');
-    else window.history.replaceState(snap, '');
+    if (mode === 'push') this.navEntries.length = this.navIdx + 1; // a new entry drops the old forward history
+    // While the address still names something to open, leave it alone
+    const url = this.urlTarget() ? undefined : (this.urlForCurrentView() ?? undefined);
+    if (mode === 'push') window.history.pushState(snap, '', url);
+    else window.history.replaceState(snap, '', url);
+  }
+
+  /** The address for what is shown now; null off the home page (e.g. while a share link is being opened) */
+  private urlForCurrentView(): string | null {
+    if (typeof window === 'undefined' || window.location.pathname !== '/') return null;
+    if (!this.store.showWorkspace()) return '/';
+    const note = this.isMobileViewport()
+      ? this.mobileEditorOpen()
+        ? this.selectedNoteId()
+        : null
+      : this.desktopView() === 'board'
+        ? this.boardNoteId()
+        : this.selectedNoteId();
+    return urlFor(this.selectedCollectionId(), note);
   }
 
   /** Moves to a new view and records it, so Back returns to the current one */
   private navigate(change: Partial<Omit<NavSnapshot, 'samlistNav' | 'idx'>>, mode: 'push' | 'replace' = 'push'): void {
+    this.urlTarget.set(null); // the user moved on before the addressed list loaded
     this.applySnapshot({ ...this.snapshot(), ...change });
     this.recordEntry(mode);
   }
