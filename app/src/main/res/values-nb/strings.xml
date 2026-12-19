@@ -425,4 +425,5 @@
     <string name="action_connect_cloud">Koble til sky</string>
     <string name="guest_joined_local_only">Denne listen er bare lagret på denne enheten. Koble til en sky for å ha den på alle enhetene dine.</string>
     <string name="join_shared_link_joined">Du ble med i «%1$s». Endringer synkroniseres med alle som har lenken.</string>
+    <string name="cd_in_collection">I samling</string>
 </resources>

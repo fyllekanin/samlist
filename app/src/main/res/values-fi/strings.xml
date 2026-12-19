@@ -425,4 +425,5 @@
     <string name="action_connect_cloud">Yhdistä pilvi</string>
     <string name="guest_joined_local_only">Tämä lista on tallennettu vain tälle laitteelle. Yhdistä pilvi, niin se on kaikilla laitteillasi.</string>
     <string name="join_shared_link_joined">Liityit listaan ”%1$s”. Muutokset synkronoituvat kaikille, joilla on linkki.</string>
+    <string name="cd_in_collection">Kokoelmassa</string>
 </resources>

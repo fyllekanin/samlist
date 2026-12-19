@@ -425,4 +425,5 @@
     <string name="action_connect_cloud">Anslut moln</string>
     <string name="guest_joined_local_only">Den här listan sparas bara på den här enheten. Anslut ett moln för att ha den på alla dina enheter.</string>
     <string name="join_shared_link_joined">Du gick med i ”%1$s”. Ändringar synkas med alla som har länken.</string>
+    <string name="cd_in_collection">I samling</string>
 </resources>

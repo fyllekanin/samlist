@@ -46,7 +46,9 @@ sealed interface HomeEntry {
     }
 
     data class NoteEntry(
-        val note: Note
+        val note: Note,
+        /** Set in search results for a list that lives in a collection, so it is shown where it is */
+        val collectionTitle: String? = null
     ) : HomeEntry {
         override val stableKey: String = "note_${note.id}"
         override val isPinned: Boolean = note.isPinned
@@ -155,14 +157,20 @@ class HomeViewModel(
         val visibleEntries = if (q.isEmpty()) {
             tabEntries
         } else {
-            val matchingActive = tabEntries.filter { entry ->
+            // A collection is a result when its own name (or people) match; lists inside it that match are shown
+            // themselves, labelled with the collection, so one tap opens them
+            val matchingActive = tabEntries.flatMap { entry ->
                 when (entry) {
-                    is HomeEntry.NoteEntry -> matchesNote(entry.note, q)
+                    is HomeEntry.NoteEntry -> if (matchesNote(entry.note, q)) listOf(entry) else emptyList()
                     is HomeEntry.CollectionEntry -> {
-                        entry.collection.title.contains(q, ignoreCase = true) ||
+                        val collectionMatches = entry.collection.title.contains(q, ignoreCase = true) ||
                             (entry.collection.ownerName?.contains(q, ignoreCase = true) == true) ||
-                            entry.collection.sharedWith.any { it.contains(q, ignoreCase = true) } ||
-                            entry.childNotes.any { matchesNote(it, q) }
+                            entry.collection.sharedWith.any { it.contains(q, ignoreCase = true) }
+                        val matchingChildren = entry.childNotes
+                            .filter { matchesNote(it, q) }
+                            .sortedWith(compareByDescending<Note> { it.isPinned }.thenByDescending { it.updatedAt })
+                            .map { HomeEntry.NoteEntry(it, collectionTitle = entry.collection.title) }
+                        (if (collectionMatches) listOf(entry) else emptyList()) + matchingChildren
                     }
                 }
             }

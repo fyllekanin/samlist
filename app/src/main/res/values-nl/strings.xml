@@ -425,4 +425,5 @@
     <string name="action_connect_cloud">Cloud koppelen</string>
     <string name="guest_joined_local_only">Deze lijst is alleen op dit apparaat opgeslagen. Koppel een cloud om hem op al je apparaten te hebben.</string>
     <string name="join_shared_link_joined">Je doet nu mee aan ‘%1$s’. Wijzigingen worden gesynchroniseerd met iedereen die de link heeft.</string>
+    <string name="cd_in_collection">In collectie</string>
 </resources>

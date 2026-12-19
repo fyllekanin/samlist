@@ -704,6 +704,7 @@ fun HomeScreen(
                                     val note = entry.note
                                     SwipeableNoteItem(
                                         note = note,
+                                        collectionTitle = entry.collectionTitle,
                                         onOpen = { onOpenNote(note.id) },
                                         onTogglePin = {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -984,7 +985,8 @@ internal fun SwipeableNoteItem(
     onOpen: () -> Unit,
     onTogglePin: () -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    collectionTitle: String? = null
 ) {
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
@@ -1078,7 +1080,8 @@ internal fun SwipeableNoteItem(
         NoteCard(
             note = note,
             onClick = onOpen,
-            onTogglePin = onTogglePin
+            onTogglePin = onTogglePin,
+            collectionTitle = collectionTitle
         )
     }
 }
@@ -1857,7 +1860,8 @@ private fun DriveSyncBottomSheet(
 private fun NoteCard(
     note: Note,
     onClick: () -> Unit,
-    onTogglePin: () -> Unit
+    onTogglePin: () -> Unit,
+    collectionTitle: String? = null
 ) {
     val context = LocalContext.current
     val typeLabel = stringResource(note.type.labelRes())
@@ -1973,6 +1977,9 @@ private fun NoteCard(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.weight(1f, fill = false)
                     ) {
+                        if (collectionTitle != null) {
+                            CollectionTag(title = collectionTitle)
+                        }
                         if (note.isShared) {
                             SharedPillBadge(
                                 title = note.title.ifBlank { typeLabel },
@@ -2011,6 +2018,34 @@ private fun NoteCard(
                     )
                 }
             }
+        }
+    }
+}
+
+/** Which collection a list in the search results lives in */
+@Composable
+private fun CollectionTag(title: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = RoundedCornerShape(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.CollectionsBookmark,
+                contentDescription = stringResource(R.string.cd_in_collection),
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

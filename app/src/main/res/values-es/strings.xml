@@ -425,4 +425,5 @@
     <string name="action_connect_cloud">Conectar nube</string>
     <string name="guest_joined_local_only">Esta lista solo está guardada en este dispositivo. Conecta una nube para tenerla en todos tus dispositivos.</string>
     <string name="join_shared_link_joined">Te has unido a «%1$s». Los cambios se sincronizan con todos los que tienen el enlace.</string>
+    <string name="cd_in_collection">En colección</string>
 </resources>

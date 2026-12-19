@@ -425,4 +425,5 @@
     <string name="action_connect_cloud">Collega cloud</string>
     <string name="guest_joined_local_only">Questa lista è salvata solo su questo dispositivo. Collega un cloud per averla su tutti i tuoi dispositivi.</string>
     <string name="join_shared_link_joined">Ti sei unito a «%1$s». Le modifiche si sincronizzano con chiunque abbia il link.</string>
+    <string name="cd_in_collection">Nella raccolta</string>
 </resources>

@@ -425,4 +425,5 @@
     <string name="action_connect_cloud">Cloud verbinden</string>
     <string name="guest_joined_local_only">Diese Liste ist nur auf diesem Gerät gespeichert. Verbinde eine Cloud, um sie auf all deinen Geräten zu haben.</string>
     <string name="join_shared_link_joined">Du bist „%1$s“ beigetreten. Änderungen werden mit allen synchronisiert, die den Link haben.</string>
+    <string name="cd_in_collection">In Sammlung</string>
 </resources>
