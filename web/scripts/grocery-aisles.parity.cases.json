@@ -1041,5 +1041,8 @@
   {"text":"Deodorantti","aisle":"hygiene_home"},
   {"text":"Vanulaput","aisle":"hygiene_home"},
   {"text":"Valkaisuaine","aisle":"hygiene_home"},
-  {"text":"Astianpesukoneen suola","aisle":"hygiene_home"}
+  {"text":"Astianpesukoneen suola","aisle":"hygiene_home"},
+  {"text":"Musmatta","aisle":"other"},
+  {"text":"Dörrmatta","aisle":"other"},
+  {"text":"Badrumsmatta","aisle":"other"}
 ]

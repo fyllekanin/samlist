@@ -119,6 +119,8 @@ const STOP_TERMS = new Set([
   'and', 'bar', 'bra', 'far', 'sen', 'son', 'sky', 'mil', 'vet', 'fat', 'fet', 'bay', 'cut', 'bib', 'bot', 'lot',
   'var', 'fyn', 'apa', 'ain', 'ahr', 'vix', 'lbv', 'vdn', 'sar', 'sem', 'is', 'gud', 'gur', 'urd', 'emu', 'ray',
   'kir', 'wei', 'aeg', 'tun', 'man', 'den', 'det', 'die', 'der', 'le', 'la', 'el', 'il', 'un', 'une', 'og', 'och',
+  // flour on Wikidata, but the tail of everyday compounds: "musmatta", "dörrmatta", "platta"
+  'atta',
 ]);
 
 /** Same normalisation as the classifiers (`normalizeGroceryText`): lowercase, NFC, punctuation -> space. */
