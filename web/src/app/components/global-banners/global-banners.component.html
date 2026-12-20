@@ -1,3 +1,12 @@
+@if (store.reconnectNeeded()) {
+  <div class="nx-global-banner nx-banner-accent" data-testid="reconnect-banner">
+    <span>{{ i18n.t().cloudReconnectBanner(store.providerDisplayName(), store.driveUser()?.emailAddress ?? null) }}</span>
+    <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+      <button type="button" class="nx-pill-cta nx-pill-sm" data-testid="reconnect-cloud" (click)="store.reconnect()">{{ i18n.t().cloudReconnect }}</button>
+      <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="store.reconnectNeeded.set(null)">✕</button>
+    </div>
+  </div>
+}
 @if (store.openInAppLink(); as appLink) {
   <div class="nx-global-banner nx-banner-accent" data-testid="open-in-app-banner">
     <span>{{ i18n.t().openInAppBanner }}</span>

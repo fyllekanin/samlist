@@ -111,7 +111,8 @@ export interface Translations {
   getTheApp: string;
   confirmRemoveFromSharedCollection: (title: string, collection: string) => string;
   sharedListGone: string;
-  cloudSessionExpired: (provider: string) => string;
+  cloudReconnectBanner: (provider: string, email: string | null) => string;
+  cloudReconnect: string;
   cloudUnreachable: (provider: string) => string;
   cloudSignInCancelled: (provider: string) => string;
   cloudNoPermission: (provider: string) => string;
@@ -362,7 +363,8 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     getTheApp: "Get the app",
     confirmRemoveFromSharedCollection: (title, collection) => `Remove “${title}” from “${collection}” for everyone? It stays with the person who made it.`,
     sharedListGone: 'This shared list is no longer available, or the owner stopped sharing it.',
-    cloudSessionExpired: (provider) => `Your ${provider} session expired. Connect again to keep syncing.`,
+    cloudReconnectBanner: (provider, email) => { const who = email ? ` as ${email}` : ''; return `Reconnect ${provider}${who} to keep syncing. Your changes are kept here until then.`; },
+    cloudReconnect: 'Reconnect',
     cloudUnreachable: (provider) => `Could not reach ${provider} — check your internet connection.`,
     cloudSignInCancelled: (provider) => `${provider} sign-in was cancelled.`,
     cloudNoPermission: (provider) => `You don’t have permission to change this item in ${provider}.`,
@@ -714,7 +716,8 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     getTheApp: "Hämta appen",
     confirmRemoveFromSharedCollection: (title, collection) => `Ta bort ”${title}” från ”${collection}” för alla? Den finns kvar hos den som skapade den.`,
     sharedListGone: 'Den här delade listan finns inte längre, eller så har ägaren slutat dela den.',
-    cloudSessionExpired: (provider) => `Sessionen för ${provider} gick ut. Anslut igen för att fortsätta synka.`,
+    cloudReconnectBanner: (provider, email) => { const who = email ? ` som ${email}` : ''; return `Anslut ${provider}${who} igen för att fortsätta synka. Dina ändringar sparas här så länge.`; },
+    cloudReconnect: 'Anslut igen',
     cloudUnreachable: (provider) => `Kunde inte nå ${provider} — kontrollera internetuppkopplingen.`,
     cloudSignInCancelled: (provider) => `Inloggningen till ${provider} avbröts.`,
     cloudNoPermission: (provider) => `Du saknar behörighet att ändra det här i ${provider}.`,

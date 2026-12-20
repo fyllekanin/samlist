@@ -110,6 +110,12 @@ export class SamlistStoreService {
   readonly sharingCollectionId = signal<string | null>(null);
 
   readonly isConnected = computed(() => this.accessToken() !== null);
+  /**
+   * The cloud session ran out (Google gives a website one hour, without a way to renew it quietly) or could not be
+   * renewed: lists stay here and edits queue up; a banner offers to reconnect the same account in one tap.
+   */
+  readonly reconnectNeeded = signal<CloudProvider | null>(null);
+  private sessionExpiryTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly hasOpenedDriveSession = signal(false);
   /** Chose to use Samlist without a cloud: lists live in this browser (localStorage) until a cloud is connected. */
   readonly localMode = signal(localStorage.getItem(STORAGE_LOCAL_MODE) === '1');
@@ -565,18 +571,13 @@ export class SamlistStoreService {
       this.activeClientId = cb.clientId;
       this.activeRefreshToken = cb.tokens.refreshToken ?? null;
       const user = await this.cloudApi().fetchUser(cb.tokens.accessToken);
+      // Read before saveSession overwrites it: reconnecting the same account keeps edits made meanwhile
+      const lastEmail = localStorage.getItem(STORAGE_LAST_EMAIL)?.trim() || undefined;
       this.driveUser.set(user);
       this.hasOpenedDriveSession.set(true);
       this.accessToken.set(cb.tokens.accessToken);
       this.saveSession(cb.tokens.accessToken, cb.tokens.expiresIn, user, cb.clientId, cb.provider, cb.tokens.refreshToken);
-      await this.migrateLocalLists(cb.tokens.accessToken);
-      const remote = await this.cloudApi().fetchAllData(cb.tokens.accessToken, user?.emailAddress);
-      this.isDriveDataLoaded = true;
-      this.cloudNotesFetched = true;
-      this.collections.set(this.collectionLinks.annotate(remote.collections));
-      this.notes.set(this.links.withShareLinkState(remote.notes));
-      this.tab.set('all');
-      void this.links.syncShareLinkRecords().then(() => this.links.syncAllShareLinks());
+      await this.loadAfterConnect(cb.tokens.accessToken, user, lastEmail);
     } catch (err) {
       this.handleDriveError(err, '');
     } finally {
@@ -604,7 +605,12 @@ export class SamlistStoreService {
           void this.refreshExpiredPkceSession(provider, session.clientId, session.refreshToken, session.user);
           return;
         }
-        localStorage.removeItem(STORAGE_DRIVE_SESSION);
+        // Remember who was connected: show their lists and offer to reconnect instead of starting over
+        this.activeProvider.set(provider);
+        this.activeClientId = session.clientId || ENV.googleClientId.trim();
+        this.driveUser.set(session.user ?? null);
+        this.loadCachedDriveData();
+        this.sessionLapsed(provider);
         return;
       }
 
@@ -615,6 +621,7 @@ export class SamlistStoreService {
       this.loadCachedDriveData();
 
       this.accessToken.set(session.accessToken);
+      this.watchSessionExpiry(provider, session.expiresAt);
       void this.refreshDrive();
     } catch {
       localStorage.removeItem(STORAGE_DRIVE_SESSION);
@@ -649,9 +656,34 @@ export class SamlistStoreService {
       this.saveSession(tokens.accessToken, tokens.expiresIn, user, clientId, provider, this.activeRefreshToken ?? undefined);
       await this.refreshDrive();
     } catch {
-      localStorage.removeItem(STORAGE_DRIVE_SESSION);
-      this.accessToken.set(null);
+      // Offline, or the renewal was revoked: keep the lists and offer to reconnect
+      this.sessionLapsed(provider);
     }
+  }
+
+  /** The session can't be used any more: keep everything here (edits queue up) and offer to reconnect */
+  private sessionLapsed(provider: CloudProvider): void {
+    if (this.sessionExpiryTimer) clearTimeout(this.sessionExpiryTimer);
+    this.sessionExpiryTimer = null;
+    this.accessToken.set(null);
+    this.reconnectNeeded.set(provider);
+  }
+
+  /** Google sessions can't be renewed quietly: say so when the hour is up rather than at the next failed save */
+  private watchSessionExpiry(provider: CloudProvider, expiresAt: number): void {
+    if (this.sessionExpiryTimer) clearTimeout(this.sessionExpiryTimer);
+    this.sessionExpiryTimer = null;
+    if (provider !== 'google_drive') return;
+    const token = this.accessToken();
+    this.sessionExpiryTimer = setTimeout(() => {
+      this.sessionExpiryTimer = null;
+      if (this.accessToken() === token) this.sessionLapsed(provider);
+    }, Math.max(0, expiresAt - Date.now()));
+  }
+
+  /** One tap from the banner: the same provider, the same account (Google is hinted with the last email) */
+  reconnect(): Promise<void> {
+    return this.reconnectNeeded() === 'dropbox' ? this.connectDropbox() : this.connectDrive();
   }
 
   private saveSession(
@@ -672,6 +704,8 @@ export class SamlistStoreService {
       clientId,
     };
     localStorage.setItem(STORAGE_DRIVE_SESSION, JSON.stringify(payload));
+    this.reconnectNeeded.set(null);
+    this.watchSessionExpiry(provider, expiresAt);
     if (user?.emailAddress) {
       localStorage.setItem(STORAGE_LAST_EMAIL, user.emailAddress);
     }
@@ -681,9 +715,7 @@ export class SamlistStoreService {
     const t = this.i18n.t();
     const provider = this.providerDisplayName();
     if (err instanceof DriveAuthExpiredError) {
-      localStorage.removeItem(STORAGE_DRIVE_SESSION);
-      this.accessToken.set(null);
-      this.syncError.set(t.cloudSessionExpired(provider));
+      this.sessionLapsed(this.activeProvider());
       return;
     }
     const raw = err instanceof Error ? err.message : '';
@@ -752,57 +784,65 @@ export class SamlistStoreService {
       this.accessToken.set(token);
       this.saveSession(token, expiresIn, user, clientId);
 
-      // If reconnecting to the same account with pending offline edits, flush them first
-      const sameAccount =
-        !hintEmail ||
-        !user?.emailAddress ||
-        hintEmail.toLowerCase() === user.emailAddress.trim().toLowerCase();
-      if (sameAccount && this.dirtyNoteIds.size > 0) {
-        const cachedRaw = localStorage.getItem(STORAGE_DRIVE_CACHE_NOTES);
-        if (cachedRaw && !this.notes().some((n) => this.dirtyNoteIds.has(n.id))) {
-          try {
-            const parsed = JSON.parse(cachedRaw) as unknown;
-            if (Array.isArray(parsed)) this.notes.set(parsed as Note[]);
-          } catch {
-            // ignore
-          }
-        }
-        await this.flushAllDirtyNotes();
-      } else if (!sameAccount) {
-        this.dirtyNoteIds.clear();
-        this.pendingSyncVersion.update((v) => v + 1);
-        localStorage.removeItem(STORAGE_DIRTY_NOTES);
-      }
-
-      await this.migrateLocalLists(token);
-      const remote = await this.drive.fetchAllData(token, user?.emailAddress);
-      const stillDirty = this.dirtyNoteIds;
-      const localById = new Map(this.notes().map((n) => [n.id, n]));
-      const mergedNotes = remote.notes.map((rn) => {
-        const local = localById.get(rn.id);
-        if (local && (stillDirty.has(rn.id) || Boolean(local.conflictRemoteMarkdown))) {
-          return local;
-        }
-        return rn;
-      });
-      for (const dirtyId of stillDirty) {
-        const localOnly = localById.get(dirtyId);
-        if (localOnly && !mergedNotes.some((n) => n.id === dirtyId)) {
-          mergedNotes.unshift(localOnly);
-        }
-      }
-      this.isDriveDataLoaded = true;
-      this.cloudNotesFetched = true;
-      const colsBefore = this.collections();
-      this.collections.set(this.collectionLinks.annotate(remote.collections));
-      this.notes.set(this.followCollectionIds(this.links.withShareLinkState(mergedNotes), colsBefore, remote.collections));
-      this.tab.set('all');
-      void this.links.syncShareLinkRecords().then(() => this.links.syncAllShareLinks());
+      await this.loadAfterConnect(token, user, hintEmail);
     } catch (err) {
       this.handleDriveError(err, 'Google Drive sign-in failed.');
     } finally {
       this.syncing.set(false);
     }
+  }
+
+  /**
+   * After signing in (first time or again): pending edits made while disconnected are uploaded first when it is
+   * the same account, then the cloud's lists are loaded with those edits kept.
+   */
+  private async loadAfterConnect(token: string, user: DriveUser | null, hintEmail: string | undefined): Promise<void> {
+    // If reconnecting to the same account with pending offline edits, flush them first
+    const sameAccount =
+      !hintEmail ||
+      !user?.emailAddress ||
+      hintEmail.toLowerCase() === user.emailAddress.trim().toLowerCase();
+    if (sameAccount && this.dirtyNoteIds.size > 0) {
+      const cachedRaw = localStorage.getItem(STORAGE_DRIVE_CACHE_NOTES);
+      if (cachedRaw && !this.notes().some((n) => this.dirtyNoteIds.has(n.id))) {
+        try {
+          const parsed = JSON.parse(cachedRaw) as unknown;
+          if (Array.isArray(parsed)) this.notes.set(parsed as Note[]);
+        } catch {
+          // ignore
+        }
+      }
+      await this.flushAllDirtyNotes();
+    } else if (!sameAccount) {
+      this.dirtyNoteIds.clear();
+      this.pendingSyncVersion.update((v) => v + 1);
+      localStorage.removeItem(STORAGE_DIRTY_NOTES);
+    }
+
+    await this.migrateLocalLists(token);
+    const remote = await this.cloudApi().fetchAllData(token, user?.emailAddress);
+    const stillDirty = this.dirtyNoteIds;
+    const localById = new Map(this.notes().map((n) => [n.id, n]));
+    const mergedNotes = remote.notes.map((rn) => {
+      const local = localById.get(rn.id);
+      if (local && (stillDirty.has(rn.id) || Boolean(local.conflictRemoteMarkdown))) {
+        return local;
+      }
+      return rn;
+    });
+    for (const dirtyId of stillDirty) {
+      const localOnly = localById.get(dirtyId);
+      if (localOnly && !mergedNotes.some((n) => n.id === dirtyId)) {
+        mergedNotes.unshift(localOnly);
+      }
+    }
+    this.isDriveDataLoaded = true;
+    this.cloudNotesFetched = true;
+    const colsBefore = this.collections();
+    this.collections.set(this.collectionLinks.annotate(remote.collections));
+    this.notes.set(this.followCollectionIds(this.links.withShareLinkState(mergedNotes), colsBefore, remote.collections));
+    this.tab.set('all');
+    void this.links.syncShareLinkRecords().then(() => this.links.syncAllShareLinks());
   }
 
   async refreshDrive(): Promise<void> {
@@ -934,6 +974,9 @@ export class SamlistStoreService {
     if (this.editingIdleTimer) clearTimeout(this.editingIdleTimer);
     if (this.undoToastTimer) clearTimeout(this.undoToastTimer);
 
+    this.reconnectNeeded.set(null);
+    if (this.sessionExpiryTimer) clearTimeout(this.sessionExpiryTimer);
+    this.sessionExpiryTimer = null;
     localStorage.removeItem(STORAGE_DRIVE_SESSION);
     localStorage.removeItem(STORAGE_DRIVE_CACHE_NOTES);
     localStorage.removeItem(STORAGE_DRIVE_CACHE_COLLECTIONS);
@@ -986,6 +1029,8 @@ export class SamlistStoreService {
     this.editingNoteId.set(newNote.id);
 
     const token = this.accessToken();
+    // Signed in but the session ran out: the new list is uploaded when you reconnect
+    if (!token && this.isDriveDataLoaded) this.markDirty(newNote.id);
     if (token) {
       const createRev = (this.noteRevisions.get(newNote.id) ?? 0) + 1;
       this.noteRevisions.set(newNote.id, createRev);
@@ -1064,6 +1109,8 @@ export class SamlistStoreService {
       if (updated.shareLinkRoomId && !updated.shareLinkRevoked) {
         this.links.scheduleShareOnlyPush(updated.id, immediate);
       }
+      // Signed in but the session ran out: keep the edit queued for when you reconnect
+      if (this.isDriveDataLoaded && updated.shareLinkRole !== 'joined') this.markDirty(updated.id);
       return;
     }
     if (updated.shareLinkRole === 'joined') {

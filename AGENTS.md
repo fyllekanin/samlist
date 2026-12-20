@@ -74,6 +74,9 @@ cd sync && npm run typecheck           # Worker type check
   `setTimeout`, `fetch().then` or socket callback will not appear on screen.
 - `cloudApi()` returns `DriveApiService` or `DropboxApiService` based on `activeProvider` — both expose the same method shape (`fetchAllData`, `saveNote`, `trashItem`, `shareItem`, …). Add new cloud ops to **both**.
 - OAuth: Google via GIS/PKCE, Dropbox via PKCE (`utils/oauth-pkce.util.ts`); session in `localStorage`.
+  A session that runs out (Google gives websites one hour, no refresh token) or can't be renewed is kept, not
+  forgotten: lists stay on screen, edits queue in the dirty list, and `reconnectNeeded` shows a one-tap "Reconnect"
+  banner for the same account (`global-banners`). Never route Google token exchange through the relay.
 - `pages/workspace-page/` — the main UI: `workspace-page.component.{ts,html,css}` (sidebar feed, board, editor, ~1.2k
   lines of TS) plus child components in `components/`: `workspace-topbar`, `global-banners`, `landing`, and the
   "Connect Cloud" chooser `cloud-connect-modal` (opened via the page's `cloudModalOpen`). Wrapper-only children use

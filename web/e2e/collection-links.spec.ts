@@ -292,6 +292,7 @@ test('changes a guest makes offline reach everyone once they are back online', a
   await g.page.getByTestId('leave-list').click();
   await expect(navNote(g.page, 'Route')).toBeHidden();
   await navNote(g.page, 'Packing').click();
+  await expect(g.page.getByTestId('list-title')).toHaveValue('Packing');
   await addItem(g.page, 'Stove');
 
   await g.context.setOffline(false);
