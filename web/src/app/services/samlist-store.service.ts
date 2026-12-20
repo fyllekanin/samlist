@@ -89,6 +89,8 @@ export class SamlistStoreService {
   readonly syncing = signal(false);
   readonly syncError = signal<string | null>(null);
   readonly syncNotice = signal<string | null>(null);
+  /** A share link opened in a phone's browser (often an app's built-in one, e.g. Messenger): offer the app instead */
+  readonly openInAppLink = signal<string | null>(null);
   readonly isOnline = signal<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
   readonly importFlowRequested = signal(
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('import') === '1'

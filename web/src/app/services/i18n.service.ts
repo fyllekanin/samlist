@@ -106,6 +106,9 @@ export interface Translations {
   ownerFallbackName: string;
   shareMigrateNote: string;
   shareMigrateAction: string;
+  openInAppBanner: string;
+  openInAppAction: string;
+  getTheApp: string;
   confirmRemoveFromSharedCollection: (title: string, collection: string) => string;
   sharedListGone: string;
   cloudSessionExpired: (provider: string) => string;
@@ -354,6 +357,9 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     ownerFallbackName: 'The owner',
     shareMigrateNote: "Shared by email, which doesn’t reach everyone’s app. Switch to a link that works for everyone and send it to the people below.",
     shareMigrateAction: "Switch to a link and send it",
+    openInAppBanner: "Using the Samlist app? Open this there.",
+    openInAppAction: "Open in app",
+    getTheApp: "Get the app",
     confirmRemoveFromSharedCollection: (title, collection) => `Remove “${title}” from “${collection}” for everyone? It stays with the person who made it.`,
     sharedListGone: 'This shared list is no longer available, or the owner stopped sharing it.',
     cloudSessionExpired: (provider) => `Your ${provider} session expired. Connect again to keep syncing.`,
@@ -703,6 +709,9 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     ownerFallbackName: 'Ägaren',
     shareMigrateNote: "Delad via e-post, som inte når allas app. Byt till en länk som fungerar för alla och skicka den till personerna nedan.",
     shareMigrateAction: "Byt till länk och skicka",
+    openInAppBanner: "Använder du Samlist-appen? Öppna det där.",
+    openInAppAction: "Öppna i appen",
+    getTheApp: "Hämta appen",
     confirmRemoveFromSharedCollection: (title, collection) => `Ta bort ”${title}” från ”${collection}” för alla? Den finns kvar hos den som skapade den.`,
     sharedListGone: 'Den här delade listan finns inte längre, eller så har ägaren slutat dela den.',
     cloudSessionExpired: (provider) => `Sessionen för ${provider} gick ut. Anslut igen för att fortsätta synka.`,

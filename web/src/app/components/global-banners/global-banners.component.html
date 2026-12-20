@@ -1,3 +1,13 @@
+@if (store.openInAppLink(); as appLink) {
+  <div class="nx-global-banner nx-banner-accent" data-testid="open-in-app-banner">
+    <span>{{ i18n.t().openInAppBanner }}</span>
+    <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+      <button type="button" class="nx-pill-cta nx-pill-sm" data-testid="open-in-app" [attr.data-app-link]="appLink" (click)="openInApp(appLink)">{{ i18n.t().openInAppAction }}</button>
+      <a class="nx-mini-pill" style="text-decoration: none;" href="https://play.google.com/store/apps/details?id=app.samlist" target="_blank" rel="noopener">{{ i18n.t().getTheApp }}</a>
+      <button type="button" class="nx-clear-btn" [title]="i18n.t().close" (click)="store.openInAppLink.set(null)">✕</button>
+    </div>
+  </div>
+}
 @if (store.syncError(); as err) {
   <div class="nx-global-banner nx-banner-danger">
     <span>{{ err }}</span>

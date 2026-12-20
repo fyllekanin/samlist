@@ -315,6 +315,7 @@ export class ShareLinksFeature {
 
   async handleIncomingShareLinkUrl(): Promise<void> {
     if (typeof window === 'undefined') return;
+    this.offerAppForLink();
     if (window.location.pathname.startsWith('/c/')) {
       await this.store.collectionLinks.handleIncomingUrl();
       return;
@@ -331,6 +332,17 @@ export class ShareLinksFeature {
     }
     window.history.replaceState(null, '', '/');
     await this.joinShareLink(parsed.roomId, parsed.key);
+  }
+
+  /**
+   * On Android, a link tapped in apps with their own browser (Messenger, Instagram, …) never reaches the app. The app's
+   * own scheme (`app.samlist://s/<room>#<key>`, handled by every app version; `/c/` from 1.8.0) gets there on a tap.
+   */
+  private offerAppForLink(): void {
+    if (typeof navigator === 'undefined' || !/Android/i.test(navigator.userAgent)) return;
+    const { pathname, hash } = window.location;
+    if (!/^\/(s|c)\/[A-Za-z0-9_-]+$/.test(pathname) || hash.length < 2) return;
+    this.store.openInAppLink.set(`app.samlist:/${pathname}${hash}`);
   }
 
   pushShareLinkSnapshot(note: Note): Promise<void> {

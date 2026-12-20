@@ -23,4 +23,9 @@ export class GlobalBannersComponent {
     await Promise.race([this.store.flushPendingNoteSave(), new Promise((r) => setTimeout(r, 3000))]);
     location.reload();
   }
+
+  /** Hands the link to the Samlist app (a custom scheme, so not a plain link: Angular would mark it unsafe) */
+  openInApp(appLink: string): void {
+    window.location.href = appLink;
+  }
 }
