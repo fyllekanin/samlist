@@ -7,6 +7,11 @@ const DBX_API = 'https://api.dropboxapi.com/2';
 const DBX_CONTENT = 'https://content.dropboxapi.com/2';
 const ROOT_PATH = '/Samlist';
 
+/** Dropbox-API-Arg must be plain ASCII (HTTP header): "ö" or an emoji in a name goes as \uXXXX */
+function apiArg(arg: Record<string, unknown>): string {
+  return JSON.stringify(arg).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+}
+
 interface DbxEntry {
   '.tag': 'file' | 'folder' | 'deleted';
   id: string;
@@ -68,7 +73,7 @@ export class DropboxApiService {
   async fetchAllData(
     token: string,
     _currentUserEmail?: string
-  ): Promise<{ collections: NoteCollection[]; notes: Note[] }> {
+  ): Promise<{ collections: NoteCollection[]; notes: Note[]; unreadableFileIds: string[] }> {
     await this.ensureRootFolder(token);
     const entries = await this.listFolderRecursive(token, ROOT_PATH);
     this.pathById.clear();
@@ -108,12 +113,13 @@ export class DropboxApiService {
     }
 
     const notes: Note[] = [];
+    const unreadableFileIds: string[] = [];
     const batchSize = 5;
     for (let i = 0; i < mdFiles.length; i += batchSize) {
       const batch = mdFiles.slice(i, i + batchSize);
-      const loaded = await Promise.all(
+      const loaded = await Promise.allSettled(
         batch.map(async (entry): Promise<Note> => {
-          const raw = await this.downloadFile(token, entry.path_lower || entry.id);
+          const raw = await this.downloadFile(token, entry.id);
           const parsed = parseMarkdown(raw);
           const lower = entry.path_lower ?? '';
           const parentDir = lower.substring(0, lower.lastIndexOf('/'));
@@ -139,10 +145,14 @@ export class DropboxApiService {
           };
         })
       );
-      notes.push(...loaded);
+      loaded.forEach((res, j) => {
+        if (res.status === 'fulfilled') notes.push(res.value);
+        else if (res.reason instanceof DriveAuthExpiredError) throw res.reason;
+        else unreadableFileIds.push(batch[j].id);
+      });
     }
 
-    return { collections, notes };
+    return { collections, notes, unreadableFileIds };
   }
 
   async fetchSingleNote(
@@ -171,6 +181,7 @@ export class DropboxApiService {
     };
   }
 
+  /** `parentFolderId`: the collection's folder, `null` for none, `undefined` to leave an existing file where it is. */
   async saveNote(
     token: string,
     note: Note,
@@ -179,12 +190,13 @@ export class DropboxApiService {
   ): Promise<{ id: string; md5Checksum: string | null }> {
     await this.ensureRootFolder(token);
     const fileName = `${this.sanitizeName(note.title || 'Untitled Note')}.md`;
-    const parentPath = (parentFolderId && this.pathById.get(parentFolderId)) || ROOT_PATH;
-    const desiredPath = `${parentPath}/${fileName}`;
 
     if (note.driveFileId) {
-      const existingMeta = await this.getMetadata(token, note.driveFileId);
-      if (existingMeta && existingMeta['.tag'] === 'file') {
+      const [existingMeta, parentPath] = await Promise.all([
+        this.getMetadata(token, note.driveFileId),
+        parentFolderId === undefined ? undefined : this.folderPath(token, parentFolderId),
+      ]);
+      if (existingMeta?.path_display && existingMeta['.tag'] === 'file') {
         if (
           !forceOverwrite &&
           note.driveMd5Checksum &&
@@ -196,9 +208,14 @@ export class DropboxApiService {
             throw new DriveConflictError(remoteMd, existingMeta.content_hash);
           }
         }
-        let targetPath = existingMeta.path_display || desiredPath;
-        if (existingMeta.path_lower && existingMeta.path_lower !== desiredPath.toLowerCase()) {
-          const moved = await this.movePath(token, existingMeta.path_display!, desiredPath);
+        const currentPath = existingMeta.path_display;
+        const currentDir = currentPath.slice(0, currentPath.lastIndexOf('/'));
+        const desiredPath = `${parentPath ?? currentDir}/${fileName}`;
+        let targetPath = currentPath;
+        if (currentPath.toLowerCase() !== desiredPath.toLowerCase()) {
+          // "Name (1).md" is what Dropbox called a second list named "Name": leave it while "Name.md" is taken
+          const isNumbered = currentPath.replace(/ \(\d+\)\.md$/i, '.md').toLowerCase() === desiredPath.toLowerCase();
+          const moved = await this.movePath(token, currentPath, desiredPath, !isNumbered);
           if (moved?.path_display) targetPath = moved.path_display;
         }
         const uploaded = await this.uploadFile(token, targetPath, note.rawMarkdown);
@@ -207,9 +224,17 @@ export class DropboxApiService {
       }
     }
 
-    const uploaded = await this.uploadFile(token, desiredPath, note.rawMarkdown);
+    // A new list never replaces a file that already has its name: Dropbox then picks "Name (1).md"
+    const newPath = `${await this.folderPath(token, parentFolderId)}/${fileName}`;
+    const uploaded = await this.uploadFile(token, newPath, note.rawMarkdown, true);
     if (uploaded.path_display) this.pathById.set(uploaded.id, uploaded.path_display);
     return { id: uploaded.id, md5Checksum: uploaded.content_hash ?? null };
+  }
+
+  /** Where a collection's folder is right now (it may have been renamed on another device); /Samlist when there is none */
+  private async folderPath(token: string, folderId: string | null | undefined): Promise<string> {
+    if (!folderId) return ROOT_PATH;
+    return (await this.getMetadata(token, folderId))?.path_display ?? ROOT_PATH;
   }
 
   async saveCollection(token: string, collection: NoteCollection): Promise<string> {
@@ -244,11 +269,13 @@ export class DropboxApiService {
   ): Promise<void> {
     const meta = await this.getMetadata(token, fileId);
     if (!meta?.path_display) return;
-    const targetDir = (targetFolderId && this.pathById.get(targetFolderId)) || ROOT_PATH;
+    const targetDir = await this.folderPath(token, targetFolderId);
     const toPath = `${targetDir}/${meta.name}`;
     if (meta.path_lower === toPath.toLowerCase()) return;
     const moved = await this.movePath(token, meta.path_display, toPath);
-    if (moved?.path_display) this.pathById.set(moved.id, moved.path_display);
+    // Callers must know: deleting a collection moves its lists out first, then deletes the folder
+    if (!moved) throw new Error('Dropbox could not move the list');
+    if (moved.path_display) this.pathById.set(moved.id, moved.path_display);
   }
 
   async shareItem(
@@ -323,24 +350,28 @@ export class DropboxApiService {
   }
 
   async trashItem(token: string, fileOrFolderId: string): Promise<void> {
-    const path = this.pathById.get(fileOrFolderId) || (await this.getMetadata(token, fileOrFolderId))?.path_display;
+    // Always its current path: a remembered one may belong to another file by now
+    const path = (await this.getMetadata(token, fileOrFolderId))?.path_display;
     if (!path) return;
-    await this.dbxFetch(token, `${DBX_API}/files/delete_v2`, {
+    const res = await this.dbxFetch(token, `${DBX_API}/files/delete_v2`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path }),
     });
+    if (!res.ok && !(await this.isNotFound(res))) throw new Error(`Dropbox delete failed (HTTP ${res.status})`);
+    this.pathById.delete(fileOrFolderId);
   }
 
-  async untrashItem(_token: string, _fileOrFolderId: string): Promise<void> {
-    // Dropbox deletes are restored by re-uploading the local copy on next save
+  /** False: a deleted file doesn't come back by itself, the list has to be uploaded again as a new file. */
+  async untrashItem(_token: string, _fileOrFolderId: string): Promise<boolean> {
+    return false;
   }
 
   /** App-private JSON file in /Samlist (not `.md`, so never listed as a note). */
   async readSidecarFile(token: string, name: string): Promise<string | null> {
     const res = await this.dbxFetch(token, `${DBX_CONTENT}/files/download`, {
       method: 'POST',
-      headers: { 'Dropbox-API-Arg': JSON.stringify({ path: `${ROOT_PATH}/${name}` }) },
+      headers: { 'Dropbox-API-Arg': apiArg({ path: `${ROOT_PATH}/${name}` }) },
     });
     if (res.status === 409) return null; // path/not_found
     if (!res.ok) throw new Error(`Dropbox download failed (HTTP ${res.status})`);
@@ -359,7 +390,8 @@ export class DropboxApiService {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path, recursive: true, include_deleted: false }),
     });
-    if (!res.ok) return all;
+    // An incomplete listing would look like deleted lists
+    if (!res.ok) throw new Error(`Dropbox listing failed (HTTP ${res.status})`);
     let data = (await res.json()) as { entries: DbxEntry[]; cursor: string; has_more: boolean };
     all.push(...(data.entries ?? []));
     while (data.has_more && data.cursor) {
@@ -368,38 +400,47 @@ export class DropboxApiService {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ cursor: data.cursor }),
       });
-      if (!res.ok) break;
+      if (!res.ok) throw new Error(`Dropbox listing failed (HTTP ${res.status})`);
       data = (await res.json()) as { entries: DbxEntry[]; cursor: string; has_more: boolean };
       all.push(...(data.entries ?? []));
     }
     return all;
   }
 
+  /** The entry, or null when it doesn't exist. Other failures throw: they say nothing about the file. */
   private async getMetadata(token: string, pathOrId: string): Promise<DbxEntry | null> {
     const res = await this.dbxFetch(token, `${DBX_API}/files/get_metadata`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path: pathOrId }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      if (await this.isNotFound(res)) return null;
+      throw new Error(`Dropbox lookup failed (HTTP ${res.status})`);
+    }
     return (await res.json()) as DbxEntry;
+  }
+
+  /** Dropbox answers "no such file" with 409 and a `…/not_found/…` summary */
+  private async isNotFound(res: Response): Promise<boolean> {
+    return res.status === 409 && (await res.text().catch(() => '')).includes('not_found');
   }
 
   private async downloadFile(token: string, pathOrId: string): Promise<string> {
     const res = await this.dbxFetch(token, `${DBX_CONTENT}/files/download`, {
       method: 'POST',
-      headers: { 'Dropbox-API-Arg': JSON.stringify({ path: pathOrId }) },
+      headers: { 'Dropbox-API-Arg': apiArg({ path: pathOrId }) },
     });
     if (!res.ok) throw new Error(`Dropbox download failed (HTTP ${res.status})`);
     return res.text();
   }
 
-  private async uploadFile(token: string, path: string, content: string): Promise<DbxEntry> {
+  private async uploadFile(token: string, path: string, content: string, isNew = false): Promise<DbxEntry> {
     const res = await this.dbxFetch(token, `${DBX_CONTENT}/files/upload`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/octet-stream',
-        'Dropbox-API-Arg': JSON.stringify({ path, mode: 'overwrite', autorename: false, mute: false }),
+        'Dropbox-API-Arg': apiArg({ path, mode: isNew ? 'add' : 'overwrite', autorename: isNew, mute: false }),
       },
       body: content,
     });
@@ -407,13 +448,15 @@ export class DropboxApiService {
     return (await res.json()) as DbxEntry;
   }
 
-  private async movePath(token: string, fromPath: string, toPath: string): Promise<DbxEntry | null> {
+  /** The moved entry, or null when Dropbox refuses the move (409: name taken, source gone). Other failures throw. */
+  private async movePath(token: string, fromPath: string, toPath: string, autorename = true): Promise<DbxEntry | null> {
     const res = await this.dbxFetch(token, `${DBX_API}/files/move_v2`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from_path: fromPath, to_path: toPath, autorename: true }),
+      body: JSON.stringify({ from_path: fromPath, to_path: toPath, autorename }),
     });
-    if (!res.ok) return null;
+    if (res.status === 409) return null;
+    if (!res.ok) throw new Error(`Dropbox move failed (HTTP ${res.status})`);
     const data = (await res.json()) as { metadata: DbxEntry };
     return data.metadata;
   }
@@ -429,6 +472,7 @@ export class DropboxApiService {
   }
 
   private sanitizeName(name: string): string {
-    return name.trim().replace(/[/\\:*?"<>|]/g, '-').slice(0, 80) || 'Untitled';
+    // By character, not UTF-16 unit: never cuts an emoji in half
+    return Array.from(name.trim().replace(/[/\\:*?"<>|]/g, '-')).slice(0, 80).join('') || 'Untitled';
   }
 }

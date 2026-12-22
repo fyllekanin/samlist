@@ -397,3 +397,21 @@ test('bullet lists and plain text in a shared collection travel too', async ({ b
   await navNote(o.page, 'Notes').click();
   await expect(o.page.locator('textarea.nx-doc-textarea')).toHaveValue('Check in at 3pm');
 });
+
+test('opening the link of a collection that is still empty shows the collection, and lists added later', async ({ browser }) => {
+  const o = await openAsCloudUser(browser, ownerCloud());
+  await createCollection(o.page, 'Trip');
+  const url = await shareCollection(o.page);
+
+  const g = await openAsGuest(browser);
+  await g.page.goto(url);
+  await expect(g.page.getByText('You joined “Trip”')).toBeVisible();
+  await expect(sidebar(g.page).getByTestId('collection-title')).toHaveText('Trip');
+
+  await createChecklist(o.page, 'Packing', ['Tent']);
+  await expect(async () => {
+    await syncNow(g.page);
+    await openCollection(g.page, 'Trip');
+    await expect(navNote(g.page, 'Packing')).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 20000 });
+});

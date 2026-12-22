@@ -65,7 +65,8 @@ export class ShareLinksFeature {
     const next: Record<string, OwnedShareLink> = { ...owned };
     let changed = false;
     for (const [id, link] of Object.entries(owned)) {
-      const fileId = link.driveFileId || localById.get(id)?.driveFileId || null;
+      // The list knows best: it gets a new file when an undone delete is saved again
+      const fileId = localById.get(id)?.driveFileId || link.driveFileId || null;
       if (remoteIds.has(id)) {
         if (fileId && link.driveFileId !== fileId) {
           next[id] = { ...link, driveFileId: fileId };
@@ -647,13 +648,15 @@ export class ShareLinksFeature {
       owned: Object.values(this.store.ownedShareLinks()).flatMap((l) => {
         const note = notesById.get(l.noteId);
         if (!note) return [];
+        // The list got a new cloud file (e.g. a delete that was undone): tell the other devices
+        const movedFile = Boolean(note.driveFileId && l.driveFileId && note.driveFileId !== l.driveFileId);
         return [{
           roomId: l.roomId,
           key: l.key,
           ownerToken: l.ownerToken,
-          driveFileId: l.driveFileId ?? note.driveFileId ?? null,
+          driveFileId: note.driveFileId ?? l.driveFileId ?? null,
           noteId: l.noteId,
-          changedAt: l.changedAt ?? l.updatedAt,
+          changedAt: movedFile ? Date.now() : (l.changedAt ?? l.updatedAt),
         }];
       }),
       joined: this.store.joinedShareLinks().map((j) => ({
@@ -797,6 +800,7 @@ export class ShareLinksFeature {
       (l) =>
         !present.has(l.noteId) &&
         !(l.driveFileId && presentFiles.has(l.driveFileId)) &&
+        !(l.driveFileId && this.store.unreadableFileIds.has(l.driveFileId)) &&
         l.noteId !== pendingUndo
     );
     if (orphans.length === 0) return;

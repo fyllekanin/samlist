@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { Note, NoteCollection, NoteColor } from '../../models/samlist.models';
 import {
   COLLECTION_LINK_RECORDS_FILE,
@@ -62,10 +63,13 @@ function save(key: string, value: unknown): void {
  * lists taken out on either side leave everyone's copy.
  *
  * Part of SamlistStoreService (which owns the state); created by it as `store.collectionLinks`.
- * Mirrors Android `CollectionLinkSync.kt`.
+ * Mirrors Android `CollectionLinkManager.kt`.
  */
 export class CollectionLinksFeature {
   constructor(private readonly store: SamlistStoreService) {}
+
+  /** A new link whose lists are still being added: not shown until it opens to everything in the collection */
+  private readonly preparingRoom = signal<string | null>(null);
 
   private chain: Promise<void> = Promise.resolve();
   private syncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -154,6 +158,7 @@ export class CollectionLinksFeature {
   linkUrl(col: NoteCollection | null | undefined): string | null {
     const link = this.linkFor(col);
     if (!link || (link.role === 'joined' && link.record.revoked)) return null;
+    if (link.record.roomId === this.preparingRoom()) return null;
     return buildCollectionLinkUrl(link.record.roomId, link.record.key);
   }
 
@@ -205,6 +210,7 @@ export class CollectionLinksFeature {
         createdLists: [],
         changedAt: Date.now(),
       };
+      this.preparingRoom.set(rec.roomId);
       this.setOwned([...this.store.ownedCollectionLinks(), rec]);
       this.saveBase(rec.roomId, { title: col.title, color: col.color, rooms: [] });
       this.scheduleRecordsSync();
@@ -215,6 +221,7 @@ export class CollectionLinksFeature {
       this.store.syncError.set(err instanceof Error ? err.message : 'Could not create share link.');
       return null;
     } finally {
+      this.preparingRoom.set(null);
       this.store.shareLinkBusy.set(false);
     }
   }

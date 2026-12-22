@@ -308,7 +308,7 @@ export class DriveApiService {
   async fetchAllData(
     token: string,
     currentUserEmail?: string
-  ): Promise<{ collections: NoteCollection[]; notes: Note[] }> {
+  ): Promise<{ collections: NoteCollection[]; notes: Note[]; unreadableFileIds: string[] }> {
     const colQuery = `mimeType = '${FOLDER_MIME}' and properties has { key='samlist_collection' and value='true' } and trashed = false`;
     const fileQuery = `properties has { key='samlist_app' and value='true' } and trashed = false`;
 
@@ -341,6 +341,7 @@ export class DriveApiService {
     });
 
     const notesById = new Map<string, Note>();
+    const unreadableFileIds: string[] = [];
     const BATCH_SIZE = 6;
     for (let i = 0; i < fileDtos.length; i += BATCH_SIZE) {
       const batch = fileDtos.slice(i, i + BATCH_SIZE);
@@ -376,7 +377,7 @@ export class DriveApiService {
           };
         })
       );
-      for (const r of results) {
+      for (const [j, r] of results.entries()) {
         if (r.status === 'fulfilled') {
           const n = r.value;
           const prev = notesById.get(n.id);
@@ -385,11 +386,13 @@ export class DriveApiService {
           }
         } else if (r.reason instanceof DriveAuthExpiredError) {
           throw r.reason;
+        } else {
+          unreadableFileIds.push(batch[j].id);
         }
       }
     }
 
-    return { collections, notes: Array.from(notesById.values()) };
+    return { collections, notes: Array.from(notesById.values()), unreadableFileIds };
   }
 
   async fetchSingleNote(
@@ -572,12 +575,14 @@ export class DriveApiService {
     }
   }
 
-  async untrashItem(token: string, fileOrFolderId: string): Promise<void> {
+  /** True: the same file is back. */
+  async untrashItem(token: string, fileOrFolderId: string): Promise<boolean> {
     await this.driveFetch(token, `${DRIVE_BASE}/files/${fileOrFolderId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json; charset=UTF-8' },
       body: JSON.stringify({ trashed: false }),
     });
+    return true;
   }
 
   async moveNoteParent(

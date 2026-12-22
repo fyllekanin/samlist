@@ -31,7 +31,27 @@ export class FakeDropbox {
   private readonly entries = new Map<string, Entry>();
   readonly token = `fake-dbx-${randomUUID()}`;
 
+  /** No connection to Dropbox (Playwright's own offline mode doesn't reach requests answered by a route). */
+  offline = false;
+  private readonly holds = new Map<string, Promise<void>>();
+  private readonly failures: { endpoint: string; status: number; times: number }[] = [];
+
   constructor(readonly account: FakeDropboxAccount) {}
+
+  /** The next `times` calls to an endpoint (e.g. `files/upload`) are answered with an error status. */
+  failNext(endpoint: string, status: number, times = 1): void {
+    this.failures.push({ endpoint, status, times });
+  }
+
+  /** A slow connection: calls to an endpoint are answered with what was true when they were made, once released. */
+  hold(endpoint: string): () => void {
+    let release!: () => void;
+    this.holds.set(endpoint, new Promise((resolve) => (release = resolve)));
+    return () => {
+      this.holds.delete(endpoint);
+      release();
+    };
+  }
 
   /** Routes Dropbox API calls of this context to the fake and seeds a signed-in session. */
   async install(context: BrowserContext): Promise<void> {
@@ -86,8 +106,20 @@ export class FakeDropbox {
     return [...this.files().values()].find((c) => c.includes(text));
   }
 
-  private async handle(route: Route): Promise<void> {
+  private async handle(original: Route): Promise<void> {
+    const held = this.holds.get(new URL(original.request().url()).pathname.replace(/^\/2\//, ''));
+    const route = held
+      ? ({
+          request: () => original.request(),
+          abort: (code?: string) => original.abort(code),
+          fulfill: (opts: Parameters<Route['fulfill']>[0]) => held.then(() => original.fulfill(opts)),
+        } as Route)
+      : original;
     const req = route.request();
+    if (this.offline) {
+      await route.abort('internetdisconnected');
+      return;
+    }
     if (req.method() === 'OPTIONS') {
       await route.fulfill({ status: 204, headers: CORS_HEADERS });
       return;
@@ -97,7 +129,19 @@ export class FakeDropbox {
       return;
     }
     const endpoint = new URL(req.url()).pathname.replace(/^\/2\//, '');
-    const arg = this.parseArg(req.headers()['dropbox-api-arg']);
+    const failure = this.failures.find((f) => f.endpoint === endpoint && f.times > 0);
+    if (failure) {
+      failure.times--;
+      await this.json(route, failure.status, { error_summary: 'injected_failure/' });
+      return;
+    }
+    const rawArg = req.headers()['dropbox-api-arg'];
+    // As the real API: the header must be plain ASCII (other characters escaped as \uXXXX)
+    if (rawArg && /[^\x20-\x7e]/.test(rawArg)) {
+      await this.json(route, 400, { error_summary: 'Dropbox-API-Arg: could not decode input as JSON' });
+      return;
+    }
+    const arg = this.parseArg(rawArg);
     const body = (() => {
       try {
         return req.postData() ? JSON.parse(req.postData()!) : {};
@@ -142,8 +186,14 @@ export class FakeDropbox {
           body: e.content,
         });
       }
-      case 'files/upload':
-        return this.json(route, 200, this.meta(this.put(arg.path ?? '', 'file', req.postData() ?? '')));
+      case 'files/upload': {
+        let path = arg.path ?? '';
+        if (arg.mode === 'add' && this.lookup(path)) {
+          if (!arg.autorename) return this.json(route, 409, { error_summary: 'path/conflict/file/' });
+          path = this.freePath(path);
+        }
+        return this.json(route, 200, this.meta(this.put(path, 'file', req.postData() ?? '')));
+      }
       case 'files/move_v2': {
         const from = this.lookup(body.from_path);
         if (!from) return this.json(route, 409, { error_summary: 'from_lookup/not_found/' });
@@ -216,7 +266,7 @@ export class FakeDropbox {
     };
   }
 
-  private parseArg(raw: string | undefined): { path?: string } {
+  private parseArg(raw: string | undefined): { path?: string; mode?: string; autorename?: boolean } {
     try {
       return raw ? JSON.parse(raw) : {};
     } catch {

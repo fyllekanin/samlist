@@ -101,15 +101,8 @@ class DriveSyncEngine(
             val initialSnapshot = noteDao.getAllNotesSnapshot()
             for (entity in initialSnapshot.filter { it.isDeletedLocally }) {
                 if (!entity.driveFileId.isNullOrBlank()) {
-                    if (entity.shareDirection == ShareDirection.SHARED_WITH_ME.name) {
-                        if (!currentUserEmail.isNullOrBlank()) {
-                            runCatching { remoteClient.revokeEmailAccess(token, entity.driveFileId, currentUserEmail) }
-                        }
-                    } else {
-                        val trashResult = runCatching { remoteClient.trashFile(token, entity.driveFileId) }
-                        val err = trashResult.exceptionOrNull()
-                        if (err is DriveApiException && err.statusCode == 401) throw err
-                    }
+                    // Not deleted in the cloud yet (offline, server error): stays marked here, so the next sync tries again
+                    if (!deleteRemote(token, entity.driveFileId, entity.shareDirection, currentUserEmail)) continue
                 }
                 noteDao.deleteById(entity.id)
             }
@@ -119,13 +112,16 @@ class DriveSyncEngine(
             val remoteById = remoteFiles.associateBy { it.id }
 
             // 4. Pull & reconcile remote files into local Room cache
-            val activeLocal = noteDao.getAllNotesSnapshot().filterNot { it.isDeletedLocally }
+            val (deletedLocal, activeLocal) = noteDao.getAllNotesSnapshot().partition { it.isDeletedLocally }
+            val deletedDriveIds = deletedLocal.mapNotNull { it.driveFileId }.toSet()
+            val movedLocally = mutableSetOf<String>()
             val localByDriveId = activeLocal
                 .filter { !it.driveFileId.isNullOrBlank() }
                 .associateBy { it.driveFileId!! }
             val localByNoteId = activeLocal.associateBy { it.id }
 
             for (remote in remoteFiles) {
+                if (remote.id in deletedDriveIds) continue // deleted here, still waiting to be deleted in the cloud
                 val propNoteId = remote.properties[DriveRestClient.PROP_NOTE_ID_KEY]
                 val existingLocal = localByDriveId[remote.id]
                     ?: propNoteId?.let { localByNoteId[it] }
@@ -134,6 +130,12 @@ class DriveSyncEngine(
                     .firstNotNullOfOrNull { parentId -> collectionIdByDriveFolderId[parentId] }
                     ?: remote.properties[DriveRestClient.PROP_COLLECTION_ID_KEY]
                         ?.takeIf { id -> collectionsSnapshot.any { it.id == id } }
+
+                if (existingLocal != null && existingLocal.collectionId != resolvedCollectionId &&
+                    existingLocal.syncStatus == SyncStatus.PENDING_UPLOAD.name
+                ) {
+                    movedLocally += existingLocal.id
+                }
 
                 val pullResult = runCatching {
                     reconcileRemoteFile(
@@ -176,6 +178,18 @@ class DriveSyncEngine(
 
                 val parentFolderId = local.collectionId?.let { driveFolderIdByCollectionId[it] }
                 val pushResult = runCatching {
+                    // Moved to another collection while offline: move the file too, or the next sync would move it back
+                    if (local.id in movedLocally && !local.driveFileId.isNullOrBlank() &&
+                        (local.collectionId == null || parentFolderId != null)
+                    ) {
+                        remoteClient.moveFileParents(
+                            accessToken = token,
+                            fileId = local.driveFileId,
+                            addParentId = parentFolderId ?: remoteClient.getOrCreateSamlistRootFolder(token),
+                            removeParentId = null,
+                            targetCollectionId = local.collectionId
+                        )
+                    }
                     pushLocalEntity(
                         token = token,
                         local = local,
@@ -200,6 +214,42 @@ class DriveSyncEngine(
         }
     }
 
+    /** Deletes a file (or leaves one shared with you). False when it didn't work and should be tried again. */
+    private suspend fun deleteRemote(token: String, fileId: String, shareDirection: String, currentUserEmail: String?): Boolean {
+        val result = runCatching {
+            if (shareDirection == ShareDirection.SHARED_WITH_ME.name) {
+                if (!currentUserEmail.isNullOrBlank()) remoteClient.revokeEmailAccess(token, fileId, currentUserEmail)
+            } else {
+                remoteClient.trashFile(token, fileId)
+            }
+        }
+        val err = result.exceptionOrNull()
+        if (err is DriveApiException && err.statusCode == 401) throw err
+        // No longer there (or no longer reachable for you): nothing left to delete
+        return result.isSuccess || (err is DriveApiException && err.statusCode == 404)
+    }
+
+    /**
+     * Deletes a collection's folder but never the lists in it: any still inside (a move that failed, or a list another
+     * device just added) is moved out first. Throws when that fails, leaving the folder alone.
+     */
+    private suspend fun trashCollectionFolder(token: String, folderId: String) {
+        val inside = remoteClient.listSamlistFiles(token).filter { folderId in it.parents }
+        if (inside.isNotEmpty()) {
+            val rootId = remoteClient.getOrCreateSamlistRootFolder(token)
+            for (file in inside) {
+                remoteClient.moveFileParents(
+                    accessToken = token,
+                    fileId = file.id,
+                    addParentId = rootId,
+                    removeParentId = folderId,
+                    targetCollectionId = null
+                )
+            }
+        }
+        remoteClient.trashFile(token, folderId)
+    }
+
     private suspend fun syncCollectionsInternal(
         token: String,
         dao: CollectionDao,
@@ -208,15 +258,15 @@ class DriveSyncEngine(
         // Push locally deleted collections to Drive Trash (safely avoiding 403 deadlock on shared_with_me)
         for (entity in dao.getAllSnapshot().filter { it.isDeletedLocally }) {
             if (!entity.driveFolderId.isNullOrBlank()) {
-                if (entity.shareDirection == ShareDirection.SHARED_WITH_ME.name) {
-                    if (!currentUserEmail.isNullOrBlank()) {
-                        runCatching { remoteClient.revokeEmailAccess(token, entity.driveFolderId, currentUserEmail) }
-                    }
+                val deleted = if (entity.shareDirection == ShareDirection.SHARED_WITH_ME.name) {
+                    deleteRemote(token, entity.driveFolderId, entity.shareDirection, currentUserEmail)
                 } else {
-                    val res = runCatching { remoteClient.trashFile(token, entity.driveFolderId) }
+                    val res = runCatching { trashCollectionFolder(token, entity.driveFolderId) }
                     val err = res.exceptionOrNull()
                     if (err is DriveApiException && err.statusCode == 401) throw err
+                    res.isSuccess
                 }
+                if (!deleted) continue // stays marked here, so the next sync tries again
             }
             dao.deleteById(entity.id)
         }
@@ -225,13 +275,15 @@ class DriveSyncEngine(
         val remoteFolders = remoteClient.listSamlistCollections(token)
         val remoteById = remoteFolders.associateBy { it.id }
 
-        val activeLocal = dao.getAllSnapshot().filterNot { it.isDeletedLocally }
+        val (deletedLocal, activeLocal) = dao.getAllSnapshot().partition { it.isDeletedLocally }
+        val deletedFolderIds = deletedLocal.mapNotNull { it.driveFolderId }.toSet()
         val localByFolderId = activeLocal
             .filter { !it.driveFolderId.isNullOrBlank() }
             .associateBy { it.driveFolderId!! }
         val localByCollectionId = activeLocal.associateBy { it.id }
 
         for (folder in remoteFolders) {
+            if (folder.id in deletedFolderIds) continue // deleted here, still waiting to be deleted in the cloud
             val propCollectionId = folder.properties[DriveRestClient.PROP_COLLECTION_ID_KEY]
             val existing = localByFolderId[folder.id] ?: propCollectionId?.let { localByCollectionId[it] }
             val (direction, ownerName, collaborators) = extractSharingInfo(folder, currentUserEmail)
@@ -401,6 +453,8 @@ class DriveSyncEngine(
             ?: return Result.failure(IllegalStateException("Google Drive is not connected."))
         val local = noteDao.getNoteById(noteId) ?: return Result.success(Unit)
         if (local.isDeletedLocally || !local.canEdit) return Result.success(Unit)
+        // Two versions waiting for the user to choose: uploading now would silently replace the other one
+        if (!forceOverwrite && local.syncStatus == SyncStatus.CONFLICT.name) return Result.success(Unit)
         if (ShareLinkClient.isJoinedNoteId(local.id)) return Result.success(Unit)
 
         return runCatching {
@@ -507,7 +561,7 @@ class DriveSyncEngine(
         val token = tokenProvider.getSilentAccessToken()
             ?: return Result.failure(IllegalStateException("Offline or Drive token unavailable."))
         return runCatching {
-            remoteClient.trashFile(token, driveFolderId)
+            trashCollectionFolder(token, driveFolderId)
         }
     }
 

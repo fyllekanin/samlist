@@ -5,6 +5,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -184,7 +185,7 @@ class DropboxRestClient(
     }
 
     override suspend fun downloadFileContent(accessToken: String, fileId: String): String = withContext(Dispatchers.IO) {
-        val arg = buildJsonObject { put("path", fileId) }.toString()
+        val arg = apiArg(buildJsonObject { put("path", fileId) })
         val req = Request.Builder()
             .url("$DBX_CONTENT/files/download")
             .header("Authorization", "Bearer $accessToken")
@@ -205,7 +206,8 @@ class DropboxRestClient(
         getOrCreateSamlistRootFolder(accessToken)
         val parentPath = parentFolderId?.let { pathById[it] ?: fetchEntry(accessToken, it)?.pathDisplay } ?: ROOT_PATH
         val fileName = "${sanitizeName(title.ifBlank { "Untitled Note" })}.md"
-        val uploaded = uploadContent(accessToken, "$parentPath/$fileName", rawMarkdown)
+        // A new list never replaces a file that already has its name: Dropbox then picks "Name (1).md"
+        val uploaded = uploadContent(accessToken, "$parentPath/$fileName", rawMarkdown, isNew = true)
         uploaded.pathDisplay?.let { pathById[uploaded.id] = it }
         uploaded.toDriveFileDto(mimeType = "text/markdown", parents = listOfNotNull(parentFolderId))
     }
@@ -217,11 +219,14 @@ class DropboxRestClient(
         rawMarkdown: String
     ): DriveFileDto = withContext(Dispatchers.IO) {
         val existing = fetchEntry(accessToken, fileId)
-        val parentDir = existing?.pathDisplay?.substringBeforeLast("/", ROOT_PATH) ?: ROOT_PATH
+        val currentPath = existing?.pathDisplay ?: throw DriveApiException(404, "Dropbox file not found")
+        val parentDir = currentPath.substringBeforeLast("/", ROOT_PATH)
         val desiredPath = "$parentDir/${sanitizeName(title.ifBlank { "Untitled Note" })}.md"
-        var uploadPath = existing?.pathDisplay ?: desiredPath
-        if (existing?.pathDisplay != null && !existing.pathLower.equals(desiredPath, ignoreCase = true)) {
-            movePath(accessToken, existing.pathDisplay, desiredPath)?.pathDisplay?.let { uploadPath = it }
+        var uploadPath = currentPath
+        if (!currentPath.equals(desiredPath, ignoreCase = true)) {
+            // "Name (1).md" is what Dropbox called a second list named "Name": leave it while "Name.md" is taken
+            val isNumbered = currentPath.replace(NUMBERED_NAME, ".md").equals(desiredPath, ignoreCase = true)
+            movePath(accessToken, currentPath, desiredPath, autorename = !isNumbered)?.pathDisplay?.let { uploadPath = it }
         }
         val uploaded = uploadContent(accessToken, uploadPath, rawMarkdown)
         uploaded.pathDisplay?.let { pathById[uploaded.id] = it }
@@ -240,9 +245,8 @@ class DropboxRestClient(
         val targetDir = addParentId?.let { pathById[it] ?: fetchEntry(accessToken, it)?.pathDisplay } ?: ROOT_PATH
         val toPath = "$targetDir/${meta.name}"
         if (!meta.pathLower.equals(toPath, ignoreCase = true)) {
-            movePath(accessToken, fromPath, toPath)?.let { moved ->
-                moved.pathDisplay?.let { pathById[moved.id] = it }
-            }
+            val moved = movePath(accessToken, fromPath, toPath) ?: throw DriveApiException(409, "Dropbox could not move the list")
+            moved.pathDisplay?.let { pathById[moved.id] = it }
         }
     }
 
@@ -340,9 +344,10 @@ class DropboxRestClient(
     }
 
     override suspend fun trashFile(accessToken: String, fileId: String) = withContext(Dispatchers.IO) {
-        val path = pathById[fileId] ?: fetchEntry(accessToken, fileId)?.pathDisplay ?: return@withContext
+        // Always its current path: a remembered one may belong to another file by now
+        val path = fetchEntry(accessToken, fileId)?.pathDisplay ?: return@withContext
         val body = buildJsonObject { put("path", path) }.toString().toRequestBody(JSON_MEDIA)
-        runCatching {
+        try {
             executeForString(
                 Request.Builder()
                     .url("$DBX_API/files/delete_v2")
@@ -350,7 +355,10 @@ class DropboxRestClient(
                     .post(body)
                     .build()
             )
+        } catch (e: DriveApiException) {
+            if (!e.isNotFound()) throw e
         }
+        pathById.remove(fileId)
         Unit
     }
 
@@ -381,6 +389,7 @@ class DropboxRestClient(
         return out
     }
 
+    /** The entry, or null when it doesn't exist. Anything else (offline, rate limit, …) throws: it says nothing about the file. */
     private fun fetchEntry(accessToken: String, pathOrId: String): DbxEntryDto? {
         val body = buildJsonObject { put("path", pathOrId) }.toString().toRequestBody(JSON_MEDIA)
         val req = Request.Builder()
@@ -390,13 +399,13 @@ class DropboxRestClient(
             .build()
         return try {
             json.decodeFromString<DbxEntryDto>(executeForString(req))
-        } catch (_: Exception) {
-            null
+        } catch (e: DriveApiException) {
+            if (e.isNotFound()) null else throw e
         }
     }
 
     override suspend fun readSidecarFile(accessToken: String, name: String): String? = withContext(Dispatchers.IO) {
-        val arg = buildJsonObject { put("path", "$ROOT_PATH/$name") }.toString()
+        val arg = apiArg(buildJsonObject { put("path", "$ROOT_PATH/$name") })
         val req = Request.Builder()
             .url("$DBX_CONTENT/files/download")
             .header("Authorization", "Bearer $accessToken")
@@ -417,13 +426,13 @@ class DropboxRestClient(
         Unit
     }
 
-    private fun uploadContent(accessToken: String, path: String, content: String): DbxEntryDto {
-        val arg = buildJsonObject {
+    private fun uploadContent(accessToken: String, path: String, content: String, isNew: Boolean = false): DbxEntryDto {
+        val arg = apiArg(buildJsonObject {
             put("path", path)
-            put("mode", "overwrite")
-            put("autorename", false)
+            put("mode", if (isNew) "add" else "overwrite")
+            put("autorename", isNew)
             put("mute", false)
-        }.toString()
+        })
         val req = Request.Builder()
             .url("$DBX_CONTENT/files/upload")
             .header("Authorization", "Bearer $accessToken")
@@ -433,11 +442,12 @@ class DropboxRestClient(
         return json.decodeFromString<DbxEntryDto>(executeForString(req))
     }
 
-    private fun movePath(accessToken: String, fromPath: String, toPath: String): DbxEntryDto? {
+    /** The moved entry, or null when Dropbox refuses the move (409: name taken, source gone). Other failures throw. */
+    private fun movePath(accessToken: String, fromPath: String, toPath: String, autorename: Boolean = true): DbxEntryDto? {
         val body = buildJsonObject {
             put("from_path", fromPath)
             put("to_path", toPath)
-            put("autorename", true)
+            put("autorename", autorename)
         }.toString().toRequestBody(JSON_MEDIA)
         val req = Request.Builder()
             .url("$DBX_API/files/move_v2")
@@ -446,8 +456,18 @@ class DropboxRestClient(
             .build()
         return try {
             json.decodeFromString<DbxMetadataWrapperDto>(executeForString(req)).metadata
-        } catch (_: Exception) {
-            null
+        } catch (e: DriveApiException) {
+            if (e.statusCode == 409) null else throw e
+        }
+    }
+
+    /** Dropbox answers "no such file" with 409 and a `…/not_found/…` summary */
+    private fun DriveApiException.isNotFound(): Boolean = statusCode == 409 && message.orEmpty().contains("not_found")
+
+    /** Dropbox-API-Arg must be plain ASCII (HTTP header): "ö" or an emoji in a name goes as \uXXXX */
+    private fun apiArg(arg: JsonObject): String = buildString {
+        for (c in arg.toString()) {
+            if (c.code in 0x20..0x7e) append(c) else append("\\u").append(c.code.toString(16).padStart(4, '0'))
         }
     }
 
@@ -484,6 +504,7 @@ class DropboxRestClient(
         private const val DBX_API = "https://api.dropboxapi.com/2"
         private const val DBX_CONTENT = "https://content.dropboxapi.com/2"
         private const val ROOT_PATH = "/Samlist"
+        private val NUMBERED_NAME = Regex(""" \(\d+\)\.md$""", RegexOption.IGNORE_CASE)
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         private val OCTET_MEDIA = "application/octet-stream".toMediaType()
     }

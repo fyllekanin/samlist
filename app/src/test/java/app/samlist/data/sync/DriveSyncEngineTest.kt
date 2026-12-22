@@ -5,15 +5,20 @@ import app.samlist.data.local.CollectionEntity
 import app.samlist.data.local.NoteDao
 import app.samlist.data.local.NoteEntity
 import app.samlist.data.model.DriveAccountState
+import app.samlist.data.model.ListItem
+import app.samlist.data.model.NoteCategory
+import app.samlist.data.model.NoteColor
 import app.samlist.data.model.NoteType
 import app.samlist.data.model.ShareDirection
 import app.samlist.data.model.SyncStatus
+import app.samlist.data.remote.DriveApiException
 import app.samlist.data.remote.DriveFileDto
 import app.samlist.data.remote.DrivePermissionDto
 import app.samlist.data.remote.DriveRemoteClient
 import app.samlist.data.remote.DriveRestClient
 import app.samlist.data.remote.DriveTokenProvider
 import app.samlist.data.remote.DriveUserDto
+import app.samlist.data.repository.NoteRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -108,6 +113,7 @@ class DriveSyncEngineTest {
         val folders = linkedMapOf<String, DriveFileDto>()
         val sharedCalls = mutableListOf<Pair<String, String>>()
         val trashedIds = mutableListOf<String>()
+        var trashError: Exception? = null
         private var nextId = 1
 
         override suspend fun getAboutUser(accessToken: String): DriveUserDto =
@@ -152,6 +158,19 @@ class DriveSyncEngineTest {
             val updated = existing.copy(name = title)
             folders[folderId] = updated
             return updated
+        }
+
+        override suspend fun getOrCreateSamlistRootFolder(accessToken: String): String = "root"
+
+        override suspend fun moveFileParents(
+            accessToken: String,
+            fileId: String,
+            addParentId: String?,
+            removeParentId: String?,
+            targetCollectionId: String?
+        ) {
+            val (dto, body) = files.getValue(fileId)
+            files[fileId] = dto.copy(parents = listOfNotNull(addParentId)) to body
         }
 
         override suspend fun getFileMetadata(accessToken: String, fileId: String): DriveFileDto? =
@@ -210,6 +229,7 @@ class DriveSyncEngineTest {
         override suspend fun revokeEmailAccess(accessToken: String, fileId: String, email: String) = Unit
 
         override suspend fun trashFile(accessToken: String, fileId: String) {
+            trashError?.let { throw it }
             trashedIds += fileId
             files[fileId]?.let { (dto, body) ->
                 files[fileId] = dto.copy(trashed = true) to body
@@ -396,5 +416,162 @@ class DriveSyncEngineTest {
             listOf(folderId to "friend1@gmail.com", folderId to "friend2@gmail.com"),
             remote.sharedCalls
         )
+    }
+
+    private fun syncedNote(id: String, fileId: String, raw: String, md5: String) = NoteEntity(
+        id = id,
+        title = "Groceries",
+        type = NoteType.CHECKLIST.name,
+        rawMarkdown = raw,
+        driveFileId = fileId,
+        driveMd5Checksum = md5,
+        syncStatus = SyncStatus.SYNCED.name,
+        createdAt = 1000L,
+        updatedAt = 1000L
+    )
+
+    private fun remoteFile(fileId: String, noteId: String, md5: String) = DriveFileDto(
+        id = fileId,
+        name = "Groceries.md",
+        modifiedTime = "2026-12-12T16:10:00Z",
+        md5Checksum = md5,
+        ownedByMe = true,
+        properties = mapOf(
+            DriveRestClient.PROP_APP_KEY to DriveRestClient.PROP_APP_VALUE,
+            DriveRestClient.PROP_NOTE_ID_KEY to noteId
+        )
+    )
+
+    @Test
+    fun `a deleted list whose cloud delete fails stays deleted and is retried`() = runTest {
+        val dao = InMemoryNoteDao()
+        val remote = FakeDriveRemoteClient()
+        val raw = "<!-- samlist:type=checklist -->\n- [ ] Milk\n"
+        remote.files["f1"] = remoteFile("f1", "note-1", "md5-a") to raw
+        dao.upsert(syncedNote("note-1", "f1", raw, "md5-a").copy(isDeletedLocally = true))
+        val engine = DriveSyncEngine(dao, remote, FakeTokenProvider())
+
+        remote.trashError = DriveApiException(503, "unavailable")
+        engine.syncAll()
+        assertTrue(dao.getAllNotesSnapshot().none { !it.isDeletedLocally })
+
+        remote.trashError = null
+        engine.syncAll()
+        assertEquals(listOf("f1"), remote.trashedIds)
+        assertTrue(dao.getAllNotesSnapshot().isEmpty())
+    }
+
+    @Test
+    fun `a deleted collection whose cloud delete fails stays deleted and is retried`() = runTest {
+        val colDao = InMemoryCollectionDao()
+        val remote = FakeDriveRemoteClient()
+        val folder = remote.createCollectionFolder("t", "col-1", "Trip", "default")
+        colDao.upsert(
+            CollectionEntity(
+                id = "col-1",
+                title = "Trip",
+                driveFolderId = folder.id,
+                syncStatus = SyncStatus.SYNCED.name,
+                isDeletedLocally = true,
+                createdAt = 1L,
+                updatedAt = 1L
+            )
+        )
+        val engine = DriveSyncEngine(InMemoryNoteDao(), remote, FakeTokenProvider(), colDao)
+
+        remote.trashError = DriveApiException(503, "unavailable")
+        engine.syncAll()
+        assertTrue(colDao.getAllSnapshot().none { !it.isDeletedLocally })
+
+        remote.trashError = null
+        engine.syncAll()
+        assertEquals(listOf(folder.id), remote.trashedIds)
+    }
+
+    @Test
+    fun `editing a list with an unresolved conflict never overwrites the other version`() = runTest {
+        val dao = InMemoryNoteDao()
+        val remote = FakeDriveRemoteClient()
+        val theirs = "<!-- samlist:type=checklist -->\n- [ ] Milk\n- [ ] Coffee\n"
+        remote.files["f1"] = remoteFile("f1", "note-1", "md5-theirs") to theirs
+        dao.upsert(
+            syncedNote("note-1", "f1", "<!-- samlist:type=checklist -->\n- [ ] Apples\n", "md5-base")
+                .copy(syncStatus = SyncStatus.PENDING_UPLOAD.name)
+        )
+        val engine = DriveSyncEngine(dao, remote, FakeTokenProvider())
+        val repo = NoteRepository(dao, engine)
+        engine.syncAll()
+        assertEquals(SyncStatus.CONFLICT.name, dao.getNoteById("note-1")!!.syncStatus)
+
+        // The conflict banner is showing, but the user just keeps typing / pins / archives
+        repo.saveStructuredNote(
+            noteId = "note-1", title = "Groceries", type = NoteType.CHECKLIST, color = NoteColor.DEFAULT,
+            category = NoteCategory.NONE, plainText = "", items = listOf(ListItem(text = "Apples"), ListItem(text = "Pears"))
+        )
+        repo.togglePin("note-1")
+        repo.toggleArchive("note-1")
+        engine.pushSingleNote("note-1")
+        engine.syncAll()
+
+        assertEquals(theirs, remote.files["f1"]!!.second)
+        val after = dao.getNoteById("note-1")!!
+        assertEquals(SyncStatus.CONFLICT.name, after.syncStatus)
+        assertEquals(theirs, after.conflictRemoteMarkdown)
+        assertTrue(after.rawMarkdown.contains("Pears"))
+    }
+
+    @Test
+    fun `a list moved to another collection while offline stays there`() = runTest {
+        val noteDao = InMemoryNoteDao()
+        val colDao = InMemoryCollectionDao()
+        val remote = FakeDriveRemoteClient()
+        val from = remote.createCollectionFolder("t", "col-a", "A", "default")
+        val to = remote.createCollectionFolder("t", "col-b", "B", "default")
+        val raw = "<!-- samlist:type=checklist -->\n- [ ] Milk\n"
+        remote.files["f1"] = remoteFile("f1", "note-1", "md5-a").copy(parents = listOf(from.id)) to raw
+        val engine = DriveSyncEngine(noteDao, remote, FakeTokenProvider(), colDao)
+        engine.syncAll()
+        assertEquals("col-a", noteDao.getNoteById("note-1")!!.collectionId)
+
+        // What moveNoteToCollection leaves behind when the cloud can't be reached
+        noteDao.upsert(noteDao.getNoteById("note-1")!!.copy(collectionId = "col-b", syncStatus = SyncStatus.PENDING_UPLOAD.name))
+        engine.syncAll()
+        assertEquals(listOf(to.id), remote.files["f1"]!!.first.parents)
+        engine.syncAll()
+        assertEquals("col-b", noteDao.getNoteById("note-1")!!.collectionId)
+    }
+
+    @Test
+    fun `deleting a collection never trashes lists still in its folder`() = runTest {
+        val colDao = InMemoryCollectionDao()
+        val remote = FakeDriveRemoteClient()
+        val folder = remote.createCollectionFolder("t", "col-1", "Trip", "default")
+        // Added by another device since the last sync: unknown here
+        remote.files["f9"] = remoteFile("f9", "note-9", "md5-a").copy(parents = listOf(folder.id)) to "- [ ] Tent\n"
+        val engine = DriveSyncEngine(InMemoryNoteDao(), remote, FakeTokenProvider(), colDao)
+
+        assertTrue(engine.deleteRemoteCollection(folder.id).isSuccess)
+        assertEquals(listOf(folder.id), remote.trashedIds)
+        assertEquals(listOf("root"), remote.files["f9"]!!.first.parents)
+    }
+
+    @Test
+    fun `undoing an offline delete keeps the cloud file of the list`() = runTest {
+        val dao = InMemoryNoteDao()
+        val remote = FakeDriveRemoteClient()
+        val raw = "<!-- samlist:type=checklist -->\n- [ ] Milk\n"
+        remote.files["f1"] = remoteFile("f1", "note-1", "md5-a") to raw
+        dao.upsert(syncedNote("note-1", "f1", raw, "md5-a"))
+        val engine = DriveSyncEngine(dao, remote, FakeTokenProvider())
+        val repo = NoteRepository(dao, engine)
+
+        remote.trashError = DriveApiException(503, "unavailable")
+        val deleted = repo.deleteNote("note-1")!!
+        repo.restoreNote(deleted)
+        assertEquals("f1", dao.getNoteById("note-1")!!.driveFileId)
+        remote.trashError = null
+        engine.syncAll()
+        assertEquals(setOf("f1"), remote.files.keys.toSet())
+        assertTrue(remote.trashedIds.isEmpty())
     }
 }

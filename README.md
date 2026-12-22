@@ -1,8 +1,8 @@
 # Samlist
 
-**Samlist** (*Samla + Lista*) is a privacy-first, offline-first shared lists & notes app for **Android** and **Web** ([samlist.app](https://samlist.app)), backed by human-readable **Markdown (`.md`)** files in your own **Google Drive**.
+**Samlist** (*Samla + Lista*) is a privacy-first, offline-first shared lists & notes app for **Android** and **Web** ([samlist.app](https://samlist.app)), backed by human-readable **Markdown (`.md`)** files in your own **Google Drive** or **Dropbox**.
 
-No user database, no subscriptions, and zero lock-in — every list lives as a clean `.md` file in your Google Drive, paired with an optional zero-storage E2E-encrypted Cloudflare Durable Object relay (`sync.samlist.app`) for instant real-time collaboration.
+No user database, no subscriptions, and zero lock-in — every list lives as a clean `.md` file in your own cloud, paired with an E2E-encrypted Cloudflare Durable Object relay (`sync.samlist.app`) for share links and real-time collaboration. The relay only ever holds ciphertext; a shared list's encrypted copy is deleted after 30 days without use.
 
 - **Web App:** [samlist.app](https://samlist.app)
 - **Android App:** [Download latest `.apk` from GitHub Releases](https://github.com/fyllekanin/samlist/releases/latest)
@@ -11,14 +11,15 @@ No user database, no subscriptions, and zero lock-in — every list lives as a c
 
 ## Key Features
 
-- **Clear Shared vs. Personal UX:** Dedicated **Shared**, **Personal**, and **All** tabs with unmistakable collaborator badges (`Shared by …` / `Shared with …`), **View-Only vs. Can-Edit** Drive sharing permissions, and **Archive** support (`archived=true`).
+- **Clear Shared vs. Personal UX:** Dedicated **Shared**, **Personal**, and **All** tabs with unmistakable collaborator badges (`Shared by …`) and **Archive** support (`archived=true`).
 - **Real-Time E2E-Encrypted Collaboration (`sync.samlist.app`):**
   - Live presence indicators (*viewing / editing line N*), row-focus badges, live new-item draft preview, ghost-trail activity whispers, and **"At the store!"** nudges.
-  - Client-side `AES-256-GCM` encryption with ephemeral in-memory reconnect replay buffer (zero plaintext or Drive tokens ever touch Cloudflare).
+  - Client-side `AES-256-GCM` encryption with ephemeral in-memory reconnect replay buffer (zero plaintext or cloud tokens ever touch Cloudflare).
   - Same-row conflict guard (*Keep both / Keep mine / Use theirs*).
+- **Share by Link:** Anyone with the link can view and edit a list or a whole collection, whether they use Google Drive, Dropbox or no cloud at all. The key is in the link itself and never reaches the server.
 - **Individual Lists & Shared Collections:**
   - Create **Checklists**, **Bullet Lists**, and **Plain Text** notes.
-  - Group related lists into **Collections** (e.g. *Skiing 2026*) backed by Google Drive folders — share a collection once and every list inside it is shared automatically.
+  - Group related lists into **Collections** (e.g. *Skiing 2026*) backed by folders in your cloud — share a collection once and every list inside it is shared automatically.
 - **Smart Grocery Mode & Everyday QoL:**
   - Automatic supermarket aisle grouping in all 10 app languages (word list built from [Wikidata](https://www.wikidata.org)), natural quantity/unit/brand parsing (`2 liter mjölk`, `nötfärs 800g`), Favorites, Autocomplete, and Recurring restock suggestions.
   - **Smart Multi-Line Paste** (recipe → grocery list), **Send items to another list…**, **Duplicate-Item Guard**, **Duplicate List** templates, **Share/Copy as readable text**, **Find in note**, **Sort A–Z**, **Clickable URLs**, **In-Editor Undo**, and **Light/Dark/System Theme**.
@@ -29,7 +30,7 @@ No user database, no subscriptions, and zero lock-in — every list lives as a c
 - **Resilient Markdown & Offline-First:**
   - Defensive `.md` parser handles manual external edits gracefully without data loss.
   - Full offline editing queue on Android (Room + WorkManager) and Web (`localStorage` dirty queue).
-- **Bilingual (`sv` & `en`):** Full **Swedish** and **English** parity across Android and Web.
+- **10 languages** on both Android and Web: English, Swedish, Norwegian, Danish, Finnish, German, Spanish, French, Dutch and Italian.
 
 ---
 
@@ -37,8 +38,8 @@ No user database, no subscriptions, and zero lock-in — every list lives as a c
 
 ```mermaid
 flowchart LR
-    Android["Android App (Kotlin + Compose + Room)"] --> Drive["Google Drive REST API v3 (.md files + folders)"]
-    Web["Web App (Angular 22)"] --> Drive
+    Android["Android App (Kotlin + Compose + Room)"] --> Cloud["Google Drive or Dropbox (.md files + folders)"]
+    Web["Web App (Angular 22)"] --> Cloud
     Android <-->|E2E AES-256-GCM Live Ops| Sync["Cloudflare Durable Objects (sync.samlist.app)"]
     Web <-->|E2E AES-256-GCM Live Ops| Sync
 ```

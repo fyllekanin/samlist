@@ -53,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,7 +90,7 @@ internal fun BulletListEditor(
     onRemoveItem: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var draft by remember { mutableStateOf("") }
+    var draft by rememberSaveable { mutableStateOf("") } // survives rotation
     val bulletListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val bulletScope = androidx.compose.runtime.rememberCoroutineScope()
     val q = filterQuery.trim()
@@ -253,7 +254,7 @@ internal fun ChecklistEditor(
     onClearChecked: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var draft by remember { mutableStateOf("") }
+    var draft by rememberSaveable { mutableStateOf("") } // survives rotation
     var checkedExpanded by remember { mutableStateOf(false) }
     val checklistState = androidx.compose.foundation.lazy.rememberLazyListState()
     val checklistScope = androidx.compose.runtime.rememberCoroutineScope()

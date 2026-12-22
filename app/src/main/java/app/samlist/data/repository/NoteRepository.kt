@@ -107,6 +107,16 @@ class NoteRepository(
         }
     }
 
+    /**
+     * Sync status after a local change. A list with an unresolved conflict stays in conflict: marking it for upload
+     * would replace the other version before the user has chosen.
+     */
+    private fun statusAfterEdit(note: NoteEntity): String = when {
+        !driveSyncGateway.isConnected -> SyncStatus.LOCAL_ONLY.name
+        note.syncStatus == SyncStatus.CONFLICT.name && note.conflictRemoteMarkdown != null -> SyncStatus.CONFLICT.name
+        else -> SyncStatus.PENDING_UPLOAD.name
+    }
+
     suspend fun clearDriveMetadataOnDisconnect() {
         driveSyncGateway.clearCachedAccountState()
         for (note in noteDao.getAllNotesSnapshot()) {
@@ -321,7 +331,7 @@ class NoteRepository(
             noteDao.upsert(
                 child.copy(
                     collectionId = null,
-                    syncStatus = if (driveSyncGateway.isConnected) SyncStatus.PENDING_UPLOAD.name else SyncStatus.LOCAL_ONLY.name
+                    syncStatus = statusAfterEdit(child)
                 )
             )
             if (!child.driveFileId.isNullOrBlank() && driveSyncGateway.isConnected) {
@@ -359,8 +369,9 @@ class NoteRepository(
     }
 
     suspend fun restoreCollection(collection: NoteCollection) {
+        val undeleted = collectionDao?.getById(collection.id)?.takeIf { it.isDeletedLocally }
         val entity = CollectionEntity.fromDomain(collection).copy(
-            driveFolderId = null,
+            driveFolderId = undeleted?.driveFolderId,
             syncStatus = if (driveSyncGateway.isConnected) SyncStatus.PENDING_UPLOAD.name else SyncStatus.LOCAL_ONLY.name,
             updatedAt = System.currentTimeMillis()
         )
@@ -372,7 +383,7 @@ class NoteRepository(
                 noteDao.upsert(
                     child.copy(
                         collectionId = collection.id,
-                        syncStatus = if (driveSyncGateway.isConnected) SyncStatus.PENDING_UPLOAD.name else SyncStatus.LOCAL_ONLY.name
+                        syncStatus = statusAfterEdit(child)
                     )
                 )
             }
@@ -388,7 +399,7 @@ class NoteRepository(
         noteDao.upsert(
             existing.copy(
                 collectionId = targetCollectionId,
-                syncStatus = if (driveSyncGateway.isConnected) SyncStatus.PENDING_UPLOAD.name else SyncStatus.LOCAL_ONLY.name,
+                syncStatus = statusAfterEdit(existing),
                 updatedAt = System.currentTimeMillis()
             )
         )
@@ -631,7 +642,7 @@ class NoteRepository(
                 colorKey = color.key,
                 categoryKey = category.key,
                 rawMarkdown = rawMarkdown,
-                syncStatus = if (driveSyncGateway.isConnected) SyncStatus.PENDING_UPLOAD.name else SyncStatus.LOCAL_ONLY.name,
+                syncStatus = statusAfterEdit(existing),
                 updatedAt = System.currentTimeMillis()
             )
         } else {
@@ -643,7 +654,7 @@ class NoteRepository(
                 colorKey = merged.color.key,
                 categoryKey = merged.category.key,
                 rawMarkdown = reconciled.rawMarkdown,
-                syncStatus = if (driveSyncGateway.isConnected) SyncStatus.PENDING_UPLOAD.name else SyncStatus.LOCAL_ONLY.name,
+                syncStatus = statusAfterEdit(existing),
                 updatedAt = System.currentTimeMillis()
             )
         }
@@ -683,8 +694,7 @@ class NoteRepository(
             rawMarkdown = rawMarkdown,
             syncStatus = when {
                 parsed.isCorrupted -> SyncStatus.FORMAT_ERROR.name
-                driveSyncGateway.isConnected -> SyncStatus.PENDING_UPLOAD.name
-                else -> SyncStatus.LOCAL_ONLY.name
+                else -> statusAfterEdit(existing)
             },
             updatedAt = System.currentTimeMillis()
         )
@@ -734,7 +744,7 @@ class NoteRepository(
                 locationAlertEnabled = effectiveLocationEnabled,
                 targetPlaceId = effectiveTargetPlaceId,
                 rawMarkdown = rawMarkdown,
-                syncStatus = if (driveSyncGateway.isConnected) SyncStatus.PENDING_UPLOAD.name else SyncStatus.LOCAL_ONLY.name,
+                syncStatus = statusAfterEdit(existing),
                 updatedAt = System.currentTimeMillis()
             )
         )
@@ -874,7 +884,7 @@ class NoteRepository(
             existing.rawMarkdown
         }
         val nextSyncStatus = if (domain.canEdit && driveSyncGateway.isConnected) {
-            SyncStatus.PENDING_UPLOAD.name
+            statusAfterEdit(existing)
         } else {
             existing.syncStatus
         }
@@ -1009,8 +1019,10 @@ class NoteRepository(
     }
 
     suspend fun restoreNote(note: Note) {
+        // Still waiting to be deleted in the cloud (offline): keep its file instead of uploading a second one
+        val undeleted = noteDao.getNoteById(note.id)?.takeIf { it.isDeletedLocally }
         val entity = NoteEntity.fromDomain(note).copy(
-            driveFileId = null,
+            driveFileId = undeleted?.driveFileId,
             syncStatus = if (driveSyncGateway.isConnected) SyncStatus.PENDING_UPLOAD.name else SyncStatus.LOCAL_ONLY.name,
             updatedAt = System.currentTimeMillis()
         )
@@ -1187,7 +1199,7 @@ class NoteRepository(
                 rawMarkdown = raw,
                 isPinned = if (nextArchived) false else existing.isPinned,
                 reminderAt = if (nextArchived) null else existing.reminderAt,
-                syncStatus = if (driveSyncGateway.isConnected) SyncStatus.PENDING_UPLOAD.name else SyncStatus.LOCAL_ONLY.name,
+                syncStatus = statusAfterEdit(existing),
                 updatedAt = System.currentTimeMillis()
             )
         )
@@ -1593,8 +1605,7 @@ class NoteRepository(
             rawMarkdown = rawMarkdown,
             syncStatus = when {
                 !isOwner -> fresh.syncStatus
-                driveSyncGateway.isConnected -> SyncStatus.PENDING_UPLOAD.name
-                else -> SyncStatus.LOCAL_ONLY.name
+                else -> statusAfterEdit(fresh)
             },
             updatedAt = System.currentTimeMillis()
         )
@@ -1713,13 +1724,15 @@ class NoteRepository(
             // Only lists of the connected account (never leak another account's links into this cloud)
             owned = client.ownedLinks.value.values.mapNotNull { l ->
                 val note = notesById[l.noteId] ?: return@mapNotNull null
+                // The list got a new cloud file (e.g. a delete that was undone): tell the other devices
+                val newFileId = note.driveFileId?.takeIf { l.driveFileId != null && it != l.driveFileId }
                 ShareLinkRecords.Owned(
                     roomId = l.roomId,
                     key = l.key,
                     ownerToken = l.ownerToken,
-                    driveFileId = l.driveFileId ?: note.driveFileId,
+                    driveFileId = newFileId ?: l.driveFileId ?: note.driveFileId,
                     noteId = l.noteId,
-                    changedAt = l.changedAt.takeIf { it > 0 } ?: l.updatedAt
+                    changedAt = if (newFileId != null) System.currentTimeMillis() else l.changedAt.takeIf { it > 0 } ?: l.updatedAt
                 )
             },
             joined = client.joinedLinks.value.values.map { j ->

@@ -73,6 +73,13 @@ cd sync && npm run typecheck           # Worker type check
   a template event fires. Anything a template shows must be a signal (or computed from one); a plain field set in a
   `setTimeout`, `fetch().then` or socket callback will not appear on screen.
 - `cloudApi()` returns `DriveApiService` or `DropboxApiService` based on `activeProvider` — both expose the same method shape (`fetchAllData`, `saveNote`, `trashItem`, `shareItem`, …). Add new cloud ops to **both**.
+- Cloud refresh rules (`fetchCloudData` / `keepLocalVersions`): lists changed here since the download started, with unsaved
+  edits, or whose file couldn't be read (`unreadableFileIds`) keep this device's version. A failed listing throws; it must
+  never look like deleted lists. Deletes wait in `samlist_pending_trash_v1` until the cloud has confirmed them (Android:
+  the row stays `isDeletedLocally`).
+- Dropbox: `Dropbox-API-Arg` must be ASCII (`apiArg()` on both platforms), new files upload with `add` + `autorename` so a
+  list never replaces a same-named file, and only a 409 `not_found` means "missing". A deleted file can't be restored
+  (undo uploads the list as a new file with a new id).
 - OAuth: Google via GIS/PKCE, Dropbox via PKCE (`utils/oauth-pkce.util.ts`); session in `localStorage`.
   A session that runs out (Google gives websites one hour, no refresh token) or can't be renewed is kept, not
   forgotten: lists stay on screen, edits queue in the dirty list, and `reconnectNeeded` shows a one-tap "Reconnect"
