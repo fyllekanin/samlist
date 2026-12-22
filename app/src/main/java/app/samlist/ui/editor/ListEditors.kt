@@ -52,6 +52,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -83,6 +84,8 @@ internal fun BulletListEditor(
     peerDrafts: Map<String, String>,
     onFocusIndexChanged: (Int, Boolean) -> Unit,
     onDraftActivity: (String, Boolean) -> Unit,
+    initialDraft: String = "",
+    onDraftHeld: (String) -> Unit = {},
     onAddItem: (String) -> Unit,
     onUpdateItem: (String, String) -> Unit,
     onMoveUp: (String) -> Unit,
@@ -90,7 +93,8 @@ internal fun BulletListEditor(
     onRemoveItem: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var draft by rememberSaveable { mutableStateOf("") } // survives rotation
+    var draft by rememberSaveable { mutableStateOf(initialDraft) } // survives rotation
+    SideEffect { onDraftHeld(draft) }
     val bulletListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val bulletScope = androidx.compose.runtime.rememberCoroutineScope()
     val q = filterQuery.trim()
@@ -237,6 +241,8 @@ internal fun ChecklistEditor(
     peerDrafts: Map<String, String>,
     onFocusIndexChanged: (Int, Boolean) -> Unit,
     onDraftActivity: (String, Boolean) -> Unit,
+    initialDraft: String = "",
+    onDraftHeld: (String) -> Unit = {},
     isGroceryMode: Boolean,
     groupByAisle: Boolean,
     groceryHistory: List<GroceryHistoryItem>,
@@ -254,7 +260,8 @@ internal fun ChecklistEditor(
     onClearChecked: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var draft by rememberSaveable { mutableStateOf("") } // survives rotation
+    var draft by rememberSaveable { mutableStateOf(initialDraft) } // survives rotation
+    SideEffect { onDraftHeld(draft) }
     var checkedExpanded by remember { mutableStateOf(false) }
     val checklistState = androidx.compose.foundation.lazy.rememberLazyListState()
     val checklistScope = androidx.compose.runtime.rememberCoroutineScope()

@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { DriveUser, Note, NoteCollection, NoteColor, ShareDirection } from '../models/samlist.models';
+import { fileNameToTitle, titleToFileName } from '../utils/cloud-file-name.util';
 import { parseMarkdown } from '../utils/markdown.util';
 import { DriveAuthExpiredError, DriveConflictError } from './drive-api.service';
 
@@ -96,7 +97,7 @@ export class DropboxApiService {
           folderPathToColId.set(lower, colId);
           collections.push({
             id: colId,
-            title: entry.name,
+            title: fileNameToTitle(entry.name),
             color: 'default' as NoteColor,
             isPinned: false,
             canEdit: entry.sharing_info?.read_only !== true,
@@ -127,7 +128,7 @@ export class DropboxApiService {
           const isShared = Boolean(entry.sharing_info?.shared_folder_id || entry.sharing_info?.parent_shared_folder_id);
           return {
             id: `dbx-${entry.id.replace(/^id:/, '')}`,
-            title: entry.name.replace(/\.md$/i, ''),
+            title: fileNameToTitle(entry.name.replace(/\.md$/i, '')),
             type: parsed.type,
             color: parsed.color,
             category: parsed.category,
@@ -168,7 +169,7 @@ export class DropboxApiService {
     const parsed = parseMarkdown(raw, existing.type);
     return {
       ...existing,
-      title: meta.name.replace(/\.md$/i, '') || existing.title,
+      title: fileNameToTitle(meta.name.replace(/\.md$/i, '')) || existing.title,
       type: parsed.type,
       color: parsed.color,
       category: parsed.category,
@@ -189,7 +190,7 @@ export class DropboxApiService {
     forceOverwrite = false
   ): Promise<{ id: string; md5Checksum: string | null }> {
     await this.ensureRootFolder(token);
-    const fileName = `${this.sanitizeName(note.title || 'Untitled Note')}.md`;
+    const fileName = `${titleToFileName(note.title || 'Untitled Note')}.md`;
 
     if (note.driveFileId) {
       const [existingMeta, parentPath] = await Promise.all([
@@ -212,12 +213,10 @@ export class DropboxApiService {
         const currentDir = currentPath.slice(0, currentPath.lastIndexOf('/'));
         const desiredPath = `${parentPath ?? currentDir}/${fileName}`;
         let targetPath = currentPath;
-        if (currentPath.toLowerCase() !== desiredPath.toLowerCase()) {
-          // "Name (1).md" is what Dropbox called a second list named "Name": leave it while "Name.md" is taken
-          const isNumbered = currentPath.replace(/ \(\d+\)\.md$/i, '.md').toLowerCase() === desiredPath.toLowerCase();
-          const moved = await this.movePath(token, currentPath, desiredPath, !isNumbered);
-          if (moved?.path_display) targetPath = moved.path_display;
-        }
+        // "Name (1).md" is what Dropbox called a second list named "Name": leave it while "Name.md" is taken
+        const isNumbered = currentPath.replace(/ \(\d+\)\.md$/i, '.md').toLowerCase() === desiredPath.toLowerCase();
+        const moved = await this.renamePath(token, currentPath, desiredPath, !isNumbered);
+        if (moved?.path_display) targetPath = moved.path_display;
         const uploaded = await this.uploadFile(token, targetPath, note.rawMarkdown);
         if (uploaded.path_display) this.pathById.set(uploaded.id, uploaded.path_display);
         return { id: uploaded.id, md5Checksum: uploaded.content_hash ?? null };
@@ -239,11 +238,11 @@ export class DropboxApiService {
 
   async saveCollection(token: string, collection: NoteCollection): Promise<string> {
     await this.ensureRootFolder(token);
-    const desiredPath = `${ROOT_PATH}/${this.sanitizeName(collection.title || 'Collection')}`;
+    const desiredPath = `${ROOT_PATH}/${titleToFileName(collection.title || 'Collection')}`;
     if (collection.driveFolderId) {
       const existing = await this.getMetadata(token, collection.driveFolderId);
-      if (existing?.path_display && existing.path_lower !== desiredPath.toLowerCase()) {
-        const moved = await this.movePath(token, existing.path_display, desiredPath);
+      if (existing?.path_display) {
+        const moved = await this.renamePath(token, existing.path_display, desiredPath);
         if (moved?.path_display) this.pathById.set(moved.id, moved.path_display);
         return moved?.id ?? collection.driveFolderId;
       }
@@ -448,6 +447,19 @@ export class DropboxApiService {
     return (await res.json()) as DbxEntry;
   }
 
+  /** Moves or renames unless it already has that name; null when nothing moved (see movePath). */
+  private async renamePath(token: string, fromPath: string, toPath: string, autorename = true): Promise<DbxEntry | null> {
+    if (fromPath.toLowerCase() !== toPath.toLowerCase()) return this.movePath(token, fromPath, toPath, autorename);
+    const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+    if (nameOf(fromPath) === nameOf(toPath)) return null;
+    // Only upper/lower case differs, which Dropbox can't do in one move: go by "Name (1)"
+    const between = await this.movePath(token, fromPath, toPath.replace(/(\.md)?$/i, ' (1)$1'));
+    if (!between?.path_display) return null;
+    const moved = await this.movePath(token, between.path_display, toPath, false);
+    if (!moved) throw new Error('Dropbox could not rename the list'); // the save is retried, and finishes the rename
+    return moved;
+  }
+
   /** The moved entry, or null when Dropbox refuses the move (409: name taken, source gone). Other failures throw. */
   private async movePath(token: string, fromPath: string, toPath: string, autorename = true): Promise<DbxEntry | null> {
     const res = await this.dbxFetch(token, `${DBX_API}/files/move_v2`, {
@@ -469,10 +481,5 @@ export class DropboxApiService {
       throw new DriveAuthExpiredError();
     }
     return res;
-  }
-
-  private sanitizeName(name: string): string {
-    // By character, not UTF-16 unit: never cuts an emoji in half
-    return Array.from(name.trim().replace(/[/\\:*?"<>|]/g, '-')).slice(0, 80).join('') || 'Untitled';
   }
 }

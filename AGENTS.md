@@ -79,7 +79,14 @@ cd sync && npm run typecheck           # Worker type check
   the row stays `isDeletedLocally`).
 - Dropbox: `Dropbox-API-Arg` must be ASCII (`apiArg()` on both platforms), new files upload with `add` + `autorename` so a
   list never replaces a same-named file, and only a 409 `not_found` means "missing". A deleted file can't be restored
-  (undo uploads the list as a new file with a new id).
+  (undo uploads the list as a new file with a new id). Renames that only change upper/lower case take two moves.
+- Dropbox file names: Web `utils/cloud-file-name.util.ts` ⇄ Android `data/remote/CloudFileNames.kt` (must stay identical;
+  cases in `web/scripts/cloud-file-names.parity.cases.json`). Characters a file name can't have become full-width
+  lookalikes and are turned back into the title when read.
+- Moves, collection renames and collection deletes made offline or with a lapsed session (Web) wait in
+  `services/store/pending-cloud.feature.ts` and are carried out at the next refresh.
+- Something still typed in the add field is added when you leave the list (Web: `addLeftDraft`, Android:
+  `EditorViewModel.onCleared`).
 - OAuth: Google via GIS/PKCE, Dropbox via PKCE (`utils/oauth-pkce.util.ts`); session in `localStorage`.
   A session that runs out (Google gives websites one hour, no refresh token) or can't be renewed is kept, not
   forgotten: lists stay on screen, edits queue in the dirty list, and `reconnectNeeded` shows a one-tap "Reconnect"

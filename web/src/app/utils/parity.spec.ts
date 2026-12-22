@@ -5,6 +5,7 @@
 //  - grocery-aisles.parity.cases.json       <-> Android GroceryAisleClassifierTest.kt (with public/grocery/aisles.json)
 //  - grocery-names.parity.cases.json        <-> Android GroceryItemFormatterTest.kt
 //  - collection-links.parity.cases.json     <-> Android CollectionLinksTest.kt
+//  - cloud-file-names.parity.cases.json     <-> Android CloudFileNamesTest.kt
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -16,6 +17,7 @@ import {
   serializeCollectionRecordSet,
   serializeManifest,
 } from './collection-links.util';
+import { fileNameToTitle, titleToFileName } from './cloud-file-name.util';
 import { buildGroceryAisleIndex, classifyWithIndex } from './grocery-aisles.util';
 import { normalizeGroceryName } from './grocery.util';
 import { mergeRecordSets, parseRecordSet, serializeRecordSet } from './share-link-records.util';
@@ -66,6 +68,13 @@ describe('grocery aisles (shared with Android)', () => {
 describe('grocery item keys (shared with Android)', () => {
   it.each(cases('grocery-names.parity.cases.json').map((c) => [JSON.stringify(c.text), c]))('%s', (_name, c) => {
     expect(normalizeGroceryName(c.text)).toBe(c.key);
+  });
+});
+
+describe('Dropbox file names (shared with Android)', () => {
+  it.each(cases('cloud-file-names.parity.cases.json').map((c) => [JSON.stringify(c.title), c]))('%s', (_name, c) => {
+    expect(titleToFileName(c.title)).toBe(c.file);
+    expect(fileNameToTitle(c.file)).toBe(c.back);
   });
 });
 

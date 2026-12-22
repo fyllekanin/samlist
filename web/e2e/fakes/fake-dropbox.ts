@@ -197,7 +197,10 @@ export class FakeDropbox {
       case 'files/move_v2': {
         const from = this.lookup(body.from_path);
         if (!from) return this.json(route, 409, { error_summary: 'from_lookup/not_found/' });
-        const to = this.lookup(body.to_path) && body.autorename ? this.freePath(body.to_path) : body.to_path;
+        // As the real API: a change of upper/lower case only is refused, and so is a taken name without autorename
+        const taken = this.lookup(body.to_path);
+        if (taken && (taken === from || !body.autorename)) return this.json(route, 409, { error_summary: 'to/conflict/' });
+        const to = taken ? this.freePath(body.to_path) : body.to_path;
         this.move(from.pathDisplay, to);
         return this.json(route, 200, { metadata: this.meta(this.lookup(to)!) });
       }

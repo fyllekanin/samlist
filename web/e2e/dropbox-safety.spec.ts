@@ -227,3 +227,87 @@ test('a list made or deleted while a slow refresh is running stays that way', as
   await expect(navNote(o.page, 'Groceries')).toHaveCount(0);
   await expect(navNote(o.page, 'Hardware')).toHaveCount(1);
 });
+
+test('titles with characters a file name cannot have, very long ones and case changes survive a reload', async ({ browser }) => {
+  const dropbox = newDropbox();
+  const o = await openAsCloudUser(browser, dropbox);
+  const long = 'A title that is a good deal longer than eighty characters keeps every one of its words on Dropbox too';
+  await createChecklist(o.page, 'Mat/dryck: v. 51?', ['Milk']);
+  await createChecklist(o.page, long, ['Bread']);
+  await createChecklist(o.page, 'hardware', ['Nails']);
+  await expect.poll(() => [...dropbox.files().keys()]).toContain('/Samlist/hardware.md');
+  await o.page.getByTestId('list-title').fill('Hardware');
+  await expect.poll(() => [...dropbox.files().keys()]).toContain('/Samlist/Hardware.md');
+
+  await o.page.reload();
+  await o.page.waitForTimeout(1500);
+  for (const title of ['Mat/dryck: v. 51?', long, 'Hardware']) await expect(navNote(o.page, title)).toHaveCount(1);
+  expect([...dropbox.files().keys()].filter((p) => p.endsWith('.md'))).toHaveLength(3);
+});
+
+test('a collection renamed or deleted, and a list moved, without a connection stays that way', async ({ browser }) => {
+  const dropbox = newDropbox();
+  const o = await openAsCloudUser(browser, dropbox);
+  o.page.on('dialog', (d) => void d.accept().catch(() => {}));
+  const mdFiles = () => [...dropbox.files().keys()].filter((p) => p.endsWith('.md')).sort();
+  await createCollection(o.page, 'Trip');
+  await createChecklist(o.page, 'Packing', ['Socks']);
+  await expect.poll(mdFiles).toEqual(['/Samlist/Trip/Packing.md']);
+  await o.page.goto('/');
+  await createCollection(o.page, 'Work');
+  await createChecklist(o.page, 'Agenda', ['Intro']);
+  await expect.poll(mdFiles).toEqual(['/Samlist/Trip/Packing.md', '/Samlist/Work/Agenda.md']);
+  await o.page.reload();
+  await o.page.waitForTimeout(1500);
+
+  // The session runs out: changes are still possible
+  await o.page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('samlist_drive_session_v1')!);
+    localStorage.setItem('e2e_session', JSON.stringify(s));
+    localStorage.setItem('samlist_drive_session_v1', JSON.stringify({ ...s, expiresAt: Date.now() - 1000, refreshToken: undefined }));
+  });
+  await o.page.goto('/');
+  await expect(o.page.getByTestId('reconnect-banner')).toBeVisible();
+  const store = (fn: string) =>
+    o.page.evaluate(async (body) => {
+      const ng = (window as any).ng;
+      const store = ng.getComponent(document.querySelector('sl-root')).store;
+      await new Function('store', `return (async () => { ${body} })()`)(store);
+    }, fn);
+  const find = `const note = (t) => store.notes().find((n) => n.title === t); const col = (t) => store.collections().find((c) => c.title === t);`;
+  await store(`${find} await store.moveNoteToCollection(note('Agenda'), null);`);
+  await store(`${find} await store.renameCollection(col('Work'), 'Office');`);
+  await store(`${find} await store.deleteCollection(col('Trip'));`);
+  expect(mdFiles()).toEqual(['/Samlist/Trip/Packing.md', '/Samlist/Work/Agenda.md']);
+
+  await o.page.evaluate(() => localStorage.setItem('samlist_drive_session_v1', localStorage.getItem('e2e_session')!));
+  await o.page.goto('/');
+  await expect.poll(mdFiles).toEqual(['/Samlist/Agenda.md', '/Samlist/Packing.md']);
+  await o.page.waitForTimeout(1500);
+  await expect(o.page.getByTestId('nav-collection')).toHaveCount(1);
+  await expect(o.page.getByTestId('nav-collection')).toContainText('Office');
+  await expect(navNote(o.page, 'Packing')).toHaveCount(1);
+  await expect(navNote(o.page, 'Agenda')).toHaveCount(1);
+});
+
+test('something still typed when leaving a list is added to that list', async ({ browser }) => {
+  const dropbox = newDropbox();
+  const o = await openAsCloudUser(browser, dropbox);
+  await createChecklist(o.page, 'Groceries', ['Milk']);
+  await o.page.getByTestId('add-item-input').fill('Half typed');
+  await createChecklist(o.page, 'Hardware', ['Nails']);
+  await expectItems(o.page, ['Nails']);
+  await o.page.getByTestId('add-item-input').fill('Gone with the list');
+  await deleteOpenList(o.page);
+  await openList(o.page, 'Groceries');
+  await expectItems(o.page, ['Milk', 'Half typed']);
+  await expect(o.page.getByTestId('add-item-input')).toHaveValue('');
+  await expect.poll(() => dropbox.fileContaining('Half typed')).toBeTruthy();
+
+  // An upload giving the list its cloud id is not leaving it
+  await o.page.getByTestId('add-item-input').fill('Still typing');
+  await o.page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await o.page.waitForTimeout(1500);
+  await expect(o.page.getByTestId('add-item-input')).toHaveValue('Still typing');
+  await expectItems(o.page, ['Milk', 'Half typed']);
+});

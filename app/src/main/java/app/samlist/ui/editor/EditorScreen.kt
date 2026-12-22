@@ -1006,6 +1006,8 @@ fun EditorScreen(
                         peerDrafts = uiState.peerDrafts,
                         onFocusIndexChanged = viewModel::onItemFocusChanged,
                         onDraftActivity = viewModel::onDraftItemActivity,
+                        initialDraft = viewModel.heldDraft,
+                        onDraftHeld = { viewModel.heldDraft = it },
                         onAddItem = { text ->
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.addListItem(text)
@@ -1038,6 +1040,8 @@ fun EditorScreen(
                         peerDrafts = uiState.peerDrafts,
                         onFocusIndexChanged = viewModel::onItemFocusChanged,
                         onDraftActivity = viewModel::onDraftItemActivity,
+                        initialDraft = viewModel.heldDraft,
+                        onDraftHeld = { viewModel.heldDraft = it },
                         isGroceryMode = uiState.isGroceryMode,
                         groupByAisle = uiState.groupByAisle,
                         groceryHistory = uiState.groceryHistory,

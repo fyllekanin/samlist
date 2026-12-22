@@ -10,6 +10,8 @@ export const STORAGE_DRIVE_CACHE_COLLECTIONS = 'samlist_drive_cache_collections_
 export const STORAGE_DIRTY_NOTES = 'samlist_dirty_notes_v1';
 /** Cloud files deleted here whose delete hasn't reached the cloud yet */
 export const STORAGE_PENDING_TRASH = 'samlist_pending_trash_v1';
+/** Moved lists, renamed or deleted collections that haven't reached the cloud yet (pending-cloud.feature.ts) */
+export const STORAGE_PENDING_CLOUD_CHANGES = 'samlist_pending_cloud_changes_v1';
 export const STORAGE_DRIVE_SESSION = 'samlist_drive_session_v1';
 export const STORAGE_LAST_EMAIL = 'samlist_last_email_v1';
 export const STORAGE_RECENT_SHARE_EMAILS = 'samlist_recent_share_emails_v1';

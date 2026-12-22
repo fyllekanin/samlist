@@ -105,6 +105,8 @@ export class WorkspacePageComponent {
   readonly rawDraft = signal('');
   readonly quickDraft = signal('');
   readonly editorDraft = signal('');
+  /** The list `editorDraft` was typed in (null when it is empty) */
+  private draftNote: Note | null = null;
   readonly editingRowId = signal<string | null>(null);
 
   private readonly localToast = signal<{ message: string; actionLabel?: string; onAction?: () => void } | null>(null);
@@ -265,6 +267,20 @@ export class WorkspacePageComponent {
       this.store.editingNoteId.set(note?.id ?? null);
     });
 
+    // Leaving a list (or closing it) with something still typed in the add field adds it, instead of losing it
+    effect(() => {
+      const shownId = this.store.editingNoteId();
+      const notes = this.store.notes();
+      const from = this.draftNote;
+      if (!from) return;
+      const note = notes.find((n) => n.id === from.id || (Boolean(n.driveFileId) && n.driveFileId === from.driveFileId));
+      untracked(() => {
+        if (!note) this.clearDraft(); // the list was deleted
+        else if (note.id === shownId) this.draftNote = note; // may have got its cloud id
+        else if (note.id !== this.selectedNote()?.id || !shownId) this.addLeftDraft();
+      });
+    });
+
     // A list deleted (or moved away) while open on the board closes its dialog
     effect(() => {
       const id = this.boardNoteId();
@@ -326,6 +342,7 @@ export class WorkspacePageComponent {
     });
 
     this.destroyRef.onDestroy(() => {
+      this.addLeftDraft();
       this.clearOpTimers();
       this.store.closeEditor();
       if (this.toastTimer) clearTimeout(this.toastTimer);
@@ -766,6 +783,7 @@ export class WorkspacePageComponent {
 
   openNote(id: string): void {
     const prevId = this.selectedNoteId();
+    if (this.draftNote && this.draftNote.id !== id) this.addLeftDraft();
     if (prevId && prevId !== id) {
       this.clearOpTimers();
       void this.store.flushPendingNoteSave(prevId);
@@ -781,7 +799,6 @@ export class WorkspacePageComponent {
     this.rawMode.set(false);
     this.showFind.set(false);
     this.findQuery.set('');
-    this.editorDraft.set('');
     this.editingRowId.set(null);
     const canvas = this.canvasScroll()?.nativeElement;
     if (canvas) canvas.scrollTop = 0;
@@ -974,6 +991,7 @@ export class WorkspacePageComponent {
   onDraftChange(val: string): void {
     const noteId = this.selectedNote()?.id;
     this.editorDraft.set(val);
+    this.draftNote = val.trim() ? this.selectedNote() : null;
     if (this.draftOpTimer) clearTimeout(this.draftOpTimer);
     this.draftOpTimer = setTimeout(() => {
       if (this.selectedNote()?.id === noteId) {
@@ -998,7 +1016,7 @@ export class WorkspacePageComponent {
     const lines = splitPastedLines(pasted);
     if (lines.length <= 1) return;
     event.preventDefault();
-    this.editorDraft.set('');
+    this.clearDraft();
     this.store.live.setLiveDraftActivity('', true);
     this.smartAppendItems(note, lines, true, false);
   }
@@ -1010,10 +1028,24 @@ export class WorkspacePageComponent {
     this.smartAppendItems(note, lines, note.id === this.selectedNote()?.id, true);
   }
 
+  private clearDraft(): void {
+    this.draftNote = null;
+    this.editorDraft.set('');
+  }
+
+  /** Adds what was left in the add field to the list it was typed in */
+  private addLeftDraft(): void {
+    const from = this.draftNote;
+    const lines = splitPastedLines(this.editorDraft());
+    this.clearDraft();
+    const note = from && this.store.notes().find((n) => n.id === from.id);
+    if (note && lines.length > 0) this.smartAppendItems(note, lines, false, false);
+  }
+
   addEditorItem(note: Note): void {
     const lines = splitPastedLines(this.editorDraft());
     if (lines.length === 0) return;
-    this.editorDraft.set('');
+    this.clearDraft();
     this.store.live.setLiveDraftActivity('', true);
     this.smartAppendItems(note, lines, true, false);
   }

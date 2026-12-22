@@ -48,6 +48,7 @@ import { ShareLinksFeature } from './store/share-links.feature';
 import { LiveCollabFeature } from './store/live-collab.feature';
 import { EmailSharingFeature } from './store/email-sharing.feature';
 import { NoteActionsFeature } from './store/note-actions.feature';
+import { PendingCloudFeature } from './store/pending-cloud.feature';
 export type { LiveRowConflict, LiveWhisper } from './store/store-shared';
 
 @Injectable({ providedIn: 'root' })
@@ -64,6 +65,7 @@ export class SamlistStoreService {
   readonly live = new LiveCollabFeature(this);
   readonly emailSharing = new EmailSharingFeature(this);
   readonly noteActions = new NoteActionsFeature(this);
+  readonly pendingCloud = new PendingCloudFeature(this);
 
   readonly ownedShareLinks = signal<Record<string, OwnedShareLink>>(this.shareLinks.loadOwnedLinks());
   readonly joinedShareLinks = signal<JoinedShareLink[]>(this.shareLinks.loadJoinedLinks());
@@ -820,7 +822,11 @@ export class SamlistStoreService {
       localStorage.removeItem(STORAGE_DIRTY_NOTES);
     }
 
-    if (!sameAccount) this.setPendingTrash([]);
+    if (!sameAccount) {
+      this.setPendingTrash([]);
+      this.pendingCloud.clear();
+    }
+    await this.pendingCloud.flush(token);
     await this.flushPendingTrash(token);
     await this.migrateLocalLists(token);
     const remote = await this.fetchCloudData(token, user?.emailAddress);
@@ -840,9 +846,10 @@ export class SamlistStoreService {
   /** Everything in the cloud, minus what was deleted here and still waits to be deleted there */
   private async fetchCloudData(token: string, email: string | undefined) {
     const before = new Map(this.notes().map((n) => [n.id, n]));
-    const remote = await this.cloudApi().fetchAllData(token, email);
+    const fetched = await this.cloudApi().fetchAllData(token, email);
     this.unreadableFileIds.clear();
-    for (const id of remote.unreadableFileIds) this.unreadableFileIds.add(id);
+    for (const id of fetched.unreadableFileIds) this.unreadableFileIds.add(id);
+    const remote = await this.pendingCloud.applyTo(token, fetched);
     const deletedHere = (id: string | null) => Boolean(id) && (this.pendingTrash.has(id!) || this.trashedFileIds.has(id!));
     return {
       collections: remote.collections.filter((c) => !deletedHere(c.driveFolderId)),
@@ -972,6 +979,7 @@ export class SamlistStoreService {
       // A list still being uploaded would come back under its cloud id while the local one is kept too (one list, two
       // ids): let uploads in flight finish first
       await Promise.allSettled([...this.inFlightNoteCreates.values()]);
+      await this.pendingCloud.flush(token);
       await this.flushPendingTrash(token);
       const remote = await this.fetchCloudData(token, this.driveUser()?.emailAddress);
       const ownedLinks = this.links.rekeyOwnedLinks(remote.notes);
@@ -1079,6 +1087,7 @@ export class SamlistStoreService {
     localStorage.removeItem(STORAGE_LAST_EMAIL);
     this.dirtyNoteIds.clear();
     this.setPendingTrash([]);
+    this.pendingCloud.clear();
     this.unreadableFileIds.clear();
     this.pendingSyncVersion.update((v) => v + 1);
     this.isDriveDataLoaded = false;
@@ -1605,6 +1614,7 @@ export class SamlistStoreService {
     this.notes.update((prev) => prev.map((n) => (n.id === note.id ? updated : n)));
     if (this.collectionLinks.linkFor(prevCol) || this.collectionLinks.linkFor(nextCol)) this.collectionLinks.scheduleSync();
     const token = this.accessToken();
+    if (!token) this.pendingCloud.add('moves', note.driveFileId);
     if (token && note.driveFileId) {
       try {
         const targetFolderId = nextCol ? await this.ensureCollectionDriveFolderId(token, nextCol) : null;
@@ -1615,8 +1625,13 @@ export class SamlistStoreService {
           prevCol?.driveFolderId ?? null,
           targetCollectionId
         );
+        this.pendingCloud.done('moves', note.driveFileId);
       } catch (err) {
-        this.notes.update((prev) => prev.map((n) => (n.id === note.id ? { ...n, collectionId: prevCollectionId } : n)));
+        if (this.pendingCloud.isUnreachable(err)) {
+          this.pendingCloud.add('moves', note.driveFileId);
+        } else {
+          this.notes.update((prev) => prev.map((n) => (n.id === note.id ? { ...n, collectionId: prevCollectionId } : n)));
+        }
         this.handleDriveError(err, '');
       }
     }
@@ -1631,11 +1646,18 @@ export class SamlistStoreService {
     this.collections.update((prev) => prev.map((c) => (c.id === col.id ? updated : c)));
     this.collectionLinks.scheduleSync();
     const token = this.accessToken();
+    if (!token) this.pendingCloud.add('collectionSaves', col.driveFolderId);
     if (token) {
       try {
         const folderId = await this.ensureCollectionDriveFolderId(token, updated);
         await this.cloudApi().saveCollection(token, { ...updated, driveFolderId: folderId });
+        this.pendingCloud.done('collectionSaves', folderId);
       } catch (err) {
+        if (this.pendingCloud.isUnreachable(err)) {
+          this.pendingCloud.add('collectionSaves', col.driveFolderId);
+          this.handleDriveError(err, '');
+          return;
+        }
         this.collections.update((prev) => prev.map((c) => (c.id === col.id ? { ...c, title: prevTitle } : c)));
         this.handleDriveError(err, '');
       }
@@ -1669,11 +1691,18 @@ export class SamlistStoreService {
     this.collections.update((prev) => prev.map((c) => (c.id === col.id ? updated : c)));
     this.collectionLinks.scheduleSync();
     const token = this.accessToken();
+    if (!token) this.pendingCloud.add('collectionSaves', col.driveFolderId);
     if (token) {
       try {
         const folderId = await this.ensureCollectionDriveFolderId(token, updated);
         await this.cloudApi().saveCollection(token, { ...updated, driveFolderId: folderId });
+        this.pendingCloud.done('collectionSaves', folderId);
       } catch (err) {
+        if (this.pendingCloud.isUnreachable(err)) {
+          this.pendingCloud.add('collectionSaves', col.driveFolderId);
+          this.handleDriveError(err, '');
+          return;
+        }
         this.collections.update((prev) => prev.map((c) => (c.id === col.id ? { ...c, color: prevColor } : c)));
         this.handleDriveError(err, '');
       }
@@ -1780,6 +1809,8 @@ export class SamlistStoreService {
     this.collections.update((prev) => prev.filter((c) => c.id !== col.id));
     this.notes.update((prev) => prev.map((n) => (n.collectionId === col.id ? { ...n, collectionId: null } : n)));
     const token = this.accessToken();
+    const isMine = col.shareDirection !== 'shared_with_me';
+    if (!token && isMine) this.pendingCloud.add('collectionDeletes', col.driveFolderId);
     if (token && col.driveFolderId) {
       // Await any in-flight creates for child notes and move every remote child out BEFORE trashing the folder
       const moveJobs = childNotes.map(async (n) => {
@@ -1794,6 +1825,14 @@ export class SamlistStoreService {
       });
       const results = await Promise.allSettled(moveJobs);
       const anyFailed = results.some((r) => r.status === 'rejected');
+      const unreachable = results.find(
+        (r): r is PromiseRejectedResult => r.status === 'rejected' && this.pendingCloud.isUnreachable(r.reason)
+      );
+      if (unreachable && isMine) {
+        this.pendingCloud.add('collectionDeletes', col.driveFolderId);
+        this.handleDriveError(unreachable.reason, '');
+        return;
+      }
       if (anyFailed) {
         // Roll back collection locally so child notes aren't trashed inside Google Drive!
         this.collections.update((prev) => [col, ...prev]);
@@ -1803,7 +1842,7 @@ export class SamlistStoreService {
         this.handleDriveError(firstErr, '');
         return;
       }
-      if (col.shareDirection !== 'shared_with_me') {
+      if (isMine) {
         await this.trashInCloud(col.driveFolderId);
       }
     }

@@ -834,7 +834,17 @@ class EditorViewModel(
         }
     }
 
+    /** What is typed in the add field but not added yet */
+    var heldDraft: String = ""
+    private var isDeleted = false
+
     override fun onCleared() {
+        // Leaving the list (not on rotation) with something still typed adds it, instead of losing it
+        val state = _uiState.value
+        val isList = state.type == NoteType.CHECKLIST || state.type == NoteType.BULLET_LIST
+        if (heldDraft.isNotBlank() && isList && state.isLoaded && !isDeleted && !state.isRawMode && !state.isCorrupted) {
+            addListItem(heldDraft)
+        }
         flushSave()
         super.onCleared()
         livePresenceClient.close()
@@ -1761,6 +1771,7 @@ class EditorViewModel(
     }
 
     fun deleteNote(onDeleted: () -> Unit) {
+        isDeleted = true
         saveJob?.cancel()
         viewModelScope.launch {
             repository.deleteNote(noteId)

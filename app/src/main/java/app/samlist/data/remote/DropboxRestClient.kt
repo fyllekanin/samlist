@@ -143,7 +143,7 @@ class DropboxRestClient(
         colorKey: String
     ): DriveFileDto = withContext(Dispatchers.IO) {
         getOrCreateSamlistRootFolder(accessToken)
-        val path = "$ROOT_PATH/${sanitizeName(title.ifBlank { "Collection" })}"
+        val path = "$ROOT_PATH/${CloudFileNames.fromTitle(title.ifBlank { "Collection" })}"
         val body = buildJsonObject {
             put("path", path)
             put("autorename", true)
@@ -166,12 +166,8 @@ class DropboxRestClient(
         colorKey: String
     ): DriveFileDto = withContext(Dispatchers.IO) {
         val meta = fetchEntry(accessToken, folderId) ?: throw DriveApiException(404, "Dropbox folder not found")
-        val targetPath = "$ROOT_PATH/${sanitizeName(title.ifBlank { "Collection" })}"
-        val moved = if (!meta.pathDisplay.isNullOrBlank() && !meta.pathLower.equals(targetPath, ignoreCase = true)) {
-            movePath(accessToken, meta.pathDisplay, targetPath) ?: meta
-        } else {
-            meta
-        }
+        val targetPath = "$ROOT_PATH/${CloudFileNames.fromTitle(title.ifBlank { "Collection" })}"
+        val moved = meta.pathDisplay?.takeIf { it.isNotBlank() }?.let { renamePath(accessToken, it, targetPath) } ?: meta
         moved.pathDisplay?.let { pathById[moved.id] = it }
         moved.toDriveFileDto(mimeType = DriveRestClient.FOLDER_MIME_TYPE)
     }
@@ -205,7 +201,7 @@ class DropboxRestClient(
     ): DriveFileDto = withContext(Dispatchers.IO) {
         getOrCreateSamlistRootFolder(accessToken)
         val parentPath = parentFolderId?.let { pathById[it] ?: fetchEntry(accessToken, it)?.pathDisplay } ?: ROOT_PATH
-        val fileName = "${sanitizeName(title.ifBlank { "Untitled Note" })}.md"
+        val fileName = "${CloudFileNames.fromTitle(title.ifBlank { "Untitled Note" })}.md"
         // A new list never replaces a file that already has its name: Dropbox then picks "Name (1).md"
         val uploaded = uploadContent(accessToken, "$parentPath/$fileName", rawMarkdown, isNew = true)
         uploaded.pathDisplay?.let { pathById[uploaded.id] = it }
@@ -221,13 +217,11 @@ class DropboxRestClient(
         val existing = fetchEntry(accessToken, fileId)
         val currentPath = existing?.pathDisplay ?: throw DriveApiException(404, "Dropbox file not found")
         val parentDir = currentPath.substringBeforeLast("/", ROOT_PATH)
-        val desiredPath = "$parentDir/${sanitizeName(title.ifBlank { "Untitled Note" })}.md"
+        val desiredPath = "$parentDir/${CloudFileNames.fromTitle(title.ifBlank { "Untitled Note" })}.md"
         var uploadPath = currentPath
-        if (!currentPath.equals(desiredPath, ignoreCase = true)) {
-            // "Name (1).md" is what Dropbox called a second list named "Name": leave it while "Name.md" is taken
-            val isNumbered = currentPath.replace(NUMBERED_NAME, ".md").equals(desiredPath, ignoreCase = true)
-            movePath(accessToken, currentPath, desiredPath, autorename = !isNumbered)?.pathDisplay?.let { uploadPath = it }
-        }
+        // "Name (1).md" is what Dropbox called a second list named "Name": leave it while "Name.md" is taken
+        val isNumbered = currentPath.replace(NUMBERED_NAME, ".md").equals(desiredPath, ignoreCase = true)
+        renamePath(accessToken, currentPath, desiredPath, autorename = !isNumbered)?.pathDisplay?.let { uploadPath = it }
         val uploaded = uploadContent(accessToken, uploadPath, rawMarkdown)
         uploaded.pathDisplay?.let { pathById[uploaded.id] = it }
         uploaded.toDriveFileDto(mimeType = "text/markdown")
@@ -442,6 +436,17 @@ class DropboxRestClient(
         return json.decodeFromString<DbxEntryDto>(executeForString(req))
     }
 
+    /** Moves or renames unless it already has that name; null when nothing moved (see [movePath]). */
+    private fun renamePath(accessToken: String, fromPath: String, toPath: String, autorename: Boolean = true): DbxEntryDto? {
+        if (!fromPath.equals(toPath, ignoreCase = true)) return movePath(accessToken, fromPath, toPath, autorename)
+        if (fromPath.substringAfterLast('/') == toPath.substringAfterLast('/')) return null
+        // Only upper/lower case differs, which Dropbox can't do in one move: go by "Name (1)"
+        val extension = if (toPath.endsWith(".md")) ".md" else ""
+        val between = movePath(accessToken, fromPath, "${toPath.removeSuffix(extension)} (1)$extension")?.pathDisplay ?: return null
+        return movePath(accessToken, between, toPath, autorename = false)
+            ?: throw DriveApiException(409, "Dropbox could not rename the list") // retried, which finishes the rename
+    }
+
     /** The moved entry, or null when Dropbox refuses the move (409: name taken, source gone). Other failures throw. */
     private fun movePath(accessToken: String, fromPath: String, toPath: String, autorename: Boolean = true): DbxEntryDto? {
         val body = buildJsonObject {
@@ -485,7 +490,7 @@ class DropboxRestClient(
         val isShared = !sharingInfo?.sharedFolderId.isNullOrBlank() || !sharingInfo?.parentSharedFolderId.isNullOrBlank()
         return DriveFileDto(
             id = id,
-            name = name,
+            name = CloudFileNames.toTitle(name),
             mimeType = mimeType,
             modifiedTime = serverModified,
             md5Checksum = contentHash,
@@ -494,10 +499,6 @@ class DropboxRestClient(
             parents = parents,
             capabilities = DriveCapabilitiesDto(canEdit = sharingInfo?.readOnly != true)
         )
-    }
-
-    private fun sanitizeName(name: String): String {
-        return name.trim().replace(Regex("""[/\\:*?"<>|]"""), "-").take(80).ifBlank { "Untitled" }
     }
 
     companion object {

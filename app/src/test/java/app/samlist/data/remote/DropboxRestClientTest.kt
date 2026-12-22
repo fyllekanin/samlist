@@ -58,6 +58,19 @@ class DropboxRestClientTest {
                     files[path.lowercase()] = f
                     reply(200, meta(f))
                 }
+                "files/move_v2" -> {
+                    val f = find(str("from_path")) ?: return reply(409, """{"error_summary":"from_lookup/not_found/"}""")
+                    var to = str("to_path")
+                    // As the real API: a change of upper/lower case only is refused
+                    if (to.equals(f.second, ignoreCase = true)) return reply(409, """{"error_summary":"to/conflict/"}""")
+                    if (to.lowercase() in files) {
+                        if (arg["autorename"]?.jsonPrimitive?.booleanOrNull != true) return reply(409, """{"error_summary":"to/conflict/"}""")
+                        to = free(to)
+                    }
+                    files.remove(f.second.lowercase())
+                    files[to.lowercase()] = f.copy(second = to)
+                    reply(200, """{"metadata":${meta(f.copy(second = to))}}""")
+                }
                 "files/delete_v2" -> {
                     val f = find(str("path")) ?: return reply(409, """{"error_summary":"path_lookup/not_found/"}""")
                     files.remove(f.second.lowercase())
@@ -84,6 +97,22 @@ class DropboxRestClientTest {
         val b = client.createMarkdownFile("t", "n2", "Groceries", "second", null, null)
         assertNotEquals(a.id, b.id)
         assertEquals(listOf("first", "second"), fake.files.values.map { it.third })
+    }
+
+    @Test
+    fun `changing only upper and lower case in a title renames the file`() = runTest {
+        val f = client.createMarkdownFile("t", "n1", "groceries", "x", null, null)
+        val renamed = client.updateMarkdownFile("t", f.id, "Groceries", "y")
+        assertEquals(f.id, renamed.id)
+        assertEquals("Groceries.md", renamed.name)
+        assertEquals(listOf("/Samlist/Groceries.md" to "y"), fake.files.values.map { it.second to it.third })
+    }
+
+    @Test
+    fun `characters a file name cannot have come back in the title`() = runTest {
+        val f = client.createMarkdownFile("t", "n1", "Mat/dryck: v. 51?", "x", null, null)
+        assertEquals("/Samlist/Mat／dryck： v. 51？.md", fake.files.values.single().second)
+        assertEquals("Mat/dryck: v. 51?.md", client.getFileMetadata("t", f.id)?.name)
     }
 
     @Test
