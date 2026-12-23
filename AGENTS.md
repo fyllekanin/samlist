@@ -250,6 +250,10 @@ the relay instead, for any mix of Drive, Dropbox and no-cloud people.
 - Two devices of one person: a device that sees its own list in the index with a link it doesn't know yet waits for the
   other device's record instead of making a second link (`linkOnItsWay`); `dropDuplicateOwned` clears doubles, and
   `stopLeftBehind` stops collection-made links of lists that have just left.
+- A list can leave the collection while its sync is under way (a refresh, another device), and a collection can get
+  another id: `applyManifest` looks the id up each time, and what was here when the sync started (`present`) stays in
+  the base until it is out for everyone. Two devices that gave one list two links settle it at once (`settleDoubleLink`).
+- Races like these mostly show on slow machines (CI): to reproduce, run E2E shards pinned to one core each (`taskset -c`).
 - Deleting a collection you share asks first and says the sharing ends, also when swiped on Android (undo can't bring
   the sharing back); swiping a joined one offers to leave it.
 - `web/e2e/move-lists.spec.ts` runs every scenario on both fake clouds.

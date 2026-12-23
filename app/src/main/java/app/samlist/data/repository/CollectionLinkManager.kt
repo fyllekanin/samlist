@@ -477,7 +477,9 @@ class CollectionLinkManager internal constructor(
             }
 
             val base = store.base(roomId)
-            val local = localManifest(col, roomId, isOwner, base, remote)
+            val (local, present) = localManifest(col, roomId, isOwner, base, remote)
+            // Remembered before sending: if the answer gets lost, a list taken out here before the next sync is still noticed
+            if (base != null) store.saveBase(roomId, base.copy(rooms = (base.rooms + present.filter { it !in remote.removed }).distinct()))
             val merged = CollectionLinks.mergeManifests(local, remote, base?.color)
             val title = if (base != null && col.title != base.title) col.title else res.snapshot.title.ifBlank { col.title }
 
@@ -498,7 +500,7 @@ class CollectionLinkManager internal constructor(
                     is SharePushResult.Error -> return // retried on the next sync
                 }
             }
-            applyManifest(col, roomId, merged, title, isOwner)
+            applyManifest(col, roomId, merged, title, isOwner, present)
             return
         }
     }
@@ -516,7 +518,7 @@ class CollectionLinkManager internal constructor(
         isOwner: Boolean,
         base: CollectionLinkBase?,
         remote: CollectionLinks.Manifest
-    ): CollectionLinks.Manifest {
+    ): Pair<CollectionLinks.Manifest, Set<String>> {
         val now = System.currentTimeMillis()
         val lists = ArrayList<CollectionLinks.Entry>()
         val present = HashSet<String>()
@@ -527,6 +529,8 @@ class CollectionLinkManager internal constructor(
         }
         val created = ArrayList<String>()
         var linkOnItsWay = false
+        // Two of your devices shared the same list at the same moment, each with its own link: the others see it twice
+        var doubleLink = false
         // Lists whose link was stopped: nobody can open them any more
         val dead = deadRooms.toMutableSet()
         val all = noteDao.getAllNotesSnapshot()
@@ -558,13 +562,16 @@ class CollectionLinkManager internal constructor(
             }
             if (link != null) {
                 present.add(link.roomId)
+                val replaced = client.replacedRoom(note.id)
+                val others = remote.lists.filter { it.roomId != link.roomId && it.roomId != replaced }
+                if (CollectionLinks.linkOnItsWay(remote.copy(lists = others), note.driveFileId, now)) doubleLink = true
                 lists.add(
                     CollectionLinks.Entry(
                         roomId = link.roomId,
                         key = link.key,
                         fileId = note.driveFileId ?: link.driveFileId,
                         addedAt = addedAt(link.roomId),
-                        replaces = client.replacedRoom(note.id)?.takeIf { it != link.roomId }
+                        replaces = replaced?.takeIf { it != link.roomId }
                     )
                 )
             }
@@ -573,8 +580,9 @@ class CollectionLinkManager internal constructor(
         for (link in client.ownedLinks.value.values) {
             if (repo.isDeletePending(link.noteId) && link.roomId in base?.rooms.orEmpty()) present.add(link.roomId)
         }
-        if (linkOnItsWay) scope.launch {
-            delay(3_000)
+        if (linkOnItsWay || doubleLink) scope.launch {
+            // The link records decide which link stays; at different moments, or both devices would write at once again
+            delay(if (doubleLink) 500L + (0L..2_000L).random() else 3_000L)
             repo.syncShareLinkRecords()
             scheduleSync()
         }
@@ -596,16 +604,20 @@ class CollectionLinkManager internal constructor(
             ownerName = if (isOwner) repo.myShareName("Owner") else null,
             lists = lists,
             removed = removed
-        )
+        ) to present
     }
 
-    /** Brings this device in line with the merged index: join new lists, drop lists taken out, title and color. */
+    /**
+     * Brings this device in line with the merged index: join new lists, drop lists taken out, title and color.
+     * [present]: the lists that were in the collection here when the sync started.
+     */
     private suspend fun applyManifest(
         col: CollectionEntity,
         roomId: String,
         manifest: CollectionLinks.Manifest,
         title: String,
-        isOwner: Boolean
+        isOwner: Boolean,
+        present: Set<String>
     ) {
         val color = NoteColor.fromKey(manifest.color)
         var changed = false
@@ -699,10 +711,10 @@ class CollectionLinkManager internal constructor(
         for (link in client.joinedLinks.value.values.filter { it.revoked }) dropReplaced(link.noteId)
         client.forgetReplacedRooms(manifest.lists.mapNotNull { it.replaces }.toSet())
 
+        // Also one that was taken out but is still here: it goes at the next sync, instead of counting as newly added
         val rooms = noteDao.getAllNotesSnapshot()
             .filter { it.collectionId == col.id && !it.isDeletedLocally }
             .mapNotNull { repo.shareLinkRoomId(it.id) ?: client.getJoinedLink(it.id)?.roomId }
-            .filter { it !in manifest.removed }
             .toMutableSet()
         // Yours, shared from another of your devices, and its link not known here yet: remember it, or taking it out
         // here would go unnoticed
@@ -722,7 +734,11 @@ class CollectionLinkManager internal constructor(
             else note.isDeletedLocally && note.collectionId == col.id
             if (deletedHere) rooms.add(link.roomId)
         }
-        store.saveBase(roomId, CollectionLinkBase(title, color.key, rooms.toList(), manifest.ownerName))
+        // Left the collection here while this sync was under way (another of your devices moved it, say): the others
+        // still have it, so remember it was here and take it out for them right away
+        val left = listed.filter { it in present && it !in rooms }
+        if (left.isNotEmpty()) scheduleSync()
+        store.saveBase(roomId, CollectionLinkBase(title, color.key, rooms.toList() + left, manifest.ownerName))
         if (changed) repo.notifyChanged()
     }
 

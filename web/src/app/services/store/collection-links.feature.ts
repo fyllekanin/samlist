@@ -484,6 +484,21 @@ export class CollectionLinksFeature {
     }, 800);
   }
 
+  private settling = false;
+
+  /**
+   * Two of your devices shared the same list at the same moment, each with its own link: the others see it twice. The
+   * link records decide which one stays, so compare them now (at different moments, or both would write at once again).
+   */
+  private settleDoubleLink(): void {
+    if (this.settling || !this.store.accessToken()) return;
+    this.settling = true;
+    setTimeout(() => {
+      this.settling = false;
+      void this.store.links.syncShareLinkRecords().catch(() => {}).then(() => this.scheduleSync());
+    }, 500 + Math.random() * 2000);
+  }
+
   hasLinks(): boolean {
     return this.store.ownedCollectionLinks().length > 0 || this.store.joinedCollectionLinks().some((r) => !r.revoked);
   }
@@ -590,7 +605,10 @@ export class CollectionLinksFeature {
       }
 
       const base = this.bases()[roomId] ?? null;
-      const local = await this.localManifest(col, rec, Boolean(owned), base, remote);
+      const { manifest: local, present } = await this.localManifest(col, rec, Boolean(owned), base, remote);
+      // Remembered before sending: if the answer gets lost, a list taken out here before the next sync is still noticed
+      const known = [...present].filter((r) => !(r in remote.removed));
+      if (base) this.saveBase(roomId, { ...base, rooms: [...new Set([...base.rooms, ...known])] });
       const merged = mergeManifests(local, remote, base?.color ?? null);
       const title = base && col.title !== base.title ? col.title : res.snapshot.title || col.title;
 
@@ -613,7 +631,7 @@ export class CollectionLinksFeature {
         }
         if (pushed.status !== 'ok') return; // retried on the next sync
       }
-      await this.applyManifest(col, roomId, merged, title, Boolean(owned));
+      await this.applyManifest(col, roomId, merged, title, Boolean(owned), present);
       return;
     }
   }
@@ -641,7 +659,7 @@ export class CollectionLinksFeature {
     isOwner: boolean,
     base: CollectionLinkBase | null,
     remote: CollectionManifest
-  ): Promise<CollectionManifest> {
+  ): Promise<{ manifest: CollectionManifest; present: Set<string> }> {
     const lists: CollectionManifestEntry[] = [];
     const present = new Set<string>();
     const now = Date.now();
@@ -703,6 +721,8 @@ export class CollectionLinksFeature {
       if (link) {
         present.add(link.roomId);
         const replaces = this.store.moves.replacedRoom(note.id);
+        const others = remote.lists.filter((e) => e.roomId !== link.roomId && e.roomId !== replaces);
+        if (linkOnItsWay({ ...remote, lists: others }, note.driveFileId, now)) this.settleDoubleLink();
         lists.push({
           roomId: link.roomId,
           key: link.key,
@@ -724,7 +744,7 @@ export class CollectionLinksFeature {
       if (!present.has(roomId) && !(roomId in remote.removed)) removed[roomId] = now;
     }
     for (const e of remote.lists) if (dead.has(e.roomId)) removed[e.roomId] = Math.max(now, e.addedAt);
-    return {
+    const manifest: CollectionManifest = {
       v: 1,
       color: col.color,
       folderId: isOwner ? col.driveFolderId : null,
@@ -732,21 +752,31 @@ export class CollectionLinksFeature {
       lists,
       removed,
     };
+    return { manifest, present };
   }
 
-  /** Brings this device in line with the merged index: join new lists, drop lists taken out, title and color. */
+  /**
+   * Brings this device in line with the merged index: join new lists, drop lists taken out, title and color.
+   * `present`: the lists that were in the collection here when the sync started.
+   */
   private async applyManifest(
     col: NoteCollection,
     roomId: string,
     manifest: CollectionManifest,
     title: string,
-    isOwner: boolean
+    isOwner: boolean,
+    present: Set<string>
   ): Promise<void> {
     const color = (manifest.color as NoteColor) || 'default';
     if (col.title !== title || col.color !== color || (!isOwner && manifest.ownerName && col.ownerName !== manifest.ownerName)) {
       await this.store.updateCollectionFromLink(col, title, color, isOwner ? col.ownerName : manifest.ownerName);
     }
 
+    // A refresh meanwhile may give the collection its cloud id (Dropbox), so look the id up each time
+    const colId = (): string => {
+      const rec = [...this.store.ownedCollectionLinks(), ...this.store.joinedCollectionLinks()].find((r) => r.roomId === roomId);
+      return (rec && this.collectionFor(rec)?.id) ?? col.id;
+    };
     const base = this.bases()[roomId];
     for (const entry of manifest.lists) {
       if (entry.replaces) this.replacements.set(entry.replaces, entry.roomId);
@@ -756,12 +786,12 @@ export class CollectionLinksFeature {
         // New in this collection and already here on its own: put it where everyone else sees it. Not one that was here
         // before (just moved out on this device), nor one another shared collection still has: taking it from there
         // would take it out for everyone in that one
-        if (withRoom.collectionId === col.id || base?.rooms.includes(entry.roomId)) continue;
+        if (withRoom.collectionId === colId() || base?.rooms.includes(entry.roomId)) continue;
         if (withRoom.shareLinkRole !== 'joined') {
-          if (!withRoom.collectionId) await this.store.moveNoteToCollection(withRoom, col.id);
+          if (!withRoom.collectionId) await this.store.moveNoteToCollection(withRoom, colId());
         } else if (!this.isHeldBy(withRoom.collectionId, entry.roomId)) {
           this.markDirect(entry.roomId);
-          this.store.notes.update((prev) => prev.map((n) => (n.id === withRoom.id ? { ...n, collectionId: col.id } : n)));
+          this.store.notes.update((prev) => prev.map((n) => (n.id === withRoom.id ? { ...n, collectionId: colId() } : n)));
         }
         continue;
       }
@@ -773,7 +803,7 @@ export class CollectionLinksFeature {
       // isn't here was added (or moved here from another shared collection) since, whatever happened to it before
       const tomb = this.store.shareLinks.loadTombstones()[entry.roomId];
       if (tomb !== undefined && !this.bases()[roomId]) continue;
-      const joined = await this.store.links.joinShareLink(entry.roomId, entry.key, { collectionId: col.id, quiet: true });
+      const joined = await this.store.links.joinShareLink(entry.roomId, entry.key, { collectionId: colId(), quiet: true });
       if (!joined && (await this.store.shareLinks.fetchSnapshot(entry.roomId, entry.key)).status === 'revoked') {
         this.deadRooms.add(entry.roomId);
         this.scheduleSync();
@@ -781,7 +811,7 @@ export class CollectionLinksFeature {
     }
 
     for (const removedRoom of Object.keys(manifest.removed)) {
-      const note = this.store.notes().find((n) => n.shareLinkRoomId === removedRoom && n.collectionId === col.id);
+      const note = this.store.notes().find((n) => n.shareLinkRoomId === removedRoom && n.collectionId === colId());
       if (!note) continue;
       if (note.shareLinkRole === 'joined') {
         const joined = this.store.joinedShareLinks().find((j) => j.noteId === note.id);
@@ -814,23 +844,27 @@ export class CollectionLinksFeature {
     for (const note of this.store.notes().filter((n) => n.shareLinkRole === 'joined' && n.shareLinkRevoked)) this.dropReplaced(note);
     this.store.moves.forgetReplaced(manifest.lists);
 
+    // Also one that was taken out but is still here: it goes at the next sync, instead of counting as newly added
     const rooms = this.store
       .notes()
-      .filter((n) => n.collectionId === col.id && n.shareLinkRoomId)
-      .map((n) => n.shareLinkRoomId!)
-      .filter((r) => !(r in manifest.removed));
+      .filter((n) => n.collectionId === colId() && n.shareLinkRoomId)
+      .map((n) => n.shareLinkRoomId!);
     // Yours, shared from another of your devices, and its link not known here yet: remember it, or taking it out here
     // would go unnoticed
-    for (const n of this.store.notes().filter((n) => n.collectionId === col.id && !n.shareLinkRoomId && this.isMine(n))) {
+    for (const n of this.store.notes().filter((n) => n.collectionId === colId() && !n.shareLinkRoomId && this.isMine(n))) {
       for (const e of manifest.lists) if (e.fileId && e.fileId === n.driveFileId) rooms.push(e.roomId);
     }
     await this.stopLeftBehind(roomId, manifest);
     // A list deleted here whose undo window is still open stays in the base, so it is taken out for everyone once the
     // window is over (else nothing would remember it was here)
     const undoNote = this.store.deletedNoteUndo();
-    const undoRoom = undoNote?.collectionId === col.id ? this.store.ownedShareLinks()[undoNote.id]?.roomId : undefined;
+    const undoRoom = undoNote?.collectionId === colId() ? this.store.ownedShareLinks()[undoNote.id]?.roomId : undefined;
     if (undoRoom && manifest.lists.some((e) => e.roomId === undoRoom)) rooms.push(undoRoom);
-    this.saveBase(roomId, { title, color, rooms: [...new Set(rooms)], ownerName: manifest.ownerName });
+    // Left the collection here while this sync was under way (another of your devices moved it, say): the others still
+    // have it, so remember it was here and take it out for them right away
+    const left = manifest.lists.map((e) => e.roomId).filter((r) => present.has(r) && !rooms.includes(r));
+    if (left.length > 0) this.scheduleSync();
+    this.saveBase(roomId, { title, color, rooms: [...new Set([...rooms, ...left])], ownerName: manifest.ownerName });
     this.store.remoteUpdateVersion.update((v) => v + 1);
   }
 

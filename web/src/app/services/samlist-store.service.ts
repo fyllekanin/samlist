@@ -913,8 +913,8 @@ export class SamlistStoreService {
 
   /**
    * Google Drive can't refuse a save when the file has just changed, and on Dropbox app versions up to 1.8.0 don't ask
-   * it to. So when another device saved right
-   * after this one, too soon to have seen it, what this device saved is put back in, next to what the other one wrote.
+   * it to. So when another device saved right after this one, too soon to have seen it, what this device saved is put
+   * back in, next to what the other one wrote.
    */
   private restoreOverwritten(merged: Note[], mine: Note): void {
     if (!mine.savedHereAt || !mine.driveFileId) return;

@@ -400,6 +400,7 @@ for (const [name, create] of [
       await expectAfterRefresh(o.page, ['Trip/Books', 'Trip/Packing']);
       await expect.poll(() => cloud.files().get('/Samlist/Trip/Books.md')).toContain('Novel');
       expect([...cloud.files().keys()].filter((p) => p.includes('Books'))).toEqual(['/Samlist/Trip/Books.md']);
+      await expectAll(g.page, ['Trip/Books', 'Trip/Packing']);
       await openList(g.page, 'Books');
       await expectItems(g.page, ['Atlas', 'Novel']);
     });
