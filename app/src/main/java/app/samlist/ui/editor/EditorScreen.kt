@@ -8,6 +8,7 @@ import android.content.Intent
 import app.samlist.SamlistApplication
 import android.net.Uri
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -89,6 +90,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -103,6 +105,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samlist.R
+import app.samlist.ui.common.MoveListsDialog
 import app.samlist.data.grocery.GroceryItemFormatter
 import app.samlist.data.location.NearbyStoreFinder
 import app.samlist.data.location.StoreGeofenceManager
@@ -134,6 +137,7 @@ fun EditorScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var showMoreMenu by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
     var showColorSheet by remember { mutableStateOf(false) }
@@ -1247,7 +1251,42 @@ fun EditorScreen(
         )
     }
 
+    /** [undoTo]: where it was, when it can simply go back (nobody's access changed) */
+    fun showMoved(target: String?, undoTo: String?, canUndo: Boolean = true) {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = if (target != null) context.getString(R.string.moved_to, target) else context.getString(R.string.moved_out),
+                actionLabel = if (canUndo) context.getString(R.string.action_undo) else null,
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) viewModel.requestMove(undoTo) {}
+        }
+    }
+
+    val listGone by viewModel.listGone.collectAsStateWithLifecycle()
+    LaunchedEffect(listGone) {
+        val gone = listGone ?: return@LaunchedEffect
+        val next = gone.nextNoteId
+        if (next == null) {
+            val name = gone.title.ifBlank { context.getString(uiState.type.labelRes()) }
+            Toast.makeText(context, context.getString(R.string.taken_out, name, gone.collection), Toast.LENGTH_LONG).show()
+        }
+        onNavigateBack()
+        if (next != null) onOpenNote(next)
+    }
+
+    val moveQuestion by viewModel.moveQuestion.collectAsStateWithLifecycle()
+    moveQuestion?.let { question ->
+        MoveListsDialog(
+            question = question,
+            onConfirm = { stop -> viewModel.answerMove(stop) { showMoved(question.targetTitle, null, canUndo = false) } },
+            onDismiss = { viewModel.answerMove(null) }
+        )
+    }
+
     if (showMoveCollectionSheet) {
+        val canMove by produceState(initialValue = true) { value = viewModel.canMove() }
         ModalBottomSheet(onDismissRequest = { showMoveCollectionSheet = false }) {
             Column(
                 modifier = Modifier
@@ -1260,7 +1299,7 @@ fun EditorScreen(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
                 )
-                ListItem(
+                if (canMove) ListItem(
                     headlineContent = { Text(stringResource(R.string.move_to_standalone)) },
                     trailingContent = {
                         if (uiState.collectionId == null) {
@@ -1269,10 +1308,10 @@ fun EditorScreen(
                     },
                     modifier = Modifier.clickable {
                         showMoveCollectionSheet = false
-                        viewModel.moveToCollection(null)
+                        viewModel.requestMove(null) { previous -> showMoved(null, previous) }
                     }
                 )
-                uiState.availableCollections.forEach { col ->
+                uiState.availableCollections.filter { if (canMove) viewModel.canMoveTo(it) else it.id == uiState.collectionId }.forEach { col ->
                     ListItem(
                         headlineContent = { Text(col.title) },
                         leadingContent = {
@@ -1285,7 +1324,25 @@ fun EditorScreen(
                         },
                         modifier = Modifier.clickable {
                             showMoveCollectionSheet = false
-                            viewModel.moveToCollection(col.id)
+                            viewModel.requestMove(col.id) { previous -> showMoved(col.title, previous) }
+                        }
+                    )
+                }
+                if (!canMove) {
+                    // Someone else's list: it can only be taken out of the collection, for everyone
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                stringResource(
+                                    R.string.remove_from_all,
+                                    uiState.availableCollections.firstOrNull { it.id == uiState.collectionId }?.title.orEmpty()
+                                ),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            showMoveCollectionSheet = false
+                            showDeleteConfirmDialog = true
                         }
                     )
                 }

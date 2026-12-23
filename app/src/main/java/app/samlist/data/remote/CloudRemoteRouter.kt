@@ -73,8 +73,9 @@ class CloudRemoteRouter(
         accessToken: String,
         fileId: String,
         title: String,
-        rawMarkdown: String
-    ): DriveFileDto = delegate().updateMarkdownFile(accessToken, fileId, title, rawMarkdown)
+        rawMarkdown: String,
+        expectedChecksum: String?
+    ): DriveFileDto = delegate().updateMarkdownFile(accessToken, fileId, title, rawMarkdown, expectedChecksum)
 
     override suspend fun moveFileParents(
         accessToken: String,

@@ -12,6 +12,7 @@ import app.samlist.data.model.NoteCategory
 import app.samlist.data.model.NoteCollection
 import app.samlist.data.model.NoteType
 import app.samlist.data.model.ShareDirection
+import app.samlist.data.repository.CollectionLinkManager
 import app.samlist.data.repository.NoteRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -324,6 +325,14 @@ class HomeViewModel(
         viewModelScope.launch {
             repository.restoreNote(note)
         }
+    }
+
+    /** How the collection is shared by link (null: it isn't); then deleting it can't be undone for the others */
+    suspend fun collectionLink(collectionId: String): CollectionLinkManager.Link? =
+        repository.collectionLinks?.linkFor(collectionId)
+
+    fun leaveCollection(collectionId: String) {
+        viewModelScope.launch { repository.collectionLinks?.leave(collectionId) }
     }
 
     fun deleteCollection(collectionId: String, onDeleted: (NoteCollection) -> Unit = {}) {

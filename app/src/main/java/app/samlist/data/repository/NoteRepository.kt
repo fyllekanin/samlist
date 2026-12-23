@@ -94,7 +94,7 @@ class NoteRepository(
 
     /** A list with a share link deleted moments ago (its undo window still open) */
     internal fun isDeletePending(noteId: String): Boolean =
-        recentlyDeletedAt[noteId]?.let { System.currentTimeMillis() - it < ORPHAN_LINK_GRACE_MS } == true
+        recentlyDeletedAt[noteId]?.let { System.currentTimeMillis() - it < UNDO_DELETE_MS } == true
 
     /** Whether this device has loaded the connected cloud at least once */
     internal suspend fun hasCloudData(): Boolean =
@@ -331,6 +331,7 @@ class NoteRepository(
             noteDao.upsert(
                 child.copy(
                     collectionId = null,
+                    isMovePending = !child.driveFileId.isNullOrBlank(),
                     syncStatus = statusAfterEdit(child)
                 )
             )
@@ -342,6 +343,8 @@ class NoteRepository(
                 )
                 if (moveResult.isFailure) {
                     allChildMovesSucceeded = false
+                } else {
+                    moveConfirmed(child.id, null)
                 }
             }
         }
@@ -383,12 +386,19 @@ class NoteRepository(
                 noteDao.upsert(
                     child.copy(
                         collectionId = collection.id,
+                        isMovePending = true,
                         syncStatus = statusAfterEdit(child)
                     )
                 )
             }
         }
         triggerBackgroundSyncIfConnected()
+    }
+
+    /** The cloud has the list in this collection now (unless it was moved again meanwhile) */
+    private suspend fun moveConfirmed(noteId: String, collectionId: String?) {
+        noteDao.getNoteById(noteId)?.takeIf { it.isMovePending && it.collectionId == collectionId }
+            ?.let { noteDao.upsert(it.copy(isMovePending = false)) }
     }
 
     suspend fun moveNoteToCollection(noteId: String, targetCollectionId: String?) {
@@ -399,19 +409,100 @@ class NoteRepository(
         noteDao.upsert(
             existing.copy(
                 collectionId = targetCollectionId,
+                isMovePending = !existing.driveFileId.isNullOrBlank(),
                 syncStatus = statusAfterEdit(existing),
                 updatedAt = System.currentTimeMillis()
             )
         )
         if (!existing.driveFileId.isNullOrBlank() && driveSyncGateway.isConnected) {
-            driveSyncGateway.moveRemoteNoteToCollection(
+            val moved = driveSyncGateway.moveRemoteNoteToCollection(
                 driveFileId = existing.driveFileId,
                 targetCollectionId = targetCollectionId,
                 previousCollectionId = previousCollectionId
             )
+            if (moved.isSuccess) moveConfirmed(noteId, targetCollectionId)
         }
         collectionLinks?.scheduleSync()
         triggerBackgroundSyncIfConnected()
+    }
+
+    // ---- Moving lists, with what it means for who can see them (Web: `store/move-lists.feature.ts`) ----------------
+
+    private suspend fun describeMove(note: NoteEntity): MovePlan.MovingList {
+        val from = note.collectionId?.let { collectionDao?.getById(it) }
+        val room = shareLinkClient?.getOwnedLink(note.id)?.roomId
+        val fromShared = collectionLinks?.hasLiveLink(from) == true
+        val theirs = ShareLinkClient.isJoinedNoteId(note.id)
+        val direct = !fromShared || shareLinkClient?.getJoinedLink(note.id)?.direct == true
+        return MovePlan.MovingList(
+            theirs = theirs,
+            link = when {
+                theirs -> if (direct) MovePlan.LinkKind.OWN else MovePlan.LinkKind.COLLECTION
+                room == null -> MovePlan.LinkKind.NONE
+                collectionLinks?.createdByCollection(from, room) == true -> MovePlan.LinkKind.COLLECTION
+                else -> MovePlan.LinkKind.OWN
+            },
+            fromShared = fromShared
+        )
+    }
+
+    /** False for someone else's list you only have through its collection: you can only take it out, for everyone */
+    suspend fun canMove(noteId: String): Boolean {
+        if (!ShareLinkClient.isJoinedNoteId(noteId)) return true
+        return MovePlan.canMove(describeMove(noteDao.getNoteById(noteId) ?: return false))
+    }
+
+    private suspend fun isSharedCollection(collectionId: String?): Boolean =
+        collectionLinks?.isShared(collectionId?.let { collectionDao?.getById(it) }) == true
+
+    /** What moving these lists would change; `plan.confirm` false: nobody's access changes, just move */
+    suspend fun moveQuestion(noteIds: List<String>, targetId: String?): MoveQuestion {
+        val notes = noteIds.mapNotNull { noteDao.getNoteById(it) }
+            .filter { it.canEdit && it.collectionId != targetId && canMove(it.id) }
+        val lists = notes.map { describeMove(it) }
+        val leaving = notes.filterIndexed { i, _ -> lists[i].fromShared }
+            .mapNotNull { n -> n.collectionId?.let { collectionDao?.getById(it)?.title } }
+        val toShared = isSharedCollection(targetId)
+        return MoveQuestion(
+            noteIds = notes.map { it.id },
+            targetId = targetId,
+            title = notes.singleOrNull()?.title,
+            type = notes.singleOrNull()?.let { n -> NoteType.entries.firstOrNull { it.name == n.type } },
+            targetTitle = targetId?.let { collectionDao?.getById(it)?.title },
+            toShared = toShared,
+            leaving = leaving.distinct(),
+            plan = MovePlan.of(lists, toShared)
+        )
+    }
+
+    private val moveMutex = Mutex()
+
+    /** Moves lists; [stopLinks] is the person's choice for share links that could go either way (see [MovePlan]) */
+    suspend fun moveNotes(noteIds: List<String>, targetId: String?, stopLinks: Boolean) = moveMutex.withLock {
+        val toShared = isSharedCollection(targetId)
+        var sharingChanged = toShared
+        for (id in noteIds) {
+            val note = noteDao.getNoteById(id)?.takeIf { it.canEdit && it.collectionId != targetId } ?: continue
+            val list = describeMove(note)
+            val from = note.collectionId?.let { collectionDao?.getById(it) }
+            val room = shareLinkClient?.getOwnedLink(id)?.roomId
+            if (list.fromShared) sharingChanged = true
+            if (MovePlan.stopsLink(list, stopLinks)) {
+                // Stopped further down, once the old collection has let go of it: its people then just see it leave
+                detachShareLink(id)?.let {
+                    shareLinkClient?.queueRevoke(it.roomId, it.ownerToken)
+                    if (toShared) shareLinkClient?.saveReplacedRoom(id, it.roomId)
+                }
+            }
+            if (room != null) collectionLinks?.forgetCreated(from, room)
+            moveNoteToCollection(id, targetId)
+        }
+        if (sharingChanged) {
+            repoScope.launch {
+                runCatching { collectionLinks?.syncAll() }
+                shareLinkClient?.flushRevokes()
+            }
+        }
     }
 
     fun observeNote(id: String): Flow<Note?> {
@@ -518,6 +609,12 @@ class NoteRepository(
             .filterNot { it.isDeletedLocally }
             .map { it.toDomain() }
             .filter { StoreAlertPolicy.doesNoteMatchPlace(it, place) }
+    }
+
+    /** Edits, new lists or deletes on this device that haven't reached the cloud */
+    suspend fun hasPendingCloudChanges(): Boolean = noteDao.getAllNotesSnapshot().any {
+        !ShareLinkClient.isJoinedNoteId(it.id) &&
+            (it.isDeletedLocally || it.driveFileId == null || it.syncStatus == SyncStatus.PENDING_UPLOAD.name)
     }
 
     suspend fun syncNow(explicitAccessToken: String? = null): Result<Unit> {
@@ -985,25 +1082,19 @@ class NoteRepository(
             return snapshot
         }
         reminderScheduler.cancel(noteId)
-        if (shareLinkClient?.getOwnedLink(noteId) != null) {
-            // Its share link is revoked once the undo window has passed (see revokeOrphanedOwnedLinks)
+        val inCloud = !existing.driveFileId.isNullOrBlank() && driveSyncGateway.isConnected
+        if (inCloud || shareLinkClient?.getOwnedLink(noteId) != null) {
+            // Its cloud file and its share link go once the undo window has passed: undo then needs nothing back
             recentlyDeletedAt[noteId] = System.currentTimeMillis()
             repoScope.launch {
-                delay(ORPHAN_LINK_GRACE_MS)
+                delay(UNDO_DELETE_MS + 100)
+                if (isDeletePending(noteId)) return@launch // undone and deleted again: that delete has its own timer
+                finishDelete(noteId)
                 revokeOrphanedOwnedLinks()
             }
         }
-        if (!existing.driveFileId.isNullOrBlank() &&
-            driveSyncGateway.isConnected &&
-            existing.shareDirection != ShareDirection.SHARED_WITH_ME.name
-        ) {
+        if (inCloud && existing.shareDirection != ShareDirection.SHARED_WITH_ME.name) {
             noteDao.upsert(existing.copy(isDeletedLocally = true))
-            val result = driveSyncGateway.deleteRemoteNote(existing.driveFileId)
-            if (result.isSuccess) {
-                noteDao.deleteById(noteId)
-            } else {
-                triggerBackgroundSyncIfConnected()
-            }
         } else if (!existing.driveFileId.isNullOrBlank() &&
             driveSyncGateway.isConnected &&
             existing.shareDirection == ShareDirection.SHARED_WITH_ME.name
@@ -1018,11 +1109,24 @@ class NoteRepository(
         return snapshot
     }
 
+    /** Deletes the cloud file of a deleted list. If that fails (or the app is closed first), the next sync does it. */
+    internal suspend fun finishDelete(noteId: String) {
+        val note = noteDao.getNoteById(noteId)?.takeIf { it.isDeletedLocally } ?: return
+        val fileId = note.driveFileId ?: return
+        if (note.shareDirection == ShareDirection.SHARED_WITH_ME.name) return // left at the next sync
+        if (driveSyncGateway.deleteRemoteNote(fileId).isFailure) return triggerBackgroundSyncIfConnected()
+        if (noteDao.getNoteById(noteId)?.isDeletedLocally == true) noteDao.deleteById(noteId)
+        if (note.collectionId != null) collectionLinks?.scheduleSync()
+    }
+
     suspend fun restoreNote(note: Note) {
-        // Still waiting to be deleted in the cloud (offline): keep its file instead of uploading a second one
+        recentlyDeletedAt.remove(note.id)
+        // Not deleted in the cloud yet: keep its file instead of uploading a second one
         val undeleted = noteDao.getNoteById(note.id)?.takeIf { it.isDeletedLocally }
         val entity = NoteEntity.fromDomain(note).copy(
             driveFileId = undeleted?.driveFileId,
+            driveMd5Checksum = undeleted?.driveMd5Checksum,
+            isMovePending = undeleted?.isMovePending == true,
             syncStatus = if (driveSyncGateway.isConnected) SyncStatus.PENDING_UPLOAD.name else SyncStatus.LOCAL_ONLY.name,
             updatedAt = System.currentTimeMillis()
         )
@@ -1323,7 +1427,7 @@ class NoteRepository(
             driveFileId = existing.driveFileId
         )
         return res.map { (link, url) ->
-            client.saveBase(noteId, ShareSyncBase(link.version, existing.title, ShareSnapshotMerger.withoutPersonalFlags(existing.rawMarkdown)))
+            client.saveBase(noteId, ShareSyncBase(link.version, existing.title, ShareSnapshotMerger.withoutPersonalFlags(existing.rawMarkdown), link.roomId))
             if (existing.shareDirection == ShareDirection.PERSONAL.name) {
                 noteDao.upsert(existing.copy(shareDirection = ShareDirection.SHARED_BY_ME.name))
                 onNotesChanged()
@@ -1355,7 +1459,7 @@ class NoteRepository(
                 continue
             }
             val deletedAt = recentlyDeletedAt[link.noteId]
-            if (deletedAt != null && now - deletedAt < ORPHAN_LINK_GRACE_MS) continue
+            if (deletedAt != null && now - deletedAt < UNDO_DELETE_MS) continue
             runCatching { revokeShareLink(link.noteId) }
             recentlyDeletedAt.remove(link.noteId)
         }
@@ -1363,10 +1467,19 @@ class NoteRepository(
 
     suspend fun revokeShareLink(noteId: String): Boolean {
         val client = shareLinkClient ?: return false
-        val revokedRoom = client.getOwnedLink(noteId)?.roomId
-        revokedRoom?.let { client.addTombstone(it) }
-        val ok = client.revokeShareRoom(noteId)
-        revokedRoom?.let { removeJoinedTwins(setOf(it)) }
+        val link = detachShareLink(noteId) ?: return true
+        return client.deleteRoom(link.roomId, link.ownerToken)
+    }
+
+    /** The list stops using its link here; the caller stops the link itself (`deleteRoom` / `queueRevoke`) */
+    private suspend fun detachShareLink(noteId: String): app.samlist.data.remote.OwnedShareLink? {
+        val client = shareLinkClient ?: return null
+        val link = client.getOwnedLink(noteId)
+        if (link != null) {
+            client.addTombstone(link.roomId)
+            client.removeOwnedLink(noteId)
+            removeJoinedTwins(setOf(link.roomId))
+        }
         client.removeBase(noteId)
         shareOverlays.remove(noteId)
         val existing = noteDao.getNoteById(noteId)
@@ -1375,7 +1488,7 @@ class NoteRepository(
             onNotesChanged()
         }
         onShareLinksChanged()
-        return ok
+        return link
     }
 
     suspend fun joinShareLink(rawUrl: String): Result<String> {
@@ -1401,6 +1514,7 @@ class NoteRepository(
             is ShareFetchResult.Ok -> {
                 val noteId = "${ShareLinkClient.JOINED_NOTE_ID_PREFIX}${parsed.roomId}"
                 val previous = noteDao.getNoteById(noteId)
+                val direct = collectionId == null || client.getJoinedLink(noteId)?.direct == true
                 noteDao.upsert(buildJoinedEntity(noteId, fetched, previous).let { if (collectionId != null) it.copy(collectionId = collectionId) else it })
                 client.saveJoinedLink(
                     JoinedShareLink(
@@ -1410,10 +1524,11 @@ class NoteRepository(
                         version = fetched.version,
                         updatedAt = System.currentTimeMillis(),
                         revoked = false,
-                        changedAt = System.currentTimeMillis()
+                        changedAt = System.currentTimeMillis(),
+                        direct = direct
                     )
                 )
-                client.saveBase(noteId, ShareSyncBase(fetched.version, fetched.snapshot.title, ShareSnapshotMerger.withoutPersonalFlags(fetched.snapshot.rawMarkdown)))
+                client.saveBase(noteId, ShareSyncBase(fetched.version, fetched.snapshot.title, ShareSnapshotMerger.withoutPersonalFlags(fetched.snapshot.rawMarkdown), roomId))
                 onNotesChanged()
                 onShareLinksChanged()
                 Result.success(noteId)
@@ -1481,6 +1596,10 @@ class NoteRepository(
     suspend fun syncShareNote(noteId: String): Boolean =
         shareSyncMutexes.computeIfAbsent(noteId) { Mutex() }.withLock { syncShareNoteLocked(noteId) }
 
+    /** The link a list is shared through right now */
+    private fun liveRoom(client: ShareLinkClient, noteId: String): String? =
+        client.getOwnedLink(noteId)?.roomId ?: client.getJoinedLink(noteId)?.takeIf { !it.revoked }?.roomId
+
     private suspend fun syncShareNoteLocked(noteId: String): Boolean {
         val client = shareLinkClient ?: return false
         var changedLocally = false
@@ -1491,7 +1610,10 @@ class NoteRepository(
             val roomId = owned?.roomId ?: joined?.roomId ?: return changedLocally
             val key = owned?.key ?: joined?.key ?: return changedLocally
 
-            val res = when (val fetched = client.fetchSnapshot(roomId, key)) {
+            val fetched = client.fetchSnapshot(roomId, key)
+            // Stopped, left or replaced by another link while we fetched: whatever this link says no longer counts
+            if (liveRoom(client, noteId) != roomId) return@repeat
+            val res = when (fetched) {
                 is ShareFetchResult.Ok -> fetched
                 is ShareFetchResult.Revoked -> {
                     handleShareRevoked(noteId, isOwner = owned != null)
@@ -1505,7 +1627,7 @@ class NoteRepository(
             if (local == null) {
                 if (joined != null) {
                     noteDao.upsert(buildJoinedEntity(noteId, res, null))
-                    client.saveBase(noteId, ShareSyncBase(res.version, remote.title, remote.rawMarkdown))
+                    client.saveBase(noteId, ShareSyncBase(res.version, remote.title, remote.rawMarkdown, roomId))
                     onNotesChanged()
                     return true
                 }
@@ -1514,21 +1636,16 @@ class NoteRepository(
 
             val localContent = ShareSnapshotMerger.shared(local.title, local.rawMarkdown)
             if (localContent == remote) {
-                client.saveBase(noteId, ShareSyncBase(res.version, remote.title, remote.rawMarkdown))
+                client.saveBase(noteId, ShareSyncBase(res.version, remote.title, remote.rawMarkdown, roomId))
                 return changedLocally
             }
-            val base = client.getBase(noteId)
+            val base = client.getBase(noteId, roomId)
             val target: ShareContent
             val needsPush: Boolean
             if (base == null) {
-                // No common ancestor (link predates versioned sync): newest edit wins
-                if (local.updatedAt > res.updatedAt) {
-                    target = localContent
-                    needsPush = true
-                } else {
-                    target = remote
-                    needsPush = false
-                }
+                // No common ancestor (another of your devices made the link): keep what either side has
+                target = ShareSnapshotMerger.mergeWithoutBase(localContent, remote, local.updatedAt > res.updatedAt)
+                needsPush = target != remote
             } else {
                 val baseContent = ShareSnapshotMerger.shared(base.title, base.rawMarkdown)
                 when {
@@ -1549,7 +1666,7 @@ class NoteRepository(
             if (!local.canEdit && needsPush) {
                 // View-only copy: never push; accept remote
                 if (applyShareContent(local, remote, owned != null)) changedLocally = true
-                client.saveBase(noteId, ShareSyncBase(res.version, remote.title, remote.rawMarkdown))
+                client.saveBase(noteId, ShareSyncBase(res.version, remote.title, remote.rawMarkdown, roomId))
                 return changedLocally
             }
 
@@ -1559,7 +1676,7 @@ class NoteRepository(
                 changedLocally = true
             }
             if (!needsPush) {
-                client.saveBase(noteId, ShareSyncBase(res.version, target.title, target.rawMarkdown))
+                client.saveBase(noteId, ShareSyncBase(res.version, target.title, target.rawMarkdown, roomId))
                 return changedLocally
             }
             val pushed = client.pushSnapshot(
@@ -1573,9 +1690,10 @@ class NoteRepository(
                 ),
                 baseVersion = res.version
             )
+            if (liveRoom(client, noteId) != roomId) return@repeat
             when (pushed) {
                 is SharePushResult.Ok -> {
-                    client.saveBase(noteId, ShareSyncBase(pushed.version, target.title, target.rawMarkdown))
+                    client.saveBase(noteId, ShareSyncBase(pushed.version, target.title, target.rawMarkdown, roomId))
                     return changedLocally
                 }
                 is SharePushResult.Conflict -> return@repeat // someone saved in between: fetch + merge again
@@ -1619,6 +1737,7 @@ class NoteRepository(
 
     private suspend fun handleShareRevoked(noteId: String, isOwner: Boolean) {
         val client = shareLinkClient ?: return
+        if (!isOwner && collectionLinks?.explainsRevoke(noteId) == true) return
         client.removeBase(noteId)
         shareOverlays.remove(noteId)
         _shareLinksChanged.tryEmit(Unit)
@@ -1632,6 +1751,7 @@ class NoteRepository(
             noteDao.getNoteById(noteId)?.let { current -> noteDao.upsert(current.copy(canEdit = false)) }
             _shareContentChanged.tryEmit(noteId)
             onNotesChanged()
+            collectionLinks?.scheduleSync() // a shared collection it is in should not keep listing it
         }
     }
 
@@ -1675,6 +1795,7 @@ class NoteRepository(
         val client = shareLinkClient ?: return
         // Shared collections first: they may bring new lists to sync
         collectionLinks?.let { runCatching { it.syncAll() } }
+        client.flushRevokes()
         pruneJoinedShareLinks()
         revokeOrphanedOwnedLinks()
         val ids = client.ownedLinks.value.keys +
@@ -1692,6 +1813,22 @@ class NoteRepository(
 
     /** Emits when share-link records were created / revoked / joined / left / revoked remotely. */
     val shareLinksChanged: SharedFlow<Unit> = _shareLinksChanged.asSharedFlow()
+
+    /** The person has this list on their own too, not only through a collection (unless known to be otherwise) */
+    internal fun markDirect(noteId: String) {
+        val client = shareLinkClient ?: return
+        val link = client.getJoinedLink(noteId)?.takeIf { it.direct == null } ?: return
+        client.saveJoinedLink(link.copy(direct = true))
+        onShareLinksChanged()
+    }
+
+    /** You copied or sent this list's own link: from now on it doesn't stop with the collection the list is in */
+    fun linkPassedOn(noteId: String) {
+        val client = shareLinkClient ?: return
+        val link = client.getOwnedLink(noteId)?.takeIf { !it.direct } ?: return
+        client.saveOwnedLink(link.copy(direct = true))
+        onShareLinksChanged()
+    }
 
     private var shareRecordsJob: kotlinx.coroutines.Job? = null
     private val shareRecordsMutex = Mutex()
@@ -1732,19 +1869,25 @@ class NoteRepository(
                     ownerToken = l.ownerToken,
                     driveFileId = newFileId ?: l.driveFileId ?: note.driveFileId,
                     noteId = l.noteId,
-                    changedAt = if (newFileId != null) System.currentTimeMillis() else l.changedAt.takeIf { it > 0 } ?: l.updatedAt
+                    changedAt = if (newFileId != null) System.currentTimeMillis() else l.changedAt.takeIf { it > 0 } ?: l.updatedAt,
+                    direct = l.direct
                 )
             },
             joined = client.joinedLinks.value.values.map { j ->
-                ShareLinkRecords.Joined(j.roomId, j.key, j.revoked, j.changedAt.takeIf { it > 0 } ?: j.updatedAt)
+                ShareLinkRecords.Joined(j.roomId, j.key, j.revoked, j.changedAt.takeIf { it > 0 } ?: j.updatedAt, j.direct)
             },
             removed = client.getTombstones()
         )
-        val merged = ShareLinkRecords.merge(local, remote)
+        val (merged, dropped) = ShareLinkRecords.dropDuplicateOwned(ShareLinkRecords.merge(local, remote))
+        for (gone in dropped) {
+            notes.firstOrNull { it.driveFileId == gone.driveFileId }?.let { client.saveReplacedRoom(it.id, gone.roomId) }
+            client.queueRevoke(gone.roomId, gone.ownerToken)
+        }
         applyShareLinkRecords(client, merged, notes)
         if (merged.normalized() != remote.normalized() && !(remoteRaw == null && merged.isEmpty)) {
             driveSyncGateway.writeSidecarFile(ShareLinkRecords.FILE_NAME, ShareLinkRecords.serialize(merged))
         }
+        if (dropped.isNotEmpty()) collectionLinks?.scheduleSync()
         collectionLinks?.let { runCatching { it.syncRecords() } }
     }
 
@@ -1763,7 +1906,7 @@ class NoteRepository(
             if (note == null || ShareLinkClient.isJoinedNoteId(note.id)) continue // stays in the cloud file
             val existing = prevOwned[note.id]
             if (existing != null && existing.roomId == rec.roomId) {
-                nextOwned[note.id] = existing.copy(driveFileId = rec.driveFileId ?: existing.driveFileId, changedAt = rec.changedAt)
+                nextOwned[note.id] = existing.copy(driveFileId = rec.driveFileId ?: existing.driveFileId, changedAt = rec.changedAt, direct = rec.direct)
                 continue
             }
             val already = nextOwned[note.id]
@@ -1776,7 +1919,8 @@ class NoteRepository(
                 version = 0,
                 updatedAt = rec.changedAt,
                 changedAt = rec.changedAt,
-                driveFileId = rec.driveFileId
+                driveFileId = rec.driveFileId,
+                direct = rec.direct
             )
         }
         // Keep local links whose note isn't in this account's notes (unless tombstoned)
@@ -1799,7 +1943,8 @@ class NoteRepository(
                 version = existing?.version ?: 0,
                 updatedAt = existing?.updatedAt ?: rec.changedAt,
                 revoked = rec.revoked,
-                changedAt = rec.changedAt
+                changedAt = rec.changedAt,
+                direct = rec.direct
             )
         }
         if (nextOwned == prevOwned && nextJoined == prevJoined) return
@@ -1833,7 +1978,7 @@ class NoteRepository(
     }
 }
 
-/** Undo window after deleting a shared list before its link is revoked. */
-private const val ORPHAN_LINK_GRACE_MS = 15_000L
+/** Undo window after deleting a list, before its cloud file is deleted and its link revoked. */
+private const val UNDO_DELETE_MS = 15_000L
 private const val MAX_SHARE_SYNC_ATTEMPTS = 4
 private const val SHARE_SYNC_PARALLELISM = 4

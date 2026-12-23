@@ -1,0 +1,342 @@
+[
+  {
+    "name": "private list, private collection: just move",
+    "lists": [
+      {
+        "theirs": false,
+        "link": "none",
+        "fromShared": false
+      }
+    ],
+    "toShared": false,
+    "plan": {
+      "confirm": false,
+      "linkChoice": false
+    },
+    "stopsIfKeep": [
+      false
+    ],
+    "stopsIfStop": [
+      false
+    ],
+    "canMove": [
+      true
+    ]
+  },
+  {
+    "name": "list with its own link, private collection: just move",
+    "lists": [
+      {
+        "theirs": false,
+        "link": "own",
+        "fromShared": false
+      }
+    ],
+    "toShared": false,
+    "plan": {
+      "confirm": false,
+      "linkChoice": false
+    },
+    "stopsIfKeep": [
+      false
+    ],
+    "stopsIfStop": [
+      true
+    ],
+    "canMove": [
+      true
+    ]
+  },
+  {
+    "name": "private list into a shared collection: ask, nothing to choose",
+    "lists": [
+      {
+        "theirs": false,
+        "link": "none",
+        "fromShared": false
+      }
+    ],
+    "toShared": true,
+    "plan": {
+      "confirm": true,
+      "linkChoice": false
+    },
+    "stopsIfKeep": [
+      false
+    ],
+    "stopsIfStop": [
+      false
+    ],
+    "canMove": [
+      true
+    ]
+  },
+  {
+    "name": "list with its own link into a shared collection: keep the link unless told otherwise",
+    "lists": [
+      {
+        "theirs": false,
+        "link": "own",
+        "fromShared": false
+      }
+    ],
+    "toShared": true,
+    "plan": {
+      "confirm": true,
+      "linkChoice": true
+    },
+    "stopsIfKeep": [
+      false
+    ],
+    "stopsIfStop": [
+      true
+    ],
+    "canMove": [
+      true
+    ]
+  },
+  {
+    "name": "shared only through its collection, moved out: private, nothing to choose",
+    "lists": [
+      {
+        "theirs": false,
+        "link": "collection",
+        "fromShared": true
+      }
+    ],
+    "toShared": false,
+    "plan": {
+      "confirm": true,
+      "linkChoice": false
+    },
+    "stopsIfKeep": [
+      true
+    ],
+    "stopsIfStop": [
+      true
+    ],
+    "canMove": [
+      true
+    ]
+  },
+  {
+    "name": "own link, moved out of a shared collection: keep the link unless told otherwise",
+    "lists": [
+      {
+        "theirs": false,
+        "link": "own",
+        "fromShared": true
+      }
+    ],
+    "toShared": false,
+    "plan": {
+      "confirm": true,
+      "linkChoice": true
+    },
+    "stopsIfKeep": [
+      false
+    ],
+    "stopsIfStop": [
+      true
+    ],
+    "canMove": [
+      true
+    ]
+  },
+  {
+    "name": "from one shared collection to another: always a new link",
+    "lists": [
+      {
+        "theirs": false,
+        "link": "collection",
+        "fromShared": true
+      }
+    ],
+    "toShared": true,
+    "plan": {
+      "confirm": true,
+      "linkChoice": false
+    },
+    "stopsIfKeep": [
+      true
+    ],
+    "stopsIfStop": [
+      true
+    ],
+    "canMove": [
+      true
+    ]
+  },
+  {
+    "name": "someone else's list out of a shared collection: ask, their link is theirs",
+    "lists": [
+      {
+        "theirs": true,
+        "link": "own",
+        "fromShared": true
+      }
+    ],
+    "toShared": false,
+    "plan": {
+      "confirm": true,
+      "linkChoice": false
+    },
+    "stopsIfKeep": [
+      false
+    ],
+    "stopsIfStop": [
+      false
+    ],
+    "canMove": [
+      true
+    ]
+  },
+  {
+    "name": "someone else's list into a shared collection",
+    "lists": [
+      {
+        "theirs": true,
+        "link": "own",
+        "fromShared": false
+      }
+    ],
+    "toShared": true,
+    "plan": {
+      "confirm": true,
+      "linkChoice": false
+    },
+    "stopsIfKeep": [
+      false
+    ],
+    "stopsIfStop": [
+      false
+    ],
+    "canMove": [
+      true
+    ]
+  },
+  {
+    "name": "someone else's list, private collection: just move",
+    "lists": [
+      {
+        "theirs": true,
+        "link": "own",
+        "fromShared": false
+      }
+    ],
+    "toShared": false,
+    "plan": {
+      "confirm": false,
+      "linkChoice": false
+    },
+    "stopsIfKeep": [
+      false
+    ],
+    "stopsIfStop": [
+      false
+    ],
+    "canMove": [
+      true
+    ]
+  },
+  {
+    "name": "its link not known here yet, out of a shared collection: ask all the same",
+    "lists": [
+      {
+        "theirs": false,
+        "link": "none",
+        "fromShared": true
+      }
+    ],
+    "toShared": false,
+    "plan": {
+      "confirm": true,
+      "linkChoice": false
+    },
+    "stopsIfKeep": [
+      false
+    ],
+    "stopsIfStop": [
+      false
+    ],
+    "canMove": [
+      true
+    ]
+  },
+  {
+    "name": "several at once: the choice applies where there is one",
+    "lists": [
+      {
+        "theirs": false,
+        "link": "none",
+        "fromShared": false
+      },
+      {
+        "theirs": false,
+        "link": "own",
+        "fromShared": false
+      },
+      {
+        "theirs": false,
+        "link": "collection",
+        "fromShared": true
+      }
+    ],
+    "toShared": true,
+    "plan": {
+      "confirm": true,
+      "linkChoice": true
+    },
+    "stopsIfKeep": [
+      false,
+      false,
+      true
+    ],
+    "stopsIfStop": [
+      false,
+      true,
+      true
+    ],
+    "canMove": [
+      true,
+      true,
+      true
+    ]
+  },
+  {
+    "name": "nothing picked",
+    "lists": [],
+    "toShared": true,
+    "plan": {
+      "confirm": false,
+      "linkChoice": false
+    },
+    "stopsIfKeep": [],
+    "stopsIfStop": [],
+    "canMove": []
+  },
+  {
+    "name": "someone else's list you only have through its collection: stays, or is taken out for everyone",
+    "lists": [
+      {
+        "theirs": true,
+        "link": "collection",
+        "fromShared": true
+      }
+    ],
+    "toShared": false,
+    "plan": {
+      "confirm": true,
+      "linkChoice": false
+    },
+    "stopsIfKeep": [
+      false
+    ],
+    "stopsIfStop": [
+      false
+    ],
+    "canMove": [
+      false
+    ]
+  }
+]

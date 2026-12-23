@@ -42,6 +42,7 @@ private data class DbxEntryDto(
     @SerialName("path_display") val pathDisplay: String? = null,
     @SerialName("server_modified") val serverModified: String? = null,
     @SerialName("content_hash") val contentHash: String? = null,
+    val rev: String? = null,
     @SerialName("sharing_info") val sharingInfo: DbxSharingInfoDto? = null
 )
 
@@ -212,17 +213,30 @@ class DropboxRestClient(
         accessToken: String,
         fileId: String,
         title: String,
-        rawMarkdown: String
+        rawMarkdown: String,
+        expectedChecksum: String?
     ): DriveFileDto = withContext(Dispatchers.IO) {
         val existing = fetchEntry(accessToken, fileId)
         val currentPath = existing?.pathDisplay ?: throw DriveApiException(404, "Dropbox file not found")
+        if (expectedChecksum != null && existing.contentHash != null && existing.contentHash != expectedChecksum) {
+            throw DriveApiException(409, "Changed on another device")
+        }
         val parentDir = currentPath.substringBeforeLast("/", ROOT_PATH)
         val desiredPath = "$parentDir/${CloudFileNames.fromTitle(title.ifBlank { "Untitled Note" })}.md"
-        var uploadPath = currentPath
         // "Name (1).md" is what Dropbox called a second list named "Name": leave it while "Name.md" is taken
         val isNumbered = currentPath.replace(NUMBERED_NAME, ".md").equals(desiredPath, ignoreCase = true)
-        renamePath(accessToken, currentPath, desiredPath, autorename = !isNumbered)?.pathDisplay?.let { uploadPath = it }
-        val uploaded = uploadContent(accessToken, uploadPath, rawMarkdown)
+        val renamed = renamePath(accessToken, currentPath, desiredPath, autorename = !isNumbered)
+        // By id, not path: the list may have been moved meanwhile (here or on another device), and writing to the old
+        // path would leave a second file there. And only over the version checked above: another device can save at the
+        // same moment, and its edits must not be replaced unseen
+        val rev = (renamed?.rev ?: existing.rev).takeIf { expectedChecksum != null }
+        val uploaded = try {
+            uploadContent(accessToken, existing.id, rawMarkdown, replacesRev = rev)
+        } catch (e: DriveApiException) {
+            // Deleted just now. (409 also stands for other refusals, such as a full Dropbox)
+            val gone = e.statusCode == 409 && "not_found" in e.message.orEmpty()
+            throw if (gone) DriveApiException(404, "Dropbox file not found") else e
+        }
         uploaded.pathDisplay?.let { pathById[uploaded.id] = it }
         uploaded.toDriveFileDto(mimeType = "text/markdown")
     }
@@ -420,10 +434,11 @@ class DropboxRestClient(
         Unit
     }
 
-    private fun uploadContent(accessToken: String, path: String, content: String, isNew: Boolean = false): DbxEntryDto {
+    private fun uploadContent(accessToken: String, path: String, content: String, isNew: Boolean = false, replacesRev: String? = null): DbxEntryDto {
         val arg = apiArg(buildJsonObject {
             put("path", path)
-            put("mode", if (isNew) "add" else "overwrite")
+            if (replacesRev != null) put("mode", buildJsonObject { put(".tag", "update"); put("update", replacesRev) })
+            else put("mode", if (isNew) "add" else "overwrite")
             put("autorename", isNew)
             put("mute", false)
         })

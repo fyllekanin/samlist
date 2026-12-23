@@ -9,7 +9,7 @@
     <string name="action_search">Søg</string>
     <string name="action_close_search">Luk søgning</string>
     <string name="search_placeholder">Søg i noter, varer, personer…</string>
-    <string name="action_sync_drive">Synkroniser med Google Drive</string>
+    <string name="action_sync_drive">Synkroniser med %1$s</string>
     <string name="action_language">Sprog</string>
 
     <!-- Drive Status & Sync Sheet -->
@@ -120,14 +120,14 @@
 
     <!-- Conflicts & Manual Edit Banners -->
     <string name="conflict_banner_title">Synk-konflikt opdaget</string>
-    <string name="conflict_banner_body">Denne note blev redigeret både på denne enhed og i Google Drive. Ingen ændringer gik tabt.</string>
+    <string name="conflict_banner_body">Denne note blev redigeret både på denne enhed og i %1$s. Ingen ændringer gik tabt.</string>
     <string name="action_merge_both">Flet begge</string>
     <string name="action_compare">Sammenlign</string>
     <string name="conflict_dialog_title">Løs synk-konflikt</string>
     <string name="conflict_local_label">Din lokale version:</string>
-    <string name="conflict_remote_label">Google Drive-version:</string>
+    <string name="conflict_remote_label">%1$s-version:</string>
     <string name="action_keep_mine">Behold min</string>
-    <string name="action_keep_drive">Behold Drive</string>
+    <string name="action_keep_drive">Behold %1$s</string>
     <string name="manual_edit_corrupted_title">Beskadiget ekstern fil opdaget</string>
     <string name="manual_edit_warning_title">Ekstern manuel ændring opdaget</string>
     <string name="action_inspect_raw">Inspicer rå .md</string>
@@ -272,8 +272,25 @@
     <string name="collection_menu_delete">Slet samling</string>
     <string name="snackbar_collection_deleted">Samling slettet</string>
     <string name="menu_move_to_collection">Flyt til samling…</string>
-    <string name="move_to_collection_title">Flyt note til samling</string>
-    <string name="move_to_standalone">Selvstændig (ingen samling)</string>
+    <string name="move_confirm_one">Flyt “%1$s” til “%2$s”?</string>
+    <string name="move_confirm_many">Flyt %1$d lister til “%2$s”?</string>
+    <string name="take_out_confirm">Tag “%1$s” ud af “%2$s”?</string>
+    <string name="move_leaves">Den forsvinder fra “%1$s” for alle andre.</string>
+    <string name="move_keep_link">De, der har listens link, kan stadig åbne den</string>
+    <string name="move_stop_shared">Kun de, der er med i “%1$s”, kan åbne den</string>
+    <string name="move_stop_private">Kun jeg kan åbne den</string>
+    <string name="action_take_out">Tag ud</string>
+    <string name="remove_from_all">Fjern fra “%1$s” for alle</string>
+    <string name="move_to_standalone">Ingen samling</string>
+    <string name="move_to_collection_title">Flyt til samling</string>
+    <string name="move_gains">Alle i “%1$s” vil kunne se og redigere det, du flytter.</string>
+    <string name="taken_out">“%1$s” blev taget ud af “%2$s”</string>
+    <string name="action_move">Flyt</string>
+    <string name="moved_to">Flyttet til “%1$s”</string>
+    <string name="moved_out">Flyttet ud af samlingen</string>
+    <string name="add_existing_lists">Tilføj eksisterende lister</string>
+    <string name="no_lists_to_add">Du har ingen andre lister at tilføje.</string>
+    <string name="add_picked">Tilføj (%1$d)</string>
     <string name="cd_share_collection">Del samling</string>
 
     <!-- Background Location Prominent Disclosure (Google Play Policy) -->
@@ -383,13 +400,14 @@
     <string name="confirm_delete_note_body">Listen fjernes fra Samlist. Hvis den er gemt i din sky, flyttes filen til papirkurven der.</string>
     <string name="confirm_delete_collection_title">Slet denne samling?</string>
     <string name="confirm_delete_collection_body">Samlingsmappen fjernes, og listerne indeni beholdes som selvstændige lister.</string>
+    <string name="confirm_delete_collection_shared">Den holder også op med at blive delt med de andre.</string>
 
     <!-- v2 Compact Home & Quick-Capture -->
     <string name="quick_capture_placeholder">Hurtig-tilføj til %1$s…</string>
     <string name="snackbar_quick_added">Tilføjet til %1$s</string>
     <string name="action_open">Åbn</string>
     <string name="cd_quick_add">Hurtig-tilføj punkt</string>
-    <string name="confirm_disconnect_drive_body">Dine lister forbliver trygt i Google Drive, men synkronisering og live-deling sættes på pause, indtil du forbinder igen.</string>
+    <string name="confirm_disconnect_drive_body">Dine lister forbliver trygt i %1$s, men synkronisering og live-deling sættes på pause, indtil du forbinder igen.</string>
 
     <!-- v1.5.0: Shared list change notifications -->
     <string name="notif_channel_shared_updates_name">Opdateringer i delte lister</string>

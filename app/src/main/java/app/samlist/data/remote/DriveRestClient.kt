@@ -21,7 +21,15 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-class DriveApiException(val statusCode: Int, message: String) : IOException(message)
+class DriveApiException(val statusCode: Int, message: String) : IOException(message) {
+    /** Google also answers 403 for "too many requests" and "storage full": that says nothing about permissions */
+    private val isRateLimit = statusCode == 403 && Regex("rate ?limit|usageLimits", RegexOption.IGNORE_CASE).containsMatchIn(message)
+    private val isQuota = statusCode == 403 && message.contains("quota", ignoreCase = true)
+
+    /** Worth trying again (server trouble, too many requests), as opposed to a refusal */
+    val isTemporary: Boolean = statusCode == 408 || statusCode == 429 || statusCode >= 500 || isRateLimit
+    val isPermissionDenied: Boolean = statusCode == 403 && !isRateLimit && !isQuota
+}
 
 /**
  * Lightweight OkHttp client for Google Drive REST API v3.
@@ -289,7 +297,8 @@ class DriveRestClient(
         removeParentId: String?,
         targetCollectionId: String?
     ) = withContext(Dispatchers.IO) {
-        val currentMeta = runCatching { getFileMetadata(accessToken, fileId) }.getOrNull()
+        // Must be known: Drive refuses a second parent, so the move has to name the one it leaves
+        val currentMeta = getFileMetadata(accessToken, fileId)
         val actualRemoveParents = currentMeta?.parents
             ?.filter { it != addParentId }
             ?.takeIf { it.isNotEmpty() }
@@ -329,7 +338,8 @@ class DriveRestClient(
         accessToken: String,
         fileId: String,
         title: String,
-        rawMarkdown: String
+        rawMarkdown: String,
+        expectedChecksum: String? // Drive can't check it while saving: see DriveSyncEngine.restoreOverwritten
     ): DriveFileDto = withContext(Dispatchers.IO) {
         val metadata = DriveFileMetadataRequest(
             name = toMarkdownFilename(title),
@@ -422,7 +432,7 @@ class DriveRestClient(
             )
         } catch (e: DriveApiException) {
             // Already deleted, unshared, or not owner (403 on shared_with_me)
-            if (e.statusCode != 404 && e.statusCode != 403) throw e
+            if (e.statusCode != 404 && !e.isPermissionDenied) throw e
         }
         Unit
     }
@@ -511,8 +521,8 @@ class DriveRestClient(
                 if (response.isSuccessful) {
                     return responseText
                 }
-                val isTransient = response.code == 429 || response.code in 500..504
-                if (isTransient && attempt < 3) {
+                val error = DriveApiException(response.code, "Google Drive HTTP ${response.code}: ${responseText.take(500)}")
+                if (error.isTemporary && attempt < 3) {
                     val retryAfterSec = response.header("Retry-After")?.toLongOrNull()
                     val sleepMs = if (retryAfterSec != null && retryAfterSec in 1L..10L) {
                         retryAfterSec * 1000L
@@ -523,16 +533,10 @@ class DriveRestClient(
                         Thread.sleep(sleepMs)
                     } catch (_: InterruptedException) {
                         Thread.currentThread().interrupt()
-                        throw DriveApiException(
-                            statusCode = response.code,
-                            message = "Google Drive HTTP ${response.code}: ${responseText.take(240)}"
-                        )
+                        throw error
                     }
                 } else {
-                    throw DriveApiException(
-                        statusCode = response.code,
-                        message = "Google Drive HTTP ${response.code}: ${responseText.take(240)}"
-                    )
+                    throw error
                 }
             }
         }
@@ -558,11 +562,7 @@ class DriveRestClient(
         private val JSON_MEDIA_TYPE = "application/json; charset=UTF-8".toMediaType()
 
         fun toMarkdownFilename(title: String): String {
-            val cleaned = title
-                .trim()
-                .replace(Regex("""[/\\:*?"<>|]"""), "-")
-                .ifBlank { "Untitled Note" }
-            return if (cleaned.endsWith(".md", ignoreCase = true)) cleaned else "$cleaned.md"
+            return "${title.trim().ifBlank { "Untitled Note" }}.md" // Drive allows any character in a name
         }
 
         fun stripMarkdownExtension(filename: String): String {

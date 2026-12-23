@@ -19,6 +19,8 @@ export interface OwnedShareLink {
   changedAt?: number;
   /** Cloud file id of the owned list: stable across devices/platforms, unlike local note ids. */
   driveFileId?: string | null;
+  /** You passed on this very link, so it isn't only there because of a shared collection */
+  direct?: boolean;
 }
 
 export interface JoinedShareLink {
@@ -29,10 +31,14 @@ export interface JoinedShareLink {
   updatedAt: number;
   revoked?: boolean;
   changedAt?: number;
+  /** Opened through the list's own link, not only got through a shared collection (then it leaves with it) */
+  direct?: boolean;
 }
 
 /** Last snapshot this device synced for a list: the common ancestor for 3-way merges. Device-local. */
 export interface ShareSyncBase {
+  /** The link it was synced through; a new link starts without one (absent: saved by an older version) */
+  roomId?: string;
   version: number;
   title: string;
   rawMarkdown: string;
@@ -57,6 +63,8 @@ export type ShareFetchResult =
 const SYNC_HTTP_BASE = ENV.syncUrl;
 const SYNC_WS_BASE = ENV.syncUrl.replace(/^http/, 'ws');
 const STORAGE_OWNED_LINKS = 'samlist_owned_share_links_v1';
+/** Links to stop that the relay hasn't confirmed yet: roomId -> owner token */
+const STORAGE_PENDING_REVOKES = 'samlist_pending_link_revokes_v1';
 const STORAGE_JOINED_LINKS = 'samlist_joined_share_links_v1';
 const STORAGE_SYNC_BASES = 'samlist_share_sync_bases_v1';
 const STORAGE_TOMBSTONES = 'samlist_share_link_tombstones_v1';
@@ -183,8 +191,9 @@ export class ShareLinkService {
 
   private bases: Record<string, ShareSyncBase> = this.loadBases();
 
-  getBase(noteId: string): ShareSyncBase | null {
-    return this.bases[noteId] ?? null;
+  getBase(noteId: string, roomId?: string): ShareSyncBase | null {
+    const base = this.bases[noteId];
+    return base && (!roomId || !base.roomId || base.roomId === roomId) ? base : null;
   }
 
   saveBase(noteId: string, base: ShareSyncBase): void {
@@ -393,12 +402,47 @@ export class ShareLinkService {
     }
   }
 
+  /** Stops a link. Offline or relay trouble: remembered and stopped at the next sync, so it never quietly lives on. */
   async revokeShareRoom(roomId: string, ownerToken: string): Promise<boolean> {
-    const res = await fetch(`${SYNC_HTTP_BASE}/share/${encodeURIComponent(roomId)}`, {
-      method: 'DELETE',
-      headers: { 'X-Owner-Token': ownerToken },
-    });
-    return res.ok || res.status === 404;
+    this.queueRevoke(roomId, ownerToken);
+    try {
+      const res = await fetch(`${SYNC_HTTP_BASE}/share/${encodeURIComponent(roomId)}`, {
+        method: 'DELETE',
+        headers: { 'X-Owner-Token': ownerToken },
+      });
+      if (res.status < 500 && res.status !== 429 && res.status !== 408) this.savePendingRevokes(roomId, null);
+      return res.ok || res.status === 404;
+    } catch {
+      return false;
+    }
+  }
+
+  /** A link to stop once `flushRevokes` runs (e.g. after a shared collection has let go of the list) */
+  queueRevoke(roomId: string, ownerToken: string): void {
+    this.savePendingRevokes(roomId, ownerToken);
+  }
+
+  async flushRevokes(): Promise<void> {
+    for (const [roomId, ownerToken] of Object.entries(this.pendingRevokes())) await this.revokeShareRoom(roomId, ownerToken);
+  }
+
+  private pendingRevokes(): Record<string, string> {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_PENDING_REVOKES) ?? '{}') as Record<string, string>;
+    } catch {
+      return {};
+    }
+  }
+
+  private savePendingRevokes(roomId: string, ownerToken: string | null): void {
+    const next = this.pendingRevokes();
+    if (ownerToken) next[roomId] = ownerToken;
+    else delete next[roomId];
+    try {
+      localStorage.setItem(STORAGE_PENDING_REVOKES, JSON.stringify(next));
+    } catch {
+      // ignore quota errors
+    }
   }
 
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -419,8 +463,7 @@ export class ShareLinkService {
     roomId: string,
     displayName: string,
     onSnapshotUpdated: (version: number) => void,
-    onRevoked: () => void,
-    isReconnect = false
+    onRevoked: () => void
   ): void {
     // Latest callbacks always win: the same room may now belong to a list whose local id changed
     this.watchCallbacks = { onSnapshotUpdated, onRevoked };
@@ -438,8 +481,8 @@ export class ShareLinkService {
 
     ws.onopen = () => {
       this.reconnectAttempts = 0;
-      // Back after a drop (network blip, sleep): catch up on what was saved meanwhile
-      if (isReconnect) this.watchCallbacks?.onSnapshotUpdated(0);
+      // Catch up on what was saved before this connection was listening (after a drop, or just while it was opening)
+      this.watchCallbacks?.onSnapshotUpdated(0);
       this.pingTimer = setInterval(() => {
         if (ws.readyState === WebSocket.OPEN) {
           try {
@@ -452,7 +495,8 @@ export class ShareLinkService {
     };
 
     ws.onmessage = (event) => {
-      if (typeof event.data !== 'string') return;
+      // A room we already left must not speak for the list that is open now
+      if (this.activeWs !== ws || typeof event.data !== 'string') return;
       try {
         const msg = JSON.parse(event.data) as {
           type?: string;
@@ -474,15 +518,13 @@ export class ShareLinkService {
         clearInterval(this.pingTimer);
         this.pingTimer = null;
       }
+      if (this.activeWs !== ws) return; // closed on purpose (unwatch / switched list)
       if (event.code === 4001 || event.reason === 'Share link revoked') {
-        if (this.activeWs === ws) {
-          this.activeWs = null;
-          this.activeRoomId = null;
-        }
+        this.activeWs = null;
+        this.activeRoomId = null;
         this.watchCallbacks?.onRevoked();
         return;
       }
-      if (this.activeWs !== ws) return; // closed on purpose (unwatch / switched list)
       this.activeWs = null;
       // Dropped: keep watching the same list, with backoff (1 s, 2 s, 4 s … max 30 s)
       const delay = Math.min(30_000, 1000 * 2 ** this.reconnectAttempts);
@@ -493,7 +535,7 @@ export class ShareLinkService {
         if (this.activeRoomId !== roomId || this.activeWs) return;
         this.activeRoomId = null;
         const cb = this.watchCallbacks ?? { onSnapshotUpdated, onRevoked };
-        this.watchShareRoom(roomId, displayName, cb.onSnapshotUpdated, cb.onRevoked, true);
+        this.watchShareRoom(roomId, displayName, cb.onSnapshotUpdated, cb.onRevoked);
       };
       this.pendingReconnect = reconnect;
       this.reconnectTimer = setTimeout(reconnect, delay);

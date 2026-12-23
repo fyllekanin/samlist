@@ -37,8 +37,10 @@ cd sync && npm run typecheck           # Worker type check
   Worker typecheck.
 - **Web E2E** (`cd web && npm run e2e`, Playwright, Chromium): multi-user share-link scenarios in `web/e2e/`. Starts the real relay
   locally (`wrangler dev` on :8787, throwaway storage) and the app with the `e2e` build configuration (`src/app/config/env.e2e.ts`
-  swaps in the local relay URL) on :4200 — stop your own `npm start` first. Dropbox is faked in-process (`e2e/fakes/fake-dropbox.ts`):
-  one `FakeDropbox` = one account, install it on several browser contexts to simulate one person's devices. Helpers in
+  swaps in the local relay URL) on :4200 — stop your own `npm start` first. Both clouds are faked in-process (`e2e/fakes/fake-dropbox.ts`,
+  `fake-drive.ts`, shared interface `fake-cloud.ts`, incl. `failNext` for errors halfway): one `FakeDropbox` / `FakeDrive` = one account,
+  install it on several browser contexts to simulate one person's devices. `cloud-safety.spec.ts` runs every data-safety scenario on both:
+  add new ones there, not for one cloud. Helpers in
   `e2e/support.ts`; select elements by `data-testid`. Runs in CI (`.github/workflows/web-e2e.yml`) on changes to `web/` or `sync/`.
 - **Android against a local relay** (manual cross-device testing with the Web E2E setup): `SAMLIST_SYNC_URL=http://localhost:8787 ./gradlew assembleDebug`,
   then `adb reverse tcp:8787 tcp:8787` (debug builds allow cleartext to localhost only, `app/src/debug/`). Default is `https://sync.samlist.app`
@@ -77,12 +79,26 @@ cd sync && npm run typecheck           # Worker type check
   edits, or whose file couldn't be read (`unreadableFileIds`) keep this device's version. A failed listing throws; it must
   never look like deleted lists. Deletes wait in `samlist_pending_trash_v1` until the cloud has confirmed them (Android:
   the row stays `isDeletedLocally`).
+- A cloud error is either temporary (offline, 408/429/5xx, and on Drive also 403 with a rate-limit or quota reason) or a
+  real refusal. Only a real refusal may make a list read-only, drop an edit or count a delete as done (Web
+  `isTemporaryCloudError`, Android `DriveApiException.isTemporary` / `isPermissionDenied`). Drive "saves" into a trashed
+  file without complaint, so that is checked first and the list saved as a new file.
+- Deleting your own collection goes through the same queue: look up what is in the folder now, move it all out, then
+  delete the folder (trashing a folder takes its files along, also ones another device just added).
 - Dropbox: `Dropbox-API-Arg` must be ASCII (`apiArg()` on both platforms), new files upload with `add` + `autorename` so a
   list never replaces a same-named file, and only a 409 `not_found` means "missing". A deleted file can't be restored
-  (undo uploads the list as a new file with a new id). Renames that only change upper/lower case take two moves.
+  (undo uploads the list as a new file with a new id). Saves go by file id and name the `rev` they replace, so a
+  version nobody here has seen is refused (409 → compare again). Renames that only change upper/lower case take two moves.
 - Dropbox file names: Web `utils/cloud-file-name.util.ts` ⇄ Android `data/remote/CloudFileNames.kt` (must stay identical;
   cases in `web/scripts/cloud-file-names.parity.cases.json`). Characters a file name can't have become full-width
   lookalikes and are turned back into the title when read.
+- Two devices saving at the same moment: Drive can't refuse a save (and app versions up to 1.8.0 overwrite on Dropbox
+  too), so `savedHereAt` remembers when this device saved, and what another device saved over within 3 s is merged
+  back in (`restoreOverwritten` on both platforms).
+- Saving never moves a file. A move waits until the cloud has it (Web `pendingCloud`, Android `NoteEntity.isMovePending`);
+  only then does this device decide where the list is, otherwise the cloud does.
+- A deleted list's cloud file goes when the undo time is over (Web 6 s, Android 15 s; `finishDelete`), or at the next
+  start if the app was closed before that. Undo before then keeps the same file.
 - Moves, collection renames and collection deletes made offline or with a lapsed session (Web) wait in
   `services/store/pending-cloud.feature.ts` and are carried out at the next refresh.
 - Something still typed in the add field is added when you leave the list (Web: `addLeftDraft`, Android:
@@ -158,7 +174,8 @@ Goal: unify the Google Drive + Dropbox journey — a Drive user and a Dropbox us
 - **Sync per list** (Web `SamlistStoreService.syncShareNote`, Android `NoteRepository.syncShareNote`; serialized per list):
   fetch snapshot → compare local vs **base** (last synced version, device-local: Web `samlist_share_sync_bases_v1`, Android prefs `sync_bases_v1`)
   → only remote changed: pull · only local changed: push · both: **3-way merge** → `PUT` with `baseVersion`; `409` → fetch + merge again.
-  No base (links created before this existed) → newest `updatedAt` wins once, then a base exists.
+  A base belongs to one link (`roomId`); a sync whose link was replaced or stopped while it was fetching ends without
+  saving anything. No base → both sides are kept (`mergeWithoutBase`), then a base exists.
 - **3-way merge**: Web `utils/share-merge.util.ts` ⇄ Android `data/sync/ShareSnapshotMerger.kt` (must stay identical). Items/lines matched by
   normalized text (+ occurrence index); deletions win; additions from both sides kept; scalars: local wins if it changed vs base. An item edited
   on one side is paired with its original (one removed + one added between the same neighbours); edited on both sides →
@@ -217,6 +234,36 @@ the relay instead, for any mix of Drive, Dropbox and no-cloud people.
   lists out of the index (so nobody keeps a stale copy), then drops others' lists; their own lists stay, no longer shared.
   Opening the link again after leaving rejoins fully (clears this device's "left" tombstones for its lists).
   Members can copy the link (anyone with it can edit anyway) but not stop it.
+- **Moving lists in and out** (Web `services/store/move-lists.feature.ts` + `components/move-lists-modal`, Android
+  `NoteRepository.moveQuestion` / `moveNotes` + `ui/common/MoveLists.kt`): UI code always goes through these, never
+  `moveNoteToCollection` directly. If nobody's access changes it just moves (with undo); else it asks first. Rules in
+  Web `utils/move-plan.util.ts` ⇄ Android `data/repository/MovePlan.kt` (cases: `web/scripts/move-plan.parity.cases.json`):
+  a list's own link is kept unless the person stops it; a link that only exists because of the collection
+  (`createdLists`) stops by default when the list leaves, and never follows it into another shared collection.
+- **Someone who has a list both on its own and through a collection** has it once. Joined records carry `direct`
+  (opened through the list's own link; absent = not known): when the list leaves the collection, a `direct` one stays with
+  the person outside it, others go. A list new in a collection is pulled into it from wherever the person keeps it, unless
+  another shared collection of theirs still holds it (taking it from there would remove it for everyone in that one).
+- Taking a list out of a shared collection always asks. The link choice (keep / stop) is only shown for a link the person
+  made or passed on themselves: owned records carry `direct` once the link was copied or sent (`linkPassedOn`), and such
+  a link is never stopped automatically.
+- Two devices of one person: a device that sees its own list in the index with a link it doesn't know yet waits for the
+  other device's record instead of making a second link (`linkOnItsWay`); `dropDuplicateOwned` clears doubles, and
+  `stopLeftBehind` stops collection-made links of lists that have just left.
+- Deleting a collection you share asks first and says the sharing ends, also when swiped on Android (undo can't bring
+  the sharing back); swiping a joined one offers to leave it.
+- `web/e2e/move-lists.spec.ts` runs every scenario on both fake clouds.
+- Someone else's list you only have through its collection can't be moved, only removed for everyone (`canMoveList` ⇄
+  `MovePlan.canMove`).
+- When a list's link is replaced as it moves into a shared collection, the index entry carries `replaces: <old roomId>`:
+  members who still have the old link drop that copy and follow to the new one. Before showing "owner stopped sharing",
+  both platforms sync the collections (`explainsRevoke`), since a stopped link is often just a move. A list that is open
+  while it leaves is followed to its new place, or the person is told it was taken out (`takenOut`).
+- Putting a list back into a collection it was taken out of: its entry's `addedAt` is newer than the `removed` time, which
+  then goes away. `addedAt` is only "now" for a list this device newly put in (not in its base), so a device that hasn't
+  caught up can't bring a removed list back.
+- Stopping a link that can't reach the relay is remembered and retried at every share sync (Web
+  `samlist_pending_link_revokes_v1`, Android prefs `pending_revokes_v1`), so a link never quietly stays alive.
 - A list deleted during its undo window still counts as present, and stays in the base, so it is taken out for everyone
   once the window is over (`applyManifest` keeps it in the base on both platforms).
 - **Links only**: email sharing and the Drive import picker were removed (Dec 2026). With `drive.file`, email shares

@@ -9,6 +9,7 @@ import {
   OwnedCollectionLinkRecord,
   buildCollectionLinkUrl,
   mergeCollectionRecordSets,
+  linkOnItsWay,
   mergeManifests,
   parseCollectionLinkUrl,
   parseCollectionRecordSet,
@@ -23,6 +24,8 @@ import {
   STORAGE_JOINED_COLLECTION_LINKS,
   STORAGE_OWNED_COLLECTION_LINKS,
 } from './store-shared';
+
+const JUST_LEFT_MS = 10 * 60 * 1000;
 
 /** What this device last synced for a collection link: the base for title/color, and which lists were in it here */
 interface CollectionLinkBase {
@@ -70,6 +73,14 @@ export class CollectionLinksFeature {
 
   /** A new link whose lists are still being added: not shown until it opens to everything in the collection */
   private readonly preparingRoom = signal<string | null>(null);
+
+  /** Old link -> new link of lists that got a new one when they moved into a collection you have */
+  private readonly replacements = new Map<string, string>();
+  /** The list that was open when it left a shared collection: reopened if it turns up in another, else explained */
+  private leftWhileOpen: { roomId: string; title: string; collection: string } | null = null;
+
+  /** Listed in a shared collection, but their link was stopped: taken off the index at the next sync */
+  private readonly deadRooms = new Set<string>();
 
   private chain: Promise<void> = Promise.resolve();
   private syncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -162,6 +173,32 @@ export class CollectionLinksFeature {
     return buildCollectionLinkUrl(link.record.roomId, link.record.key);
   }
 
+  /** Whether people other than you have this collection */
+  isShared(col: NoteCollection | null | undefined): boolean {
+    if (!col) return false;
+    const link = this.linkFor(col);
+    if (link) return link.role === 'owner' || !link.record.revoked;
+    return col.shareDirection !== 'personal' || col.sharedWith.length > 0;
+  }
+
+  /** Whether a list has its link only because this collection is shared */
+  createdByCollection(col: NoteCollection | null | undefined, listRoom: string): boolean {
+    return (this.linkFor(col)?.record.createdLists.includes(listRoom) ?? false) && !this.isPassedOn(listRoom);
+  }
+
+  private isPassedOn(listRoom: string): boolean {
+    return Object.values(this.store.ownedShareLinks()).some((l) => l.roomId === listRoom && l.direct);
+  }
+
+  /** The list leaves the collection: its link (kept or stopped) is no longer the collection's to stop */
+  forgetCreated(col: NoteCollection | null | undefined, listRoom: string): void {
+    const link = this.linkFor(col);
+    if (!link?.record.createdLists.includes(listRoom)) return;
+    const createdLists = link.record.createdLists.filter((r) => r !== listRoom);
+    if (link.role === 'owner') this.updateOwned(link.record.roomId, { createdLists });
+    else this.updateJoined(link.record.roomId, { createdLists });
+  }
+
   private collectionFor(rec: { collectionId: string; folderId: string | null }): NoteCollection | null {
     const cols = this.store.collections();
     return (
@@ -237,8 +274,8 @@ export class CollectionLinksFeature {
     if (!rec) return;
     if (!opts.quiet) this.store.shareLinkBusy.set(true);
     try {
-      await this.store.shareLinks.revokeShareRoom(rec.roomId, rec.ownerToken).catch(() => false);
-      await this.revokeCreatedLists(rec.createdLists);
+      await this.store.shareLinks.revokeShareRoom(rec.roomId, rec.ownerToken);
+      await this.revokeCreatedLists(rec);
       this.addTombstone(rec.roomId);
       this.saveBase(rec.roomId, null);
       this.setOwned(this.store.ownedCollectionLinks().filter((r) => r.roomId !== rec.roomId));
@@ -278,11 +315,18 @@ export class CollectionLinksFeature {
     }
   }
 
-  private async revokeCreatedLists(rooms: string[]): Promise<void> {
+  /**
+   * Stops the links of lists shared only because of this collection. Lists moved out since, whose owner chose to keep
+   * their link, are left alone (merged records may still name them), and so are links passed on by themselves.
+   */
+  private async revokeCreatedLists(rec: OwnedCollectionLinkRecord | JoinedCollectionLinkRecord, base = this.bases()[rec.roomId]): Promise<void> {
     const owned = Object.values(this.store.ownedShareLinks());
-    for (const roomId of rooms) {
+    const col = this.collectionFor(rec);
+    for (const roomId of rec.createdLists) {
       const link = owned.find((l) => l.roomId === roomId);
-      if (link) await this.store.links.revokeShareLink(link.noteId, { quiet: true });
+      const note = this.store.notes().find((n) => n.id === link?.noteId);
+      const inside = !base || base.rooms.includes(roomId) || (col && note?.collectionId === col.id);
+      if (link && !link.direct && inside) await this.store.links.revokeShareLink(link.noteId, { quiet: true });
     }
   }
 
@@ -414,11 +458,12 @@ export class CollectionLinksFeature {
       .map((n) => this.store.ownedShareLinks()[n.id]?.roomId)
       .filter((r): r is string => Boolean(r));
     await this.takeOutOfIndex(rec.roomId, rec.key, [...new Set([...ownRooms, ...rec.createdLists])]);
+    const base = this.bases()[rec.roomId];
     this.addTombstone(rec.roomId);
     this.saveBase(rec.roomId, null);
     this.setJoined(this.store.joinedCollectionLinks().filter((r) => r.roomId !== rec.roomId));
     this.scheduleRecordsSync();
-    await this.revokeCreatedLists(rec.createdLists);
+    await this.revokeCreatedLists(rec, base);
     for (const note of this.store.notes().filter((n) => n.collectionId === col.id && n.shareLinkRole === 'joined')) {
       this.store.links.leaveJoinedShareLink(note.id);
     }
@@ -450,7 +495,58 @@ export class CollectionLinksFeature {
     ];
     let run = Promise.resolve();
     for (const roomId of rooms) run = run.then(() => this.syncOneQueued(roomId));
-    return run;
+    return run.then(() => this.followOpenList());
+  }
+
+  /** The open list left a collection: show where it went, or say that it was taken out */
+  private followOpenList(): void {
+    const left = this.leftWhileOpen;
+    if (!left) return;
+    this.leftWhileOpen = null;
+    const roomId = this.replacements.get(left.roomId) ?? left.roomId;
+    const now = this.store.notes().find((n) => n.shareLinkRoomId === roomId);
+    if (now) this.store.openNoteRequest.set(now.id);
+    else this.store.moves.notice.set({ message: this.store.i18n.t().takenOut(left.title, left.collection) });
+  }
+
+  /**
+   * A joined list's link was stopped. If that came with a move (out of a shared collection, or into one you have, with
+   * a new link) the collections tell the story, and there is no "owner stopped sharing" to show. True when handled.
+   */
+  async explainsRevoke(noteId: string): Promise<boolean> {
+    if (!this.hasLinks()) return false;
+    await this.syncForRevoke();
+    const note = this.store.notes().find((n) => n.id === noteId);
+    return !note || this.dropReplaced(note);
+  }
+
+  private revokeSync: Promise<void> | null = null;
+
+  /** One sync for links that stop together (a whole collection's), started after all of them stopped */
+  private syncForRevoke(): Promise<void> {
+    this.revokeSync ??= new Promise<void>((resolve) => setTimeout(resolve, 150)).then(() => {
+      this.revokeSync = null;
+      return this.syncAll().catch(() => {});
+    });
+    return this.revokeSync;
+  }
+
+  /** Drops the copy behind a stopped link when the same list is here through its new link */
+  private dropReplaced(old: Note): boolean {
+    const next = old.shareLinkRoomId ? this.replacements.get(old.shareLinkRoomId) : undefined;
+    const now = next ? this.store.notes().find((n) => n.shareLinkRoomId === next && n.canEdit !== false) : undefined;
+    if (!now || old.shareLinkRole !== 'joined') return false;
+    const open = this.store.editingNoteId() === old.id;
+    this.store.links.leaveJoinedShareLink(old.id);
+    if (open) this.store.openNoteRequest.set(now.id);
+    return true;
+  }
+
+  /** Whether a shared collection still has this list: the list stays there until it is taken out */
+  private isHeldBy(collectionId: string | null, listRoom: string): boolean {
+    const link = this.linkFor(this.store.collections().find((c) => c.id === collectionId));
+    if (!link || (link.role === 'joined' && link.record.revoked)) return false;
+    return this.bases()[link.record.roomId]?.rooms.includes(listRoom) ?? false;
   }
 
   private syncOneQueued(roomId: string): Promise<void> {
@@ -549,6 +645,12 @@ export class CollectionLinksFeature {
     const lists: CollectionManifestEntry[] = [];
     const present = new Set<string>();
     const now = Date.now();
+    // Taken out earlier and here now: put back in here (newer than the removal), or this device just hasn't caught up
+    const addedAt = (room: string): number => {
+      const removedAt = remote.removed[room];
+      if (removedAt === undefined) return now;
+      return base && !base.rooms.includes(room) ? Math.max(now, removedAt + 1) : 1;
+    };
     // A list deleted moments ago may still be undone: it counts as present until the undo window is over
     const undoNote = this.store.deletedNoteUndo();
     // A list of this collection still pointing at an id the collection no longer has (it got its cloud id meanwhile)
@@ -565,12 +667,21 @@ export class CollectionLinksFeature {
     const inCollection = this.store.notes().filter((n) => n.collectionId === col.id);
     if (undoNote?.collectionId === col.id) inCollection.push(undoNote);
 
+    const unlinked = inCollection.some(
+      (n) => n.shareLinkRole !== 'joined' && this.isMine(n) && n.id !== undoNote?.id && !this.store.ownedShareLinks()[n.id]
+    );
+    // Another of your devices may just have made the link: two links would give everyone the list twice
+    if (unlinked && this.store.accessToken()) await this.store.links.syncShareLinkRecords().catch(() => {});
+
+    // Lists whose link was stopped: nobody can open them any more
+    const dead = new Set(this.deadRooms);
     const created: string[] = [];
     for (const note of inCollection) {
       if (note.shareLinkRole === 'joined') {
         const j = this.store.joinedShareLinks().find((l) => l.noteId === note.id);
         if (j) present.add(j.roomId);
-        if (j && !j.revoked) lists.push({ roomId: j.roomId, key: j.key, fileId: null, addedAt: now });
+        if (j?.revoked) dead.add(j.roomId);
+        if (j && !j.revoked) lists.push({ roomId: j.roomId, key: j.key, fileId: null, addedAt: addedAt(j.roomId) });
         continue;
       }
       // By id, or by cloud file (a list whose id changed since its link was made)
@@ -579,6 +690,11 @@ export class CollectionLinksFeature {
         (note.driveFileId
           ? Object.values(this.store.ownedShareLinks()).find((l) => l.driveFileId === note.driveFileId)
           : undefined);
+      if (!link && this.isMine(note) && linkOnItsWay(remote, note.driveFileId, now)) {
+        for (const e of remote.lists) if (e.fileId === note.driveFileId) present.add(e.roomId);
+        setTimeout(() => this.scheduleSync(), 3000);
+        continue;
+      }
       if (!link && this.isMine(note) && note.id !== undoNote?.id) {
         await this.store.links.createOrGetShareLink(note.id, { quiet: true });
         link = this.store.ownedShareLinks()[note.id];
@@ -586,7 +702,14 @@ export class CollectionLinksFeature {
       }
       if (link) {
         present.add(link.roomId);
-        lists.push({ roomId: link.roomId, key: link.key, fileId: note.driveFileId ?? link.driveFileId ?? null, addedAt: now });
+        const replaces = this.store.moves.replacedRoom(note.id);
+        lists.push({
+          roomId: link.roomId,
+          key: link.key,
+          fileId: note.driveFileId ?? link.driveFileId ?? null,
+          addedAt: addedAt(link.roomId),
+          ...(replaces && replaces !== link.roomId ? { replaces } : {}),
+        });
       }
     }
     if (created.length > 0) {
@@ -600,6 +723,7 @@ export class CollectionLinksFeature {
     for (const roomId of base?.rooms ?? []) {
       if (!present.has(roomId) && !(roomId in remote.removed)) removed[roomId] = now;
     }
+    for (const e of remote.lists) if (dead.has(e.roomId)) removed[e.roomId] = Math.max(now, e.addedAt);
     return {
       v: 1,
       color: col.color,
@@ -623,12 +747,20 @@ export class CollectionLinksFeature {
       await this.store.updateCollectionFromLink(col, title, color, isOwner ? col.ownerName : manifest.ownerName);
     }
 
+    const base = this.bases()[roomId];
     for (const entry of manifest.lists) {
+      if (entry.replaces) this.replacements.set(entry.replaces, entry.roomId);
       const notes = this.store.notes();
       const withRoom = notes.find((n) => n.shareLinkRoomId === entry.roomId);
       if (withRoom) {
-        // A list joined through this collection belongs in it (joined lists only live on this device)
-        if (withRoom.shareLinkRole === 'joined' && withRoom.collectionId !== col.id) {
+        // New in this collection and already here on its own: put it where everyone else sees it. Not one that was here
+        // before (just moved out on this device), nor one another shared collection still has: taking it from there
+        // would take it out for everyone in that one
+        if (withRoom.collectionId === col.id || base?.rooms.includes(entry.roomId)) continue;
+        if (withRoom.shareLinkRole !== 'joined') {
+          if (!withRoom.collectionId) await this.store.moveNoteToCollection(withRoom, col.id);
+        } else if (!this.isHeldBy(withRoom.collectionId, entry.roomId)) {
+          this.markDirect(entry.roomId);
           this.store.notes.update((prev) => prev.map((n) => (n.id === withRoom.id ? { ...n, collectionId: col.id } : n)));
         }
         continue;
@@ -637,24 +769,41 @@ export class CollectionLinksFeature {
       if (entry.fileId && notes.some((n) => n.driveFileId === entry.fileId)) continue;
       // Your own list whose link this device knows but whose list isn't loaded yet
       if (Object.values(this.store.ownedShareLinks()).some((l) => l.roomId === entry.roomId)) continue;
+      // You left this list on another device, before this one ever synced the collection. With a base, a list that
+      // isn't here was added (or moved here from another shared collection) since, whatever happened to it before
       const tomb = this.store.shareLinks.loadTombstones()[entry.roomId];
-      if (tomb !== undefined) continue; // you left this list yourself
-      await this.store.links.joinShareLink(entry.roomId, entry.key, { collectionId: col.id, quiet: true });
+      if (tomb !== undefined && !this.bases()[roomId]) continue;
+      const joined = await this.store.links.joinShareLink(entry.roomId, entry.key, { collectionId: col.id, quiet: true });
+      if (!joined && (await this.store.shareLinks.fetchSnapshot(entry.roomId, entry.key)).status === 'revoked') {
+        this.deadRooms.add(entry.roomId);
+        this.scheduleSync();
+      }
     }
 
     for (const removedRoom of Object.keys(manifest.removed)) {
       const note = this.store.notes().find((n) => n.shareLinkRoomId === removedRoom && n.collectionId === col.id);
       if (!note) continue;
       if (note.shareLinkRole === 'joined') {
+        const joined = this.store.joinedShareLinks().find((j) => j.noteId === note.id);
+        if (joined?.direct) {
+          // You also have the list through its own link: it stays, outside the collection
+          this.store.notes.update((prev) => prev.map((n) => (n.id === note.id ? { ...n, collectionId: null } : n)));
+          this.scheduleSync(); // it may be in another shared collection by now
+          continue;
+        }
+        if (this.store.editingNoteId() === note.id) {
+          this.leftWhileOpen = { roomId: removedRoom, title: note.title, collection: title };
+        }
         this.store.links.leaveJoinedShareLink(note.id);
       } else {
         // Your list was taken out of the shared collection by someone else: it stays yours, outside the collection
+        this.store.moves.notice.set({ message: this.store.i18n.t().takenOut(note.title, title) });
         await this.store.moveNoteToCollection(note, null);
         const rec = isOwner
           ? this.store.ownedCollectionLinks().find((r) => r.roomId === roomId)
           : this.store.joinedCollectionLinks().find((r) => r.roomId === roomId);
         if (rec?.createdLists.includes(removedRoom)) {
-          await this.store.links.revokeShareLink(note.id, { quiet: true });
+          if (!this.isPassedOn(removedRoom)) await this.store.links.revokeShareLink(note.id, { quiet: true });
           const createdLists = rec.createdLists.filter((r) => r !== removedRoom);
           if (isOwner) this.updateOwned(roomId, { createdLists });
           else this.updateJoined(roomId, { createdLists });
@@ -662,11 +811,20 @@ export class CollectionLinksFeature {
       }
     }
 
+    for (const note of this.store.notes().filter((n) => n.shareLinkRole === 'joined' && n.shareLinkRevoked)) this.dropReplaced(note);
+    this.store.moves.forgetReplaced(manifest.lists);
+
     const rooms = this.store
       .notes()
       .filter((n) => n.collectionId === col.id && n.shareLinkRoomId)
       .map((n) => n.shareLinkRoomId!)
       .filter((r) => !(r in manifest.removed));
+    // Yours, shared from another of your devices, and its link not known here yet: remember it, or taking it out here
+    // would go unnoticed
+    for (const n of this.store.notes().filter((n) => n.collectionId === col.id && !n.shareLinkRoomId && this.isMine(n))) {
+      for (const e of manifest.lists) if (e.fileId && e.fileId === n.driveFileId) rooms.push(e.roomId);
+    }
+    await this.stopLeftBehind(roomId, manifest);
     // A list deleted here whose undo window is still open stays in the base, so it is taken out for everyone once the
     // window is over (else nothing would remember it was here)
     const undoNote = this.store.deletedNoteUndo();
@@ -676,12 +834,38 @@ export class CollectionLinksFeature {
     this.store.remoteUpdateVersion.update((v) => v + 1);
   }
 
+  /**
+   * Your lists that just left this collection and are in no shared one now: a link they only had because of it stops.
+   * Usually the move did that already, but not if it was made on a device that didn't know the link yet.
+   */
+  private async stopLeftBehind(roomId: string, manifest: CollectionManifest): Promise<void> {
+    const rec = [...this.store.ownedCollectionLinks(), ...this.store.joinedCollectionLinks()].find((r) => r.roomId === roomId);
+    for (const room of rec?.createdLists ?? []) {
+      if (Date.now() - (manifest.removed[room] ?? 0) > JUST_LEFT_MS) continue;
+      const link = Object.values(this.store.ownedShareLinks()).find((l) => l.roomId === room && !l.direct);
+      const note = link && this.store.notes().find((n) => n.id === link.noteId);
+      if (!note || this.isShared(this.store.collections().find((c) => c.id === note.collectionId))) continue;
+      await this.store.links.revokeShareLink(note.id, { quiet: true });
+    }
+  }
+
+  /** The person has this list on their own too, not only through a collection (unless known to be otherwise) */
+  private markDirect(listRoom: string): void {
+    const links = this.store.joinedShareLinks();
+    if (links.find((j) => j.roomId === listRoom)?.direct !== undefined) return;
+    const next = links.map((j) => (j.roomId === listRoom ? { ...j, direct: true } : j));
+    this.store.joinedShareLinks.set(next);
+    this.store.shareLinks.saveJoinedLinks(next);
+    this.store.links.scheduleShareRecordsSync();
+  }
+
   private async handleRevoked(roomId: string, isOwner: boolean): Promise<void> {
+    const base = this.bases()[roomId];
     this.saveBase(roomId, null);
     if (isOwner) {
       // Stopped from another of your devices (or the link expired)
       const rec = this.store.ownedCollectionLinks().find((r) => r.roomId === roomId);
-      if (rec) await this.revokeCreatedLists(rec.createdLists);
+      if (rec) await this.revokeCreatedLists(rec, base);
       this.addTombstone(roomId);
       this.setOwned(this.store.ownedCollectionLinks().filter((r) => r.roomId !== roomId));
       this.scheduleRecordsSync();
@@ -690,7 +874,7 @@ export class CollectionLinksFeature {
     // The owner stopped sharing: your own lists in it stop being shared too; their lists become read-only copies
     const rec = this.store.joinedCollectionLinks().find((r) => r.roomId === roomId);
     if (!rec) return;
-    await this.revokeCreatedLists(rec.createdLists);
+    await this.revokeCreatedLists(rec, base);
     this.setJoined(this.store.joinedCollectionLinks().map((r) => (r.roomId === roomId ? { ...r, revoked: true, createdLists: [] } : r)));
   }
 

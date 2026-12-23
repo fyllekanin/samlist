@@ -41,14 +41,16 @@ class ShareLinkRecordsTest {
             assertEquals(
                 c["name"]!!.jsonPrimitive.content,
                 expected.normalized(),
-                ShareLinkRecords.merge(a, b, now).normalized()
+                ShareLinkRecords.merge(a, b, now)
+                    .let { if ("dropDuplicates" in c) ShareLinkRecords.dropDuplicateOwned(it, now).first else it }
+                    .normalized()
             )
         }
     }
 
     @Test
     fun snapshotMergeMatchesSharedCases() {
-        for (c in loadCases("share-merge.parity.cases.json")) {
+        for (c in loadCases("share-merge.parity.cases.json").filter { it["base"] is JsonObject }) {
             val merged = ShareSnapshotMerger.merge(
                 content(c["base"]!!.jsonObject),
                 content(c["local"]!!.jsonObject),

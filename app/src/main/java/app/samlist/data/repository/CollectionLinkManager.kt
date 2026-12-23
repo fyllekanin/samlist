@@ -17,8 +17,13 @@ import app.samlist.data.remote.ShareLinkClient
 import app.samlist.data.remote.SharePushResult
 import app.samlist.data.remote.ShareSnapshotPayload
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -59,6 +64,24 @@ class CollectionLinkManager internal constructor(
     private val recordsMutex = Mutex()
     private var syncJob: Job? = null
     private var recordsJob: Job? = null
+
+    /**
+     * Someone else took a list out of a shared collection. [mine]: it is yours, and stays with you. [nextNoteId]: where
+     * the same list is on this device now (another shared collection, its new link, on its own), null when it is gone.
+     */
+    data class TakenOut(val noteId: String, val title: String, val collection: String, val mine: Boolean, val nextNoteId: String?)
+
+    private val _takenOut = MutableSharedFlow<TakenOut>(extraBufferCapacity = 16)
+    val takenOut: SharedFlow<TakenOut> = _takenOut.asSharedFlow()
+
+    /** Lists dropped in this sync (room -> what to tell), until every collection is synced and it's clear where they went */
+    private val dropped = java.util.concurrent.ConcurrentLinkedQueue<Pair<String, TakenOut>>()
+
+    /** Listed in a shared collection, but their link was stopped: taken off the index at the next sync */
+    private val deadRooms: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Old link -> new link of lists that got a new one when they moved into a collection you have */
+    private val replacements = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     // ---- Lookup ------------------------------------------------------------------------------------------------
 
@@ -135,7 +158,7 @@ class CollectionLinkManager internal constructor(
             ?: store.owned.value.firstOrNull { it.collectionId == collectionId }
             ?: return
         client.deleteRoom(rec.roomId, rec.ownerToken)
-        revokeCreatedLists(rec.createdLists)
+        revokeCreatedLists(rec.createdLists, store.base(rec.roomId), col)
         store.addTombstone(rec.roomId)
         store.saveBase(rec.roomId, null)
         store.setOwned(store.owned.value.filter { it.roomId != rec.roomId })
@@ -146,11 +169,54 @@ class CollectionLinkManager internal constructor(
         repo.notifyChanged()
     }
 
-    private suspend fun revokeCreatedLists(rooms: List<String>) {
+    /**
+     * Stops the links of lists shared only because of this collection. Lists moved out since, whose owner chose to
+     * keep their link, are left alone (merged records may still name them).
+     */
+    private suspend fun revokeCreatedLists(rooms: List<String>, base: CollectionLinkBase?, col: CollectionEntity?) {
         val links = client.ownedLinks.value.values
         for (roomId in rooms) {
-            links.firstOrNull { it.roomId == roomId }?.let { runCatching { repo.revokeShareLink(it.noteId) } }
+            val link = links.firstOrNull { it.roomId == roomId && !it.direct } ?: continue // passed on by itself: stays
+            val inside = base == null || roomId in base.rooms ||
+                (col != null && noteDao.getNoteById(link.noteId)?.collectionId == col.id)
+            if (inside) runCatching { repo.revokeShareLink(link.noteId) }
         }
+    }
+
+    /** Whether people other than you have this collection */
+    fun isShared(col: CollectionEntity?): Boolean {
+        if (col == null) return false
+        return when (val link = linkFor(col)) {
+            is Link.Owner -> true
+            is Link.Joined -> !link.record.revoked
+            null -> col.shareDirection != ShareDirection.PERSONAL.name || col.sharedWithCsv.isNotBlank()
+        }
+    }
+
+    /** Whether it is shared by a link that still works */
+    fun hasLiveLink(col: CollectionEntity?): Boolean = linkFor(col) != null && isShared(col)
+
+    private fun createdLists(col: CollectionEntity?): List<String> = when (val link = linkFor(col)) {
+        is Link.Owner -> link.record.createdLists
+        is Link.Joined -> link.record.createdLists
+        null -> emptyList()
+    }
+
+    /** Whether a list has its link only because this collection is shared */
+    fun createdByCollection(col: CollectionEntity?, listRoom: String): Boolean =
+        listRoom in createdLists(col) && !isPassedOn(listRoom)
+
+    private fun isPassedOn(listRoom: String): Boolean = client.ownedLinks.value.values.any { it.roomId == listRoom && it.direct }
+
+    /** The list leaves the collection: its link (kept or stopped) is no longer the collection's to stop */
+    fun forgetCreated(col: CollectionEntity?, listRoom: String) {
+        if (listRoom !in createdLists(col)) return
+        when (val link = linkFor(col)) {
+            is Link.Owner -> store.updateOwned(link.roomId) { it.copy(createdLists = it.createdLists - listRoom) }
+            is Link.Joined -> store.updateJoined(link.roomId) { it.copy(createdLists = it.createdLists - listRoom) }
+            null -> return
+        }
+        scheduleRecordsSync()
     }
 
     // ---- Joining -----------------------------------------------------------------------------------------------
@@ -237,11 +303,12 @@ class CollectionLinkManager internal constructor(
             .filter { it.collectionId == col.id && !ShareLinkClient.isJoinedNoteId(it.id) }
             .mapNotNull { client.getOwnedLink(it.id)?.roomId }
         takeOutOfIndex(rec.roomId, rec.key, (ownRooms + rec.createdLists).distinct())
+        val base = store.base(rec.roomId)
         store.addTombstone(rec.roomId)
         store.saveBase(rec.roomId, null)
         store.setJoined(store.joined.value.filter { it.roomId != rec.roomId })
         scheduleRecordsSync()
-        revokeCreatedLists(rec.createdLists)
+        revokeCreatedLists(rec.createdLists, base, col)
         for (note in noteDao.getAllNotesSnapshot().filter { it.collectionId == col.id && ShareLinkClient.isJoinedNoteId(it.id) }) {
             repo.leaveJoinedShareLink(note.id)
         }
@@ -292,7 +359,59 @@ class CollectionLinkManager internal constructor(
     suspend fun syncAll() {
         val rooms = store.owned.value.map { it.roomId } + store.joined.value.filter { !it.revoked }.map { it.roomId }
         for (roomId in rooms) runCatching { syncOne(roomId) }
+        while (true) {
+            val (room, gone) = dropped.poll() ?: break
+            _takenOut.tryEmit(gone.copy(nextNoteId = noteWithRoom(replacements[room] ?: room)))
+        }
         annotateCollections()
+    }
+
+    /** The list on this device that has this (working) link */
+    private suspend fun noteWithRoom(listRoom: String): String? {
+        val id = client.joinedLinks.value.values.firstOrNull { it.roomId == listRoom && !it.revoked }?.noteId
+            ?: client.ownedLinks.value.values.firstOrNull { it.roomId == listRoom }?.noteId
+        return id?.takeIf { noteDao.getNoteById(it) != null }
+    }
+
+    private val revokeSyncLock = Any()
+    private var revokeSync: Deferred<Unit>? = null
+
+    /** One sync for links that stop together (a whole collection's), started after all of them stopped */
+    private fun syncForRevoke(): Deferred<Unit> = synchronized(revokeSyncLock) {
+        revokeSync ?: scope.async {
+            delay(150L)
+            synchronized(revokeSyncLock) { revokeSync = null }
+            runCatching { syncAll() }
+            Unit
+        }.also { revokeSync = it }
+    }
+
+    /**
+     * A joined list's link was stopped. If that came with a move (out of a shared collection, or into one you have, with
+     * a new link) the collections tell the story, and there is no "owner stopped sharing" to show. True when handled.
+     */
+    suspend fun explainsRevoke(noteId: String): Boolean {
+        if (!store.hasLinks) return false
+        syncForRevoke().await()
+        if (client.getJoinedLink(noteId) == null) return true
+        return dropReplaced(noteId)
+    }
+
+    /** Drops the copy behind a stopped link when the same list is here through its new link */
+    private suspend fun dropReplaced(noteId: String): Boolean {
+        val old = client.getJoinedLink(noteId) ?: return false
+        val next = replacements[old.roomId]?.let { noteWithRoom(it) } ?: return false
+        val title = noteDao.getNoteById(noteId)?.title.orEmpty()
+        repo.leaveJoinedShareLink(noteId)
+        _takenOut.tryEmit(TakenOut(noteId, title, "", mine = false, nextNoteId = next))
+        return true
+    }
+
+    /** Whether a shared collection still has this list: the list stays there until it is taken out */
+    private suspend fun isHeldBy(collectionId: String?, listRoom: String): Boolean {
+        val link = collectionId?.let { linkFor(it) } ?: return false
+        if (link is Link.Joined && link.record.revoked) return false
+        return listRoom in store.base(link.roomId)?.rooms.orEmpty()
     }
 
     /**
@@ -401,7 +520,15 @@ class CollectionLinkManager internal constructor(
         val now = System.currentTimeMillis()
         val lists = ArrayList<CollectionLinks.Entry>()
         val present = HashSet<String>()
+        // Taken out earlier and here now: put back in here (newer than the removal), or this device just hasn't caught up
+        fun addedAt(room: String): Long {
+            val removedAt = remote.removed[room] ?: return now
+            return if (base != null && room !in base.rooms) maxOf(now, removedAt + 1) else 1L
+        }
         val created = ArrayList<String>()
+        var linkOnItsWay = false
+        // Lists whose link was stopped: nobody can open them any more
+        val dead = deadRooms.toMutableSet()
         val all = noteDao.getAllNotesSnapshot()
 
         for (note in all.filter { it.collectionId == col.id }) {
@@ -414,10 +541,16 @@ class CollectionLinkManager internal constructor(
             if (ShareLinkClient.isJoinedNoteId(note.id)) {
                 val j = client.getJoinedLink(note.id) ?: continue
                 present.add(j.roomId)
-                if (!j.revoked) lists.add(CollectionLinks.Entry(j.roomId, j.key, null, now))
+                if (j.revoked) dead.add(j.roomId)
+                if (!j.revoked) lists.add(CollectionLinks.Entry(j.roomId, j.key, null, addedAt(j.roomId)))
                 continue
             }
             var link = ownedLink
+            if (link == null && isMine(note) && CollectionLinks.linkOnItsWay(remote, note.driveFileId, now)) {
+                linkOnItsWay = true
+                remote.lists.filter { it.fileId == note.driveFileId }.forEach { present.add(it.roomId) }
+                continue
+            }
             if (link == null && isMine(note)) {
                 repo.createOrGetShareLink(note.id)
                 link = client.getOwnedLink(note.id)
@@ -425,12 +558,25 @@ class CollectionLinkManager internal constructor(
             }
             if (link != null) {
                 present.add(link.roomId)
-                lists.add(CollectionLinks.Entry(link.roomId, link.key, note.driveFileId ?: link.driveFileId, now))
+                lists.add(
+                    CollectionLinks.Entry(
+                        roomId = link.roomId,
+                        key = link.key,
+                        fileId = note.driveFileId ?: link.driveFileId,
+                        addedAt = addedAt(link.roomId),
+                        replaces = client.replacedRoom(note.id)?.takeIf { it != link.roomId }
+                    )
+                )
             }
         }
         // Lists deleted here whose undo window is still open (no longer in the database)
         for (link in client.ownedLinks.value.values) {
             if (repo.isDeletePending(link.noteId) && link.roomId in base?.rooms.orEmpty()) present.add(link.roomId)
+        }
+        if (linkOnItsWay) scope.launch {
+            delay(3_000)
+            repo.syncShareLinkRecords()
+            scheduleSync()
         }
         if (created.isNotEmpty()) {
             if (isOwner) store.updateOwned(roomId) { it.copy(createdLists = (it.createdLists + created).distinct()) }
@@ -443,6 +589,7 @@ class CollectionLinkManager internal constructor(
         for (r in base?.rooms.orEmpty()) {
             if (r !in present && r !in remote.removed) removed[r] = now
         }
+        for (e in remote.lists) if (e.roomId in dead) removed[e.roomId] = maxOf(now, e.addedAt)
         return CollectionLinks.Manifest(
             color = col.colorKey,
             folderId = if (isOwner) col.driveFolderId else null,
@@ -478,25 +625,44 @@ class CollectionLinkManager internal constructor(
             }
         }
 
+        val base = store.base(roomId)
         for (entry in manifest.lists) {
+            entry.replaces?.let { replacements[it] = entry.roomId }
+            // New in this collection and already here on its own: put it where everyone else sees it. Not one that was
+            // here before (just moved out on this device), nor one another shared collection still has: taking it from
+            // there would take it out for everyone in that one
+            val isNew = entry.roomId !in base?.rooms.orEmpty()
             val notes = noteDao.getAllNotesSnapshot().filterNot { it.isDeletedLocally }
             val ownedHere = client.ownedLinks.value.values.firstOrNull { it.roomId == entry.roomId }
             val joinedHere = client.joinedLinks.value.values.firstOrNull { it.roomId == entry.roomId }
             if (joinedHere != null) {
-                // A list joined through this collection belongs in it (joined lists only live on this device)
                 val note = notes.firstOrNull { it.id == joinedHere.noteId }
-                if (note != null && note.collectionId != col.id) {
+                if (note != null && note.collectionId != col.id && isNew && !isHeldBy(note.collectionId, entry.roomId)) {
+                    repo.markDirect(note.id)
                     noteDao.upsert(note.copy(collectionId = col.id))
                     changed = true
                 }
                 if (note != null) continue
             }
             // Your own list (its link is known here, the list may not be loaded yet)
-            if (ownedHere != null) continue
+            if (ownedHere != null) {
+                val note = notes.firstOrNull { it.id == ownedHere.noteId }
+                if (note != null && note.collectionId == null && isNew && !repo.isDeletePending(note.id)) {
+                    repo.moveNoteToCollection(note.id, col.id)
+                    changed = true
+                }
+                continue
+            }
             // Already here as a file shared by email (same cloud file): nothing to join
             if (entry.fileId != null && notes.any { it.driveFileId == entry.fileId }) continue
-            if (entry.roomId in client.getTombstones()) continue // you left this list yourself
-            repo.joinShareRoom(entry.roomId, entry.key, collectionId = col.id)
+            // You left this list on another device, before this one ever synced the collection. With a base, a list that
+            // isn't here was added (or moved here from another shared collection) since, whatever happened before
+            if (base == null && entry.roomId in client.getTombstones()) continue
+            val joined = repo.joinShareRoom(entry.roomId, entry.key, collectionId = col.id)
+            if ((joined.exceptionOrNull() as? ShareJoinException)?.reason == ShareJoinException.Reason.GONE) {
+                deadRooms.add(entry.roomId)
+                scheduleSync()
+            }
             changed = true
         }
 
@@ -506,14 +672,23 @@ class CollectionLinkManager internal constructor(
             } ?: continue
             changed = true
             if (ShareLinkClient.isJoinedNoteId(note.id)) {
-                repo.leaveJoinedShareLink(note.id)
+                if (client.getJoinedLink(note.id)?.direct == true) {
+                    // You also have the list through its own link: it stays, outside the collection
+                    noteDao.upsert(note.copy(collectionId = null))
+                    _takenOut.tryEmit(TakenOut(note.id, note.title, title, mine = false, nextNoteId = note.id))
+                    scheduleSync() // it may be in another shared collection by now
+                } else {
+                    dropped.add(removedRoom to TakenOut(note.id, note.title, title, mine = false, nextNoteId = null))
+                    repo.leaveJoinedShareLink(note.id)
+                }
             } else {
                 // Your list was taken out of the shared collection by someone else: it stays yours, outside it
                 repo.moveNoteToCollection(note.id, null)
+                _takenOut.tryEmit(TakenOut(note.id, note.title, title, mine = true, nextNoteId = note.id))
                 val createdLists = if (isOwner) store.owned.value.firstOrNull { it.roomId == roomId }?.createdLists
                 else store.joined.value.firstOrNull { it.roomId == roomId }?.createdLists
                 if (createdLists?.contains(removedRoom) == true) {
-                    repo.revokeShareLink(note.id)
+                    if (!isPassedOn(removedRoom)) repo.revokeShareLink(note.id)
                     if (isOwner) store.updateOwned(roomId) { it.copy(createdLists = it.createdLists - removedRoom) }
                     else store.updateJoined(roomId) { it.copy(createdLists = it.createdLists - removedRoom) }
                     scheduleRecordsSync()
@@ -521,11 +696,22 @@ class CollectionLinkManager internal constructor(
             }
         }
 
+        for (link in client.joinedLinks.value.values.filter { it.revoked }) dropReplaced(link.noteId)
+        client.forgetReplacedRooms(manifest.lists.mapNotNull { it.replaces }.toSet())
+
         val rooms = noteDao.getAllNotesSnapshot()
             .filter { it.collectionId == col.id && !it.isDeletedLocally }
             .mapNotNull { repo.shareLinkRoomId(it.id) ?: client.getJoinedLink(it.id)?.roomId }
             .filter { it !in manifest.removed }
             .toMutableSet()
+        // Yours, shared from another of your devices, and its link not known here yet: remember it, or taking it out
+        // here would go unnoticed
+        for (note in noteDao.getAllNotesSnapshot()) {
+            if (note.collectionId != col.id || note.isDeletedLocally || note.driveFileId.isNullOrBlank()) continue
+            if (!isMine(note) || repo.shareLinkRoomId(note.id) != null) continue
+            manifest.lists.filter { it.fileId == note.driveFileId }.forEach { rooms.add(it.roomId) }
+        }
+        stopLeftBehind(roomId, manifest)
         // Lists deleted here whose undo window (or cloud delete) is still open stay in the base, so they are taken
         // out for everyone once it is over (else nothing would remember they were here)
         val listed = manifest.lists.map { it.roomId }.toSet()
@@ -540,11 +726,30 @@ class CollectionLinkManager internal constructor(
         if (changed) repo.notifyChanged()
     }
 
+    /**
+     * Your lists that just left this collection and are in no shared one now: a link they only had because of it stops.
+     * Usually the move did that already, but not if it was made on a device that didn't know the link yet.
+     */
+    private suspend fun stopLeftBehind(roomId: String, manifest: CollectionLinks.Manifest) {
+        val created = store.owned.value.firstOrNull { it.roomId == roomId }?.createdLists
+            ?: store.joined.value.firstOrNull { it.roomId == roomId }?.createdLists.orEmpty()
+        for (room in created) {
+            if (System.currentTimeMillis() - (manifest.removed[room] ?: 0L) > JUST_LEFT_MS) continue
+            val link = client.ownedLinks.value.values.firstOrNull { it.roomId == room && !it.direct } ?: continue
+            val note = noteDao.getNoteById(link.noteId)?.takeIf { !it.isDeletedLocally } ?: continue
+            if (note.collectionId != null && isShared(collectionDao.getById(note.collectionId))) continue
+            runCatching { repo.revokeShareLink(note.id) }
+        }
+    }
+
     private suspend fun handleRevoked(roomId: String, isOwner: Boolean) {
+        val base = store.base(roomId)
         store.saveBase(roomId, null)
         if (isOwner) {
             // Stopped from another of your devices (or the link expired)
-            store.owned.value.firstOrNull { it.roomId == roomId }?.let { revokeCreatedLists(it.createdLists) }
+            store.owned.value.firstOrNull { it.roomId == roomId }?.let {
+                revokeCreatedLists(it.createdLists, base, collectionFor(it.collectionId, it.folderId))
+            }
             store.addTombstone(roomId)
             store.setOwned(store.owned.value.filter { it.roomId != roomId })
             scheduleRecordsSync()
@@ -553,7 +758,7 @@ class CollectionLinkManager internal constructor(
         }
         // The owner stopped sharing: your own lists in it stop being shared too; their lists become read-only copies
         val rec = store.joined.value.firstOrNull { it.roomId == roomId } ?: return
-        revokeCreatedLists(rec.createdLists)
+        revokeCreatedLists(rec.createdLists, base, collectionFor(rec.collectionId, rec.folderId))
         store.setJoined(store.joined.value.map { if (it.roomId == roomId) it.copy(revoked = true, createdLists = emptyList()) else it })
         repo.notifyChanged()
     }
@@ -592,3 +797,5 @@ class CollectionLinkManager internal constructor(
         const val JOINED_COLLECTION_ID_PREFIX = "clink_"
     }
 }
+
+private const val JUST_LEFT_MS = 10L * 60 * 1000

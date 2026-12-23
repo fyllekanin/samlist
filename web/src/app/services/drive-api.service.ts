@@ -50,6 +50,14 @@ export class DriveConflictError extends Error {
   }
 }
 
+/** Worth trying again later (server trouble, too many requests), as opposed to a refusal */
+export function isTemporaryCloudError(err: unknown): boolean {
+  if (err instanceof TypeError) return true; // fetch: no connection
+  const msg = err instanceof Error ? err.message : '';
+  const status = Number(msg.match(/HTTP (\d+)/)?.[1] ?? 0);
+  return status === 408 || status === 429 || status >= 500 || (status === 403 && /rate ?limit|usageLimits/i.test(msg));
+}
+
 export interface TokenResponse {
   accessToken: string;
   expiresIn: number;
@@ -436,43 +444,21 @@ export class DriveApiService {
     note: Note,
     parentFolderId?: string | null,
     forceOverwrite = false
-  ): Promise<{ id: string; md5Checksum: string | null }> {
-    if (note.driveFileId) {
-      if (!forceOverwrite && note.driveMd5Checksum) {
-        try {
-          const checkRes = await this.driveFetch(
-            token,
-            `${DRIVE_BASE}/files/${note.driveFileId}?fields=md5Checksum,trashed`
-          );
-          const remoteMeta = (await checkRes.json()) as { md5Checksum?: string; trashed?: boolean };
-          if (
-            !remoteMeta.trashed &&
-            remoteMeta.md5Checksum &&
-            remoteMeta.md5Checksum !== note.driveMd5Checksum
-          ) {
-            const contentRes = await this.driveFetch(token, `${DRIVE_BASE}/files/${note.driveFileId}?alt=media`);
-            const remoteMd = await contentRes.text();
-            if (remoteMd.trim() !== note.rawMarkdown.trim()) {
-              throw new DriveConflictError(remoteMd, remoteMeta.md5Checksum);
-            }
-          }
-        } catch (err) {
-          if (err instanceof DriveConflictError || err instanceof DriveAuthExpiredError) throw err;
-          // Ignore transient metadata check error and fall through to save
-        }
-      }
+  ): Promise<{ id: string; md5Checksum: string | null; savedAt?: number }> {
+    if (note.driveFileId && !(await this.isGoneOrConflicting(token, note, note.driveFileId, forceOverwrite))) {
       const mp = this.buildMultipart({ name: this.toFilename(note.title), mimeType: 'text/markdown' }, note.rawMarkdown);
       const patchRes = await this.driveFetch(
         token,
-        `${DRIVE_UPLOAD}/files/${note.driveFileId}?uploadType=multipart&fields=id,md5Checksum`,
+        `${DRIVE_UPLOAD}/files/${note.driveFileId}?uploadType=multipart&fields=id,md5Checksum,modifiedTime`,
         {
           method: 'PATCH',
           headers: { 'Content-Type': mp.contentType },
           body: mp.body,
         }
       );
-      const patched = (await patchRes.json()) as { id?: string; md5Checksum?: string };
-      return { id: patched.id || note.driveFileId, md5Checksum: patched.md5Checksum ?? null };
+      const patched = (await patchRes.json()) as { id?: string; md5Checksum?: string; modifiedTime?: string };
+      const savedAt = patched.modifiedTime ? Date.parse(patched.modifiedTime) : undefined;
+      return { id: patched.id || note.driveFileId, md5Checksum: patched.md5Checksum ?? null, savedAt };
     }
 
     const properties: Record<string, string> = {
@@ -497,6 +483,27 @@ export class DriveApiService {
     });
     const created = (await res.json()) as { id: string; md5Checksum?: string };
     return { id: created.id, md5Checksum: created.md5Checksum ?? null };
+  }
+
+  /**
+   * Before saving over a file: true when it was deleted meanwhile (saving into the trash would lose the edit, so the
+   * list is saved as a new file). Throws DriveConflictError when someone else changed it.
+   */
+  private async isGoneOrConflicting(token: string, note: Note, fileId: string, forceOverwrite: boolean): Promise<boolean> {
+    try {
+      const checkRes = await this.driveFetch(token, `${DRIVE_BASE}/files/${fileId}?fields=md5Checksum,trashed`);
+      const remote = (await checkRes.json()) as { md5Checksum?: string; trashed?: boolean };
+      if (remote.trashed) return true;
+      if (!forceOverwrite && note.driveMd5Checksum && remote.md5Checksum && remote.md5Checksum !== note.driveMd5Checksum) {
+        const contentRes = await this.driveFetch(token, `${DRIVE_BASE}/files/${fileId}?alt=media`);
+        const remoteMd = await contentRes.text();
+        if (remoteMd.trim() !== note.rawMarkdown.trim()) throw new DriveConflictError(remoteMd, remote.md5Checksum);
+      }
+      return false;
+    } catch (err) {
+      if (err instanceof Error && err.message.includes('HTTP 404')) return true;
+      throw err; // unknown state: the edit stays queued rather than overwriting something unseen
+    }
   }
 
   async saveCollection(token: string, collection: NoteCollection): Promise<string> {
@@ -570,7 +577,8 @@ export class DriveApiService {
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('HTTP 403') || msg.includes('HTTP 404')) return;
+      // Already gone, or not ours to delete; but Google also says 403 for "too many requests", which is worth a retry
+      if (msg.includes('HTTP 404') || (msg.includes('HTTP 403') && !isTemporaryCloudError(err))) return;
       throw err;
     }
   }
@@ -595,14 +603,10 @@ export class DriveApiService {
     const rootFolderId = await this.getOrCreateSamlistRootFolder(token);
     const addParent = targetFolderId || rootFolderId;
 
-    let currentParents: string[] = [];
-    try {
-      const metaRes = await this.driveFetch(token, `${DRIVE_BASE}/files/${driveFileId}?fields=parents`);
-      const meta = (await metaRes.json()) as { parents?: string[] };
-      currentParents = meta.parents ?? [];
-    } catch {
-      if (previousFolderId) currentParents = [previousFolderId];
-    }
+    // Must be known: Drive refuses a second parent, so the move has to name the one it leaves
+    const metaRes = await this.driveFetch(token, `${DRIVE_BASE}/files/${driveFileId}?fields=parents`);
+    const meta = (await metaRes.json()) as { parents?: string[] };
+    const currentParents = meta.parents ?? (previousFolderId ? [previousFolderId] : []);
 
     const toRemove = currentParents.filter((p) => p !== addParent);
     const params = new URLSearchParams({ fields: 'id,parents' });
@@ -697,7 +701,7 @@ export class DriveApiService {
     }
     if (!res.ok) {
       const txt = await res.text().catch(() => '');
-      throw new Error(`Google Drive HTTP ${res.status}: ${txt.slice(0, 180)}`);
+      throw new Error(`Google Drive HTTP ${res.status}: ${txt.slice(0, 500)}`);
     }
     return res;
   }
@@ -732,8 +736,7 @@ export class DriveApiService {
   }
 
   private toFilename(title: string): string {
-    const clean = title.trim().replace(/[/\\:*?"<>|]/g, '-') || 'Untitled Note';
-    return clean.toLowerCase().endsWith('.md') ? clean : `${clean}.md`;
+    return `${title.trim() || 'Untitled Note'}.md`; // Drive allows any character in a name
   }
 
   private buildMultipart(metadata: Record<string, unknown>, markdown: string): { body: string; contentType: string } {

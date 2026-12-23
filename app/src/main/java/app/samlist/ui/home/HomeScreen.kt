@@ -140,6 +140,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samlist.R
+import app.samlist.ui.common.activeCloudName
 import app.samlist.ui.common.shareJoinErrorMessage
 import app.samlist.SharedIncomingText
 import app.samlist.data.location.NearbyStoreFinder
@@ -155,6 +156,9 @@ import app.samlist.data.model.SyncStatus
 import app.samlist.data.repository.NoteRepository
 import app.samlist.data.update.AppUpdateChecker
 import app.samlist.data.update.AppUpdateInfo
+import app.samlist.data.repository.CollectionLinkManager
+import app.samlist.ui.common.DeleteCollectionDialog
+import app.samlist.ui.common.LeaveCollectionDialog
 import app.samlist.ui.common.AppLanguage
 import app.samlist.ui.common.AppThemeMode
 import app.samlist.ui.common.ThemePreferences
@@ -196,6 +200,8 @@ fun HomeScreen(
 
     var showCreateSheet by remember { mutableStateOf(false) }
     var showCreateCollectionDialog by remember { mutableStateOf(false) }
+    var deleteSharedCollection by remember { mutableStateOf<NoteCollection?>(null) }
+    var leaveCollection by remember { mutableStateOf<NoteCollection?>(null) }
     var showDriveSheet by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(openCloudSheetRequested) {
         if (openCloudSheetRequested) {
@@ -293,7 +299,7 @@ fun HomeScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Sync,
-                                contentDescription = stringResource(R.string.action_sync_drive)
+                                contentDescription = stringResource(R.string.action_sync_drive, activeCloudName())
                             )
                         }
                     }
@@ -677,16 +683,23 @@ fun HomeScreen(
                                         },
                                         onDelete = {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            viewModel.deleteCollection(entry.collection.id) { deletedCol ->
-                                                scope.launch {
-                                                    snackbarHostState.currentSnackbarData?.dismiss()
-                                                    val result = snackbarHostState.showSnackbar(
-                                                        message = context.getString(R.string.snackbar_collection_deleted),
-                                                        actionLabel = context.getString(R.string.action_undo),
-                                                        duration = SnackbarDuration.Long
-                                                    )
-                                                    if (result == SnackbarResult.ActionPerformed) {
-                                                        viewModel.restoreCollection(deletedCol)
+                                            scope.launch {
+                                                // Others are in it, and undo can't bring the sharing back: ask first
+                                                when (viewModel.collectionLink(entry.collection.id)) {
+                                                    is CollectionLinkManager.Link.Owner -> deleteSharedCollection = entry.collection
+                                                    is CollectionLinkManager.Link.Joined -> leaveCollection = entry.collection
+                                                    null -> viewModel.deleteCollection(entry.collection.id) { deletedCol ->
+                                                        scope.launch {
+                                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                                            val result = snackbarHostState.showSnackbar(
+                                                                message = context.getString(R.string.snackbar_collection_deleted),
+                                                                actionLabel = context.getString(R.string.action_undo),
+                                                                duration = SnackbarDuration.Long
+                                                            )
+                                                            if (result == SnackbarResult.ActionPerformed) {
+                                                                viewModel.restoreCollection(deletedCol)
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -880,6 +893,28 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    deleteSharedCollection?.let { collection ->
+        DeleteCollectionDialog(
+            shared = true,
+            onConfirm = {
+                deleteSharedCollection = null
+                viewModel.deleteCollection(collection.id)
+            },
+            onDismiss = { deleteSharedCollection = null }
+        )
+    }
+
+    leaveCollection?.let { collection ->
+        LeaveCollectionDialog(
+            title = collection.title,
+            onConfirm = {
+                leaveCollection = null
+                viewModel.leaveCollection(collection.id)
+            },
+            onDismiss = { leaveCollection = null }
+        )
     }
 
     if (showCreateCollectionDialog) {
@@ -1686,7 +1721,7 @@ private fun DriveSyncBottomSheet(
                         AlertDialog(
                             onDismissRequest = { confirmDisconnect = false },
                             title = { Text(stringResource(R.string.action_disconnect)) },
-                            text = { Text(stringResource(R.string.confirm_disconnect_drive_body)) },
+                            text = { Text(stringResource(R.string.confirm_disconnect_drive_body, activeCloudName())) },
                             confirmButton = {
                                 TextButton(
                                     onClick = {

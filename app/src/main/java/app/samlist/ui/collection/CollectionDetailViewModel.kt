@@ -7,6 +7,7 @@ import app.samlist.data.model.Note
 import app.samlist.data.model.NoteCollection
 import app.samlist.data.model.NoteColor
 import app.samlist.data.model.NoteType
+import app.samlist.data.repository.MoveQuestion
 import app.samlist.data.repository.NoteRepository
 import app.samlist.data.repository.CollectionLinkManager
 import app.samlist.ui.editor.ShareFeedback
@@ -72,6 +73,41 @@ class CollectionDetailViewModel(
                 collectionId = collectionId
             )
             onCreated(note.id)
+        }
+    }
+
+    /** Lists that can be put into this collection, and the titles of the collections they are in */
+    val otherLists: StateFlow<Pair<List<Note>, Map<String, String>>> = combine(
+        repository.observeAllNotes(),
+        repository.observeAllCollections()
+    ) { notes, collections ->
+        notes.filter { it.canEdit && !it.isArchived && it.collectionId != collectionId && repository.canMove(it.id) } to collections.associate { it.id to it.title }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList<Note>() to emptyMap())
+
+    /** A move that changes who can see the lists, waiting for the person's OK */
+    private val _moveQuestion = MutableStateFlow<MoveQuestion?>(null)
+    val moveQuestion: StateFlow<MoveQuestion?> = _moveQuestion
+
+    fun addLists(noteIds: List<String>, onMoved: () -> Unit) {
+        viewModelScope.launch {
+            val question = repository.moveQuestion(noteIds, collectionId)
+            if (question.noteIds.isEmpty()) return@launch
+            if (question.plan.confirm) {
+                _moveQuestion.value = question
+            } else {
+                repository.moveNotes(question.noteIds, collectionId, stopLinks = false)
+                onMoved()
+            }
+        }
+    }
+
+    fun answerMove(stopLinks: Boolean?, onMoved: () -> Unit = {}) {
+        val question = _moveQuestion.value ?: return
+        _moveQuestion.value = null
+        if (stopLinks == null) return
+        viewModelScope.launch {
+            repository.moveNotes(question.noteIds, question.targetId, stopLinks)
+            onMoved()
         }
     }
 

@@ -49,6 +49,8 @@ export interface Note {
   sharedWith: string[];
   driveFileId: string | null;
   driveMd5Checksum?: string | null;
+  /** When this device last saved the cloud file (the cloud's clock), while that is still the version it knows */
+  savedHereAt?: number;
   conflictRemoteMarkdown?: string | null;
   shareLinkRoomId?: string | null;
   shareLinkRole?: 'owner' | 'joined' | null;

@@ -21,6 +21,7 @@ interface DbxEntry {
   path_display?: string;
   server_modified?: string;
   content_hash?: string;
+  rev?: string;
   sharing_info?: {
     read_only?: boolean;
     parent_shared_folder_id?: string;
@@ -32,6 +33,12 @@ interface DbxEntry {
  * Dropbox API v2 cloud storage client matching Samlist's DriveApiService contract.
  * Stores notes as plain `.md` files inside `/Samlist` (and Collections as subfolders inside `/Samlist`).
  */
+class DropboxHttpError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
 @Injectable({ providedIn: 'root' })
 export class DropboxApiService {
   private pathById = new Map<string, string>();
@@ -188,15 +195,12 @@ export class DropboxApiService {
     note: Note,
     parentFolderId?: string | null,
     forceOverwrite = false
-  ): Promise<{ id: string; md5Checksum: string | null }> {
+  ): Promise<{ id: string; md5Checksum: string | null; savedAt?: number }> {
     await this.ensureRootFolder(token);
     const fileName = `${titleToFileName(note.title || 'Untitled Note')}.md`;
 
     if (note.driveFileId) {
-      const [existingMeta, parentPath] = await Promise.all([
-        this.getMetadata(token, note.driveFileId),
-        parentFolderId === undefined ? undefined : this.folderPath(token, parentFolderId),
-      ]);
+      const existingMeta = await this.getMetadata(token, note.driveFileId);
       if (existingMeta?.path_display && existingMeta['.tag'] === 'file') {
         if (
           !forceOverwrite &&
@@ -211,21 +215,33 @@ export class DropboxApiService {
         }
         const currentPath = existingMeta.path_display;
         const currentDir = currentPath.slice(0, currentPath.lastIndexOf('/'));
-        const desiredPath = `${parentPath ?? currentDir}/${fileName}`;
-        let targetPath = currentPath;
+        const desiredPath = `${currentDir}/${fileName}`;
         // "Name (1).md" is what Dropbox called a second list named "Name": leave it while "Name.md" is taken
         const isNumbered = currentPath.replace(/ \(\d+\)\.md$/i, '.md').toLowerCase() === desiredPath.toLowerCase();
-        const moved = await this.renamePath(token, currentPath, desiredPath, !isNumbered);
-        if (moved?.path_display) targetPath = moved.path_display;
-        const uploaded = await this.uploadFile(token, targetPath, note.rawMarkdown);
-        if (uploaded.path_display) this.pathById.set(uploaded.id, uploaded.path_display);
-        return { id: uploaded.id, md5Checksum: uploaded.content_hash ?? null };
+        const renamed = await this.renamePath(token, currentPath, desiredPath, !isNumbered);
+        // By id, not path: the list may have been moved meanwhile (here or on another device), and writing to the old
+        // path would leave a second file there. And only over the version checked above: another device can save at the
+        // same moment, and its edits must not be replaced unseen
+        const rev = forceOverwrite ? undefined : (renamed?.rev ?? existingMeta.rev);
+        const mode = rev ? { '.tag': 'update', update: rev } : 'overwrite';
+        const uploaded = await this.uploadFile(token, existingMeta.id, note.rawMarkdown, mode).catch((err: unknown) => {
+          if (!(err instanceof DropboxHttpError) || err.status !== 409) throw err;
+          if (err.message.includes('not_found')) return null; // deleted just now: save it as new
+          if (err.message.includes('conflict')) return 'changed' as const;
+          throw err;
+        });
+        if (uploaded === 'changed') return this.saveNote(token, note, parentFolderId, forceOverwrite); // compare again
+        if (uploaded) {
+          if (uploaded.path_display) this.pathById.set(uploaded.id, uploaded.path_display);
+          const savedAt = uploaded.server_modified ? Date.parse(uploaded.server_modified) : undefined;
+          return { id: uploaded.id, md5Checksum: uploaded.content_hash ?? null, savedAt };
+        }
       }
     }
 
     // A new list never replaces a file that already has its name: Dropbox then picks "Name (1).md"
     const newPath = `${await this.folderPath(token, parentFolderId)}/${fileName}`;
-    const uploaded = await this.uploadFile(token, newPath, note.rawMarkdown, true);
+    const uploaded = await this.uploadFile(token, newPath, note.rawMarkdown, 'add');
     if (uploaded.path_display) this.pathById.set(uploaded.id, uploaded.path_display);
     return { id: uploaded.id, md5Checksum: uploaded.content_hash ?? null };
   }
@@ -434,16 +450,24 @@ export class DropboxApiService {
     return res.text();
   }
 
-  private async uploadFile(token: string, path: string, content: string, isNew = false): Promise<DbxEntry> {
+  private async uploadFile(
+    token: string,
+    path: string,
+    content: string,
+    mode: 'add' | 'overwrite' | { '.tag': string; update: string } = 'overwrite'
+  ): Promise<DbxEntry> {
     const res = await this.dbxFetch(token, `${DBX_CONTENT}/files/upload`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/octet-stream',
-        'Dropbox-API-Arg': apiArg({ path, mode: isNew ? 'add' : 'overwrite', autorename: isNew, mute: false }),
+        'Dropbox-API-Arg': apiArg({ path, mode, autorename: mode === 'add', mute: false }),
       },
       body: content,
     });
-    if (!res.ok) throw new Error(`Dropbox upload failed (HTTP ${res.status})`);
+    if (!res.ok) {
+      const reason = (await res.text().catch(() => '')).slice(0, 200);
+      throw new DropboxHttpError(res.status, `Dropbox upload failed (HTTP ${res.status}) ${reason}`);
+    }
     return (await res.json()) as DbxEntry;
   }
 

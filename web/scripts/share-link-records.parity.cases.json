@@ -193,5 +193,297 @@
       "joined": [],
       "removed": {}
     }
+  },
+  {
+    "name": "whether a list was opened through its own link is kept, also when the newer record doesn't say",
+    "now": 1000,
+    "a": {
+      "v": 1,
+      "owned": [],
+      "joined": [
+        {
+          "roomId": "R1",
+          "key": "k1",
+          "revoked": false,
+          "changedAt": 100,
+          "direct": true
+        },
+        {
+          "roomId": "R2",
+          "key": "k2",
+          "revoked": false,
+          "changedAt": 100
+        }
+      ],
+      "removed": {}
+    },
+    "b": {
+      "v": 1,
+      "owned": [],
+      "joined": [
+        {
+          "roomId": "R1",
+          "key": "k1",
+          "revoked": true,
+          "changedAt": 200
+        },
+        {
+          "roomId": "R2",
+          "key": "k2",
+          "revoked": false,
+          "changedAt": 100,
+          "direct": false
+        }
+      ],
+      "removed": {}
+    },
+    "expected": {
+      "v": 1,
+      "owned": [],
+      "joined": [
+        {
+          "roomId": "R1",
+          "key": "k1",
+          "revoked": true,
+          "changedAt": 200,
+          "direct": true
+        },
+        {
+          "roomId": "R2",
+          "key": "k2",
+          "revoked": false,
+          "changedAt": 100,
+          "direct": false
+        }
+      ],
+      "removed": {}
+    }
+  },
+  {
+    "name": "two devices made a link for the same list: only the newest stays",
+    "now": 1000,
+    "dropDuplicates": true,
+    "a": {
+      "v": 1,
+      "owned": [
+        {
+          "roomId": "A",
+          "key": "kA",
+          "ownerToken": "tA",
+          "driveFileId": "f1",
+          "noteId": "nA",
+          "changedAt": 100
+        },
+        {
+          "roomId": "C",
+          "key": "kC",
+          "ownerToken": "tC",
+          "driveFileId": "f2",
+          "noteId": "nC",
+          "changedAt": 50
+        }
+      ],
+      "joined": [],
+      "removed": {}
+    },
+    "b": {
+      "v": 1,
+      "owned": [
+        {
+          "roomId": "B",
+          "key": "kB",
+          "ownerToken": "tB",
+          "driveFileId": "f1",
+          "noteId": "nB",
+          "changedAt": 200
+        }
+      ],
+      "joined": [],
+      "removed": {}
+    },
+    "expected": {
+      "v": 1,
+      "owned": [
+        {
+          "roomId": "B",
+          "key": "kB",
+          "ownerToken": "tB",
+          "driveFileId": "f1",
+          "noteId": "nB",
+          "changedAt": 200
+        },
+        {
+          "roomId": "C",
+          "key": "kC",
+          "ownerToken": "tC",
+          "driveFileId": "f2",
+          "noteId": "nC",
+          "changedAt": 50
+        }
+      ],
+      "joined": [],
+      "removed": {
+        "A": 1000
+      }
+    }
+  },
+  {
+    "name": "two links made in the same instant: every device picks the same one, lists not in a cloud yet are left alone",
+    "now": 1000,
+    "dropDuplicates": true,
+    "a": {
+      "v": 1,
+      "owned": [
+        {
+          "roomId": "B",
+          "key": "kB",
+          "ownerToken": "tB",
+          "driveFileId": "f1",
+          "noteId": "nB",
+          "changedAt": 100
+        },
+        {
+          "roomId": "D",
+          "key": "kD",
+          "ownerToken": "tD",
+          "driveFileId": null,
+          "noteId": "nD",
+          "changedAt": 1
+        }
+      ],
+      "joined": [],
+      "removed": {}
+    },
+    "b": {
+      "v": 1,
+      "owned": [
+        {
+          "roomId": "A",
+          "key": "kA",
+          "ownerToken": "tA",
+          "driveFileId": "f1",
+          "noteId": "nA",
+          "changedAt": 100
+        },
+        {
+          "roomId": "E",
+          "key": "kE",
+          "ownerToken": "tE",
+          "driveFileId": null,
+          "noteId": "nE",
+          "changedAt": 1
+        }
+      ],
+      "joined": [],
+      "removed": {}
+    },
+    "expected": {
+      "v": 1,
+      "owned": [
+        {
+          "roomId": "B",
+          "key": "kB",
+          "ownerToken": "tB",
+          "driveFileId": "f1",
+          "noteId": "nB",
+          "changedAt": 100
+        },
+        {
+          "roomId": "D",
+          "key": "kD",
+          "ownerToken": "tD",
+          "driveFileId": null,
+          "noteId": "nD",
+          "changedAt": 1
+        },
+        {
+          "roomId": "E",
+          "key": "kE",
+          "ownerToken": "tE",
+          "driveFileId": null,
+          "noteId": "nE",
+          "changedAt": 1
+        }
+      ],
+      "joined": [],
+      "removed": {
+        "A": 1000
+      }
+    }
+  },
+  {
+    "name": "own link passed on: known on one device, newer record from an old app version doesn't have it",
+    "now": 1000,
+    "a": {
+      "v": 1,
+      "owned": [
+        {
+          "roomId": "A",
+          "key": "kA",
+          "ownerToken": "tA",
+          "driveFileId": "fA",
+          "noteId": "nA",
+          "changedAt": 10,
+          "direct": true
+        },
+        {
+          "roomId": "B",
+          "key": "kB",
+          "ownerToken": "tB",
+          "driveFileId": "fB",
+          "noteId": "nB",
+          "changedAt": 5
+        }
+      ],
+      "joined": [],
+      "removed": {}
+    },
+    "b": {
+      "v": 1,
+      "owned": [
+        {
+          "roomId": "A",
+          "key": "kA",
+          "ownerToken": "tA",
+          "driveFileId": "fA",
+          "noteId": "nA",
+          "changedAt": 20
+        },
+        {
+          "roomId": "B",
+          "key": "kB",
+          "ownerToken": "tB",
+          "driveFileId": "fB",
+          "noteId": "nB",
+          "changedAt": 5
+        }
+      ],
+      "joined": [],
+      "removed": {}
+    },
+    "expected": {
+      "v": 1,
+      "owned": [
+        {
+          "roomId": "A",
+          "key": "kA",
+          "ownerToken": "tA",
+          "driveFileId": "fA",
+          "noteId": "nA",
+          "changedAt": 20,
+          "direct": true
+        },
+        {
+          "roomId": "B",
+          "key": "kB",
+          "ownerToken": "tB",
+          "driveFileId": "fB",
+          "noteId": "nB",
+          "changedAt": 5
+        }
+      ],
+      "joined": [],
+      "removed": {}
+    }
   }
 ]

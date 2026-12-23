@@ -15,6 +15,7 @@ import {
   NoteType,
 } from '../../models/samlist.models';
 import { GlobalBannersComponent } from '../../components/global-banners/global-banners.component';
+import { MoveListsModalComponent } from '../../components/move-lists-modal/move-lists-modal.component';
 import { LandingComponent } from '../../components/landing/landing.component';
 import { WorkspaceTopbarComponent } from '../../components/workspace-topbar/workspace-topbar.component';
 import { CloudConnectModalComponent } from '../../components/cloud-connect-modal/cloud-connect-modal.component';
@@ -56,7 +57,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
 @Component({
   selector: 'sl-workspace-page',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, RouterLink, CloudConnectModalComponent, WorkspaceTopbarComponent, GlobalBannersComponent, LandingComponent],
+  imports: [FormsModule, NgTemplateOutlet, RouterLink, CloudConnectModalComponent, WorkspaceTopbarComponent, GlobalBannersComponent, LandingComponent, MoveListsModalComponent],
   templateUrl: './workspace-page.component.html',
   styleUrl: './workspace-page.component.css',
 })
@@ -524,10 +525,19 @@ export class WorkspacePageComponent {
     return this.i18n.t().emptyAll;
   }
 
+  /** Collections a list can be moved to (and the one it is in) */
+  moveTargets(note: Note): NoteCollection[] {
+    return this.store
+      .collections()
+      .filter((c) => c.id === note.collectionId || (c.canEdit !== false && !this.collectionLinkStopped(c) && this.store.moves.canMove(note)));
+  }
+
   @HostListener('window:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
     if (event.defaultPrevented || !this.store.showWorkspace()) return;
-    const hasShareModal = Boolean(this.store.sharingNoteId() || this.store.sharingCollectionId());
+    const hasShareModal = Boolean(
+      this.store.sharingNoteId() || this.store.sharingCollectionId() || this.store.moves.pickingFor() || this.store.moves.pending()
+    );
     if (hasShareModal) return;
 
     if (event.key === 'Escape') {
@@ -597,6 +607,26 @@ export class WorkspacePageComponent {
     untracked(() => {
       this.store.joinedNotice.set(null);
       this.showToast(this.i18n.t().joinedSharedList(title));
+    });
+  });
+  private readonly movedEffect = effect(() => {
+    const notice = this.store.moves.notice();
+    if (!notice) return;
+    untracked(() => {
+      this.store.moves.notice.set(null);
+      const undo = notice.undo;
+      this.showToast(
+        notice.message,
+        undo
+          ? {
+              actionLabel: this.i18n.t().undo,
+              onAction: () => {
+                this.dismissToast();
+                undo();
+              },
+            }
+          : {}
+      );
     });
   });
   private readonly collectionJoinedEffect = effect(() => {

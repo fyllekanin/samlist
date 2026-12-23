@@ -9,7 +9,7 @@
     <string name="action_search">Suchen</string>
     <string name="action_close_search">Suche schließen</string>
     <string name="search_placeholder">Notizen, Einträge, Personen suchen…</string>
-    <string name="action_sync_drive">Mit Google Drive synchronisieren</string>
+    <string name="action_sync_drive">Mit %1$s synchronisieren</string>
     <string name="action_language">Sprache</string>
 
     <!-- Drive Status & Sync Sheet -->
@@ -120,14 +120,14 @@
 
     <!-- Conflicts & Manual Edit Banners -->
     <string name="conflict_banner_title">Sync-Konflikt erkannt</string>
-    <string name="conflict_banner_body">Diese Notiz wurde sowohl auf diesem Gerät als auch in Google Drive bearbeitet. Keine Änderung ging verloren.</string>
+    <string name="conflict_banner_body">Diese Notiz wurde sowohl auf diesem Gerät als auch in %1$s bearbeitet. Keine Änderung ging verloren.</string>
     <string name="action_merge_both">Beide zusammenführen</string>
     <string name="action_compare">Vergleichen</string>
     <string name="conflict_dialog_title">Sync-Konflikt lösen</string>
     <string name="conflict_local_label">Deine lokale Version:</string>
-    <string name="conflict_remote_label">Google Drive-Version:</string>
+    <string name="conflict_remote_label">%1$s-Version:</string>
     <string name="action_keep_mine">Meine behalten</string>
-    <string name="action_keep_drive">Drive behalten</string>
+    <string name="action_keep_drive">%1$s behalten</string>
     <string name="manual_edit_corrupted_title">Beschädigte externe Datei erkannt</string>
     <string name="manual_edit_warning_title">Externe manuelle Änderung erkannt</string>
     <string name="action_inspect_raw">Roh-.md prüfen</string>
@@ -272,8 +272,25 @@
     <string name="collection_menu_delete">Sammlung löschen</string>
     <string name="snackbar_collection_deleted">Sammlung gelöscht</string>
     <string name="menu_move_to_collection">In Sammlung verschieben…</string>
-    <string name="move_to_collection_title">Notiz in Sammlung verschieben</string>
-    <string name="move_to_standalone">Einzeln (keine Sammlung)</string>
+    <string name="move_confirm_one">„%1$s“ in „%2$s“ verschieben?</string>
+    <string name="move_confirm_many">%1$d Listen in „%2$s“ verschieben?</string>
+    <string name="take_out_confirm">„%1$s“ aus „%2$s“ herausnehmen?</string>
+    <string name="move_leaves">Sie verschwindet für alle anderen aus „%1$s“.</string>
+    <string name="move_keep_link">Wer den Link der Liste hat, kann sie weiter öffnen</string>
+    <string name="move_stop_shared">Nur wer in „%1$s“ dabei ist, kann sie öffnen</string>
+    <string name="move_stop_private">Nur ich kann sie öffnen</string>
+    <string name="action_take_out">Herausnehmen</string>
+    <string name="remove_from_all">Für alle aus „%1$s“ entfernen</string>
+    <string name="move_to_standalone">Keine Sammlung</string>
+    <string name="move_to_collection_title">In Sammlung verschieben</string>
+    <string name="move_gains">Alle in „%1$s“ können sehen und bearbeiten, was du verschiebst.</string>
+    <string name="taken_out">„%1$s“ wurde aus „%2$s“ entfernt</string>
+    <string name="action_move">Verschieben</string>
+    <string name="moved_to">Nach „%1$s“ verschoben</string>
+    <string name="moved_out">Aus der Sammlung verschoben</string>
+    <string name="add_existing_lists">Vorhandene Listen hinzufügen</string>
+    <string name="no_lists_to_add">Du hast keine weiteren Listen zum Hinzufügen.</string>
+    <string name="add_picked">Hinzufügen (%1$d)</string>
     <string name="cd_share_collection">Sammlung teilen</string>
 
     <!-- Background Location Prominent Disclosure (Google Play Policy) -->
@@ -383,13 +400,14 @@
     <string name="confirm_delete_note_body">Die Liste wird aus Samlist entfernt. Ist sie in deiner Cloud gespeichert, wird die Datei dort in den Papierkorb verschoben.</string>
     <string name="confirm_delete_collection_title">Diese Sammlung löschen?</string>
     <string name="confirm_delete_collection_body">Der Sammlungsordner wird entfernt, alle enthaltenen Listen bleiben als einzelne Listen erhalten.</string>
+    <string name="confirm_delete_collection_shared">Sie wird dann auch nicht mehr mit den anderen geteilt.</string>
 
     <!-- v2 Compact Home & Quick-Capture -->
     <string name="quick_capture_placeholder">Schnell zu %1$s hinzufügen…</string>
     <string name="snackbar_quick_added">Zu %1$s hinzugefügt</string>
     <string name="action_open">Öffnen</string>
     <string name="cd_quick_add">Eintrag schnell hinzufügen</string>
-    <string name="confirm_disconnect_drive_body">Deine Listen bleiben sicher in Google Drive, aber Synchronisierung und Live-Teilen pausieren, bis du dich wieder verbindest.</string>
+    <string name="confirm_disconnect_drive_body">Deine Listen bleiben sicher in %1$s, aber Synchronisierung und Live-Teilen pausieren, bis du dich wieder verbindest.</string>
 
     <!-- v1.5.0: Shared list change notifications -->
     <string name="notif_channel_shared_updates_name">Änderungen an geteilten Listen</string>

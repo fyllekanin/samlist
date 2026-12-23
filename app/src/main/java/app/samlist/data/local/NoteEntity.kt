@@ -33,6 +33,10 @@ data class NoteEntity(
     val locationAlertEnabled: Boolean = false,
     val targetPlaceId: String? = null,
     val isDeletedLocally: Boolean = false,
+    /** Moved to or out of a collection here, and the cloud doesn't know yet: until then this device decides where it is */
+    val isMovePending: Boolean = false,
+    /** When this device last saved the cloud file (the cloud's clock), while that is still the version it knows */
+    val savedHereAt: Long? = null,
     val createdAt: Long,
     val updatedAt: Long
 ) {

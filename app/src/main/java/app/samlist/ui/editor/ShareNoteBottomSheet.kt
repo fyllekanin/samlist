@@ -184,6 +184,7 @@ internal fun ShareNoteBottomSheet(
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                         cm?.setPrimaryClip(ClipData.newPlainText("Samlist Share Link", activeShareUrl))
                                         shareLinkCopied = true
+                                        shareApp?.noteRepository?.linkPassedOn(noteId)
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {
@@ -197,6 +198,7 @@ internal fun ShareNoteBottomSheet(
                                             putExtra(Intent.EXTRA_TEXT, "$noteTitle\n$activeShareUrl")
                                         }
                                         context.startActivity(Intent.createChooser(sendIntent, null))
+                                        shareApp?.noteRepository?.linkPassedOn(noteId)
                                     }
                                 ) {
                                     Text(stringResource(R.string.share_link_send))
@@ -350,6 +352,7 @@ internal fun ShareNoteBottomSheet(
                                                 putExtra(Intent.EXTRA_TEXT, "$noteTitle\n$url")
                                             }
                                             context.startActivity(Intent.createChooser(send, null))
+                                            shareApp?.noteRepository?.linkPassedOn(noteId)
                                         }
                                     }
                                 },

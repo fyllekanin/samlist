@@ -94,6 +94,8 @@ class ShareRoomWatcher(
                 if (webSocket !== socket) return
                 _isConnected.value = true
                 reconnectDelayMs = INITIAL_RECONNECT_MS
+                // Catch up on what was saved before this connection was listening (after a drop, or while it was opening)
+                _events.tryEmit(ShareRoomEvent.SnapshotUpdated(version = 0, by = ""))
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -106,7 +108,7 @@ class ShareRoomWatcher(
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                if (reason == REVOKED_REASON) {
+                if (reason == REVOKED_REASON && webSocket === socket) {
                     _events.tryEmit(ShareRoomEvent.Revoked)
                     closed = true
                 }

@@ -1,15 +1,15 @@
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { FakeDropbox } from './fakes/fake-dropbox';
+import type { FakeCloud } from './fakes/fake-cloud';
 
 export interface Person {
   context: BrowserContext;
   page: Page;
 }
 
-/** A browser for someone signed in to (fake) Dropbox, already showing their workspace. */
-export async function openAsCloudUser(browser: Browser, dropbox: FakeDropbox): Promise<Person> {
+/** A browser for someone signed in to a (fake) cloud, already showing their workspace. */
+export async function openAsCloudUser(browser: Browser, cloud: FakeCloud): Promise<Person> {
   const context = await browser.newContext();
-  await dropbox.install(context);
+  await cloud.install(context);
   const page = await context.newPage();
   acceptDialogs(page);
   await page.goto('/');

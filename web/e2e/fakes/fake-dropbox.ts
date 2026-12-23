@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { BrowserContext, Route } from '@playwright/test';
+import type { CloudOp, FakeCloud } from './fake-cloud';
 
 /**
  * In-memory stand-in for the parts of the Dropbox HTTP API that DropboxApiService uses.
@@ -13,6 +14,7 @@ interface Entry {
   pathDisplay: string;
   content: string;
   serverModified: string;
+  rev: string;
 }
 
 const CORS_HEADERS = {
@@ -26,7 +28,16 @@ export interface FakeDropboxAccount {
   email: string;
 }
 
-export class FakeDropbox {
+const ENDPOINTS: Record<CloudOp, string> = {
+  list: 'files/list_folder',
+  get: 'files/get_metadata',
+  download: 'files/download',
+  upload: 'files/upload',
+  move: 'files/move_v2',
+  delete: 'files/delete_v2',
+};
+
+export class FakeDropbox implements FakeCloud {
   /** Keyed by lower-cased path. */
   private readonly entries = new Map<string, Entry>();
   readonly token = `fake-dbx-${randomUUID()}`;
@@ -34,23 +45,32 @@ export class FakeDropbox {
   /** No connection to Dropbox (Playwright's own offline mode doesn't reach requests answered by a route). */
   offline = false;
   private readonly holds = new Map<string, Promise<void>>();
-  private readonly failures: { endpoint: string; status: number; times: number }[] = [];
+  private readonly failures: { endpoint: string; status: number; times: number; after: number }[] = [];
 
   constructor(readonly account: FakeDropboxAccount) {}
 
-  /** The next `times` calls to an endpoint (e.g. `files/upload`) are answered with an error status. */
-  failNext(endpoint: string, status: number, times = 1): void {
-    this.failures.push({ endpoint, status, times });
+  failNext(op: CloudOp, status: number, times = 1, after = 0): void {
+    this.failures.push({ endpoint: ENDPOINTS[op], status, times, after });
   }
 
-  /** A slow connection: calls to an endpoint are answered with what was true when they were made, once released. */
-  hold(endpoint: string): () => void {
+  hold(op: CloudOp): () => void {
+    const endpoint = ENDPOINTS[op];
     let release!: () => void;
     this.holds.set(endpoint, new Promise((resolve) => (release = resolve)));
     return () => {
       this.holds.delete(endpoint);
       release();
     };
+  }
+
+  deleteElsewhere(path: string): void {
+    this.entries.delete(path.toLowerCase());
+  }
+
+  editElsewhere(path: string, change: (content: string) => string): void {
+    const e = this.lookup(path);
+    if (!e) throw new Error(`No ${path} in Dropbox`);
+    this.put(path, 'file', change(e.content));
   }
 
   /** Routes Dropbox API calls of this context to the fake and seeds a signed-in session. */
@@ -130,7 +150,8 @@ export class FakeDropbox {
     }
     const endpoint = new URL(req.url()).pathname.replace(/^\/2\//, '');
     const failure = this.failures.find((f) => f.endpoint === endpoint && f.times > 0);
-    if (failure) {
+    if (failure && failure.after > 0) failure.after--;
+    else if (failure) {
       failure.times--;
       await this.json(route, failure.status, { error_summary: 'injected_failure/' });
       return;
@@ -188,6 +209,14 @@ export class FakeDropbox {
       }
       case 'files/upload': {
         let path = arg.path ?? '';
+        if (path.startsWith('id:')) {
+          const e = this.lookup(path);
+          if (!e) return this.json(route, 409, { error_summary: 'path/not_found/' });
+          path = e.pathDisplay;
+        }
+        if (typeof arg.mode === 'object' && this.lookup(path)?.rev !== arg.mode.update) {
+          return this.json(route, 409, { error_summary: 'path/conflict/file/' });
+        }
         if (arg.mode === 'add' && this.lookup(path)) {
           if (!arg.autorename) return this.json(route, 409, { error_summary: 'path/conflict/file/' });
           path = this.freePath(path);
@@ -228,6 +257,7 @@ export class FakeDropbox {
       pathDisplay: path,
       content,
       serverModified: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
+      rev: randomUUID(),
     };
     this.entries.set(lower, entry);
     return entry;
@@ -239,7 +269,7 @@ export class FakeDropbox {
       if (key === fromLower || key.startsWith(`${fromLower}/`)) {
         this.entries.delete(key);
         const nextPath = toPath + e.pathDisplay.slice(fromPath.length);
-        this.entries.set(nextPath.toLowerCase(), { ...e, pathDisplay: nextPath });
+        this.entries.set(nextPath.toLowerCase(), { ...e, pathDisplay: nextPath, rev: randomUUID() });
       }
     }
   }
@@ -264,12 +294,13 @@ export class FakeDropbox {
     return {
       ...base,
       server_modified: e.serverModified,
+      rev: e.rev,
       content_hash: createHash('sha256').update(e.content).digest('hex'),
       size: Buffer.byteLength(e.content),
     };
   }
 
-  private parseArg(raw: string | undefined): { path?: string; mode?: string; autorename?: boolean } {
+  private parseArg(raw: string | undefined): { path?: string; mode?: string | { update: string }; autorename?: boolean } {
     try {
       return raw ? JSON.parse(raw) : {};
     } catch {

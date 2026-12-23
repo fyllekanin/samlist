@@ -95,6 +95,7 @@ import { SeoService } from './services/seo.service';
             [listTitle]="note.title"
             (removeEmail)="store.emailSharing.revokeNoteShare(note, $event)"
             (createShareLink)="store.links.createOrGetShareLink(note.id)"
+            (passedOn)="store.links.linkPassedOn(note.id)"
             (resetShareLink)="store.links.resetShareLink(note.id)"
             (revokeShareLink)="store.links.revokeShareLink(note.id)"
             (close)="store.sharingNoteId.set(null)"

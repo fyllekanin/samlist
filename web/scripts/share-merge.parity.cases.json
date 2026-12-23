@@ -188,5 +188,39 @@
       "title": "L",
       "rawMarkdown": "<!-- samlist:type=text -->\nfirst\nsecond (mine)\nthird\n"
     }
+  },
+  {
+    "name": "nothing known in common: everything either side has is kept, title from the newest",
+    "base": null,
+    "localIsNewer": false,
+    "local": {
+      "title": "Food",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [x] eggs\n- [ ] tea\n"
+    },
+    "remote": {
+      "title": "Groceries",
+      "rawMarkdown": "<!-- samlist:type=checklist color=sage -->\n- [ ] milk\n- [ ] eggs\n- [ ] bread\n"
+    },
+    "expected": {
+      "title": "Groceries",
+      "rawMarkdown": "<!-- samlist:type=checklist color=sage -->\n- [ ] milk\n- [x] eggs\n- [ ] bread\n- [ ] tea\n"
+    }
+  },
+  {
+    "name": "nothing known in common, this device newest",
+    "base": null,
+    "localIsNewer": true,
+    "local": {
+      "title": "Food",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n"
+    },
+    "remote": {
+      "title": "Groceries",
+      "rawMarkdown": "<!-- samlist:type=checklist color=sage -->\n- [ ] bread\n"
+    },
+    "expected": {
+      "title": "Food",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] bread\n"
+    }
   }
 ]

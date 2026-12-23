@@ -19,6 +19,7 @@ export const STORAGE_CLIENT_ID = 'samlist_google_client_id';
 export const STORAGE_API_KEY = 'samlist_google_api_key';
 export const STORAGE_OWNED_COLLECTION_LINKS = 'samlist_owned_collection_links_v1';
 export const STORAGE_JOINED_COLLECTION_LINKS = 'samlist_joined_collection_links_v1';
+export const STORAGE_REPLACED_LINKS = 'samlist_replaced_share_links_v1';
 export const STORAGE_COLLECTION_LINK_TOMBSTONES = 'samlist_collection_link_tombstones_v1';
 export const STORAGE_COLLECTION_LINK_BASES = 'samlist_collection_link_bases_v1';
 export const STORAGE_DROPBOX_APP_KEY = 'samlist_dropbox_app_key';

@@ -90,8 +90,13 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.samlist.ui.common.DeleteCollectionDialog
+import app.samlist.ui.common.LeaveCollectionDialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samlist.R
+import app.samlist.ui.common.MoveListsDialog
+import app.samlist.ui.common.PickListsSheet
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import app.samlist.data.model.NoteColor
 import app.samlist.data.model.NoteType
 import app.samlist.data.model.ShareDirection
@@ -123,6 +128,7 @@ fun CollectionDetailScreen(
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showLeaveConfirm by remember { mutableStateOf(false) }
+    var showPickLists by remember { mutableStateOf(false) }
     val linkBusy by viewModel.linkBusy.collectAsStateWithLifecycle()
     val linkError by viewModel.linkError.collectAsStateWithLifecycle()
 
@@ -199,6 +205,16 @@ fun CollectionDetailScreen(
                             expanded = showMoreMenu,
                             onDismissRequest = { showMoreMenu = false }
                         ) {
+                          if (!uiState.linkStopped) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.add_existing_lists)) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showPickLists = true
+                                }
+                            )
+                          }
                           if (uiState.isJoinedByLink) {
                             // A collection you joined by link: you can leave it, the owner manages it
                             DropdownMenuItem(
@@ -357,6 +373,9 @@ fun CollectionDetailScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (collection?.canEdit != false && !uiState.linkStopped) {
+                            TextButton(onClick = { showPickLists = true }) { Text(stringResource(R.string.add_existing_lists)) }
+                        }
                     }
                 }
             } else {
@@ -400,6 +419,33 @@ fun CollectionDetailScreen(
                 }
             }
         }
+    }
+
+    val showMoved = {
+        scope.launch {
+            snackbarHostState.showSnackbar(context.getString(R.string.moved_to, collection?.title.orEmpty()))
+        }
+        Unit
+    }
+    if (showPickLists) {
+        val (lists, titles) = viewModel.otherLists.collectAsStateWithLifecycle().value
+        PickListsSheet(
+            lists = lists,
+            collectionTitles = titles,
+            onAdd = { ids ->
+                showPickLists = false
+                viewModel.addLists(ids, showMoved)
+            },
+            onDismiss = { showPickLists = false }
+        )
+    }
+    val moveQuestion by viewModel.moveQuestion.collectAsStateWithLifecycle()
+    moveQuestion?.let { question ->
+        MoveListsDialog(
+            question = question,
+            onConfirm = { stop -> viewModel.answerMove(stop, showMoved) },
+            onDismiss = { viewModel.answerMove(null) }
+        )
     }
 
     if (showCreateNoteSheet) {
@@ -526,46 +572,25 @@ fun CollectionDetailScreen(
     }
 
     if (showLeaveConfirm && collection != null) {
-        AlertDialog(
-            onDismissRequest = { showLeaveConfirm = false },
-            text = { Text(stringResource(R.string.collection_leave_confirm, collection.title)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showLeaveConfirm = false
-                    showShareSheet = false
-                    viewModel.leaveLinkedCollection(onNavigateBack)
-                }) {
-                    Text(stringResource(R.string.collection_leave), color = MaterialTheme.colorScheme.error)
-                }
+        LeaveCollectionDialog(
+            title = collection.title,
+            onConfirm = {
+                showLeaveConfirm = false
+                showShareSheet = false
+                viewModel.leaveLinkedCollection(onNavigateBack)
             },
-            dismissButton = {
-                TextButton(onClick = { showLeaveConfirm = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
+            onDismiss = { showLeaveConfirm = false }
         )
     }
 
     if (showDeleteConfirm && collection != null) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            title = { Text(stringResource(R.string.confirm_delete_collection_title)) },
-            text = { Text(stringResource(R.string.confirm_delete_collection_body)) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteConfirm = false
-                        viewModel.deleteCollection(onNavigateBack)
-                    }
-                ) {
-                    Text(stringResource(R.string.collection_menu_delete))
-                }
+        DeleteCollectionDialog(
+            shared = uiState.linkUrl != null && !uiState.isJoinedByLink,
+            onConfirm = {
+                showDeleteConfirm = false
+                viewModel.deleteCollection(onNavigateBack)
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
+            onDismiss = { showDeleteConfirm = false }
         )
     }
 

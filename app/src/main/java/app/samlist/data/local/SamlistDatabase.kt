@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [NoteEntity::class, SavedPlaceEntity::class, GroceryHistoryEntity::class, CollectionEntity::class],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class SamlistDatabase : RoomDatabase() {
@@ -110,6 +110,15 @@ abstract class SamlistDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notes ADD COLUMN isMovePending INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE notes ADD COLUMN savedHereAt INTEGER")
+                // Until now a move waiting for the cloud looked like any other unsent change
+                db.execSQL("UPDATE notes SET isMovePending = 1 WHERE syncStatus = 'PENDING_UPLOAD' AND driveFileId IS NOT NULL")
+            }
+        }
+
         fun getInstance(context: Context): SamlistDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -117,7 +126,7 @@ abstract class SamlistDatabase : RoomDatabase() {
                     SamlistDatabase::class.java,
                     "samlist.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { instance = it }

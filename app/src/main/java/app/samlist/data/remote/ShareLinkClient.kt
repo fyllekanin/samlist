@@ -41,7 +41,9 @@ data class OwnedShareLink(
     /** When this record last changed; used to merge records across devices. */
     val changedAt: Long = 0L,
     /** Cloud file id of the owned list: stable across devices/platforms, unlike local note ids. */
-    val driveFileId: String? = null
+    val driveFileId: String? = null,
+    /** You passed on this very link, so it isn't only there because of a shared collection */
+    val direct: Boolean = false
 )
 
 @Serializable
@@ -52,7 +54,9 @@ data class JoinedShareLink(
     val version: Int = 1,
     val updatedAt: Long = 0L,
     val revoked: Boolean = false,
-    val changedAt: Long = 0L
+    val changedAt: Long = 0L,
+    /** Opened through the list's own link, not only got through a shared collection (then it leaves with it) */
+    val direct: Boolean? = null
 )
 
 data class ParsedShareLink(
@@ -84,7 +88,9 @@ class ShareJoinException(val reason: Reason, message: String) : Exception(messag
 data class ShareSyncBase(
     val version: Int,
     val title: String,
-    val rawMarkdown: String
+    val rawMarkdown: String,
+    /** The link it was synced through; a new link starts without one (null: saved by an older version) */
+    val roomId: String? = null
 )
 
 @Serializable
@@ -127,7 +133,8 @@ class ShareLinkClient(
     @Volatile
     private var bases: Map<String, ShareSyncBase> = loadBases()
 
-    fun getBase(noteId: String): ShareSyncBase? = bases[noteId]
+    fun getBase(noteId: String, roomId: String): ShareSyncBase? =
+        bases[noteId]?.takeIf { it.roomId == null || it.roomId == roomId }
 
     @Synchronized
     fun saveBase(noteId: String, base: ShareSyncBase) {
@@ -261,15 +268,59 @@ class ShareLinkClient(
     }
 
     /** Stops a room you own: everyone who has its link sees it stopped. */
+    /** Stops a link. Offline or relay trouble: remembered and stopped at the next sync, so it never quietly lives on. */
     suspend fun deleteRoom(roomId: String, ownerToken: String): Boolean = withContext(Dispatchers.IO) {
+        queueRevoke(roomId, ownerToken)
         runCatching {
             val req = Request.Builder()
                 .url("$SYNC_HTTP_BASE/share/$roomId")
                 .header("X-Owner-Token", ownerToken)
                 .delete()
                 .build()
-            httpClient.newCall(req).execute().use { res -> res.isSuccessful || res.code == 404 }
+            httpClient.newCall(req).execute().use { res ->
+                if (res.code < 500 && res.code != 429 && res.code != 408) savePendingRevokes { it - roomId }
+                res.isSuccessful || res.code == 404
+            }
         }.getOrDefault(false)
+    }
+
+    /** A link to stop once [flushRevokes] runs (e.g. after a shared collection has let go of the list) */
+    fun queueRevoke(roomId: String, ownerToken: String) = savePendingRevokes { it + (roomId to ownerToken) }
+
+    suspend fun flushRevokes() {
+        for ((roomId, ownerToken) in pendingRevokes()) deleteRoom(roomId, ownerToken)
+    }
+
+    /** Links to stop that the relay hasn't confirmed yet: roomId -> owner token */
+    private fun pendingRevokes(): Map<String, String> =
+        prefs.getString(KEY_PENDING_REVOKES, null)
+            ?.let { raw -> runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrNull() }
+            .orEmpty()
+
+    @Synchronized
+    private fun savePendingRevokes(change: (Map<String, String>) -> Map<String, String>) {
+        prefs.edit().putString(KEY_PENDING_REVOKES, json.encodeToString(change(pendingRevokes()))).apply()
+    }
+
+    // Lists whose link was stopped as they moved into a shared collection: noteId -> old room, until the collection has
+    // told its people that the new link replaces it
+    private fun replacedRooms(): Map<String, String> =
+        prefs.getString(KEY_REPLACED, null)
+            ?.let { raw -> runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrNull() }
+            .orEmpty()
+
+    fun replacedRoom(noteId: String): String? = replacedRooms()[noteId]
+
+    @Synchronized
+    fun saveReplacedRoom(noteId: String, roomId: String) {
+        prefs.edit().putString(KEY_REPLACED, json.encodeToString(replacedRooms() + (noteId to roomId))).apply()
+    }
+
+    @Synchronized
+    fun forgetReplacedRooms(told: Set<String>) {
+        val rooms = replacedRooms()
+        if (rooms.values.none { it in told }) return
+        prefs.edit().putString(KEY_REPLACED, json.encodeToString(rooms.filterValues { it !in told })).apply()
     }
 
     suspend fun createShareRoom(
@@ -359,13 +410,6 @@ class ShareLinkClient(
         }
     }
 
-    suspend fun revokeShareRoom(noteId: String): Boolean {
-        val existing = _ownedLinks.value[noteId] ?: return true
-        val ok = deleteRoom(existing.roomId, existing.ownerToken)
-        removeOwnedLink(noteId)
-        return ok
-    }
-
     companion object {
         private val SYNC_HTTP_BASE: String = app.samlist.BuildConfig.SYNC_URL
         /** WebSocket base of the relay (`wss://…`, or `ws://…` for a local http relay). */
@@ -376,6 +420,8 @@ class ShareLinkClient(
         private const val KEY_JOINED = "joined_links_v1"
         private const val KEY_BASES = "sync_bases_v1"
         private const val KEY_TOMBSTONES = "tombstones_v1"
+        private const val KEY_PENDING_REVOKES = "pending_revokes_v1"
+        private const val KEY_REPLACED = "replaced_links_v1"
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         private val LINK_REGEX = Regex("""/s/([A-Za-z0-9_-]{16,64})#([A-Za-z0-9_-]{32,128})""")
         private val cryptoJson = Json { ignoreUnknownKeys = true }

@@ -1,0 +1,83 @@
+@if (store.moves.pickingFor(); as targetId) {
+  <div class="modal-backdrop" (click)="close()">
+    <div class="modal-panel card-color-default panel" role="dialog" aria-modal="true" [attr.aria-label]="i18n.t().addExistingLists" (click)="$event.stopPropagation()">
+      <div class="modal-header modal-header-nowrap">
+        <strong class="grow">{{ i18n.t().addExistingLists }}</strong>
+        <button type="button" class="btn btn-icon" [title]="i18n.t().close" [attr.aria-label]="i18n.t().close" (click)="close()">✕</button>
+      </div>
+      <div class="modal-body">
+        @if (allCandidates().length > 8) {
+          <input
+            type="search"
+            class="input-field"
+            [attr.aria-label]="i18n.t().searchPlaceholder"
+            [placeholder]="i18n.t().searchPlaceholder"
+            [ngModel]="filter()"
+            (ngModelChange)="filter.set($event)"
+          />
+        }
+        @for (note of candidates(); track note.id) {
+          <label class="row" data-testid="pick-list">
+            <input type="checkbox" [checked]="picked().has(note.id)" (change)="toggle(note.id)" />
+            <span class="grow title">{{ note.title || i18n.t().types[note.type] }}</span>
+            @if (collectionTitle(note.collectionId); as from) {
+              <span class="tag">{{ from }}</span>
+            }
+            @if (note.shareLinkRoomId) {
+              <span class="tag tag-shared">{{ i18n.t().sharedBadge }}</span>
+            }
+          </label>
+        }
+        @if (allCandidates().length === 0) {
+          <p class="muted">{{ i18n.t().noListsToAdd }}</p>
+        }
+      </div>
+      <div class="actions">
+        <button type="button" class="btn" (click)="close()">{{ i18n.t().cancel }}</button>
+        <button type="button" class="btn btn-primary" data-testid="pick-lists-add" [disabled]="picked().size === 0" (click)="addPicked()">
+          {{ i18n.t().addPicked(picked().size) }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (question(); as q) {
+  <div class="modal-backdrop" (click)="close()">
+    <div class="modal-panel card-color-default panel" role="dialog" aria-modal="true" aria-labelledby="move-title" data-testid="move-dialog" (click)="$event.stopPropagation()">
+      <div class="modal-body">
+        <strong id="move-title" class="heading">
+          @if (!q.target) {
+            {{ i18n.t().takeOutOne(name(q.notes[0]), q.leaving.join(', ')) }}
+          } @else if (q.notes.length === 1) {
+            {{ i18n.t().moveOneTo(name(q.notes[0]), q.target.title) }}
+          } @else {
+            {{ i18n.t().moveManyTo(q.notes.length, q.target.title) }}
+          }
+        </strong>
+        @if (q.toShared && q.target) {
+          <p>{{ i18n.t().moveGains(q.target.title) }}</p>
+        }
+        @for (from of q.leaving; track from) {
+          <p>{{ i18n.t().moveLeaves(from) }}</p>
+        }
+        @if (q.plan.linkChoice) {
+          <div class="choices" role="radiogroup" aria-labelledby="move-title">
+            <label class="row">
+              <input type="radio" name="moveLink" data-testid="move-keep-link" [checked]="!stopLinks()" (change)="stopLinks.set(false)" />
+              <span class="grow">{{ i18n.t().moveKeepLink }}</span>
+            </label>
+            <label class="row">
+              <input type="radio" name="moveLink" data-testid="move-stop-link" [checked]="stopLinks()" (change)="stopLinks.set(true)" />
+              <span class="grow">{{ q.toShared && q.target ? i18n.t().moveStopShared(q.target.title) : i18n.t().moveStopPrivate }}</span>
+            </label>
+          </div>
+        }
+      </div>
+      <div class="actions">
+        <button type="button" class="btn" data-testid="move-cancel" (click)="close()">{{ i18n.t().cancel }}</button>
+        <button type="button" class="btn btn-primary" data-testid="move-confirm" (click)="store.moves.confirm(stopLinks())">{{ q.target ? i18n.t().moveBtn : i18n.t().takeOut }}</button>
+      </div>
+    </div>
+  </div>
+}

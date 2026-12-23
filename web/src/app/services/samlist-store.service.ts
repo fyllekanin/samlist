@@ -29,6 +29,7 @@ import {
 import {
   ShareContent,
   mergeShareSnapshots,
+  mergeWithoutBase,
   sameShareContent,
   sharedContent,
   withPersonalFlagsFrom,
@@ -48,8 +49,12 @@ import { ShareLinksFeature } from './store/share-links.feature';
 import { LiveCollabFeature } from './store/live-collab.feature';
 import { EmailSharingFeature } from './store/email-sharing.feature';
 import { NoteActionsFeature } from './store/note-actions.feature';
+import { MoveListsFeature } from './store/move-lists.feature';
 import { PendingCloudFeature } from './store/pending-cloud.feature';
 export type { LiveRowConflict, LiveWhisper } from './store/store-shared';
+
+/** Two saves closer than this were made without knowing of each other */
+const SAVED_AT_ONCE_MS = 3000;
 
 @Injectable({ providedIn: 'root' })
 export class SamlistStoreService {
@@ -66,6 +71,7 @@ export class SamlistStoreService {
   readonly emailSharing = new EmailSharingFeature(this);
   readonly noteActions = new NoteActionsFeature(this);
   readonly pendingCloud = new PendingCloudFeature(this);
+  readonly moves = new MoveListsFeature(this);
 
   readonly ownedShareLinks = signal<Record<string, OwnedShareLink>>(this.shareLinks.loadOwnedLinks());
   readonly joinedShareLinks = signal<JoinedShareLink[]>(this.shareLinks.loadJoinedLinks());
@@ -342,9 +348,9 @@ export class SamlistStoreService {
         () => {
           // Only if this room is still the list's link (not one we just revoked or replaced ourselves)
           if (this.ownedShareLinks()[noteId]?.roomId === roomId) {
-            this.links.handleShareRevoked(noteId, true);
+            void this.links.handleShareRevoked(noteId, true);
           } else if (this.joinedShareLinks().some((j) => j.noteId === noteId && j.roomId === roomId)) {
-            this.links.markShareLinkRevoked(noteId);
+            void this.links.handleShareRevoked(noteId, false);
           }
         }
       );
@@ -365,6 +371,7 @@ export class SamlistStoreService {
       });
       if (typeof document !== 'undefined') {
         document.addEventListener('visibilitychange', () => {
+          if (document.hidden) this.finishDelete();
           if (!document.hidden && this.isOnline()) {
             this.liveSync.triggerReconnectNow();
             this.shareLinks.reconnectShareRoomNow();
@@ -876,7 +883,10 @@ export class SamlistStoreService {
         old.driveMd5Checksum !== mine.driveMd5Checksum;
       const dirty = this.dirtyNoteIds.has(mine.id);
       const unreadable = Boolean(mine.driveFileId && this.unreadableFileIds.has(mine.driveFileId));
-      if (!dirty && !mine.conflictRemoteMarkdown && !unreadable && !changedMeanwhile) continue;
+      if (!dirty && !mine.conflictRemoteMarkdown && !unreadable && !changedMeanwhile) {
+        this.restoreOverwritten(merged, mine);
+        continue;
+      }
 
       const at = merged.findIndex((n) => n.id === mine.id || (Boolean(n.driveFileId) && n.driveFileId === mine.driveFileId));
       if (at === -1) {
@@ -885,7 +895,10 @@ export class SamlistStoreService {
         continue;
       }
       const id = merged[at].id;
-      merged[at] = { ...mine, id };
+      // Where the list is: the cloud knows, unless it was moved here since (moves still waiting are in `remote` already).
+      // An edit made here must not undo a move made on another device
+      const movedHere = !old || old.collectionId !== mine.collectionId || !mine.driveFileId;
+      merged[at] = { ...mine, id, collectionId: movedHere ? mine.collectionId : merged[at].collectionId };
       if (id !== mine.id) {
         // A list made here has its cloud id from now on
         if (dirty) {
@@ -896,6 +909,29 @@ export class SamlistStoreService {
       }
     }
     return merged;
+  }
+
+  /**
+   * Google Drive can't refuse a save when the file has just changed, and on Dropbox app versions up to 1.8.0 don't ask
+   * it to. So when another device saved right
+   * after this one, too soon to have seen it, what this device saved is put back in, next to what the other one wrote.
+   */
+  private restoreOverwritten(merged: Note[], mine: Note): void {
+    if (!mine.savedHereAt || !mine.driveFileId) return;
+    const at = merged.findIndex((n) => n.driveFileId === mine.driveFileId);
+    const theirs = merged[at];
+    if (!theirs || theirs.canEdit === false || theirs.driveMd5Checksum === mine.driveMd5Checksum) {
+      if (theirs) theirs.savedHereAt = mine.savedHereAt;
+      return;
+    }
+    if (theirs.updatedAt - mine.savedHereAt > SAVED_AT_ONCE_MS) return;
+    const both = mergeWithoutBase(sharedContent(mine), sharedContent(theirs), false);
+    if (sameShareContent(both, sharedContent(theirs))) return;
+    const rawMarkdown = withPersonalFlagsFrom(both.rawMarkdown, theirs.rawMarkdown);
+    const parsed = parseMarkdown(rawMarkdown, theirs.type);
+    merged[at] = { ...theirs, title: both.title, rawMarkdown, parsed, type: parsed.type, updatedAt: Date.now() };
+    this.markDirty(theirs.id);
+    setTimeout(() => void this.flushAllDirtyNotes());
   }
 
   /** Cloud collections, with what only this device knows about them (pinned; Dropbox folders have no color) */
@@ -910,7 +946,7 @@ export class SamlistStoreService {
 
   private readonly pendingTrash = new Set<string>(this.loadPendingTrash());
   /** Files deleted in the cloud during this visit (an undo has to bring them back there) */
-  private readonly trashedFileIds = new Set<string>();
+  readonly trashedFileIds = new Set<string>();
 
   private loadPendingTrash(): string[] {
     try {
@@ -930,6 +966,16 @@ export class SamlistStoreService {
     } catch {
       // ignore
     }
+  }
+
+  /** A list deleted moments ago whose cloud file stays until it can't be undone any more: undo then needs nothing back */
+  private undoableFileId: string | null = null;
+
+  /** The undo window is over (or cut short: another list deleted, tab hidden or closed) */
+  private finishDelete(): void {
+    const fileId = this.undoableFileId;
+    this.undoableFileId = null;
+    if (fileId) void this.trashInCloud(fileId);
   }
 
   /** Deletes a file or folder in the cloud; until that has worked it is remembered and retried at every refresh. */
@@ -957,7 +1003,7 @@ export class SamlistStoreService {
   }
 
   private async flushPendingTrash(token: string): Promise<void> {
-    for (const id of [...this.pendingTrash]) await this.trashOne(token, id);
+    for (const id of [...this.pendingTrash]) if (id !== this.undoableFileId) await this.trashOne(token, id);
   }
 
   async refreshDrive(): Promise<void> {
@@ -1063,8 +1109,13 @@ export class SamlistStoreService {
   disconnectDrive(): void {
     const token = this.accessToken();
     if (token) {
-      this.cloudApi().revokeAccessToken(token);
+      const api = this.cloudApi();
+      // A list deleted moments ago is deleted for good before the access goes
+      const lastDelete = this.undoableFileId ? api.trashItem(token, this.undoableFileId).catch(() => undefined) : null;
+      if (lastDelete) void lastDelete.then(() => api.revokeAccessToken(token));
+      else api.revokeAccessToken(token);
     }
+    this.undoableFileId = null;
     this.cloudApi().clearRootFolderCache();
     this.activeRefreshToken = null;
     this.liveSync.disconnect();
@@ -1420,15 +1471,21 @@ export class SamlistStoreService {
       if (!mergedToSave.driveFileId) {
         await this.ensureNoteDriveFileId(token, mergedToSave);
       } else {
+        // Saving never moves the file (moves have their own queue): another device may have moved it. The folder only
+        // matters if the file is gone and the list has to be saved as a new one
         const parentCol = this.collections().find((c) => c.id === mergedToSave.collectionId);
-        // No collection: outside every folder. A collection without a folder yet: leave the file where it is
-        const parentFolderId = mergedToSave.collectionId ? (parentCol?.driveFolderId ?? undefined) : null;
-        const saved = await this.cloudApi().saveNote(token, mergedToSave, parentFolderId, forceOverwrite);
+        const saved = await this.cloudApi().saveNote(token, mergedToSave, parentCol?.driveFolderId ?? null, forceOverwrite);
         if (saved.md5Checksum) {
           this.notes.update((prev) =>
             prev.map((n) =>
               n.id === mergedToSave.id
-                ? { ...n, driveFileId: saved.id, driveMd5Checksum: saved.md5Checksum, conflictRemoteMarkdown: null }
+                ? {
+                    ...n,
+                    driveFileId: saved.id,
+                    driveMd5Checksum: saved.md5Checksum,
+                    conflictRemoteMarkdown: null,
+                    savedHereAt: saved.savedAt,
+                  }
                 : n
             )
           );
@@ -1614,7 +1671,8 @@ export class SamlistStoreService {
     this.notes.update((prev) => prev.map((n) => (n.id === note.id ? updated : n)));
     if (this.collectionLinks.linkFor(prevCol) || this.collectionLinks.linkFor(nextCol)) this.collectionLinks.scheduleSync();
     const token = this.accessToken();
-    if (!token) this.pendingCloud.add('moves', note.driveFileId);
+    // Waits in the queue until the cloud has it, so a refresh meanwhile doesn't show it back where it was
+    this.pendingCloud.add('moves', note.driveFileId);
     if (token && note.driveFileId) {
       try {
         const targetFolderId = nextCol ? await this.ensureCollectionDriveFolderId(token, nextCol) : null;
@@ -1627,9 +1685,8 @@ export class SamlistStoreService {
         );
         this.pendingCloud.done('moves', note.driveFileId);
       } catch (err) {
-        if (this.pendingCloud.isUnreachable(err)) {
-          this.pendingCloud.add('moves', note.driveFileId);
-        } else {
+        if (!this.pendingCloud.isTemporary(err)) {
+          this.pendingCloud.done('moves', note.driveFileId);
           this.notes.update((prev) => prev.map((n) => (n.id === note.id ? { ...n, collectionId: prevCollectionId } : n)));
         }
         this.handleDriveError(err, '');
@@ -1653,7 +1710,7 @@ export class SamlistStoreService {
         await this.cloudApi().saveCollection(token, { ...updated, driveFolderId: folderId });
         this.pendingCloud.done('collectionSaves', folderId);
       } catch (err) {
-        if (this.pendingCloud.isUnreachable(err)) {
+        if (this.pendingCloud.isTemporary(err)) {
           this.pendingCloud.add('collectionSaves', col.driveFolderId);
           this.handleDriveError(err, '');
           return;
@@ -1698,7 +1755,7 @@ export class SamlistStoreService {
         await this.cloudApi().saveCollection(token, { ...updated, driveFolderId: folderId });
         this.pendingCloud.done('collectionSaves', folderId);
       } catch (err) {
-        if (this.pendingCloud.isUnreachable(err)) {
+        if (this.pendingCloud.isTemporary(err)) {
           this.pendingCloud.add('collectionSaves', col.driveFolderId);
           this.handleDriveError(err, '');
           return;
@@ -1747,6 +1804,7 @@ export class SamlistStoreService {
       clearTimeout(timer);
       this.pendingDriveSaveTimers.delete(note.id);
     }
+    this.finishDelete(); // of the list deleted before this one
     this.deletedNoteWasDirty = this.dirtyNoteIds.has(note.id) || !note.driveFileId;
     this.clearDirty(note.id);
     this.editingNoteId.set(null);
@@ -1757,6 +1815,7 @@ export class SamlistStoreService {
       if (this.deletedNoteUndo()?.id === note.id) {
         this.deletedNoteUndo.set(null);
       }
+      this.finishDelete();
       // Undo window over: a deleted list's share link must stop working for guests
       void this.links.revokeOrphanedOwnedLinks();
       this.collectionLinks.scheduleSync();
@@ -1770,7 +1829,10 @@ export class SamlistStoreService {
           fileId = await inFlight.catch(() => null);
         }
       }
-      if (fileId) {
+      if (fileId && this.deletedNoteUndo()?.id === note.id && !document.hidden) {
+        this.undoableFileId = fileId;
+        this.setPendingTrash([...this.pendingTrash, fileId]); // if the app is closed before then, the next visit deletes it
+      } else if (fileId) {
         await this.trashInCloud(fileId);
       }
     }
@@ -1787,6 +1849,7 @@ export class SamlistStoreService {
     }
     const fileId = note.driveFileId;
     if (!fileId || note.shareDirection === 'shared_with_me') return;
+    if (this.undoableFileId === fileId) this.undoableFileId = null;
     this.setPendingTrash([...this.pendingTrash].filter((id) => id !== fileId));
     await this.fileTrashQueues.get(fileId); // a delete on its way decides whether there is anything to bring back
     if (!this.trashedFileIds.delete(fileId)) return;
@@ -1802,49 +1865,39 @@ export class SamlistStoreService {
   }
 
   async deleteCollection(col: NoteCollection): Promise<void> {
-    if (!window.confirm(this.i18n.t().confirmDeleteCollection(col.title))) return;
+    const t = this.i18n.t();
+    const sharedByMe = this.collectionLinks.linkFor(col)?.role === 'owner';
+    const question = t.confirmDeleteCollection(col.title) + (sharedByMe ? ' ' + t.confirmDeleteCollectionShared : '');
+    if (!window.confirm(question)) return;
     const childNotes = this.notes().filter((n) => n.collectionId === col.id);
-    if (this.collectionLinks.linkFor(col)?.role === 'owner') void this.collectionLinks.stopSharing(col.id, { quiet: true });
+    if (sharedByMe) void this.collectionLinks.stopSharing(col.id, { quiet: true });
     this.activeCollectionId.set(null);
     this.collections.update((prev) => prev.filter((c) => c.id !== col.id));
     this.notes.update((prev) => prev.map((n) => (n.collectionId === col.id ? { ...n, collectionId: null } : n)));
+    const folderId = col.driveFolderId ?? (await this.inFlightColCreates.get(col.id)?.catch(() => null));
+    if (!folderId) return;
+    if (col.shareDirection !== 'shared_with_me') {
+      // The refresh looks up what is in the folder now (another device may just have added a list), moves it all out and
+      // only then deletes the folder; whatever fails is retried at the next one
+      this.pendingCloud.add('collectionDeletes', folderId);
+      await this.refreshDrive();
+      return;
+    }
+    // Someone else's folder (shared by email in older versions): only take the lists out
     const token = this.accessToken();
-    const isMine = col.shareDirection !== 'shared_with_me';
-    if (!token && isMine) this.pendingCloud.add('collectionDeletes', col.driveFolderId);
-    if (token && col.driveFolderId) {
-      // Await any in-flight creates for child notes and move every remote child out BEFORE trashing the folder
-      const moveJobs = childNotes.map(async (n) => {
-        let fileId = n.driveFileId;
-        if (!fileId) {
-          const inFlight = this.inFlightNoteCreates.get(n.id);
-          if (inFlight) fileId = await inFlight;
-        }
-        if (fileId) {
-          await this.cloudApi().moveNoteParent(token, fileId, null, col.driveFolderId, null);
-        }
-      });
-      const results = await Promise.allSettled(moveJobs);
-      const anyFailed = results.some((r) => r.status === 'rejected');
-      const unreachable = results.find(
-        (r): r is PromiseRejectedResult => r.status === 'rejected' && this.pendingCloud.isUnreachable(r.reason)
-      );
-      if (unreachable && isMine) {
-        this.pendingCloud.add('collectionDeletes', col.driveFolderId);
-        this.handleDriveError(unreachable.reason, '');
-        return;
-      }
-      if (anyFailed) {
-        // Roll back collection locally so child notes aren't trashed inside Google Drive!
-        this.collections.update((prev) => [col, ...prev]);
-        const childIds = new Set(childNotes.map((n) => n.id));
-        this.notes.update((prev) => prev.map((n) => (childIds.has(n.id) ? { ...n, collectionId: col.id } : n)));
-        const firstErr = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason;
-        this.handleDriveError(firstErr, '');
-        return;
-      }
-      if (isMine) {
-        await this.trashInCloud(col.driveFolderId);
-      }
+    if (!token) return;
+    const results = await Promise.allSettled(
+      childNotes.map(async (n) => {
+        const fileId = n.driveFileId ?? (await this.inFlightNoteCreates.get(n.id));
+        if (fileId) await this.cloudApi().moveNoteParent(token, fileId, null, folderId, null);
+      })
+    );
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+    if (failed) {
+      this.collections.update((prev) => [col, ...prev]);
+      const childIds = new Set(childNotes.map((n) => n.id));
+      this.notes.update((prev) => prev.map((n) => (childIds.has(n.id) ? { ...n, collectionId: col.id } : n)));
+      this.handleDriveError(failed.reason, '');
     }
   }
 

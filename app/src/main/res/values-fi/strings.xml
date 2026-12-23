@@ -9,7 +9,7 @@
     <string name="action_search">Haku</string>
     <string name="action_close_search">Sulje haku</string>
     <string name="search_placeholder">Hae muistiinpanoja, rivejä, henkilöitä…</string>
-    <string name="action_sync_drive">Synkronoi Google Driven kanssa</string>
+    <string name="action_sync_drive">Synkronoi: %1$s</string>
     <string name="action_language">Kieli</string>
 
     <!-- Drive Status & Sync Sheet -->
@@ -120,14 +120,14 @@
 
     <!-- Conflicts & Manual Edit Banners -->
     <string name="conflict_banner_title">Synkronointiristiriita havaittu</string>
-    <string name="conflict_banner_body">Tätä muistiinpanoa on muokattu sekä tällä laitteella että Google Drivessa. Kumpikaan muutos ei kadonnut.</string>
+    <string name="conflict_banner_body">Tätä muistiinpanoa on muokattu sekä tällä laitteella että pilvessä (%1$s). Kumpikaan muutos ei kadonnut.</string>
     <string name="action_merge_both">Yhdistä molemmat</string>
     <string name="action_compare">Vertaile</string>
     <string name="conflict_dialog_title">Ratkaise synkronointiristiriita</string>
     <string name="conflict_local_label">Oma paikallinen versiosi:</string>
-    <string name="conflict_remote_label">Google Drive -versio:</string>
+    <string name="conflict_remote_label">%1$s -versio:</string>
     <string name="action_keep_mine">Säilytä omani</string>
-    <string name="action_keep_drive">Säilytä Drive</string>
+    <string name="action_keep_drive">Säilytä %1$s</string>
     <string name="manual_edit_corrupted_title">Vioittunut ulkoinen tiedosto havaittu</string>
     <string name="manual_edit_warning_title">Ulkoinen manuaalinen muokkaus havaittu</string>
     <string name="action_inspect_raw">Tarkasta raaka .md</string>
@@ -272,8 +272,25 @@
     <string name="collection_menu_delete">Poista kokoelma</string>
     <string name="snackbar_collection_deleted">Kokoelma poistettu</string>
     <string name="menu_move_to_collection">Siirrä kokoelmaan…</string>
-    <string name="move_to_collection_title">Siirrä muistiinpano kokoelmaan</string>
-    <string name="move_to_standalone">Erillinen (ei kokoelmaa)</string>
+    <string name="move_confirm_one">Siirretäänkö ”%1$s” kokoelmaan ”%2$s”?</string>
+    <string name="move_confirm_many">Siirretäänkö %1$d listaa kokoelmaan ”%2$s”?</string>
+    <string name="take_out_confirm">Otetaanko ”%1$s” pois kokoelmasta ”%2$s”?</string>
+    <string name="move_leaves">Se katoaa muilta kokoelmasta ”%1$s”.</string>
+    <string name="move_keep_link">Listan linkin saaneet voivat yhä avata sen</string>
+    <string name="move_stop_shared">Vain kokoelman ”%1$s” jäsenet voivat avata sen</string>
+    <string name="move_stop_private">Vain minä voin avata sen</string>
+    <string name="action_take_out">Ota pois</string>
+    <string name="remove_from_all">Poista kaikilta kokoelmasta ”%1$s”</string>
+    <string name="move_to_standalone">Ei kokoelmaa</string>
+    <string name="move_to_collection_title">Siirrä kokoelmaan</string>
+    <string name="move_gains">Kaikki kokoelmassa ”%1$s” voivat nähdä ja muokata siirtämääsi.</string>
+    <string name="taken_out">”%1$s” poistettiin kokoelmasta ”%2$s”</string>
+    <string name="action_move">Siirrä</string>
+    <string name="moved_to">Siirretty kokoelmaan ”%1$s”</string>
+    <string name="moved_out">Siirretty pois kokoelmasta</string>
+    <string name="add_existing_lists">Lisää olemassa olevia listoja</string>
+    <string name="no_lists_to_add">Sinulla ei ole muita lisättäviä listoja.</string>
+    <string name="add_picked">Lisää (%1$d)</string>
     <string name="cd_share_collection">Jaa kokoelma</string>
 
     <!-- Background Location Prominent Disclosure (Google Play Policy) -->
@@ -383,13 +400,14 @@
     <string name="confirm_delete_note_body">Lista poistetaan Samlistista. Jos se on tallennettu pilveesi, sen tiedosto siirretään siellä roskakoriin.</string>
     <string name="confirm_delete_collection_title">Poistetaanko tämä kokoelma?</string>
     <string name="confirm_delete_collection_body">Kokoelmakansio poistetaan, ja sen sisällä olevat listat säilytetään erillisinä listoina.</string>
+    <string name="confirm_delete_collection_shared">Sitä ei myöskään enää jaeta muille.</string>
 
     <!-- v2 Compact Home & Quick-Capture -->
     <string name="quick_capture_placeholder">Pikalisäys listalle %1$s…</string>
     <string name="snackbar_quick_added">Lisätty listalle %1$s</string>
     <string name="action_open">Avaa</string>
     <string name="cd_quick_add">Pikalisää rivi</string>
-    <string name="confirm_disconnect_drive_body">Listasi säilyvät turvassa Google Drivessa, mutta synkronointi ja reaaliaikainen jakaminen keskeytyvät, kunnes yhdistät uudelleen.</string>
+    <string name="confirm_disconnect_drive_body">Listasi säilyvät turvassa pilvessä (%1$s), mutta synkronointi ja reaaliaikainen jakaminen keskeytyvät, kunnes yhdistät uudelleen.</string>
 
     <!-- v1.5.0: Shared list change notifications -->
     <string name="notif_channel_shared_updates_name">Jaettujen listojen päivitykset</string>

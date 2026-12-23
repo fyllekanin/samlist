@@ -351,10 +351,12 @@ test('moving a list into the shared collection shares it; moving one out takes i
   await createChecklist(o.page, 'Books', ['Atlas']);
   await o.page.getByTestId('list-settings').click();
   await o.page.getByTestId('move-to-collection').filter({ hasText: 'Trip' }).click();
+  await o.page.getByTestId('move-confirm').click();
   await openCollection(o.page, 'Trip');
   await navNote(o.page, 'Packing').click();
   await o.page.getByTestId('list-settings').click();
   await o.page.getByTestId('move-to-no-collection').click();
+  await o.page.getByTestId('move-confirm').click();
 
   await expect(async () => {
     await syncNow(g.page);
@@ -368,7 +370,9 @@ test('moving a list into the shared collection shares it; moving one out takes i
 
 test('deleting the shared collection stops it for the guest; the lists stay with the owner', async ({ browser }) => {
   const { o, g } = await sharedTrip(browser);
+  const question = o.page.waitForEvent('dialog');
   await sidebar(o.page).getByTestId('collection-delete').click();
+  expect((await question).message()).toContain('stops being shared'); // answered by acceptDialogs
   await expect(navCollection(o.page, 'Trip')).toBeHidden();
   await expect(navNote(o.page, 'Packing')).toBeVisible();
 

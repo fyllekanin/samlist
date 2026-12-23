@@ -16,6 +16,8 @@ export interface OwnedLinkRecord {
   driveFileId: string | null;
   noteId: string;
   changedAt: number;
+  /** You passed on this very link, so it isn't only there because of a shared collection */
+  direct?: boolean;
 }
 
 export interface JoinedLinkRecord {
@@ -23,6 +25,8 @@ export interface JoinedLinkRecord {
   key: string;
   revoked: boolean;
   changedAt: number;
+  /** Opened through the list's own link (true) or only got through a shared collection (false); absent: not known */
+  direct?: boolean;
 }
 
 export interface ShareLinkRecordSet {
@@ -58,13 +62,13 @@ export function parseRecordSet(raw: string | null): ShareLinkRecordSet {
         const key = str(o['key']);
         const ownerToken = str(o['ownerToken']);
         if (!roomId || !key || !ownerToken) return [];
-        return [{ roomId, key, ownerToken, driveFileId: str(o['driveFileId']), noteId: str(o['noteId']) ?? '', changedAt: num(o['changedAt']) }];
+        return [{ roomId, key, ownerToken, driveFileId: str(o['driveFileId']), noteId: str(o['noteId']) ?? '', changedAt: num(o['changedAt']), ...(o['direct'] === true ? { direct: true } : {}) }];
       }),
       joined: joined.flatMap((j) => {
         const roomId = str(j['roomId']);
         const key = str(j['key']);
         if (!roomId || !key) return [];
-        return [{ roomId, key, revoked: j['revoked'] === true, changedAt: num(j['changedAt']) }];
+        return [{ roomId, key, revoked: j['revoked'] === true, changedAt: num(j['changedAt']), ...(typeof j['direct'] === 'boolean' ? { direct: j['direct'] } : {}) }];
       }),
       removed,
     };
@@ -77,13 +81,35 @@ export function parseRecordSet(raw: string | null): ShareLinkRecordSet {
 export function serializeRecordSet(set: ShareLinkRecordSet): string {
   const owned = [...set.owned]
     .sort((a, b) => a.roomId.localeCompare(b.roomId))
-    .map((o) => ({ roomId: o.roomId, key: o.key, ownerToken: o.ownerToken, driveFileId: o.driveFileId, noteId: o.noteId, changedAt: o.changedAt }));
+    .map((o) => ({ roomId: o.roomId, key: o.key, ownerToken: o.ownerToken, driveFileId: o.driveFileId, noteId: o.noteId, changedAt: o.changedAt, ...(o.direct ? { direct: true } : {}) }));
   const joined = [...set.joined]
     .sort((a, b) => a.roomId.localeCompare(b.roomId))
-    .map((j) => ({ roomId: j.roomId, key: j.key, revoked: j.revoked, changedAt: j.changedAt }));
+    .map((j) => ({ roomId: j.roomId, key: j.key, revoked: j.revoked, changedAt: j.changedAt, ...(j.direct === undefined ? {} : { direct: j.direct }) }));
   const removed: Record<string, number> = {};
   for (const roomId of Object.keys(set.removed).sort()) removed[roomId] = set.removed[roomId];
   return JSON.stringify({ v: 1, owned, joined, removed }, null, 2);
+}
+
+/**
+ * Two of a person's devices can make a link for the same list at the same moment. Only the newest stays (as every
+ * version of the app has always picked); the others are marked as gone, and returned so their rooms can be stopped.
+ */
+export function dropDuplicateOwned(
+  set: ShareLinkRecordSet,
+  now = Date.now()
+): { set: ShareLinkRecordSet; dropped: OwnedLinkRecord[] } {
+  const winner = new Map<string, OwnedLinkRecord>();
+  for (const rec of set.owned) {
+    if (!rec.driveFileId) continue;
+    const prev = winner.get(rec.driveFileId);
+    const wins = !prev || rec.changedAt > prev.changedAt || (rec.changedAt === prev.changedAt && rec.roomId > prev.roomId);
+    if (wins) winner.set(rec.driveFileId, rec);
+  }
+  const dropped = set.owned.filter((r) => r.driveFileId && winner.get(r.driveFileId) !== r);
+  if (dropped.length === 0) return { set, dropped };
+  const removed = { ...set.removed };
+  for (const r of dropped) removed[r.roomId] = Math.max(now, r.changedAt);
+  return { set: { ...set, owned: set.owned.filter((r) => !dropped.includes(r)), removed }, dropped };
 }
 
 /** Union of two devices' views: newest change per roomId wins; tombstones beat older records. */
@@ -105,12 +131,19 @@ export function mergeRecordSets(a: ShareLinkRecordSet, b: ShareLinkRecordSet, no
       continue;
     }
     const newer = rec.changedAt > prev.changedAt ? rec : prev;
-    owned.set(rec.roomId, { ...newer, driveFileId: newer.driveFileId ?? rec.driveFileId ?? prev.driveFileId });
+    owned.set(rec.roomId, {
+      ...newer,
+      driveFileId: newer.driveFileId ?? rec.driveFileId ?? prev.driveFileId,
+      ...(rec.direct || prev.direct ? { direct: true } : {}),
+    });
   }
   const joined = new Map<string, JoinedLinkRecord>();
   for (const rec of [...a.joined, ...b.joined]) {
     const prev = joined.get(rec.roomId);
-    if (!prev || rec.changedAt > prev.changedAt) joined.set(rec.roomId, rec);
+    const newer = !prev || rec.changedAt > prev.changedAt ? rec : prev;
+    // Known on one device only: an older app version doesn't write it
+    const direct = newer.direct ?? prev?.direct ?? rec.direct;
+    joined.set(rec.roomId, direct === undefined ? newer : { ...newer, direct });
   }
   const liveOwned = [...owned.values()].filter((o) => alive(o.roomId, o.changedAt));
   const ownedRooms = new Set(liveOwned.map((o) => o.roomId));

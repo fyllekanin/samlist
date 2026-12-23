@@ -5,11 +5,13 @@
 //  - grocery-aisles.parity.cases.json       <-> Android GroceryAisleClassifierTest.kt (with public/grocery/aisles.json)
 //  - grocery-names.parity.cases.json        <-> Android GroceryItemFormatterTest.kt
 //  - collection-links.parity.cases.json     <-> Android CollectionLinksTest.kt
+//  - move-plan.parity.cases.json            <-> Android MovePlanTest.kt
 //  - cloud-file-names.parity.cases.json     <-> Android CloudFileNamesTest.kt
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  linkOnItsWay,
   mergeCollectionRecordSets,
   mergeManifests,
   parseCollectionRecordSet,
@@ -20,15 +22,26 @@ import {
 import { fileNameToTitle, titleToFileName } from './cloud-file-name.util';
 import { buildGroceryAisleIndex, classifyWithIndex } from './grocery-aisles.util';
 import { normalizeGroceryName } from './grocery.util';
-import { mergeRecordSets, parseRecordSet, serializeRecordSet } from './share-link-records.util';
-import { mergeShareSnapshots, withPersonalFlagsFrom, withoutPersonalFlags } from './share-merge.util';
+import { canMoveList, planMove, stopsLink } from './move-plan.util';
+import { dropDuplicateOwned, mergeRecordSets, parseRecordSet, serializeRecordSet } from './share-link-records.util';
+import { mergeShareSnapshots, mergeWithoutBase, withPersonalFlagsFrom, withoutPersonalFlags } from './share-merge.util';
 
 const web = resolve(__dirname, '../../..');
 const cases = (name: string): any[] => JSON.parse(readFileSync(resolve(web, 'scripts', name), 'utf8'));
 
 describe('share merge (shared with Android)', () => {
   it.each(cases('share-merge.parity.cases.json').map((c) => [c.name, c]))('%s', (_name, c) => {
-    expect(mergeShareSnapshots(c.base, c.local, c.remote)).toEqual(c.expected);
+    const merged = c.base ? mergeShareSnapshots(c.base, c.local, c.remote) : mergeWithoutBase(c.local, c.remote, c.localIsNewer);
+    expect(merged).toEqual(c.expected);
+  });
+});
+
+describe('moving lists (shared with Android)', () => {
+  it.each(cases('move-plan.parity.cases.json').map((c) => [c.name, c]))('%s', (_name, c) => {
+    expect(planMove(c.lists, c.toShared)).toEqual(c.plan);
+    expect(c.lists.map(canMoveList)).toEqual(c.canMove);
+    expect(c.lists.map((l: any) => stopsLink(l, false))).toEqual(c.stopsIfKeep);
+    expect(c.lists.map((l: any) => stopsLink(l, true))).toEqual(c.stopsIfStop);
   });
 });
 
@@ -41,7 +54,8 @@ describe('personal flags (shared with Android)', () => {
 
 describe('share link records (shared with Android)', () => {
   it.each(cases('share-link-records.parity.cases.json').map((c) => [c.name, c]))('%s', (_name, c) => {
-    const merged = mergeRecordSets(parseRecordSet(JSON.stringify(c.a)), parseRecordSet(JSON.stringify(c.b)), c.now);
+    let merged = mergeRecordSets(parseRecordSet(JSON.stringify(c.a)), parseRecordSet(JSON.stringify(c.b)), c.now);
+    if (c.dropDuplicates) merged = dropDuplicateOwned(merged, c.now).set;
     expect(serializeRecordSet(merged)).toBe(serializeRecordSet(parseRecordSet(JSON.stringify(c.expected))));
   });
 
@@ -81,6 +95,10 @@ describe('Dropbox file names (shared with Android)', () => {
 describe('collection links (shared with Android)', () => {
   const file = JSON.parse(readFileSync(resolve(web, 'scripts', 'collection-links.parity.cases.json'), 'utf8'));
   const manifest = (m: any) => parseManifest(serializeManifest({ v: 1, ...m }));
+
+  it.each((file.linkOnItsWay as any[]).map((c) => [c.name, c] as [string, any]))('link on its way: %s', (_name, c: any) => {
+    expect(linkOnItsWay(manifest(c.manifest), c.fileId, c.now)).toBe(c.expected);
+  });
 
   it.each((file.manifestMerge as any[]).map((c) => [c.name, c] as [string, any]))('index merge: %s', (_name, c: any) => {
     const merged = mergeManifests(manifest(c.local), manifest(c.remote), c.baseColor, c.now);

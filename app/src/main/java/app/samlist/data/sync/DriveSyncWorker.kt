@@ -43,7 +43,7 @@ class DriveSyncWorker(
                 Result.success()
             },
             onFailure = { err ->
-                val isAuthOrPermError = err is DriveApiException && (err.statusCode == 401 || err.statusCode == 403)
+                val isAuthOrPermError = err is DriveApiException && (err.statusCode == 401 || err.isPermissionDenied)
                 val isMissingToken = err is IllegalStateException
                 if (isAuthOrPermError || isMissingToken || runAttemptCount >= 4) {
                     Result.failure()

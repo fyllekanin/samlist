@@ -9,7 +9,7 @@
     <string name="action_search">Rechercher</string>
     <string name="action_close_search">Fermer la recherche</string>
     <string name="search_placeholder">Rechercher des notes, articles, personnes…</string>
-    <string name="action_sync_drive">Synchroniser avec Google Drive</string>
+    <string name="action_sync_drive">Synchroniser avec %1$s</string>
     <string name="action_language">Langue</string>
 
     <!-- Drive Status & Sync Sheet -->
@@ -120,14 +120,14 @@
 
     <!-- Conflicts & Manual Edit Banners -->
     <string name="conflict_banner_title">Conflit de synchronisation détecté</string>
-    <string name="conflict_banner_body">Cette note a été modifiée à la fois sur cet appareil et sur Google Drive. Aucune modification n\'a été perdue.</string>
+    <string name="conflict_banner_body">Cette note a été modifiée à la fois sur cet appareil et sur %1$s. Aucune modification n\'a été perdue.</string>
     <string name="action_merge_both">Fusionner</string>
     <string name="action_compare">Comparer</string>
     <string name="conflict_dialog_title">Résoudre le conflit de synchro</string>
     <string name="conflict_local_label">Votre version locale :</string>
-    <string name="conflict_remote_label">Version Google Drive :</string>
+    <string name="conflict_remote_label">Version %1$s :</string>
     <string name="action_keep_mine">Garder la mienne</string>
-    <string name="action_keep_drive">Garder Drive</string>
+    <string name="action_keep_drive">Garder %1$s</string>
     <string name="manual_edit_corrupted_title">Fichier externe corrompu détecté</string>
     <string name="manual_edit_warning_title">Modification manuelle externe détectée</string>
     <string name="action_inspect_raw">Inspecter le .md</string>
@@ -272,8 +272,25 @@
     <string name="collection_menu_delete">Supprimer la collection</string>
     <string name="snackbar_collection_deleted">Collection supprimée</string>
     <string name="menu_move_to_collection">Déplacer vers une collection…</string>
-    <string name="move_to_collection_title">Déplacer la note vers une collection</string>
-    <string name="move_to_standalone">Indépendante (sans collection)</string>
+    <string name="move_confirm_one">Déplacer « %1$s » vers « %2$s » ?</string>
+    <string name="move_confirm_many">Déplacer %1$d listes vers « %2$s » ?</string>
+    <string name="take_out_confirm">Retirer « %1$s » de « %2$s » ?</string>
+    <string name="move_leaves">Elle disparaîtra de « %1$s » pour les autres.</string>
+    <string name="move_keep_link">Les personnes qui ont son lien pourront toujours l’ouvrir</string>
+    <string name="move_stop_shared">Seules les personnes de « %1$s » pourront l’ouvrir</string>
+    <string name="move_stop_private">Moi seul(e) pourrai l’ouvrir</string>
+    <string name="action_take_out">Retirer</string>
+    <string name="remove_from_all">Retirer de « %1$s » pour tout le monde</string>
+    <string name="move_to_standalone">Aucune collection</string>
+    <string name="move_to_collection_title">Déplacer vers une collection</string>
+    <string name="move_gains">Tout le monde dans « %1$s » pourra voir et modifier ce que vous déplacez.</string>
+    <string name="taken_out">« %1$s » a été retirée de « %2$s »</string>
+    <string name="action_move">Déplacer</string>
+    <string name="moved_to">Déplacée vers « %1$s »</string>
+    <string name="moved_out">Sortie de la collection</string>
+    <string name="add_existing_lists">Ajouter des listes existantes</string>
+    <string name="no_lists_to_add">Vous n\'avez pas d\'autre liste à ajouter.</string>
+    <string name="add_picked">Ajouter (%1$d)</string>
     <string name="cd_share_collection">Partager la collection</string>
 
     <!-- Background Location Prominent Disclosure (Google Play Policy) -->
@@ -383,13 +400,14 @@
     <string name="confirm_delete_note_body">La liste est supprimée de Samlist. Si elle est enregistrée dans votre cloud, son fichier y est placé dans la corbeille.</string>
     <string name="confirm_delete_collection_title">Supprimer cette collection ?</string>
     <string name="confirm_delete_collection_body">Le dossier de la collection sera supprimé et les listes qu\'il contient seront conservées en tant que listes indépendantes.</string>
+    <string name="confirm_delete_collection_shared">Elle ne sera plus partagée avec les autres.</string>
 
     <!-- v2 Compact Home & Quick-Capture -->
     <string name="quick_capture_placeholder">Ajout rapide dans %1$s…</string>
     <string name="snackbar_quick_added">Ajouté à %1$s</string>
     <string name="action_open">Ouvrir</string>
     <string name="cd_quick_add">Ajout rapide</string>
-    <string name="confirm_disconnect_drive_body">Vos listes restent en sécurité dans Google Drive, mais la synchronisation et le partage en direct seront mis en pause jusqu\'à votre reconnexion.</string>
+    <string name="confirm_disconnect_drive_body">Vos listes restent en sécurité dans %1$s, mais la synchronisation et le partage en direct seront mis en pause jusqu\'à votre reconnexion.</string>
 
     <!-- v1.5.0: Shared list change notifications -->
     <string name="notif_channel_shared_updates_name">Mises à jour des listes partagées</string>

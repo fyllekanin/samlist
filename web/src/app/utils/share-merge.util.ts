@@ -74,6 +74,17 @@ export function mergeShareSnapshots(base: ShareContent, local: ShareContent, rem
   };
 }
 
+/**
+ * Both sides exist but not what they had in common (e.g. another of your devices just made the link): nothing either
+ * side has is dropped, since what looks deleted may simply never have been here. Title, type and color: the newest.
+ */
+export function mergeWithoutBase(local: ShareContent, remote: ShareContent, localIsNewer: boolean): ShareContent {
+  const older = localIsNewer ? remote : local;
+  const p = parseMarkdown(older.rawMarkdown);
+  const empty = serializeMarkdown(p.type, { plainText: '', items: [], color: p.color, category: p.category });
+  return mergeShareSnapshots({ title: older.title, rawMarkdown: empty }, local, remote);
+}
+
 export function sameShareContent(a: ShareContent, b: ShareContent): boolean {
   return a.title === b.title && a.rawMarkdown === b.rawMarkdown;
 }

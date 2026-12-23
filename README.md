@@ -19,7 +19,7 @@ No user database, no subscriptions, and zero lock-in — every list lives as a c
 - **Share by Link:** Anyone with the link can view and edit a list or a whole collection, whether they use Google Drive, Dropbox or no cloud at all. The key is in the link itself and never reaches the server.
 - **Individual Lists & Shared Collections:**
   - Create **Checklists**, **Bullet Lists**, and **Plain Text** notes.
-  - Group related lists into **Collections** (e.g. *Skiing 2026*) backed by folders in your cloud — share a collection once and every list inside it is shared automatically.
+  - Group related lists into **Collections** (e.g. *Skiing 2026*) backed by folders in your cloud — share a collection once and every list inside it is shared automatically. Move existing lists in or out at any time; Samlist tells you who gains or loses access before anything changes.
 - **Smart Grocery Mode & Everyday QoL:**
   - Automatic supermarket aisle grouping in all 10 app languages (word list built from [Wikidata](https://www.wikidata.org)), natural quantity/unit/brand parsing (`2 liter mjölk`, `nötfärs 800g`), Favorites, Autocomplete, and Recurring restock suggestions.
   - **Smart Multi-Line Paste** (recipe → grocery list), **Send items to another list…**, **Duplicate-Item Guard**, **Duplicate List** templates, **Share/Copy as readable text**, **Find in note**, **Sort A–Z**, **Clickable URLs**, **In-Editor Undo**, and **Light/Dark/System Theme**.

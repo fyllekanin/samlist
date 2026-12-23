@@ -51,12 +51,35 @@ class MainActivity : AppCompatActivity() {
 
         val app = application as SamlistApplication
 
+        // Your own list was taken out of a shared collection by someone else: say so, it now sits outside it
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                app.noteRepository.collectionLinks?.takenOut?.collect { gone ->
+                    if (!gone.mine) return@collect
+                    val name = gone.title.ifBlank { getString(R.string.app_name) }
+                    Toast.makeText(this@MainActivity, getString(R.string.taken_out, name, gone.collection), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
         // While the app is on screen: pick up others' changes to shared lists and collections (new lists in a shared
         // collection, edits to lists that aren't open) right away and every 30 s, like the web app does
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // Opening the app also syncs with the cloud once: what changed on other devices, and at once if
+                // something here still waits to be uploaded (a background retry may be minutes away)
+                var cloudSyncDue = true
                 while (true) {
-                    runCatching { app.noteRepository.syncAllShareLinks() }
+                    val gateway = app.driveSyncGateway
+                    val sinceLastSync = System.currentTimeMillis() - (gateway.accountState.value.lastSyncedAt ?: 0L)
+                    if (cloudSyncDue && gateway.isConnected &&
+                        (sinceLastSync > FOREGROUND_SHARE_SYNC_MS || app.noteRepository.hasPendingCloudChanges())
+                    ) {
+                        // Failed: again next round. syncNow includes the share links
+                        cloudSyncDue = runCatching { app.noteRepository.syncNow().isFailure }.getOrDefault(true)
+                    } else {
+                        runCatching { app.noteRepository.syncAllShareLinks() }
+                    }
                     delay(FOREGROUND_SHARE_SYNC_MS)
                 }
             }

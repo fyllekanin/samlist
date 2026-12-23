@@ -28,6 +28,8 @@ class DropboxRestClientTest {
         val files = linkedMapOf<String, Triple<String, String, String>>()
         var failWith: Pair<String, Int>? = null
         private var nextId = 1
+        /** Runs once, right before the next upload is carried out */
+        var beforeUpload: (() -> Unit)? = null
 
         override fun intercept(chain: Interceptor.Chain): Response {
             val req = chain.request()
@@ -35,14 +37,14 @@ class DropboxRestClientTest {
             val body = Buffer().also { req.body?.writeTo(it) }.readUtf8()
             val arg = (req.header("Dropbox-API-Arg") ?: body.takeIf { it.startsWith("{") })
                 ?.let { Json.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap())
-            fun str(k: String) = arg[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+            fun str(k: String) = (arg[k] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty()
             fun reply(code: Int, text: String) = Response.Builder()
                 .request(req).protocol(Protocol.HTTP_1_1).code(code).message("x")
                 .body(text.toResponseBody("application/json".toMediaType())).build()
             failWith?.let { (path, code) -> if (endpoint == path) return reply(code, "{}") }
             fun find(p: String) = if (p.startsWith("id:")) files.values.firstOrNull { it.first == p } else files[p.lowercase()]
             fun meta(f: Triple<String, String, String>) =
-                """{".tag":"file","id":"${f.first}","name":"${f.second.substringAfterLast('/')}","path_lower":"${f.second.lowercase()}","path_display":"${f.second}","content_hash":"h${f.third.hashCode()}"}"""
+                """{".tag":"file","id":"${f.first}","name":"${f.second.substringAfterLast('/')}","path_lower":"${f.second.lowercase()}","path_display":"${f.second}","content_hash":"h${f.third.hashCode()}","rev":"r${(f.second + f.third).hashCode()}"}"""
             fun free(path: String): String = generateSequence(1) { it + 1 }
                 .map { path.removeSuffix(".md") + " ($it).md" }.first { it.lowercase() !in files }
             return when (endpoint) {
@@ -50,7 +52,15 @@ class DropboxRestClientTest {
                 "files/get_metadata" -> find(str("path"))?.let { reply(200, meta(it)) }
                     ?: reply(409, """{"error_summary":"path/not_found/.."}""")
                 "files/upload" -> {
+                    beforeUpload?.also { beforeUpload = null }?.invoke()
                     var path = str("path")
+                    if (path.startsWith("id:")) {
+                        path = find(path)?.second ?: return reply(409, """{"error_summary":"path/not_found/"}""")
+                    }
+                    val replaces = (arg["mode"] as? JsonObject)?.get("update")?.jsonPrimitive?.contentOrNull
+                    if (replaces != null && replaces != files[path.lowercase()]?.let { "r${(it.second + it.third).hashCode()}" }) {
+                        return reply(409, """{"error_summary":"path/conflict/file/"}""")
+                    }
                     if (str("mode") == "add" && path.lowercase() in files && arg["autorename"]?.jsonPrimitive?.booleanOrNull == true) {
                         path = free(path)
                     }
@@ -85,6 +95,28 @@ class DropboxRestClientTest {
     private val client = DropboxRestClient(OkHttpClient.Builder().addInterceptor(fake).build())
 
     @Test
+    fun `a list moved while it is being saved stays one file`() = runTest {
+        val file = client.createMarkdownFile("T", "n1", "Milk", "one", null, null)
+        fake.beforeUpload = {
+            val (key, f) = fake.files.entries.first { it.value.first == file.id }
+            fake.files.remove(key)
+            fake.files["/samlist/trip/milk.md"] = f.copy(second = "/Samlist/Trip/Milk.md")
+        }
+        client.updateMarkdownFile("T", file.id, "Milk", "two", null)
+        assertEquals(listOf("two"), fake.files.values.map { it.third })
+        assertEquals("/Samlist/Trip/Milk.md", fake.files.values.single().second)
+    }
+
+    @Test
+    fun `an edit another device saves at the same moment is not replaced`() = runTest {
+        val file = client.createMarkdownFile("T", "n1", "Milk", "one", null, null)
+        fake.beforeUpload = { fake.files["/samlist/milk.md"] = fake.files["/samlist/milk.md"]!!.copy(third = "theirs") }
+        val refused = runCatching { client.updateMarkdownFile("T", file.id, "Milk", "mine", file.md5Checksum) }
+        assertEquals(409, (refused.exceptionOrNull() as DriveApiException).statusCode)
+        assertEquals("theirs", fake.files.values.single().third)
+    }
+
+    @Test
     fun `titles with non-ASCII letters and emoji can be uploaded`() = runTest {
         client.createMarkdownFile("t", "n1", "Inköpslista 🛒", "Mjölk", null, null)
         assertEquals("Mjölk", fake.files.values.single().third)
@@ -102,7 +134,7 @@ class DropboxRestClientTest {
     @Test
     fun `changing only upper and lower case in a title renames the file`() = runTest {
         val f = client.createMarkdownFile("t", "n1", "groceries", "x", null, null)
-        val renamed = client.updateMarkdownFile("t", f.id, "Groceries", "y")
+        val renamed = client.updateMarkdownFile("t", f.id, "Groceries", "y", null)
         assertEquals(f.id, renamed.id)
         assertEquals("Groceries.md", renamed.name)
         assertEquals(listOf("/Samlist/Groceries.md" to "y"), fake.files.values.map { it.second to it.third })

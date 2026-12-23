@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.samlist.R
+import app.samlist.ui.common.activeCloudName
 
 // Banners and dialogs above the editor: sync conflict, conflict resolution, hand-edited file warning. Split out of EditorScreen.kt.
 
@@ -59,7 +60,7 @@ internal fun SyncConflictBanner(
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = stringResource(R.string.conflict_banner_body),
+                text = stringResource(R.string.conflict_banner_body, activeCloudName()),
                 style = MaterialTheme.typography.bodyMedium
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -105,7 +106,7 @@ internal fun ConflictResolutionDialog(
                         modifier = Modifier.padding(10.dp)
                     )
                 }
-                Text(stringResource(R.string.conflict_remote_label), style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.conflict_remote_label, activeCloudName()), style = MaterialTheme.typography.labelMedium)
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(8.dp),
@@ -131,7 +132,7 @@ internal fun ConflictResolutionDialog(
                     Text(stringResource(R.string.action_keep_mine))
                 }
                 TextButton(onClick = onKeepRemote) {
-                    Text(stringResource(R.string.action_keep_drive))
+                    Text(stringResource(R.string.action_keep_drive, activeCloudName()))
                 }
             }
         }

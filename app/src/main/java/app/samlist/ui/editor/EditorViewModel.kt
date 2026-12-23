@@ -1,5 +1,7 @@
 package app.samlist.ui.editor
 
+import app.samlist.data.repository.CollectionLinkManager
+import app.samlist.data.repository.MoveQuestion
 import app.samlist.data.remote.ShareRoomWatcher
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -227,8 +229,29 @@ class EditorViewModel(
                 applyIncomingLiveOp(incoming)
             }
         }
+        viewModelScope.launch {
+            repository.collectionLinks?.takenOut?.collect { gone ->
+                if (gone.noteId != noteId) return@collect
+                if (gone.nextNoteId == noteId) {
+                    // Still here, only in another place
+                    val collectionId = repository.getNote(noteId)?.collectionId
+                    _uiState.update { it.copy(collectionId = collectionId) }
+                    return@collect
+                }
+                isDeleted = true
+                hasPendingChanges = false
+                saveJob?.cancel()
+                _listGone.value = gone
+            }
+        }
         startFallbackPolling()
     }
+
+    /** The open list left its shared collection: show where it went, or say that it was taken out */
+    private val _listGone = MutableStateFlow<CollectionLinkManager.TakenOut?>(null)
+    val listGone: StateFlow<CollectionLinkManager.TakenOut?> = _listGone.asStateFlow()
+
+    suspend fun canMove(): Boolean = repository.canMove(noteId)
 
     fun onItemFocusChanged(itemIndex: Int, focused: Boolean) {
         if (focused) {
@@ -1691,11 +1714,50 @@ class EditorViewModel(
         saveImmediately()
     }
 
-    fun moveToCollection(targetCollectionId: String?) {
-        _uiState.update { it.copy(collectionId = targetCollectionId) }
+    /** A move that changes who can see the list, waiting for the person's OK */
+    private val _moveQuestion = MutableStateFlow<MoveQuestion?>(null)
+    val moveQuestion: StateFlow<MoveQuestion?> = _moveQuestion.asStateFlow()
+
+    /** Collections the list can go to (and the one it is in) */
+    fun canMoveTo(collection: NoteCollection): Boolean {
+        val link = repository.collectionLinks?.linkFor(collection.id, collection.driveFolderId)
+        val stopped = (link as? CollectionLinkManager.Link.Joined)?.record?.revoked == true
+        return collection.id == _uiState.value.collectionId || (collection.canEdit && !stopped)
+    }
+
+    /** Moves right away when nobody's access changes ([onMoved] gets where it was, for undo), else asks first */
+    fun requestMove(targetCollectionId: String?, onMoved: (previous: String?) -> Unit) {
+        val previous = _uiState.value.collectionId
+        if (previous == targetCollectionId) return
         viewModelScope.launch {
-            repository.moveNoteToCollection(noteId, targetCollectionId)
+            val question = repository.moveQuestion(listOf(noteId), targetCollectionId)
+            if (question.noteIds.isEmpty()) return@launch
+            if (question.plan.confirm) {
+                _moveQuestion.value = question
+            } else {
+                move(targetCollectionId, stopLinks = false)
+                onMoved(previous)
+            }
         }
+    }
+
+    fun answerMove(stopLinks: Boolean?, onMoved: () -> Unit = {}) {
+        val question = _moveQuestion.value ?: return
+        _moveQuestion.value = null
+        if (stopLinks == null) return
+        viewModelScope.launch {
+            move(question.targetId, stopLinks)
+            onMoved()
+        }
+    }
+
+    private suspend fun move(targetCollectionId: String?, stopLinks: Boolean) {
+        if (hasPendingChanges) {
+            saveJob?.cancel()
+            if (_uiState.value.isRawMode) persistRaw() else persistStructured()
+        }
+        repository.moveNotes(listOf(noteId), targetCollectionId, stopLinks)
+        _uiState.update { it.copy(collectionId = targetCollectionId) }
     }
 
     fun togglePin() {

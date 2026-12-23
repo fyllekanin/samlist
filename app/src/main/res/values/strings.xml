@@ -9,7 +9,7 @@
     <string name="action_search">Search</string>
     <string name="action_close_search">Close search</string>
     <string name="search_placeholder">Search notes, items, people…</string>
-    <string name="action_sync_drive">Sync with Google Drive</string>
+    <string name="action_sync_drive">Sync with %1$s</string>
     <string name="action_language">Language</string>
 
     <!-- Drive Status & Sync Sheet -->
@@ -120,14 +120,14 @@
 
     <!-- Conflicts & Manual Edit Banners -->
     <string name="conflict_banner_title">Sync conflict detected</string>
-    <string name="conflict_banner_body">This note was edited both on this device and in Google Drive. Neither change was lost.</string>
+    <string name="conflict_banner_body">This note was edited both on this device and in %1$s. Neither change was lost.</string>
     <string name="action_merge_both">Merge Both</string>
     <string name="action_compare">Compare</string>
     <string name="conflict_dialog_title">Resolve sync conflict</string>
     <string name="conflict_local_label">Your local version:</string>
-    <string name="conflict_remote_label">Google Drive version:</string>
+    <string name="conflict_remote_label">%1$s version:</string>
     <string name="action_keep_mine">Keep Mine</string>
-    <string name="action_keep_drive">Keep Drive</string>
+    <string name="action_keep_drive">Keep %1$s</string>
     <string name="manual_edit_corrupted_title">Corrupted external file detected</string>
     <string name="manual_edit_warning_title">External manual edit detected</string>
     <string name="action_inspect_raw">Inspect Raw .md</string>
@@ -272,8 +272,25 @@
     <string name="collection_menu_delete">Delete collection</string>
     <string name="snackbar_collection_deleted">Collection deleted</string>
     <string name="menu_move_to_collection">Move to collection…</string>
-    <string name="move_to_collection_title">Move note to collection</string>
-    <string name="move_to_standalone">Standalone (no collection)</string>
+    <string name="move_confirm_one">Move “%1$s” to “%2$s”?</string>
+    <string name="move_confirm_many">Move %1$d lists to “%2$s”?</string>
+    <string name="take_out_confirm">Take “%1$s” out of “%2$s”?</string>
+    <string name="move_leaves">It disappears from “%1$s” for everyone else.</string>
+    <string name="move_keep_link">People who have its link can still open it</string>
+    <string name="move_stop_shared">Only people in “%1$s” can open it</string>
+    <string name="move_stop_private">Only I can open it</string>
+    <string name="action_take_out">Take out</string>
+    <string name="remove_from_all">Remove from “%1$s” for everyone</string>
+    <string name="move_to_standalone">No collection</string>
+    <string name="move_to_collection_title">Move to collection</string>
+    <string name="move_gains">Everyone in “%1$s” will be able to see and edit what you move.</string>
+    <string name="taken_out">“%1$s” was taken out of “%2$s”</string>
+    <string name="action_move">Move</string>
+    <string name="moved_to">Moved to “%1$s”</string>
+    <string name="moved_out">Moved out of the collection</string>
+    <string name="add_existing_lists">Add existing lists</string>
+    <string name="no_lists_to_add">You have no other lists to add.</string>
+    <string name="add_picked">Add (%1$d)</string>
     <string name="cd_share_collection">Share collection</string>
 
     <!-- Background Location Prominent Disclosure (Google Play Policy) -->
@@ -383,13 +400,14 @@
     <string name="confirm_delete_note_body">The list is removed from Samlist. If it’s saved in your cloud, its file is moved to the trash there.</string>
     <string name="confirm_delete_collection_title">Delete this collection?</string>
     <string name="confirm_delete_collection_body">The collection folder will be removed, and any lists inside will be kept as standalone lists.</string>
+    <string name="confirm_delete_collection_shared">It also stops being shared with the others.</string>
 
     <!-- v2 Compact Home & Quick-Capture -->
     <string name="quick_capture_placeholder">Quick add to %1$s…</string>
     <string name="snackbar_quick_added">Added to %1$s</string>
     <string name="action_open">Open</string>
     <string name="cd_quick_add">Quick add item</string>
-    <string name="confirm_disconnect_drive_body">Your lists stay safely in Google Drive, but syncing and live sharing will pause until you connect again.</string>
+    <string name="confirm_disconnect_drive_body">Your lists stay safely in %1$s, but syncing and live sharing will pause until you connect again.</string>
 
     <!-- v1.5.0: Shared list change notifications -->
     <string name="notif_channel_shared_updates_name">Shared list updates</string>

@@ -111,7 +111,9 @@ interface DriveRemoteClient {
         accessToken: String,
         fileId: String,
         title: String,
-        rawMarkdown: String
+        rawMarkdown: String,
+        /** The version this replaces; if the cloud can tell that it changed since, it refuses with a 409. Null: replace anyway */
+        expectedChecksum: String?
     ): DriveFileDto
     suspend fun moveFileParents(
         accessToken: String,

@@ -29,11 +29,11 @@ class ShareSnapshotMergerTest {
         val cases = Json.parseToJsonElement(file.readText()).jsonArray.map { it.jsonObject }
         assertTrue(cases.size >= 10)
         for (case in cases) {
-            val got = ShareSnapshotMerger.merge(
-                content(case["base"]!!.jsonObject),
-                content(case["local"]!!.jsonObject),
-                content(case["remote"]!!.jsonObject)
-            )
+            val base = case["base"] as? JsonObject
+            val local = content(case["local"]!!.jsonObject)
+            val remote = content(case["remote"]!!.jsonObject)
+            val got = if (base != null) ShareSnapshotMerger.merge(content(base), local, remote)
+            else ShareSnapshotMerger.mergeWithoutBase(local, remote, case["localIsNewer"]!!.jsonPrimitive.content == "true")
             assertEquals(case["name"]!!.jsonPrimitive.content, content(case["expected"]!!.jsonObject), got)
         }
     }

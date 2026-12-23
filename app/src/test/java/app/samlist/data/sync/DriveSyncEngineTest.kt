@@ -18,6 +18,8 @@ import app.samlist.data.remote.DriveRemoteClient
 import app.samlist.data.remote.DriveRestClient
 import app.samlist.data.remote.DriveTokenProvider
 import app.samlist.data.remote.DriveUserDto
+import app.samlist.data.reminder.ReminderScheduler
+import app.samlist.data.reminder.rescheduleAll
 import app.samlist.data.repository.NoteRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -114,6 +116,7 @@ class DriveSyncEngineTest {
         val sharedCalls = mutableListOf<Pair<String, String>>()
         val trashedIds = mutableListOf<String>()
         var trashError: Exception? = null
+        var updateError: Exception? = null
         private var nextId = 1
 
         override suspend fun getAboutUser(accessToken: String): DriveUserDto =
@@ -210,8 +213,10 @@ class DriveSyncEngineTest {
             accessToken: String,
             fileId: String,
             title: String,
-            rawMarkdown: String
+            rawMarkdown: String,
+            expectedChecksum: String?
         ): DriveFileDto {
+            updateError?.let { throw it }
             val existing = files[fileId]?.first ?: error("Not found $fileId")
             val updated = existing.copy(
                 name = DriveRestClient.toMarkdownFilename(title),
@@ -443,6 +448,43 @@ class DriveSyncEngineTest {
     )
 
     @Test
+    fun `after a restart upcoming reminders are set again and missed ones are shown`() = runTest {
+        val dao = InMemoryNoteDao()
+        val raw = "<!-- samlist:type=checklist -->\n- [ ] Milk\n"
+        dao.upsert(syncedNote("missed", "f1", raw, "m").copy(reminderAt = 1_000L))
+        dao.upsert(syncedNote("later", "f2", raw, "m").copy(reminderAt = 900_000L))
+        dao.upsert(syncedNote("none", "f3", raw, "m"))
+        val set = mutableMapOf<String, Long>()
+        object : ReminderScheduler {
+            override fun schedule(noteId: String, triggerAtMs: Long) { set[noteId] = triggerAtMs }
+            override fun cancel(noteId: String) = Unit
+        }.rescheduleAll(dao, nowMs = 100_000L)
+        assertEquals(mapOf("missed" to 103_000L, "later" to 900_000L), set)
+    }
+
+    @Test
+    fun `too many requests or a full Drive never makes a list read-only or forgets its edit`() = runTest {
+        for (reason in listOf("userRateLimitExceeded", "storageQuotaExceeded")) {
+            val dao = InMemoryNoteDao()
+            val remote = FakeDriveRemoteClient()
+            val raw = "<!-- samlist:type=checklist -->\n- [ ] Milk\n"
+            remote.files["f1"] = remoteFile("f1", "note-1", "md5-a") to raw
+            val edited = raw + "- [ ] Bread\n"
+            dao.upsert(syncedNote("note-1", "f1", raw, "md5-a").copy(rawMarkdown = edited, syncStatus = SyncStatus.PENDING_UPLOAD.name))
+            val engine = DriveSyncEngine(dao, remote, FakeTokenProvider())
+
+            remote.updateError = DriveApiException(403, "Google Drive HTTP 403: $reason")
+            engine.syncAll()
+            assertTrue(dao.getNoteById("note-1")!!.canEdit)
+            assertEquals(SyncStatus.PENDING_UPLOAD.name, dao.getNoteById("note-1")!!.syncStatus)
+
+            remote.updateError = null
+            engine.syncAll()
+            assertEquals(edited, remote.files["f1"]!!.second)
+        }
+    }
+
+    @Test
     fun `a deleted list whose cloud delete fails stays deleted and is retried`() = runTest {
         val dao = InMemoryNoteDao()
         val remote = FakeDriveRemoteClient()
@@ -534,11 +576,72 @@ class DriveSyncEngineTest {
         assertEquals("col-a", noteDao.getNoteById("note-1")!!.collectionId)
 
         // What moveNoteToCollection leaves behind when the cloud can't be reached
-        noteDao.upsert(noteDao.getNoteById("note-1")!!.copy(collectionId = "col-b", syncStatus = SyncStatus.PENDING_UPLOAD.name))
+        noteDao.upsert(noteDao.getNoteById("note-1")!!.copy(collectionId = "col-b", isMovePending = true, syncStatus = SyncStatus.PENDING_UPLOAD.name))
         engine.syncAll()
         assertEquals(listOf(to.id), remote.files["f1"]!!.first.parents)
         engine.syncAll()
         assertEquals("col-b", noteDao.getNoteById("note-1")!!.collectionId)
+    }
+
+    @Test
+    fun `an edit here does not undo a move made on another device`() = runTest {
+        val noteDao = InMemoryNoteDao()
+        val colDao = InMemoryCollectionDao()
+        val remote = FakeDriveRemoteClient()
+        val from = remote.createCollectionFolder("t", "col-a", "A", "default")
+        val to = remote.createCollectionFolder("t", "col-b", "B", "default")
+        remote.files["f1"] = remoteFile("f1", "note-1", "md5-a").copy(parents = listOf(from.id)) to "- [ ] Milk\n"
+        val engine = DriveSyncEngine(noteDao, remote, FakeTokenProvider(), colDao)
+        engine.syncAll()
+
+        noteDao.upsert(noteDao.getNoteById("note-1")!!.copy(rawMarkdown = "- [ ] Milk\n- [ ] Tea\n", syncStatus = SyncStatus.PENDING_UPLOAD.name))
+        remote.files["f1"] = remote.files["f1"]!!.let { it.first.copy(parents = listOf(to.id)) to it.second }
+        engine.syncAll()
+
+        assertEquals("col-b", noteDao.getNoteById("note-1")!!.collectionId)
+        assertEquals(listOf(to.id), remote.files["f1"]!!.first.parents)
+        assertTrue(remote.files["f1"]!!.second.contains("Tea"))
+    }
+
+    @Test
+    fun `an edit another device saved over at the same moment is put back`() = runTest {
+        for (id in listOf("f1", "id:f1")) savedOverAtOnce(id) // Google Drive, Dropbox
+    }
+
+    private suspend fun savedOverAtOnce(fileId: String) {
+        val dao = InMemoryNoteDao()
+        val remote = FakeDriveRemoteClient()
+        remote.files[fileId] = remoteFile(fileId, "note-1", "md5-a") to "- [ ] Milk\n"
+        dao.upsert(syncedNote("note-1", fileId, "- [ ] Milk\n", "md5-a").copy(rawMarkdown = "- [ ] Milk\n- [ ] Tea\n", syncStatus = SyncStatus.PENDING_UPLOAD.name))
+        val engine = DriveSyncEngine(dao, remote, FakeTokenProvider())
+        engine.syncAll() // saved here at 16:05:00
+
+        fun savedElsewhere(at: String) {
+            remote.files[fileId] = remote.files[fileId]!!.first.copy(modifiedTime = at, md5Checksum = "md5-b") to "- [ ] Milk\n- [ ] Rice\n"
+        }
+        savedElsewhere("2026-12-12T16:05:01Z")
+        engine.syncAll()
+        val both = remote.files[fileId]!!.second
+        assertTrue(both, both.contains("Tea") && both.contains("Rice"))
+        assertEquals(both, dao.getNoteById("note-1")!!.rawMarkdown)
+
+        // Later than that, the other device had seen it: leaving Tea out was meant
+        savedElsewhere("2026-12-12T16:06:00Z")
+        engine.syncAll()
+        assertTrue(!dao.getNoteById("note-1")!!.rawMarkdown.contains("Tea"))
+    }
+
+    @Test
+    fun `a list shared by link still shows as shared after a cloud sync`() = runTest {
+        val dao = InMemoryNoteDao()
+        val remote = FakeDriveRemoteClient()
+        for (id in listOf("1", "2")) {
+            remote.files["f$id"] = remoteFile("f$id", "note-$id", "md5-a") to "- [ ] Milk\n"
+            dao.upsert(syncedNote("note-$id", "f$id", "- [ ] Milk\n", "md5-a").copy(shareDirection = ShareDirection.SHARED_BY_ME.name))
+        }
+        DriveSyncEngine(dao, remote, FakeTokenProvider(), isSharedByLink = { it == "note-1" }).syncAll()
+        assertEquals(ShareDirection.SHARED_BY_ME.name, dao.getNoteById("note-1")!!.shareDirection)
+        assertEquals(ShareDirection.PERSONAL.name, dao.getNoteById("note-2")!!.shareDirection)
     }
 
     @Test
@@ -553,6 +656,31 @@ class DriveSyncEngineTest {
         assertTrue(engine.deleteRemoteCollection(folder.id).isSuccess)
         assertEquals(listOf(folder.id), remote.trashedIds)
         assertEquals(listOf("root"), remote.files["f9"]!!.first.parents)
+    }
+
+    @Test
+    fun `undoing a delete keeps the cloud file, also when a sync runs in between`() = runTest {
+        val dao = InMemoryNoteDao()
+        val remote = FakeDriveRemoteClient()
+        val raw = "<!-- samlist:type=checklist -->\n- [ ] Milk\n"
+        remote.files["f1"] = remoteFile("f1", "note-1", "md5-a") to raw
+        dao.upsert(syncedNote("note-1", "f1", raw, "md5-a"))
+        lateinit var repo: NoteRepository
+        val engine = DriveSyncEngine(dao, remote, FakeTokenProvider(), canUndoDelete = { repo.isDeletePending(it) })
+        repo = NoteRepository(dao, engine)
+
+        val deleted = repo.deleteNote("note-1")!!
+        engine.syncAll()
+        assertTrue(remote.trashedIds.isEmpty())
+        repo.restoreNote(deleted)
+        engine.syncAll()
+        assertEquals(setOf("f1"), remote.files.keys.toSet())
+        assertEquals("f1", dao.getNoteById("note-1")!!.driveFileId)
+
+        repo.deleteNote("note-1")
+        repo.finishDelete("note-1") // what happens once the undo window is over
+        assertEquals(listOf("f1"), remote.trashedIds)
+        assertEquals(null, dao.getNoteById("note-1"))
     }
 
     @Test

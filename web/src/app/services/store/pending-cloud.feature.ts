@@ -1,5 +1,5 @@
 import { Note, NoteCollection } from '../../models/samlist.models';
-import { DriveAuthExpiredError } from '../drive-api.service';
+import { DriveAuthExpiredError, isTemporaryCloudError } from '../drive-api.service';
 import type { SamlistStoreService } from '../samlist-store.service';
 import { STORAGE_PENDING_CLOUD_CHANGES } from './store-shared';
 
@@ -45,9 +45,9 @@ export class PendingCloudFeature {
     this.persist();
   }
 
-  /** The cloud can't be reached now, as opposed to having refused the change */
-  isUnreachable(err: unknown): boolean {
-    return err instanceof DriveAuthExpiredError || err instanceof TypeError || !this.store.isOnline();
+  /** The cloud can't do it right now, as opposed to having refused the change */
+  isTemporary(err: unknown): boolean {
+    return err instanceof DriveAuthExpiredError || !this.store.isOnline() || isTemporaryCloudError(err);
   }
 
   /** Before a refresh: moves and renames */
@@ -75,7 +75,8 @@ export class PendingCloudFeature {
     remote: { collections: NoteCollection[]; notes: Note[]; unreadableFileIds: string[] }
   ): Promise<{ collections: NoteCollection[]; notes: Note[] }> {
     let { collections, notes } = remote;
-    for (const folderId of [...this.ids.collectionDeletes]) {
+    const deleting = new Set(this.ids.collectionDeletes);
+    for (const folderId of deleting) {
       const col = collections.find((c) => c.driveFolderId === folderId);
       if (!col) {
         this.done('collectionDeletes', folderId);
@@ -89,6 +90,7 @@ export class PendingCloudFeature {
         // A list that couldn't be read may be in there too: keep the folder until everything is known
         if (remote.unreadableFileIds.length > 0) throw new TypeError('Not everything could be read');
         await this.store.cloudApi().trashItem(token, folderId);
+        this.store.trashedFileIds.add(folderId); // a slower refresh may still bring it
       });
       collections = collections.filter((c) => c !== col);
       notes = notes.map((n) => (n.collectionId === col.id ? { ...n, collectionId: null } : n));
@@ -97,7 +99,7 @@ export class PendingCloudFeature {
     const localNotes = new Map(this.store.notes().map((n) => [n.driveFileId, n]));
     const localCols = new Map(this.store.collections().map((c) => [c.driveFolderId, c]));
     return {
-      collections: collections.map((c) => {
+      collections: collections.filter((c) => !this.ids.collectionDeletes.has(c.driveFolderId ?? '')).map((c) => {
         const mine = this.ids.collectionSaves.has(c.driveFolderId ?? '') ? localCols.get(c.driveFolderId) : undefined;
         return mine ? { ...c, title: mine.title, color: mine.color } : c;
       }),
@@ -116,7 +118,7 @@ export class PendingCloudFeature {
     } catch (err) {
       if (err instanceof DriveAuthExpiredError) throw err;
       // A collection stays deleted here until its folder is gone; a refused move or rename shows the cloud's version
-      if (kind !== 'collectionDeletes' && !this.isUnreachable(err)) this.done(kind, cloudId);
+      if (kind !== 'collectionDeletes' && !this.isTemporary(err)) this.done(kind, cloudId);
     }
   }
 

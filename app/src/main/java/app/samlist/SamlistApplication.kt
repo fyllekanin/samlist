@@ -8,6 +8,7 @@ import app.samlist.data.location.NearbyStoreFinder
 import app.samlist.data.location.StoreAlertPreferences
 import app.samlist.data.location.StoreGeofenceManager
 import app.samlist.data.reminder.NoteReminderScheduler
+import app.samlist.data.reminder.rescheduleAll
 import app.samlist.data.reminder.NotificationHelper
 import app.samlist.data.remote.DriveAuthManager
 import app.samlist.data.remote.DriveRestClient
@@ -141,7 +142,9 @@ class SamlistApplication : Application() {
             onDataChanged = {
                 SamlistWidgetProvider.requestRefresh(this)
             },
-            onRemoteNoteUpdated = ::notifyIfWatched
+            onRemoteNoteUpdated = ::notifyIfWatched,
+            canUndoDelete = { ::noteRepository.isInitialized && noteRepository.isDeletePending(it) },
+            isSharedByLink = { shareLinkClient.getOwnedLink(it) != null }
         )
         themePreferences = ThemePreferences(this)
         connectivityMonitor = ConnectivityMonitor(this) {
@@ -169,13 +172,7 @@ class SamlistApplication : Application() {
         )
 
         appScope.launch {
-            // Reschedule upcoming alarms after process restart or app update
-            val now = System.currentTimeMillis()
-            database.noteDao().getNotesWithUpcomingReminders(now).forEach { entity ->
-                if (!entity.toDomain().isArchived) {
-                    entity.reminderAt?.let { reminderScheduler.schedule(entity.id, it) }
-                }
-            }
+            reminderScheduler.rescheduleAll(database.noteDao())
             storeGeofenceManager.refreshGeofences()
             if (cloudTokenRouter.accountState.value.isConnected) {
                 DriveSyncScheduler.triggerImmediateSync(this@SamlistApplication)

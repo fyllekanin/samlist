@@ -52,6 +52,15 @@ class CollectionLinksTest {
     }
 
     @Test
+    fun waitsForALinkOnItsWayLikeTheWeb() {
+        for (c in cases["linkOnItsWay"]!!.jsonArray.map { it.jsonObject }) {
+            val fileId = c["fileId"]!!.let { if (it is JsonNull) null else it.jsonPrimitive.content }
+            val waits = CollectionLinks.linkOnItsWay(manifest(c["manifest"]!!.jsonObject), fileId, c["now"]!!.jsonPrimitive.longOrNull!!)
+            assertEquals(c["name"]!!.jsonPrimitive.content, c["expected"]!!.jsonPrimitive.content, waits.toString())
+        }
+    }
+
+    @Test
     fun writesTheSameIndexTextAsTheWeb() {
         for (c in cases["manifestText"]!!.jsonArray.map { it.jsonObject }) {
             val label = c["name"]!!.jsonPrimitive.content

@@ -29,14 +29,18 @@ object ShareLinkRecords {
         val ownerToken: String,
         val driveFileId: String?,
         val noteId: String,
-        val changedAt: Long
+        val changedAt: Long,
+        /** You passed on this very link, so it isn't only there because of a shared collection */
+        val direct: Boolean = false
     )
 
     data class Joined(
         val roomId: String,
         val key: String,
         val revoked: Boolean,
-        val changedAt: Long
+        val changedAt: Long,
+        /** Opened through the list's own link (true) or only got through a shared collection (false); null: not known */
+        val direct: Boolean? = null
     )
 
     data class RecordSet(
@@ -77,7 +81,8 @@ object ShareLinkRecords {
                     ownerToken = o.str("ownerToken") ?: return@mapNotNull null,
                     driveFileId = o.str("driveFileId"),
                     noteId = o.str("noteId").orEmpty(),
-                    changedAt = o.long("changedAt")
+                    changedAt = o.long("changedAt"),
+                    direct = (o["direct"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true
                 )
             }
             val joined = (root["joined"] as? JsonArray).orEmpty().mapNotNull { el ->
@@ -86,7 +91,8 @@ object ShareLinkRecords {
                     roomId = j.str("roomId") ?: return@mapNotNull null,
                     key = j.str("key") ?: return@mapNotNull null,
                     revoked = (j["revoked"] as? JsonPrimitive)?.booleanOrNull == true,
-                    changedAt = j.long("changedAt")
+                    changedAt = j.long("changedAt"),
+                    direct = (j["direct"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
                 )
             }
             val removed = (root["removed"] as? JsonObject).orEmpty().mapNotNull { (roomId, ts) ->
@@ -109,6 +115,7 @@ object ShareLinkRecords {
                     put("driveFileId", o.driveFileId?.let { JsonPrimitive(it) } ?: JsonNull)
                     put("noteId", JsonPrimitive(o.noteId))
                     put("changedAt", JsonPrimitive(o.changedAt))
+                    if (o.direct) put("direct", JsonPrimitive(true))
                 }
             }))
             put("joined", JsonArray(n.joined.map { j ->
@@ -117,11 +124,28 @@ object ShareLinkRecords {
                     put("key", JsonPrimitive(j.key))
                     put("revoked", JsonPrimitive(j.revoked))
                     put("changedAt", JsonPrimitive(j.changedAt))
+                    j.direct?.let { put("direct", JsonPrimitive(it)) }
                 }
             }))
             put("removed", buildJsonObject { n.removed.forEach { (k, v) -> put(k, JsonPrimitive(v)) } })
         }
         return obj.toString()
+    }
+
+    /**
+     * Two of a person's devices can make a link for the same list at the same moment. Only the newest stays (as every
+     * version of the app has always picked); the others are marked as gone, and returned so their rooms can be stopped.
+     */
+    fun dropDuplicateOwned(set: RecordSet, now: Long = System.currentTimeMillis()): Pair<RecordSet, List<Owned>> {
+        val winners = set.owned.filter { !it.driveFileId.isNullOrEmpty() }
+            .groupBy { it.driveFileId }
+            .mapValues { (_, recs) -> recs.maxWith(compareBy<Owned> { it.changedAt }.thenBy { it.roomId }) }
+        val dropped = set.owned.filter { !it.driveFileId.isNullOrEmpty() && winners[it.driveFileId] != it }
+        if (dropped.isEmpty()) return set to dropped
+        return set.copy(
+            owned = set.owned - dropped.toSet(),
+            removed = set.removed + dropped.associate { it.roomId to maxOf(now, it.changedAt) }
+        ) to dropped
     }
 
     /** Union of two devices' views: newest change per roomId wins; tombstones beat older records. */
@@ -143,12 +167,17 @@ object ShareLinkRecords {
                 continue
             }
             val newer = if (rec.changedAt > prev.changedAt) rec else prev
-            owned[rec.roomId] = newer.copy(driveFileId = newer.driveFileId ?: rec.driveFileId ?: prev.driveFileId)
+            owned[rec.roomId] = newer.copy(
+                driveFileId = newer.driveFileId ?: rec.driveFileId ?: prev.driveFileId,
+                direct = rec.direct || prev.direct
+            )
         }
         val joined = LinkedHashMap<String, Joined>()
         for (rec in a.joined + b.joined) {
             val prev = joined[rec.roomId]
-            if (prev == null || rec.changedAt > prev.changedAt) joined[rec.roomId] = rec
+            val newer = if (prev == null || rec.changedAt > prev.changedAt) rec else prev
+            // Known on one device only: an older app version doesn't write it
+            joined[rec.roomId] = newer.copy(direct = newer.direct ?: prev?.direct ?: rec.direct)
         }
         val liveOwned = owned.values.filter { alive(it.roomId, it.changedAt) }
         val ownedRooms = liveOwned.map { it.roomId }.toSet()

@@ -9,7 +9,7 @@
     <string name="action_search">Zoeken</string>
     <string name="action_close_search">Zoeken sluiten</string>
     <string name="search_placeholder">Zoek notities, items, personen…</string>
-    <string name="action_sync_drive">Synchroniseren met Google Drive</string>
+    <string name="action_sync_drive">Synchroniseren met %1$s</string>
     <string name="action_language">Taal</string>
 
     <!-- Drive Status & Sync Sheet -->
@@ -120,14 +120,14 @@
 
     <!-- Conflicts & Manual Edit Banners -->
     <string name="conflict_banner_title">Sync-conflict gedetecteerd</string>
-    <string name="conflict_banner_body">Deze notitie is zowel op dit apparaat als in Google Drive bewerkt. Er zijn geen wijzigingen verloren gegaan.</string>
+    <string name="conflict_banner_body">Deze notitie is zowel op dit apparaat als in %1$s bewerkt. Er zijn geen wijzigingen verloren gegaan.</string>
     <string name="action_merge_both">Beide samenvoegen</string>
     <string name="action_compare">Vergelijken</string>
     <string name="conflict_dialog_title">Sync-conflict oplossen</string>
     <string name="conflict_local_label">Jouw lokale versie:</string>
-    <string name="conflict_remote_label">Google Drive-versie:</string>
+    <string name="conflict_remote_label">%1$s-versie:</string>
     <string name="action_keep_mine">Mijne behouden</string>
-    <string name="action_keep_drive">Drive behouden</string>
+    <string name="action_keep_drive">%1$s behouden</string>
     <string name="manual_edit_corrupted_title">Beschadigd extern bestand gedetecteerd</string>
     <string name="manual_edit_warning_title">Externe handmatige bewerking gedetecteerd</string>
     <string name="action_inspect_raw">Ruwe .md bekijken</string>
@@ -272,8 +272,25 @@
     <string name="collection_menu_delete">Collectie verwijderen</string>
     <string name="snackbar_collection_deleted">Collectie verwijderd</string>
     <string name="menu_move_to_collection">Verplaatsen naar collectie…</string>
-    <string name="move_to_collection_title">Notitie naar collectie verplaatsen</string>
-    <string name="move_to_standalone">Losstaand (geen collectie)</string>
+    <string name="move_confirm_one">“%1$s” naar “%2$s” verplaatsen?</string>
+    <string name="move_confirm_many">%1$d lijsten naar “%2$s” verplaatsen?</string>
+    <string name="take_out_confirm">“%1$s” uit “%2$s” halen?</string>
+    <string name="move_leaves">Hij verdwijnt uit “%1$s” voor alle anderen.</string>
+    <string name="move_keep_link">Wie de link van de lijst heeft, kan hem nog openen</string>
+    <string name="move_stop_shared">Alleen mensen in “%1$s” kunnen hem openen</string>
+    <string name="move_stop_private">Alleen ik kan hem openen</string>
+    <string name="action_take_out">Eruit halen</string>
+    <string name="remove_from_all">Voor iedereen uit “%1$s” verwijderen</string>
+    <string name="move_to_standalone">Geen verzameling</string>
+    <string name="move_to_collection_title">Naar verzameling verplaatsen</string>
+    <string name="move_gains">Iedereen in “%1$s” kan zien en bewerken wat je verplaatst.</string>
+    <string name="taken_out">“%1$s” is uit “%2$s” gehaald</string>
+    <string name="action_move">Verplaatsen</string>
+    <string name="moved_to">Verplaatst naar “%1$s”</string>
+    <string name="moved_out">Uit de verzameling verplaatst</string>
+    <string name="add_existing_lists">Bestaande lijsten toevoegen</string>
+    <string name="no_lists_to_add">Je hebt geen andere lijsten om toe te voegen.</string>
+    <string name="add_picked">Toevoegen (%1$d)</string>
     <string name="cd_share_collection">Collectie delen</string>
 
     <!-- Background Location Prominent Disclosure (Google Play Policy) -->
@@ -383,13 +400,14 @@
     <string name="confirm_delete_note_body">De lijst wordt uit Samlist verwijderd. Staat hij in je cloud, dan gaat het bestand daar naar de prullenbak.</string>
     <string name="confirm_delete_collection_title">Deze collectie verwijderen?</string>
     <string name="confirm_delete_collection_body">De collectiemap wordt verwijderd, maar de lijsten erin blijven bewaard als losse lijsten.</string>
+    <string name="confirm_delete_collection_shared">De collectie wordt dan ook niet meer met de anderen gedeeld.</string>
 
     <!-- v2 Compact Home & Quick-Capture -->
     <string name="quick_capture_placeholder">Snel toevoegen aan %1$s…</string>
     <string name="snackbar_quick_added">Toegevoegd aan %1$s</string>
     <string name="action_open">Openen</string>
     <string name="cd_quick_add">Snel item toevoegen</string>
-    <string name="confirm_disconnect_drive_body">Je lijsten blijven veilig in Google Drive staan, maar synchronisatie en live delen worden gepauzeerd totdat je weer koppelt.</string>
+    <string name="confirm_disconnect_drive_body">Je lijsten blijven veilig in %1$s staan, maar synchronisatie en live delen worden gepauzeerd totdat je weer koppelt.</string>
 
     <!-- v1.5.0: Shared list change notifications -->
     <string name="notif_channel_shared_updates_name">Updates van gedeelde lijsten</string>

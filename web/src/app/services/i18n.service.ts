@@ -148,9 +148,28 @@ export interface Translations {
   undo: string;
   noteDeleted: string;
   confirmDeleteCollection: (title: string) => string;
+  confirmDeleteCollectionShared: string;
   renameCollection: string;
   collectionLabel: string;
   noCollection: string;
+  moveOneTo: (t: string, c: string) => string;
+  moveManyTo: (n: number, c: string) => string;
+  takeOutOne: (t: string, c: string) => string;
+  moveLeaves: (c: string) => string;
+  moveKeepLink: string;
+  moveStopShared: (c: string) => string;
+  moveStopPrivate: string;
+  takeOut: string;
+  removeFromAll: (c: string) => string;
+  moveGains: (c: string) => string;
+  takenOut: (t: string, c: string) => string;
+  moveBtn: string;
+  movedTo: (c: string) => string;
+  movedOut: string;
+  addExistingLists: string;
+  noListsToAdd: string;
+  addPicked: (n: number) => string;
+  cancel: string;
   convertType: string;
   exportAllMd: string;
   exportNoteMd: string;
@@ -400,9 +419,28 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     undo: 'Undo',
     noteDeleted: 'List deleted',
     confirmDeleteCollection: (title) => `Delete collection "${title}"? Lists inside it will become standalone.`,
+    confirmDeleteCollectionShared: "It also stops being shared with the others.",
     renameCollection: 'Rename',
     collectionLabel: 'Collection',
-    noCollection: 'Standalone',
+    noCollection: "No collection",
+    moveOneTo: (t, c) => `Move “${t}” to “${c}”?`,
+    moveManyTo: (n, c) => `Move ${n} lists to “${c}”?`,
+    takeOutOne: (t, c) => `Take “${t}” out of “${c}”?`,
+    moveLeaves: (c) => `It disappears from “${c}” for everyone else.`,
+    moveKeepLink: "People who have its link can still open it",
+    moveStopShared: (c) => `Only people in “${c}” can open it`,
+    moveStopPrivate: "Only I can open it",
+    takeOut: "Take out",
+    removeFromAll: (c) => `Remove from “${c}” for everyone`,
+    moveGains: (c) => `Everyone in “${c}” will be able to see and edit what you move.`,
+    takenOut: (t, c) => `“${t}” was taken out of “${c}”`,
+    moveBtn: "Move",
+    movedTo: (c) => `Moved to “${c}”`,
+    movedOut: "Moved out of the collection",
+    addExistingLists: "Add existing lists",
+    noListsToAdd: "You have no other lists to add.",
+    addPicked: (n) => `Add (${n})`,
+    cancel: "Cancel",
     convertType: 'Type',
     exportAllMd: 'Export backup (.md)',
     exportNoteMd: 'Download .md',
@@ -753,9 +791,28 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     undo: 'Ångra',
     noteDeleted: 'Lista borttagen',
     confirmDeleteCollection: (title) => `Ta bort samlingen "${title}"? Listor inuti blir fristående.`,
+    confirmDeleteCollectionShared: "Den slutar också delas med de andra.",
     renameCollection: 'Byt namn',
     collectionLabel: 'Samling',
-    noCollection: 'Fristående',
+    noCollection: "Ingen samling",
+    moveOneTo: (t, c) => `Flytta ”${t}” till ”${c}”?`,
+    moveManyTo: (n, c) => `Flytta ${n} listor till ”${c}”?`,
+    takeOutOne: (t, c) => `Ta ut ”${t}” ur ”${c}”?`,
+    moveLeaves: (c) => `Den försvinner från ”${c}” för alla andra.`,
+    moveKeepLink: "De som har listans länk kan fortfarande öppna den",
+    moveStopShared: (c) => `Bara de som är med i ”${c}” kan öppna den`,
+    moveStopPrivate: "Bara jag kan öppna den",
+    takeOut: "Ta ut",
+    removeFromAll: (c) => `Ta bort från ”${c}” för alla`,
+    moveGains: (c) => `Alla i ”${c}” kommer att kunna se och redigera det du flyttar.`,
+    takenOut: (t, c) => `”${t}” togs bort från ”${c}”`,
+    moveBtn: "Flytta",
+    movedTo: (c) => `Flyttad till ”${c}”`,
+    movedOut: "Flyttad ut ur samlingen",
+    addExistingLists: "Lägg till befintliga listor",
+    noListsToAdd: "Du har inga andra listor att lägga till.",
+    addPicked: (n) => `Lägg till (${n})`,
+    cancel: "Avbryt",
     convertType: 'Typ',
     exportAllMd: 'Exportera backup (.md)',
     exportNoteMd: 'Ladda ner .md',

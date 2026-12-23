@@ -635,6 +635,7 @@
     </div>
   }
   }
+  <sl-move-lists-modal />
   @if (cloudModalOpen()) {
     <sl-cloud-connect-modal (close)="cloudModalOpen.set(false)" (disconnect)="cloudModalOpen.set(false); onDisconnectDrive()" />
   }
@@ -666,6 +667,11 @@
     </div>
   }
   <div class="nx-pill-group">
+    @if (activeCol.canEdit !== false && !collectionLinkStopped(activeCol)) {
+      <button type="button" class="nx-mini-pill" data-testid="collection-add-lists" (click)="store.moves.pickingFor.set(activeCol.id)">
+        + {{ i18n.t().addExistingLists }}
+      </button>
+    }
     @if (activeCol.canEdit !== false && activeCol.shareDirection !== 'shared_with_me' && !isJoinedCollection(activeCol)) {
       <button type="button" class="nx-mini-pill" data-testid="collection-rename" (click)="renameCollection(activeCol)">
         {{ i18n.t().renameCollection }}
@@ -911,22 +917,28 @@
             <div class="nx-settings-row">
               <span class="nx-settings-lbl">{{ i18n.t().collectionLabel }}</span>
               <div class="nx-pill-group">
+                @if (store.moves.canMove(note)) {
                 <button
                   type="button"
                   class="nx-mini-pill"
                   [class.active]="!note.collectionId"
                   data-testid="move-to-no-collection"
-                  (click)="store.moveNoteToCollection(note, null)"
+                  (click)="store.moves.request([note.id], null)"
                 >
                   {{ i18n.t().noCollection }}
                 </button>
-                @for (col of store.collections(); track col.id) {
+                } @else {
+                  <button type="button" class="nx-mini-pill nx-danger-pill" data-testid="move-take-out" (click)="onLeaveSharedLink(note)">
+                    {{ i18n.t().removeFromAll(sharedLinkCollectionOf(note)?.title ?? '') }}
+                  </button>
+                }
+                @for (col of moveTargets(note); track col.id) {
                   <button
                     type="button"
                     class="nx-mini-pill"
                     [class.active]="note.collectionId === col.id"
                     data-testid="move-to-collection"
-                    (click)="store.moveNoteToCollection(note, col.id)"
+                    (click)="store.moves.request([note.id], col.id)"
                   >
                     {{ col.title }}
                   </button>

@@ -47,6 +47,7 @@ import { I18nService } from '../../services/i18n.service';
                   readonly
                   [value]="url"
                   (focus)="$any($event.target).select()"
+                  (copy)="passedOn.emit()"
                   style="font-size: 0.78rem; font-family: monospace;"
                 />
                 <div style="display: flex; gap: 6px; flex-wrap: wrap;">
@@ -150,6 +151,8 @@ export class ShareModalComponent {
   readonly resetShareLink = output<void>();
   readonly revokeShareLink = output<void>();
   readonly close = output<void>();
+  /** The link was copied or sent */
+  readonly passedOn = output<void>();
 
   readonly universalCopied = signal(false);
 
@@ -179,6 +182,7 @@ export class ShareModalComponent {
   async sendLink(url: string): Promise<void> {
     try {
       await navigator.share({ title: this.listTitle() || undefined, url });
+      this.passedOn.emit();
     } catch {
       // Dismissed by the user, or not allowed here: nothing to do.
     }
@@ -209,6 +213,7 @@ export class ShareModalComponent {
       }
     }
     if (ok) {
+      this.passedOn.emit();
       this.universalCopied.set(true);
       setTimeout(() => this.universalCopied.set(false), 2500);
     }

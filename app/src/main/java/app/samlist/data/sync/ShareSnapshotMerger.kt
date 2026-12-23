@@ -22,6 +22,17 @@ data class ShareContent(val title: String, val rawMarkdown: String)
  */
 object ShareSnapshotMerger {
 
+    /**
+     * Both sides exist but not what they had in common (e.g. another of your devices just made the link): nothing either
+     * side has is dropped, since what looks deleted may simply never have been here. Title, type and color: the newest.
+     */
+    fun mergeWithoutBase(local: ShareContent, remote: ShareContent, localIsNewer: Boolean): ShareContent {
+        val older = if (localIsNewer) remote else local
+        val p = MarkdownNoteParser.parse(older.rawMarkdown)
+        val empty = MarkdownNoteParser.serialize(type = p.type, color = p.color, category = p.category)
+        return merge(ShareContent(older.title, empty), local, remote)
+    }
+
     fun merge(base: ShareContent, local: ShareContent, remote: ShareContent): ShareContent {
         val title = pick(base.title, local.title, remote.title)
         val b = MarkdownNoteParser.parse(base.rawMarkdown)

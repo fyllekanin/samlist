@@ -27,6 +27,7 @@ import kotlinx.serialization.json.longOrNull
 object CollectionLinks {
     const val MANIFEST_MARKER = "<!-- samlist:collection-link v1 -->"
     const val RECORDS_FILE_NAME = ".samlist-collection-links.json"
+    private const val LINK_ON_ITS_WAY_MS = 2L * 60 * 1000
     private const val TOMBSTONE_TTL_MS = 180L * 24 * 60 * 60 * 1000
     private val URL_PATTERN = Regex("""/c/([A-Za-z0-9_-]{16,64})#([A-Za-z0-9_-]{32,128})""")
 
@@ -36,7 +37,9 @@ object CollectionLinks {
         val key: String,
         /** The list's cloud file id at its owner: someone who already has the file (shared by email) skips joining */
         val fileId: String?,
-        val addedAt: Long
+        val addedAt: Long,
+        /** The list's earlier link, stopped when it moved here: whoever still has that one drops it for this */
+        val replaces: String? = null
     )
 
     data class Manifest(
@@ -129,7 +132,7 @@ object CollectionLinks {
                     val roomId = l.str("roomId") ?: return@mapNotNull null
                     val key = l.str("key") ?: return@mapNotNull null
                     if (!seen.add(roomId)) return@mapNotNull null
-                    Entry(roomId, key, l.str("fileId"), l.long("addedAt"))
+                    Entry(roomId, key, l.str("fileId"), l.long("addedAt"), l.str("replaces"))
                 },
                 removed = data.removedMap()
             )
@@ -149,6 +152,7 @@ object CollectionLinks {
                     put("key", JsonPrimitive(l.key))
                     put("fileId", str(l.fileId))
                     put("addedAt", JsonPrimitive(l.addedAt))
+                    l.replaces?.let { put("replaces", JsonPrimitive(it)) }
                 }
             }))
             put("removed", buildJsonObject { m.removed.toSortedMap().forEach { (k, v) -> put(k, JsonPrimitive(v)) } })
@@ -170,10 +174,16 @@ object CollectionLinks {
         }
         val lists = LinkedHashMap<String, Entry>()
         for (entry in remote.lists + local.lists) {
-            if (entry.roomId in removed) continue
+            // A removal holds, unless the list was put back in after it
+            if (entry.addedAt <= (removed[entry.roomId] ?: Long.MIN_VALUE)) continue
             val prev = lists[entry.roomId]
-            lists[entry.roomId] = prev?.copy(fileId = prev.fileId ?: entry.fileId, addedAt = minOf(prev.addedAt, entry.addedAt)) ?: entry
+            lists[entry.roomId] = prev?.copy(
+                fileId = prev.fileId ?: entry.fileId,
+                addedAt = minOf(prev.addedAt, entry.addedAt),
+                replaces = prev.replaces ?: entry.replaces
+            ) ?: entry
         }
+        removed.keys.removeAll(lists.keys)
         return Manifest(
             color = if (baseColor != null && local.color != baseColor) local.color else remote.color,
             folderId = remote.folderId ?: local.folderId,
@@ -300,6 +310,18 @@ object CollectionLinks {
     }
 
     // ---- URLs -------------------------------------------------------------------------------------------------------
+
+    /**
+     * Whether another of your devices made this list's link moments ago (the index has its cloud file) but hasn't told
+     * your devices yet: wait for it, as a second link would give everyone the list twice. Not forever: that device may
+     * be gone.
+     */
+    fun linkOnItsWay(manifest: Manifest, fileId: String?, now: Long): Boolean {
+        if (fileId.isNullOrBlank()) return false
+        return manifest.lists.any {
+            it.fileId == fileId && it.roomId !in manifest.removed && kotlin.math.abs(now - it.addedAt) < LINK_ON_ITS_WAY_MS
+        }
+    }
 
     fun parseUrl(raw: String): ParsedLink? =
         URL_PATTERN.find(raw.trim())?.let { ParsedLink(it.groupValues[1], it.groupValues[2]) }

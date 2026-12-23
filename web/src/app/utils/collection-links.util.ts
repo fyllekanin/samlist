@@ -14,6 +14,7 @@
 
 export const COLLECTION_MANIFEST_MARKER = '<!-- samlist:collection-link v1 -->';
 export const COLLECTION_LINK_RECORDS_FILE = '.samlist-collection-links.json';
+const LINK_ON_ITS_WAY_MS = 2 * 60 * 1000;
 const TOMBSTONE_TTL_MS = 180 * 24 * 60 * 60 * 1000;
 
 export interface CollectionManifestEntry {
@@ -23,6 +24,8 @@ export interface CollectionManifestEntry {
   /** The list's cloud file id at its owner: lets someone who already has the file (shared by email) skip joining */
   fileId: string | null;
   addedAt: number;
+  /** The list's earlier link, stopped when it moved here: whoever still has that one drops it for this */
+  replaces?: string;
 }
 
 export interface CollectionManifest {
@@ -71,7 +74,8 @@ export function parseManifest(raw: string | null | undefined): CollectionManifes
         const key = str(l['key']);
         if (!roomId || !key || seen.has(roomId)) return [];
         seen.add(roomId);
-        return [{ roomId, key, fileId: str(l['fileId']), addedAt: num(l['addedAt']) }];
+        const replaces = str(l['replaces']);
+        return [{ roomId, key, fileId: str(l['fileId']), addedAt: num(l['addedAt']), ...(replaces ? { replaces } : {}) }];
       }),
       removed,
     };
@@ -84,7 +88,7 @@ export function parseManifest(raw: string | null | undefined): CollectionManifes
 export function serializeManifest(m: CollectionManifest): string {
   const lists = [...m.lists]
     .sort((a, b) => byCodePoint(a.roomId, b.roomId))
-    .map((l) => ({ roomId: l.roomId, key: l.key, fileId: l.fileId, addedAt: l.addedAt }));
+    .map((l) => ({ roomId: l.roomId, key: l.key, fileId: l.fileId, addedAt: l.addedAt, ...(l.replaces ? { replaces: l.replaces } : {}) }));
   const removed: Record<string, number> = {};
   for (const roomId of Object.keys(m.removed).sort()) removed[roomId] = m.removed[roomId];
   return `${COLLECTION_MANIFEST_MARKER}${JSON.stringify({ v: 1, color: m.color, folderId: m.folderId, ownerName: m.ownerName, lists, removed })}`;
@@ -92,7 +96,7 @@ export function serializeManifest(m: CollectionManifest): string {
 
 /**
  * Merges this device's index with the relay's: every list either side has, minus lists either side took out
- * (a removal is final for that link: putting a list back makes a new link). Color: this device's if it changed
+ * (unless the list was put back in after that). Color: this device's if it changed
  * since `baseColor` (the last one synced here), else the relay's. The owner's folder id and name are kept from
  * whichever has them (the relay's first).
  */
@@ -111,10 +115,17 @@ export function mergeManifests(
   }
   const lists = new Map<string, CollectionManifestEntry>();
   for (const entry of [...remote.lists, ...local.lists]) {
-    if (entry.roomId in removed) continue;
+    if (entry.roomId in removed && entry.addedAt <= removed[entry.roomId]) continue;
     const prev = lists.get(entry.roomId);
-    lists.set(entry.roomId, prev ? { ...prev, fileId: prev.fileId ?? entry.fileId, addedAt: Math.min(prev.addedAt, entry.addedAt) } : entry);
+    const replaces = prev?.replaces ?? entry.replaces;
+    lists.set(
+      entry.roomId,
+      prev
+        ? { ...prev, fileId: prev.fileId ?? entry.fileId, addedAt: Math.min(prev.addedAt, entry.addedAt), ...(replaces ? { replaces } : {}) }
+        : entry
+    );
   }
+  for (const roomId of lists.keys()) delete removed[roomId];
   return {
     v: 1,
     color: baseColor !== null && local.color !== baseColor ? local.color : remote.color,
@@ -296,6 +307,17 @@ export function mergeCollectionRecordSets(
     joined: [...joined.values()].filter((j) => alive(j.roomId, j.changedAt) && !ownedRooms.has(j.roomId)),
     removed,
   };
+}
+
+/**
+ * Whether another of your devices made this list's link moments ago (the index has its cloud file) but hasn't told your
+ * devices yet: wait for it, as a second link would give everyone the list twice. Not forever: that device may be gone.
+ */
+export function linkOnItsWay(manifest: CollectionManifest, fileId: string | null | undefined, now: number): boolean {
+  if (!fileId) return false;
+  return manifest.lists.some(
+    (l) => l.fileId === fileId && !(l.roomId in manifest.removed) && Math.abs(now - l.addedAt) < LINK_ON_ITS_WAY_MS
+  );
 }
 
 export function parseCollectionLinkUrl(raw: string): { roomId: string; key: string } | null {
