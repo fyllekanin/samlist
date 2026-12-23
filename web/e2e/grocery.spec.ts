@@ -4,9 +4,9 @@ import { addItem, createChecklist, openAsGuest } from './support';
 /** Turns the open checklist into a grocery list (grouped by aisle). */
 async function makeGrocery(page: Page): Promise<void> {
   await page.getByTestId('list-settings').click();
-  await page.getByRole('button', { name: 'Grocery store', exact: true }).click();
+  await page.getByTestId('category-select').selectOption({ label: 'Grocery store' });
   await page.getByTestId('list-settings').click();
-  await expect(page.getByRole('button', { name: 'Grocery store', exact: true })).toBeHidden();
+  await expect(page.getByTestId('list-menu')).toBeHidden();
   await expect(page.getByTestId('add-item-input')).toHaveAttribute('placeholder', /2 liter milk/);
 }
 

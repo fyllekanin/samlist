@@ -16,6 +16,7 @@ import {
 } from '../../models/samlist.models';
 import { GlobalBannersComponent } from '../../components/global-banners/global-banners.component';
 import { MoveListsModalComponent } from '../../components/move-lists-modal/move-lists-modal.component';
+import { PickerModalComponent, PickerRow } from '../../components/picker-modal/picker-modal.component';
 import { LandingComponent } from '../../components/landing/landing.component';
 import { WorkspaceTopbarComponent } from '../../components/workspace-topbar/workspace-topbar.component';
 import { CloudConnectModalComponent } from '../../components/cloud-connect-modal/cloud-connect-modal.component';
@@ -57,7 +58,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
 @Component({
   selector: 'sl-workspace-page',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, RouterLink, CloudConnectModalComponent, WorkspaceTopbarComponent, GlobalBannersComponent, LandingComponent, MoveListsModalComponent],
+  imports: [FormsModule, NgTemplateOutlet, RouterLink, CloudConnectModalComponent, WorkspaceTopbarComponent, GlobalBannersComponent, LandingComponent, MoveListsModalComponent, PickerModalComponent],
   templateUrl: './workspace-page.component.html',
   styleUrl: './workspace-page.component.css',
 })
@@ -92,9 +93,10 @@ export class WorkspacePageComponent {
   readonly selectedNoteId = signal<string | null>(null);
   readonly mobileEditorOpen = signal(false);
   readonly showDocSettings = signal(false);
-  readonly showAdvancedSettings = signal(false);
+  /** Choosing where the open list, or its items, should go */
+  readonly picker = signal<{ kind: 'move' | 'send'; noteId: string } | null>(null);
   readonly showNewSheet = signal(false);
-  readonly collectionDialog = signal<{ mode: 'create' } | { mode: 'rename'; col: NoteCollection } | null>(null);
+  readonly collectionDialog = signal<{ mode: 'create'; moveNoteId?: string } | { mode: 'rename'; col: NoteCollection } | null>(null);
   readonly collectionDialogTitle = signal('');
   readonly showFind = signal(false);
   readonly findQuery = signal('');
@@ -532,11 +534,62 @@ export class WorkspacePageComponent {
       .filter((c) => c.id === note.collectionId || (c.canEdit !== false && !this.collectionLinkStopped(c) && this.store.moves.canMove(note)));
   }
 
+  readonly pickerRows = computed<PickerRow[]>(() => {
+    const p = this.picker();
+    const note = p && this.store.notes().find((n) => n.id === p.noteId);
+    if (!p || !note) return [];
+    const t = this.i18n.t();
+    if (p.kind === 'send') {
+      return this.otherActiveNotes(note.id).map((n) => ({ id: n.id, label: n.title || t.types[n.type] }));
+    }
+    const cols = this.moveTargets(note).sort((a, b) => a.title.localeCompare(b.title, this.i18n.lang()));
+    return [
+      { id: '', label: t.noCollection, current: !note.collectionId, testId: 'move-to-no-collection' },
+      ...cols.map((c) => ({
+        id: c.id,
+        label: c.title,
+        current: c.id === note.collectionId,
+        hint: this.store.collectionLinks.isShared(c) ? t.sharedBadge : undefined,
+        testId: 'move-to-collection',
+      })),
+    ];
+  });
+
+  openPicker(kind: 'move' | 'send', note: Note): void {
+    this.showDocSettings.set(false);
+    this.picker.set({ kind, noteId: note.id });
+  }
+
+  onPicked(id: string): void {
+    const p = this.picker();
+    this.picker.set(null);
+    const note = p && this.store.notes().find((n) => n.id === p.noteId);
+    if (!p || !note) return;
+    if (p.kind === 'move') {
+      this.store.moves.request([note.id], id || null);
+      return;
+    }
+    const res = this.store.noteActions.sendItemsToNote(note, id);
+    if (res) this.showToast(this.i18n.t().sentToList(res.count, res.targetTitle));
+  }
+
+  /** "New collection" while moving a list: the list goes into it, and stays open */
+  createCollectionFor(noteId: string): void {
+    this.picker.set(null);
+    this.collectionDialogTitle.set('');
+    this.collectionDialog.set({ mode: 'create', moveNoteId: noteId });
+  }
+
+  @HostListener('document:click', ['$event'])
+  closeMenuOutside(event: MouseEvent): void {
+    if (this.showDocSettings() && !(event.target as Element | null)?.closest?.('.nx-menu-wrap')) this.showDocSettings.set(false);
+  }
+
   @HostListener('window:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
     if (event.defaultPrevented || !this.store.showWorkspace()) return;
     const hasShareModal = Boolean(
-      this.store.sharingNoteId() || this.store.sharingCollectionId() || this.store.moves.pickingFor() || this.store.moves.pending()
+      this.store.sharingNoteId() || this.store.sharingCollectionId() || this.store.moves.pickingFor() || this.store.moves.pending() || this.picker()
     );
     if (hasShareModal) return;
 
@@ -797,9 +850,16 @@ export class WorkspacePageComponent {
       await this.store.renameCollection(dlg.col, title);
     } else {
       const beforeIds = new Set(this.store.collections().map((c) => c.id));
-      await this.store.createCollection(title);
-      this.store.activeCollectionId.set(null);
+      const viewing = this.store.activeCollectionId();
+      const creating = this.store.createCollection(title);
       const created = this.store.collections().find((c) => !beforeIds.has(c.id));
+      if (dlg.moveNoteId) {
+        this.store.activeCollectionId.set(viewing);
+        if (created) this.store.moves.request([dlg.moveNoteId], created.id);
+        return;
+      }
+      await creating;
+      this.store.activeCollectionId.set(null);
       if (created) this.openCollection(created.id);
     }
   }
@@ -1271,19 +1331,6 @@ export class WorkspacePageComponent {
       }
     }
     this.commitNote(note, { items: next }, true);
-  }
-
-  onSendToSelect(note: Note, event: Event): void {
-    const select = event.target as HTMLSelectElement | null;
-    if (!select) return;
-    const targetId = select.value;
-    select.value = '';
-    if (!targetId) return;
-    this.showDocSettings.set(false);
-    const res = this.store.noteActions.sendItemsToNote(note, targetId);
-    if (res) {
-      this.showToast(this.i18n.t().sentToList(res.count, res.targetTitle));
-    }
   }
 
   sortAZ(note: Note): void {

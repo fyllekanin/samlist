@@ -350,11 +350,13 @@ test('moving a list into the shared collection shares it; moving one out takes i
   await sidebar(o.page).getByTestId('collection-back').click();
   await createChecklist(o.page, 'Books', ['Atlas']);
   await o.page.getByTestId('list-settings').click();
+  await o.page.getByTestId('move-list').click();
   await o.page.getByTestId('move-to-collection').filter({ hasText: 'Trip' }).click();
   await o.page.getByTestId('move-confirm').click();
   await openCollection(o.page, 'Trip');
   await navNote(o.page, 'Packing').click();
   await o.page.getByTestId('list-settings').click();
+  await o.page.getByTestId('move-list').click();
   await o.page.getByTestId('move-to-no-collection').click();
   await o.page.getByTestId('move-confirm').click();
 

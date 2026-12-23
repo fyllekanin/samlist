@@ -1,0 +1,39 @@
+<div class="modal-backdrop" (click)="close()">
+  <div class="modal-panel card-color-default panel" role="dialog" aria-modal="true" [attr.aria-label]="heading().replace('…', '')" data-testid="picker" (click)="$event.stopPropagation()">
+    <div class="modal-header modal-header-nowrap">
+      <strong class="grow">{{ heading().replace('…', '') }}</strong>
+      <button type="button" class="btn btn-icon" [title]="i18n.t().close" [attr.aria-label]="i18n.t().close" (click)="close()">✕</button>
+    </div>
+    @if (rows().length > 8) {
+      <div class="search">
+        <input
+          type="search"
+          class="input-field"
+          data-testid="picker-search"
+          [attr.aria-label]="i18n.t().pickerSearch"
+          [placeholder]="i18n.t().pickerSearch"
+          [ngModel]="filter()"
+          (ngModelChange)="filter.set($event)"
+        />
+      </div>
+    }
+    <div class="modal-body rows">
+      @for (row of visible(); track row.id) {
+        <button type="button" class="row" [class.current]="row.current" [attr.aria-current]="row.current || null" [attr.data-testid]="row.testId ?? 'picker-row'" (click)="picked.emit(row.id)">
+          <span class="grow title">{{ row.label }}</span>
+          @if (row.hint) {
+            <span class="hint">{{ row.hint }}</span>
+          }
+          @if (row.current) {
+            <span aria-hidden="true">✓</span>
+          }
+        </button>
+      }
+    </div>
+    @if (createLabel(); as label) {
+      <div class="create">
+        <button type="button" class="row" data-testid="picker-create" (click)="create.emit()">＋ {{ label }}</button>
+      </div>
+    }
+  </div>
+</div>

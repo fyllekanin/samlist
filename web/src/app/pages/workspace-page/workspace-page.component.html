@@ -636,6 +636,16 @@
   }
   }
   <sl-move-lists-modal />
+  @if (picker(); as p) {
+    <sl-picker-modal
+      [heading]="p.kind === 'move' ? i18n.t().moveToCollection : i18n.t().sendToList"
+      [rows]="pickerRows()"
+      [createLabel]="p.kind === 'move' ? i18n.t().newCollectionTitle : null"
+      (picked)="onPicked($event)"
+      (create)="createCollectionFor(p.noteId)"
+      (closed)="picker.set(null)"
+    />
+  }
   @if (cloudModalOpen()) {
     <sl-cloud-connect-modal (close)="cloudModalOpen.set(false)" (disconnect)="cloudModalOpen.set(false); onDisconnectDrive()" />
   }
@@ -790,19 +800,84 @@
             <span>{{ i18n.t().share }}</span>
           </button>
         }
-        <button
-          type="button"
-          class="nx-icon-btn"
-          [class.active]="showDocSettings()"
-          data-testid="list-settings" (click)="showDocSettings.set(!showDocSettings())"
-          [title]="i18n.t().customizeList"
-          [attr.aria-label]="i18n.t().customizeList"
-        >
-          <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="3"/>
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
-          </svg>
-        </button>
+        <div class="nx-menu-wrap">
+          <button
+            type="button"
+            class="nx-icon-btn"
+            [class.active]="showDocSettings()"
+            data-testid="list-settings"
+            aria-haspopup="true"
+            [attr.aria-expanded]="showDocSettings()"
+            (click)="showDocSettings.set(!showDocSettings())"
+            [title]="i18n.t().customizeList"
+            [attr.aria-label]="i18n.t().customizeList"
+          >
+            <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+            </svg>
+          </button>
+          @if (showDocSettings()) {
+            <div class="nx-list-menu" data-testid="list-menu">
+              @if (note.canEdit !== false) {
+                <div class="nx-menu-colors">
+                  @for (c of allColors; track c) {
+                    <button
+                      type="button"
+                      class="nx-color-swatch"
+                      [class.selected]="note.color === c"
+                      [style.background]="colorAccent(c)"
+                      [title]="i18n.t().colors[c]"
+                      [attr.aria-label]="i18n.t().colors[c]"
+                      (click)="updateNoteMeta(note, { color: c })"
+                    ></button>
+                  }
+                </div>
+                <label class="nx-menu-row">
+                  <span>{{ i18n.t().convertType }}</span>
+                  <select data-testid="type-select" (change)="convertNoteType(note, $any($event.target).value)">
+                    @for (tp of allTypes; track tp) {
+                      <option [value]="tp" [selected]="note.type === tp">{{ i18n.t().types[tp] }}</option>
+                    }
+                  </select>
+                </label>
+                <label class="nx-menu-row">
+                  <span>{{ i18n.t().category }}</span>
+                  <select data-testid="category-select" (change)="updateNoteMeta(note, { category: $any($event.target).value })">
+                    @for (cat of allCategories; track cat) {
+                      <option [value]="cat" [selected]="note.category === cat">{{ i18n.t().categories[cat] }}</option>
+                    }
+                  </select>
+                </label>
+                <div class="menu-divider"></div>
+                @if (store.moves.canMove(note)) {
+                  <button type="button" class="nx-menu-row" data-testid="move-list" (click)="openPicker('move', note)">{{ i18n.t().moveToCollection }}</button>
+                } @else {
+                  <button type="button" class="nx-menu-row" data-testid="move-take-out" (click)="showDocSettings.set(false); onLeaveSharedLink(note)">
+                    {{ i18n.t().removeFromAll(sharedLinkCollectionOf(note)?.title ?? '') }}
+                  </button>
+                }
+                @if (otherActiveNotes(note.id).length > 0) {
+                  <button type="button" class="nx-menu-row" data-testid="send-items" (click)="openPicker('send', note)">{{ i18n.t().sendToList }}</button>
+                }
+                @if (note.type !== 'text' && note.parsed.items.length >= 2) {
+                  <button type="button" class="nx-menu-row" (click)="sortAZ(note)">{{ i18n.t().sortAZ }}</button>
+                }
+              }
+              <button type="button" class="nx-menu-row" (click)="duplicateSelectedNote(note)">{{ i18n.t().duplicateList }}</button>
+              <button type="button" class="nx-menu-row" (click)="copyAsText(note)">{{ i18n.t().copyAsText }}</button>
+              <button type="button" class="nx-menu-row" (click)="exportSelectedNote(note)">{{ i18n.t().exportNoteMd }}</button>
+              <button type="button" class="nx-menu-row" (click)="toggleRawMode(note)">{{ i18n.t().rawMd }}</button>
+              @if (note.canEdit !== false) {
+                <div class="menu-divider"></div>
+                <button type="button" class="nx-menu-row" data-testid="archive-list" (click)="toggleArchiveSelected(note)">
+                  {{ note.parsed.isArchived ? i18n.t().unarchive : i18n.t().archive }}
+                </button>
+                <button type="button" class="nx-menu-row nx-menu-danger" data-testid="delete-list" (click)="deleteAndReset(note)">{{ i18n.t().delete }}</button>
+              }
+            </div>
+          }
+        </div>
       </div>
     </div>
 
@@ -860,131 +935,6 @@
           <button type="button" class="nx-pill-cta nx-pill-sm" (click)="store.live.resolveLiveConflict('both')">{{ i18n.t().liveConflictKeepBoth }}</button>
           <button type="button" class="nx-mini-pill" (click)="store.live.resolveLiveConflict('mine')">{{ i18n.t().liveConflictKeepMine }}</button>
           <button type="button" class="nx-mini-pill" (click)="store.live.resolveLiveConflict('theirs')">{{ i18n.t().liveConflictUseTheirs(conflict.by) }}</button>
-        </div>
-      </div>
-    }
-
-    <!-- Collapsible Settings Drawer -->
-    @if (showDocSettings()) {
-      <div class="nx-settings-drawer">
-        @if (note.canEdit !== false) {
-          <div class="nx-settings-row">
-            <span class="nx-settings-lbl">{{ i18n.t().colorLabel }}</span>
-            <div class="nx-dot-row">
-              @for (c of allColors; track c) {
-                <button
-                  type="button"
-                  class="nx-color-swatch"
-                  [class.selected]="note.color === c"
-                  [style.background]="colorAccent(c)"
-                  [title]="i18n.t().colors[c]"
-                  (click)="updateNoteMeta(note, { color: c })"
-                ></button>
-              }
-            </div>
-          </div>
-          <div class="nx-settings-row">
-            <span class="nx-settings-lbl">{{ i18n.t().convertType }}</span>
-            <div class="nx-pill-group">
-              @for (tp of allTypes; track tp) {
-                <button
-                  type="button"
-                  class="nx-mini-pill"
-                  [class.active]="note.type === tp"
-                  (click)="convertNoteType(note, tp)"
-                >
-                  {{ i18n.t().types[tp] }}
-                </button>
-              }
-            </div>
-          </div>
-          <div class="nx-settings-row">
-            <span class="nx-settings-lbl">{{ i18n.t().category }}</span>
-            <div class="nx-pill-group">
-              @for (cat of allCategories; track cat) {
-                <button
-                  type="button"
-                  class="nx-mini-pill"
-                  [class.active]="note.category === cat"
-                  (click)="updateNoteMeta(note, { category: cat })"
-                >
-                  {{ i18n.t().categories[cat] }}
-                </button>
-              }
-            </div>
-          </div>
-          @if (store.collections().length > 0) {
-            <div class="nx-settings-row">
-              <span class="nx-settings-lbl">{{ i18n.t().collectionLabel }}</span>
-              <div class="nx-pill-group">
-                @if (store.moves.canMove(note)) {
-                <button
-                  type="button"
-                  class="nx-mini-pill"
-                  [class.active]="!note.collectionId"
-                  data-testid="move-to-no-collection"
-                  (click)="store.moves.request([note.id], null)"
-                >
-                  {{ i18n.t().noCollection }}
-                </button>
-                } @else {
-                  <button type="button" class="nx-mini-pill nx-danger-pill" data-testid="move-take-out" (click)="onLeaveSharedLink(note)">
-                    {{ i18n.t().removeFromAll(sharedLinkCollectionOf(note)?.title ?? '') }}
-                  </button>
-                }
-                @for (col of moveTargets(note); track col.id) {
-                  <button
-                    type="button"
-                    class="nx-mini-pill"
-                    [class.active]="note.collectionId === col.id"
-                    data-testid="move-to-collection"
-                    (click)="store.moves.request([note.id], col.id)"
-                  >
-                    {{ col.title }}
-                  </button>
-                }
-              </div>
-            </div>
-          }
-          @if (otherActiveNotes(note.id).length > 0) {
-            <div class="nx-settings-row">
-              <span class="nx-settings-lbl">{{ i18n.t().sendToList }}</span>
-              <select
-                class="nx-mini-pill"
-                [value]="''"
-                (change)="onSendToSelect(note, $event)"
-              >
-                <option value="">{{ i18n.t().sendToList }}</option>
-                @for (target of otherActiveNotes(note.id); track target.id) {
-                  <option [value]="target.id">{{ target.title || i18n.t().types[target.type] }}</option>
-                }
-              </select>
-            </div>
-          }
-        }
-        <div class="nx-settings-actions">
-          @if (note.canEdit !== false && note.type !== 'text' && note.parsed.items.length >= 2) {
-            <button type="button" class="nx-mini-pill" (click)="sortAZ(note)">{{ i18n.t().sortAZ }}</button>
-          }
-          <button type="button" class="nx-mini-pill" (click)="duplicateSelectedNote(note)">{{ i18n.t().duplicateList }}</button>
-          <button type="button" class="nx-mini-pill" (click)="copyAsText(note)">{{ i18n.t().copyAsText }}</button>
-          @if (note.canEdit !== false) {
-            <button type="button" class="nx-mini-pill" data-testid="archive-list" (click)="toggleArchiveSelected(note)">
-              {{ note.parsed.isArchived ? i18n.t().unarchive : i18n.t().archive }}
-            </button>
-          }
-          <button type="button" class="nx-mini-pill" (click)="showAdvancedSettings.set(!showAdvancedSettings())">
-            {{ i18n.t().advanced }} {{ showAdvancedSettings() ? '▾' : '▸' }}
-          </button>
-          @if (showAdvancedSettings()) {
-            <button type="button" class="nx-mini-pill" (click)="toggleRawMode(note)">{{ i18n.t().rawMd }}</button>
-            <button type="button" class="nx-mini-pill" (click)="exportSelectedNote(note)">{{ i18n.t().exportNoteMd }}</button>
-          }
-          @if (note.canEdit !== false) {
-            <button type="button" class="nx-mini-pill nx-danger-pill" data-testid="delete-list" (click)="deleteAndReset(note)">
-              {{ i18n.t().delete }}
-            </button>
-          }
         </div>
       </div>
     }

@@ -112,10 +112,16 @@
 .nx-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 13px; border-radius: 12px; font-size: 0.84rem; background: var(--secondary-container); color: var(--on-secondary-container); }
 .nx-banner-accent { background: var(--primary-container); color: var(--on-primary-container); }
 .nx-banner-danger { background: var(--danger-bg); color: var(--danger); }
-.nx-settings-drawer { background: var(--surface); border: 1px solid var(--border); border-radius: 15px; padding: 14px 16px; display: flex; flex-direction: column; gap: 11px; }
-.nx-settings-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.nx-settings-lbl { font-size: 0.76rem; font-weight: 700; color: var(--text-muted); min-width: 72px; }
-.nx-dot-row, .nx-pill-group, .nx-settings-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+/* The list's menu (gear): one column of the same height every time, so nothing jumps */
+.nx-menu-wrap { position: relative; }
+.nx-list-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; width: min(290px, calc(100vw - 28px)); max-height: min(75dvh, 600px); overflow-y: auto; display: flex; flex-direction: column; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); }
+.nx-menu-colors { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 10px; }
+.nx-menu-row { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 40px; padding: 6px 10px; border: none; border-radius: 9px; background: transparent; color: var(--text); font: inherit; font-size: 0.9rem; text-align: left; cursor: pointer; }
+.nx-menu-row:hover { background: var(--surface-variant); }
+.nx-menu-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.nx-menu-row select { min-width: 0; max-width: 62%; padding: 5px 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); color: var(--text); font: inherit; font-size: 0.86rem; }
+.nx-menu-danger { color: var(--danger); }
+.nx-dot-row, .nx-pill-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .nx-color-swatch { width: 22px; height: 22px; border-radius: 999px; border: 2px solid transparent; cursor: pointer; }
 .nx-swatch-sm { width: 18px; height: 18px; }
 .nx-color-swatch.selected { transform: scale(1.15); box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary); }

@@ -1,0 +1,14 @@
+:host { display: contents; }
+.panel { max-width: 420px; max-height: min(80dvh, 560px); }
+.grow { flex: 1; min-width: 0; }
+.search { padding: 12px 16px 0; }
+.search input { width: 100%; box-sizing: border-box; }
+.rows { gap: 2px; padding: 8px; }
+.row { flex: none; width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border: none; border-radius: 10px; background: transparent; color: var(--text); font: inherit; font-size: 0.94rem; text-align: left; cursor: pointer; }
+.row:hover { background: var(--surface-variant); }
+.row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.current { background: var(--primary-container); color: var(--on-primary-container); font-weight: 600; }
+.title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hint { flex: none; font-size: 0.76rem; color: var(--text-muted); }
+.create { padding: 8px; border-top: 1px solid var(--border); }
+.create .row { color: var(--primary); font-weight: 600; }

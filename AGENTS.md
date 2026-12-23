@@ -112,6 +112,9 @@ cd sync && npm run typecheck           # Worker type check
   "Connect Cloud" chooser `cloud-connect-modal` (opened via the page's `cloudModalOpen`). Wrapper-only children use
   `:host { display: contents; }` so the page layout is unchanged; component styles are scoped, so a child's CSS lives
   with the child. The editor still lives in the page: it shares ordering, toasts, undo and edit timers with the feed.
+- The open list's menu (gear, `list-menu`) is one short column that never changes height by how much someone has:
+  anything that chooses among collections or lists opens `components/picker-modal/` (scrolls, search above 8 rows), never
+  a row of buttons. Delete stays last. Tests: `e2e/list-menu.spec.ts`.
 - `components/share-modal/` — share by link (the only way to share since Dec 2026). Lists shared by email in older
   versions still list their people (owners can remove them) plus a "switch to a link" card.
 - i18n: `services/i18n.service.ts` (interface + en/sv) + `i18n-locales/*.ts` (other 8 languages). Add every new string as a key in all 10; don't use inline `i18n.lang() === 'sv' ? … : …` (only `seo.service.ts` does, on purpose). Android: `res/values*/strings.xml`, same 10 languages.

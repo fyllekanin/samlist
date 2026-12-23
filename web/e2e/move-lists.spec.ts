@@ -79,12 +79,16 @@ async function copyShareLink(page: Page): Promise<string> {
   return url;
 }
 
-/** Uses "Collection" in the open list's settings */
+/** Uses "Move to collection…" in the open list's menu */
 async function moveOpenList(page: Page, to: string | null): Promise<void> {
   const target = to ? page.getByTestId('move-to-collection').filter({ hasText: to }) : page.getByTestId('move-to-no-collection');
   // Opening a list closes its settings again, so try until they stay open
   await expect(async () => {
-    if (!(await target.isVisible())) await page.getByTestId('list-settings').click();
+    if (!(await target.isVisible())) {
+      const move = page.getByTestId('move-list');
+      if (!(await move.isVisible())) await page.getByTestId('list-settings').click();
+      await move.click({ timeout: 1000 });
+    }
     await target.click({ timeout: 1000 });
   }).toPass({ timeout: 10000 });
 }

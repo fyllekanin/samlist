@@ -23,6 +23,7 @@ export interface Translations {
   tabPersonal: string;
   tabAll: string;
   searchPlaceholder: string;
+  pickerSearch: string;
   connectDrive: string;
   connectCloud: string;
   viewFocus: string;
@@ -43,7 +44,6 @@ export interface Translations {
   ownerStoppedSharing: string;
   remove: string;
   colorLabel: string;
-  advanced: string;
   previous: string;
   previousMatch: string;
   next: string;
@@ -152,6 +152,8 @@ export interface Translations {
   renameCollection: string;
   collectionLabel: string;
   noCollection: string;
+  moveToCollection: string;
+  newCollectionTitle: string;
   moveOneTo: (t: string, c: string) => string;
   moveManyTo: (n: number, c: string) => string;
   takeOutOne: (t: string, c: string) => string;
@@ -294,6 +296,7 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     tabPersonal: 'Personal',
     tabAll: 'All',
     searchPlaceholder: 'Search lists, items, people…',
+    pickerSearch: 'Search…',
     connectDrive: 'Connect Drive',
     connectCloud: 'Connect cloud',
     viewFocus: 'Focus',
@@ -314,7 +317,6 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     ownerStoppedSharing: 'The owner stopped sharing this list.',
     remove: 'Remove',
     colorLabel: 'Color',
-    advanced: 'Advanced',
     previous: 'Previous',
     previousMatch: 'Previous match',
     next: 'Next',
@@ -423,6 +425,8 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     renameCollection: 'Rename',
     collectionLabel: 'Collection',
     noCollection: "No collection",
+    moveToCollection: 'Move to collection…',
+    newCollectionTitle: 'New collection',
     moveOneTo: (t, c) => `Move “${t}” to “${c}”?`,
     moveManyTo: (n, c) => `Move ${n} lists to “${c}”?`,
     takeOutOne: (t, c) => `Take “${t}” out of “${c}”?`,
@@ -666,6 +670,7 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     tabPersonal: 'Personliga',
     tabAll: 'Alla',
     searchPlaceholder: 'Sök listor, varor, personer…',
+    pickerSearch: 'Sök…',
     connectDrive: 'Anslut Drive',
     connectCloud: 'Anslut moln',
     viewFocus: 'Fokusvy',
@@ -686,7 +691,6 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     ownerStoppedSharing: 'Ägaren har slutat dela den här listan.',
     remove: 'Ta bort',
     colorLabel: 'Färg',
-    advanced: 'Avancerat',
     previous: 'Föregående',
     previousMatch: 'Föregående träff',
     next: 'Nästa',
@@ -795,6 +799,8 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     renameCollection: 'Byt namn',
     collectionLabel: 'Samling',
     noCollection: "Ingen samling",
+    moveToCollection: 'Flytta till samling…',
+    newCollectionTitle: 'Ny samling',
     moveOneTo: (t, c) => `Flytta ”${t}” till ”${c}”?`,
     moveManyTo: (n, c) => `Flytta ${n} listor till ”${c}”?`,
     takeOutOne: (t, c) => `Ta ut ”${t}” ur ”${c}”?`,
