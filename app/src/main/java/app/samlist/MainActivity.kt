@@ -1,8 +1,10 @@
 package app.samlist
 
 import android.widget.Toast
+import app.samlist.ui.editor.AddManyInbox
 import app.samlist.ui.common.joinShareLinkWithFeedback
 import app.samlist.ui.common.shareJoinErrorMessage
+import android.app.ActivityManager
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
@@ -46,6 +48,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) {
+            if (handOverAnswer(intent)) return
             captureIncomingIntent(intent)
         }
 
@@ -175,6 +178,25 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+    }
+
+    /**
+     * Text shared from another app often opens a second Samlist. If a list in the first one is waiting for an AI's
+     * answer ("Add many"), this is it: pass it on, bring that window back and close this one.
+     */
+    private fun handOverAnswer(intent: Intent?): Boolean {
+        val waiting = AddManyInbox.waiting ?: return false
+        val text = intent?.takeIf { it.action == Intent.ACTION_SEND }?.getStringExtra(Intent.EXTRA_TEXT) ?: return false
+        if (text.isBlank()) return false
+        if (waiting.taskId != taskId) {
+            @Suppress("DEPRECATION") // taskInfo.taskId needs Android 10
+            val asker = getSystemService(ActivityManager::class.java).appTasks.firstOrNull { it.taskInfo?.id == waiting.taskId }
+                ?: return false
+            asker.moveToFront()
+        }
+        AddManyInbox.put(waiting.noteId, text)
+        finish()
+        return true
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -1,0 +1,19 @@
+[
+  { "name": "plain lines", "and": "and", "raw": "milk\n\n  eggs  \r\nbread", "rows": ["+milk", "+eggs", "+bread"] },
+  { "name": "bullets, numbers and boxes go", "and": "and", "raw": "- milk\n* eggs\n• bread\n1. butter\n2) jam\n- [ ] tea\n[x] coffee\n☐ rice\n✅ salt", "rows": ["+milk", "+eggs", "+bread", "+butter", "+jam", "+tea", "+coffee", "+rice", "+salt"] },
+  { "name": "amounts are not list numbers", "and": "och", "raw": "1.5 l mjölk\n2 ägg\n-5 grader\n1,5 dl grädde", "rows": ["+1.5 l mjölk", "+2 ägg", "+-5 grader", "+1,5 dl grädde"] },
+  { "name": "an AI answer: chat and headings are not ticked", "and": "and", "raw": "Here is your list for 6 people:\n\n### Meat & fish\n- **Ground beef** 800 g\n- Salmon\n\n**Vegetables:**\n- 2 onions\n- `Coriander`\n---\nEnjoy your meal! Want me to add drinks?", "rows": ["-Here is your list for 6 people:", "-Meat & fish", "+Ground beef 800 g", "+Salmon", "-Vegetables:", "+2 onions", "+Coriander", "-Enjoy your meal! Want me to add drinks?"] },
+  { "name": "more headings and chat than things", "and": "and", "raw": "Here's your list:\n\n**Food**\n- 12 tortillas\n- 800 g beef\n\n__Drinks__\n- Cola\n\n**Extras:**\nEnjoy!", "rows": ["-Here's your list:", "-Food", "+12 tortillas", "+800 g beef", "-Drinks", "+Cola", "-Extras:", "-Enjoy!"] },
+  { "name": "every line in bold", "and": "and", "raw": "**milk**\n**eggs**", "rows": ["+milk", "+eggs"] },
+  { "name": "code block", "and": "and", "raw": "```markdown\nmilk\neggs\n```", "rows": ["+milk", "+eggs"] },
+  { "name": "one line with commas", "and": "och", "raw": "mjölk, 1,5 kg mjöl, ägg och bröd.", "rows": ["+mjölk", "+1,5 kg mjöl", "+ägg", "+bröd"] },
+  { "name": "one line with a comma before and", "and": "and", "raw": "milk, eggs, and bread", "rows": ["+milk", "+eggs", "+bread"] },
+  { "name": "one line without commas stays whole", "and": "and", "raw": "salt and pepper", "rows": ["+salt and pepper"] },
+  { "name": "commas in several lines stay", "and": "and", "raw": "onion, chopped\ncarrots, diced", "rows": ["+onion, chopped", "+carrots, diced"] },
+  { "name": "the same thing twice", "and": "och", "raw": "Mjölk\nägg\nmjölk", "rows": ["+Mjölk", "+ägg"] },
+  { "name": "only a heading is still something to add", "and": "and", "raw": "Things to buy:", "rows": ["+Things to buy:"] },
+  { "name": "few bullets among plain lines: all ticked", "and": "and", "raw": "milk\neggs\nbread\n- tea\n- jam", "rows": ["+milk", "+eggs", "+bread", "+tea", "+jam"] },
+  { "name": "links and emphasis", "and": "and", "raw": "- [Tortillas](https://example.test/a?b=1)\n- *fresh* lime\n- __salsa__\n- 3 * 4 plates", "rows": ["+Tortillas", "+fresh lime", "+salsa", "+3 * 4 plates"] },
+  { "name": "odd spaces from web pages", "and": "and", "raw": "\u200b-\u00a0milk\n\u2013\u00a0eggs\n\ufeff", "rows": ["+milk", "+eggs"] },
+  { "name": "nothing", "and": "and", "raw": " \n---\n- \n", "rows": [] }
+]

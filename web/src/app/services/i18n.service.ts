@@ -185,6 +185,27 @@ export interface Translations {
   aisleMoved: (item: string, aisle: string) => string;
   uncheckedReadded: (item: string) => string;
   itemsPasted: (count: number) => string;
+  addMany: string;
+  addManyTitle: string;
+  addManyPlaceholder: string;
+  addManyPaste: string;
+  addManyAskAi: string;
+  addManyNext: string;
+  addManyAskFirst: string;
+  addManyAskInfo: string;
+  addManyAskCopied: string;
+  addManyWaiting: string;
+  addManyPasteAnswer: string;
+  addManyPasteOld: string;
+  addManyPasteEmpty: string;
+  addManyPasteSelf: string;
+  addManyChoose: string;
+  addManyOnList: string;
+  addManyAll: string;
+  addManyNone: string;
+  addManyAdd: (n: number) => string;
+  addManyAnd: string;
+  addManyPrompt: (q: string) => string;
   itemRemoved: string;
   checkedCleared: (count: number) => string;
   offlineLabel: string;
@@ -458,6 +479,27 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     aisleMoved: (item, aisle) => `“${item}” now goes in ${aisle}`,
     uncheckedReadded: (item) => `Moved “${item}” back to list`,
     itemsPasted: (count) => `Added ${count} items`,
+    addMany: 'Add many',
+    addManyTitle: 'Add many at once',
+    addManyPlaceholder: 'One thing per line.\n\nOr write what you need, like “tacos for 6”, and ask an AI to make the list.',
+    addManyPaste: 'Paste',
+    addManyAskAi: 'Ask an AI',
+    addManyNext: 'Next',
+    addManyAskFirst: 'First write what you need, like “tacos for 6”.',
+    addManyAskInfo: 'Only this is sent to the AI you choose, nothing else from your lists:',
+    addManyAskCopied: 'The question is copied too. If the AI opens empty, paste it there.',
+    addManyWaiting: 'When the AI has answered: copy the answer, come back here and paste it.',
+    addManyPasteAnswer: 'Paste the answer',
+    addManyPasteOld: 'That is still your question. Copy the AI’s answer first.',
+    addManyPasteEmpty: 'There is no text to paste. Copy it first.',
+    addManyPasteSelf: 'Paste in the box: press Ctrl+V, or hold your finger on it.',
+    addManyChoose: 'Choose what to add',
+    addManyOnList: 'Already on the list',
+    addManyAll: 'Select all',
+    addManyNone: 'Select none',
+    addManyAdd: (n) => `Add ${n}`,
+    addManyAnd: 'and',
+    addManyPrompt: (q) => `Make a list from this:\n\n${q}\n\nAnswer only with the list: one thing per line, with the amount if it matters. No headings and no other text.`,
     itemRemoved: 'Item removed',
     checkedCleared: (count) => `Cleared ${count} checked items`,
     offlineLabel: 'Offline · saved locally',
@@ -591,7 +633,7 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
       },
       {
         heading: '3. Local Device Storage',
-        body: 'To support fast offline editing, Samlist caches your lists, recently shared recipient emails, and pending offline edits locally on your device (Room database & preferences on Android; browser localStorage on Web). Clearing app data or disconnecting your account removes local session state and cached Drive lists.',
+        body: 'To support fast offline editing, Samlist caches your lists, recently shared recipient emails, and pending offline edits locally on your device (Room database & preferences on Android; browser localStorage on Web). Clearing app data or disconnecting your account removes local session state and cached Drive lists. In "Add many", the Android app reads text in photos on your device; the pictures are never sent anywhere. If you choose "Ask an AI", only the text you wrote is passed to the AI service you pick, under that service’s own terms.',
       },
       {
         heading: '4. Optional Location & Store Alerts (Android Only)',
@@ -832,6 +874,27 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     aisleMoved: (item, aisle) => `”${item}” hamnar nu i ${aisle}`,
     uncheckedReadded: (item) => `Flyttade tillbaka “${item}” till listan`,
     itemsPasted: (count) => `La till ${count} rader`,
+    addMany: 'Lägg till flera',
+    addManyTitle: 'Lägg till flera på en gång',
+    addManyPlaceholder: 'En sak per rad.\n\nEller skriv vad du behöver, som ”tacos för 6”, och be en AI göra listan.',
+    addManyPaste: 'Klistra in',
+    addManyAskAi: 'Fråga en AI',
+    addManyNext: 'Nästa',
+    addManyAskFirst: 'Skriv först vad du behöver, som ”tacos för 6”.',
+    addManyAskInfo: 'Bara det här skickas till den AI du väljer, inget annat från dina listor:',
+    addManyAskCopied: 'Frågan kopieras också. Om AI:n öppnas tom kan du klistra in den där.',
+    addManyWaiting: 'När AI:n har svarat: kopiera svaret, kom tillbaka hit och klistra in det.',
+    addManyPasteAnswer: 'Klistra in svaret',
+    addManyPasteOld: 'Det där är fortfarande din fråga. Kopiera AI:ns svar först.',
+    addManyPasteEmpty: 'Det finns ingen text att klistra in. Kopiera den först.',
+    addManyPasteSelf: 'Klistra in i rutan: tryck Ctrl+V eller håll fingret på den.',
+    addManyChoose: 'Välj vad som ska läggas till',
+    addManyOnList: 'Finns redan på listan',
+    addManyAll: 'Välj alla',
+    addManyNone: 'Välj inga',
+    addManyAdd: (n) => `Lägg till ${n}`,
+    addManyAnd: 'och',
+    addManyPrompt: (q) => `Gör en lista av det här:\n\n${q}\n\nSvara bara med listan: en sak per rad, med mängd om det spelar roll. Inga rubriker och ingen annan text.`,
     itemRemoved: 'Rad borttagen',
     checkedCleared: (count) => `Rensade ${count} avbockade`,
     offlineLabel: 'Offline · sparat lokalt',
@@ -966,7 +1029,7 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
       },
       {
         heading: '3. Lokal lagring på enheten',
-        body: 'För snabb offline-redigering lagrar Samlist dina listor, tidigare delade e-postadresser och väntande offline-ändringar lokalt på enheten (Room-databas & inställningar på Android; webbläsarens localStorage på webben). Du kan rensa detta när som helst genom att koppla från kontot eller rensa appdata.',
+        body: 'För snabb offline-redigering lagrar Samlist dina listor, tidigare delade e-postadresser och väntande offline-ändringar lokalt på enheten (Room-databas & inställningar på Android; webbläsarens localStorage på webben). Du kan rensa detta när som helst genom att koppla från kontot eller rensa appdata. I ”Lägg till flera” läser Android-appen av text i foton på din enhet; bilderna skickas aldrig någonstans. Väljer du ”Fråga en AI” skickas bara texten du skrev till den AI-tjänst du väljer, enligt den tjänstens egna villkor.',
       },
       {
         heading: '4. Valfria plats- och butikspåminnelser (endast Android)',

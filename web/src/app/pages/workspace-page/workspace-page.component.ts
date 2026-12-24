@@ -16,6 +16,7 @@ import {
 } from '../../models/samlist.models';
 import { GlobalBannersComponent } from '../../components/global-banners/global-banners.component';
 import { MoveListsModalComponent } from '../../components/move-lists-modal/move-lists-modal.component';
+import { AddManyModalComponent } from '../../components/add-many-modal/add-many-modal.component';
 import { PickerModalComponent, PickerRow } from '../../components/picker-modal/picker-modal.component';
 import { LandingComponent } from '../../components/landing/landing.component';
 import { WorkspaceTopbarComponent } from '../../components/workspace-topbar/workspace-topbar.component';
@@ -58,7 +59,7 @@ const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v
 @Component({
   selector: 'sl-workspace-page',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, RouterLink, CloudConnectModalComponent, WorkspaceTopbarComponent, GlobalBannersComponent, LandingComponent, MoveListsModalComponent, PickerModalComponent],
+  imports: [FormsModule, NgTemplateOutlet, RouterLink, CloudConnectModalComponent, WorkspaceTopbarComponent, GlobalBannersComponent, LandingComponent, MoveListsModalComponent, PickerModalComponent, AddManyModalComponent],
   templateUrl: './workspace-page.component.html',
   styleUrl: './workspace-page.component.css',
 })
@@ -93,6 +94,8 @@ export class WorkspacePageComponent {
   readonly selectedNoteId = signal<string | null>(null);
   readonly mobileEditorOpen = signal(false);
   readonly showDocSettings = signal(false);
+  /** "Add many" is open for this list */
+  readonly addManyTo = signal<string | null>(null);
   /** Choosing where the open list, or its items, should go */
   readonly picker = signal<{ kind: 'move' | 'send'; noteId: string } | null>(null);
   readonly showNewSheet = signal(false);
@@ -589,7 +592,7 @@ export class WorkspacePageComponent {
   onKeyDown(event: KeyboardEvent): void {
     if (event.defaultPrevented || !this.store.showWorkspace()) return;
     const hasShareModal = Boolean(
-      this.store.sharingNoteId() || this.store.sharingCollectionId() || this.store.moves.pickingFor() || this.store.moves.pending() || this.picker()
+      this.store.sharingNoteId() || this.store.sharingCollectionId() || this.store.moves.pickingFor() || this.store.moves.pending() || this.picker() || this.addManyTo()
     );
     if (hasShareModal) return;
 
@@ -1140,24 +1143,41 @@ export class WorkspacePageComponent {
     this.smartAppendItems(note, lines, true, false);
   }
 
+  /** What makes two items the same thing on this list */
+  private itemKey(note: Note, text: string): string {
+    const isGrocery = note.type === 'checklist' && note.category === 'grocery';
+    return (isGrocery ? parseExistingGroceryItem(text).name : text).trim().toLowerCase();
+  }
+
+  private formatNewItem(note: Note, text: string): string {
+    if (note.type !== 'checklist' || note.category !== 'grocery') return text;
+    const p = parseQuickGroceryInput(text);
+    return formatGroceryItem(p.name, p.quantity, p.note);
+  }
+
+  readonly isOnAddManyList = computed(() => {
+    const note = this.store.notes().find((n) => n.id === this.addManyTo());
+    const keys = new Set(note?.parsed.items.filter((i) => !i.isChecked).map((i) => this.itemKey(note, i.text)));
+    return (text: string) => Boolean(note) && keys.has(this.itemKey(note!, this.formatNewItem(note!, text)));
+  });
+
+  addMany(texts: string[]): void {
+    const note = this.store.notes().find((n) => n.id === this.addManyTo());
+    this.addManyTo.set(null);
+    if (note) this.smartAppendItems(note, texts, note.id === this.selectedNote()?.id, false);
+  }
+
   private smartAppendItems(note: Note, lines: string[], emitLive: boolean, showOpenAction: boolean): void {
     if (note.canEdit === false) return;
-    const isGrocery = note.type === 'checklist' && note.category === 'grocery';
     const next = [...note.parsed.items];
-    const normalizeKey = (t: string) =>
-      isGrocery ? parseExistingGroceryItem(t).name.trim().toLowerCase() : t.trim().toLowerCase();
+    const normalizeKey = (t: string) => this.itemKey(note, t);
 
     let addedCount = 0;
     let uncheckedName: string | null = null;
     let duplicateName: string | null = null;
 
     for (const rawLine of lines) {
-      const itemText = isGrocery
-        ? (() => {
-            const p = parseQuickGroceryInput(rawLine);
-            return formatGroceryItem(p.name, p.quantity, p.note);
-          })()
-        : rawLine;
+      const itemText = this.formatNewItem(note, rawLine);
       const key = normalizeKey(itemText);
       const checkedIdx = next.findIndex((it) => it.isChecked && normalizeKey(it.text) === key);
       const activeExists = next.some((it) => !it.isChecked && normalizeKey(it.text) === key);

@@ -22,6 +22,7 @@ No user database, no subscriptions, and zero lock-in — every list lives as a c
   - Group related lists into **Collections** (e.g. *Skiing 2026*) backed by folders in your cloud — share a collection once and every list inside it is shared automatically. Move existing lists in or out at any time; Samlist tells you who gains or loses access before anything changes.
 - **Smart Grocery Mode & Everyday QoL:**
   - Automatic supermarket aisle grouping in all 10 app languages (word list built from [Wikidata](https://www.wikidata.org)), natural quantity/unit/brand parsing (`2 liter mjölk`, `nötfärs 800g`), Favorites, Autocomplete, and Recurring restock suggestions.
+  - **Add many**: paste, write, say (Android) or photograph (Android, read on the device) a lot at once, or have ChatGPT, Gemini or Claude make the list from “tacos for 6”, then tick what to add.
   - **Smart Multi-Line Paste** (recipe → grocery list), **Send items to another list…**, **Duplicate-Item Guard**, **Duplicate List** templates, **Share/Copy as readable text**, **Find in note**, **Sort A–Z**, **Clickable URLs**, **In-Editor Undo**, and **Light/Dark/System Theme**.
 - **Native Android Conveniences:**
   - **Interactive Home Screen Widget** (tap items off right on your home screen, auto Light/Dark theme).

@@ -23,6 +23,7 @@ import app.samlist.data.update.AppUpdateChecker
 import app.samlist.ui.collection.CollectionDetailScreen
 import app.samlist.ui.collection.CollectionDetailViewModel
 import app.samlist.ui.common.ThemePreferences
+import app.samlist.ui.editor.AddManyInbox
 import app.samlist.ui.editor.EditorScreen
 import app.samlist.ui.editor.EditorViewModel
 import app.samlist.ui.home.HomeScreen
@@ -55,14 +56,24 @@ fun SamlistNavHost(
     LaunchedEffect(deepLinkNoteId) {
         if (!deepLinkNoteId.isNullOrBlank()) {
             val collectionId = app.samlist.ui.common.collectionIdFromOpenTarget(deepLinkNoteId)
-            navController.navigate(if (collectionId != null) "collection/$collectionId" else "editor/$deepLinkNoteId") {
-                launchSingleTop = true
-            }
+            // Not launchSingleTop: with another list open that keeps its screen, and shows the old list
+            val open = navController.currentBackStackEntry?.arguments
+            val isOpen = if (collectionId != null) open?.getString("collectionId") == collectionId else open?.getString("noteId") == deepLinkNoteId
+            if (!isOpen) navController.navigate(if (collectionId != null) "collection/$collectionId" else "editor/$deepLinkNoteId")
             onConsumeDeepLink()
         }
     }
 
     LaunchedEffect(pendingSharedText) {
+        // An AI was asked from the list that is open: this is its answer
+        val waiting = AddManyInbox.waiting?.noteId
+        if (pendingSharedText != null && waiting != null &&
+            navController.currentBackStackEntry?.arguments?.getString("noteId") == waiting
+        ) {
+            AddManyInbox.put(waiting, pendingSharedText.text)
+            onConsumeSharedText()
+            return@LaunchedEffect
+        }
         if (pendingSharedText != null && navController.currentDestination?.route != ROUTE_HOME) {
             navController.popBackStack(ROUTE_HOME, inclusive = false)
         }

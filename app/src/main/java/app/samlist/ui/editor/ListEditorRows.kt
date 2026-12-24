@@ -263,6 +263,7 @@ internal fun AddListItemRow(
     placeholder: String,
     onValueChange: (String) -> Unit,
     onFocusChanged: (Boolean) -> Unit = {},
+    onAddMany: () -> Unit,
     onSubmit: () -> Unit
 ) {
     Row(
@@ -311,6 +312,10 @@ internal fun AddListItemRow(
         if (value.isNotBlank()) {
             TextButton(onClick = onSubmit) {
                 Text(stringResource(R.string.action_add))
+            }
+        } else {
+            TextButton(onClick = onAddMany) {
+                Text(stringResource(R.string.add_many))
             }
         }
     }

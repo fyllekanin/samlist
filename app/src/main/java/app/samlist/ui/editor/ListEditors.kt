@@ -87,6 +87,7 @@ internal fun BulletListEditor(
     initialDraft: String = "",
     onDraftHeld: (String) -> Unit = {},
     onAddItem: (String) -> Unit,
+    onAddMany: () -> Unit,
     onUpdateItem: (String, String) -> Unit,
     onMoveUp: (String) -> Unit,
     onMoveDown: (String) -> Unit,
@@ -216,6 +217,7 @@ internal fun BulletListEditor(
                             }
                         },
                         onFocusChanged = { focused -> onDraftActivity(if (focused) draft else "", focused) },
+                        onAddMany = onAddMany,
                         onSubmit = {
                             onAddItem(draft)
                             draft = ""
@@ -251,6 +253,7 @@ internal fun ChecklistEditor(
     onAddFromHistory: (GroceryHistoryItem) -> Unit,
     onEditGroceryItem: (String) -> Unit,
     onAddItem: (String) -> Unit,
+    onAddMany: () -> Unit,
     onUpdateItem: (String, String) -> Unit,
     onToggleItem: (String) -> Unit,
     onMoveUp: (String) -> Unit,
@@ -577,6 +580,7 @@ internal fun ChecklistEditor(
                             }
                         },
                         onFocusChanged = { focused -> onDraftActivity(if (focused) draft else "", focused) },
+                        onAddMany = onAddMany,
                         onSubmit = {
                             onAddItem(draft)
                             draft = ""

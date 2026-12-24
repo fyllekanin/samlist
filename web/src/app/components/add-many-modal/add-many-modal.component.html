@@ -1,0 +1,82 @@
+<div class="modal-backdrop" [style.top.px]="visible()?.top" [style.height.px]="visible()?.height" (click)="onBackdrop()">
+  <div class="modal-panel card-color-default panel" role="dialog" aria-modal="true" [attr.aria-label]="i18n.t().addManyTitle" data-testid="add-many" (click)="$event.stopPropagation()">
+    <div class="modal-header modal-header-nowrap">
+      @if (step() !== 'write') {
+        <button type="button" class="btn btn-icon" data-testid="add-many-back" [title]="i18n.t().back" [attr.aria-label]="i18n.t().back" (click)="back()">←</button>
+      }
+      <strong class="grow">
+        {{ step() === 'write' ? i18n.t().addManyTitle : step() === 'ask' ? i18n.t().addManyAskAi : i18n.t().addManyChoose }}
+      </strong>
+      <button type="button" class="btn btn-icon" [title]="i18n.t().close" [attr.aria-label]="i18n.t().close" (click)="closed.emit()">✕</button>
+    </div>
+
+    @switch (step()) {
+      @case ('write') {
+        <div class="modal-body">
+          @if (asked() !== null) {
+            <p class="waiting" data-testid="add-many-waiting">{{ i18n.t().addManyWaiting }}</p>
+          }
+          <textarea
+            #box
+            class="input-field box"
+            rows="8"
+            data-testid="add-many-box"
+            [attr.aria-label]="i18n.t().addManyTitle"
+            [placeholder]="i18n.t().addManyPlaceholder"
+            [ngModel]="text()"
+            (ngModelChange)="onType($event)"
+            (paste)="onBoxPaste($event)"
+          ></textarea>
+          @if (hint()) {
+            <p class="hint" role="status" data-testid="add-many-hint">{{ hint() }}</p>
+          }
+          <div class="tools">
+            <button type="button" class="btn" [class.btn-primary]="asked() !== null" data-testid="add-many-paste" (click)="paste()">
+              {{ asked() !== null ? i18n.t().addManyPasteAnswer : i18n.t().addManyPaste }}
+            </button>
+            <button type="button" class="btn" data-testid="add-many-ask" (click)="ask()">✨ {{ i18n.t().addManyAskAi }}</button>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn" [class.btn-primary]="asked() === null" data-testid="add-many-next" [disabled]="rows().length === 0" (click)="choose()">
+            {{ i18n.t().addManyNext }}
+          </button>
+        </div>
+      }
+      @case ('ask') {
+        <div class="modal-body">
+          <p>{{ i18n.t().addManyAskInfo }}</p>
+          <p class="question" data-testid="add-many-question">{{ question() }}</p>
+          @for (site of sites(); track site.name) {
+            <a class="row site" target="_blank" rel="noopener noreferrer" data-testid="add-many-site" [href]="site.url" (click)="onAsk()">
+              <span class="grow">{{ site.name }}</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          }
+          <p class="muted">{{ i18n.t().addManyAskCopied }}</p>
+        </div>
+      }
+      @case ('choose') {
+        <div class="modal-body rows">
+          @for (row of rows(); track row.text) {
+            <label class="row" data-testid="add-many-row">
+              <input type="checkbox" [checked]="row.on" (change)="flip(row.text)" />
+              <span class="grow text" [class.off]="!row.on">{{ row.text }}</span>
+              @if (row.onList) {
+                <span class="tag">{{ i18n.t().addManyOnList }}</span>
+              }
+            </label>
+          }
+        </div>
+        <div class="actions">
+          <button type="button" class="btn btn-ghost all" data-testid="add-many-all" (click)="setAll(chosen().length === 0)">
+            {{ chosen().length === 0 ? i18n.t().addManyAll : i18n.t().addManyNone }}
+          </button>
+          <button type="button" class="btn btn-primary" data-testid="add-many-add" [disabled]="chosen().length === 0" (click)="add()">
+            {{ i18n.t().addManyAdd(chosen().length) }}
+          </button>
+        </div>
+      }
+    }
+  </div>
+</div>

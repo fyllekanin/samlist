@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import app.samlist.ui.editor.AddManyInbox
 import app.samlist.R
 import app.samlist.data.markdown.ListInputParser
 import app.samlist.data.model.DriveAccountState
@@ -268,6 +269,13 @@ class HomeViewModel(
 
     fun appendSharedTextToNote(noteId: String, rawText: String, onDone: (String) -> Unit) {
         viewModelScope.launch {
+            // Several lines into a list: let them tick what to add
+            val type = repository.getNote(noteId)?.type
+            if (type != null && type != NoteType.TEXT && rawText.trim().contains('\n')) {
+                AddManyInbox.put(noteId, rawText)
+                onDone(noteId)
+                return@launch
+            }
             val lines = ListInputParser.splitPastedItems(rawText)
             repository.appendItemsToNote(noteId, if (lines.isNotEmpty()) lines else listOf(rawText.trim()))
             onDone(noteId)
@@ -283,6 +291,11 @@ class HomeViewModel(
         viewModelScope.launch {
             val title = subject?.trim().orEmpty()
             val note = repository.createNote(type = type, title = title)
+            if (type != NoteType.TEXT && rawText.trim().contains('\n')) {
+                AddManyInbox.put(note.id, rawText)
+                onCreated(note.id)
+                return@launch
+            }
             val lines = if (type == NoteType.TEXT) {
                 listOf(rawText.trim())
             } else {

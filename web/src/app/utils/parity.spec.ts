@@ -7,9 +7,11 @@
 //  - collection-links.parity.cases.json     <-> Android CollectionLinksTest.kt
 //  - move-plan.parity.cases.json            <-> Android MovePlanTest.kt
 //  - cloud-file-names.parity.cases.json     <-> Android CloudFileNamesTest.kt
+//  - add-many.parity.cases.json              <-> Android AddManyParserTest.kt
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parseAddMany } from './add-many.util';
 import {
   linkOnItsWay,
   mergeCollectionRecordSets,
@@ -33,6 +35,12 @@ describe('share merge (shared with Android)', () => {
   it.each(cases('share-merge.parity.cases.json').map((c) => [c.name, c]))('%s', (_name, c) => {
     const merged = c.base ? mergeShareSnapshots(c.base, c.local, c.remote) : mergeWithoutBase(c.local, c.remote, c.localIsNewer);
     expect(merged).toEqual(c.expected);
+  });
+});
+
+describe('add many (shared with Android)', () => {
+  it.each(cases('add-many.parity.cases.json').map((c) => [c.name, c]))('%s', (_name, c) => {
+    expect(parseAddMany(c.raw, c.and).map((r) => (r.on ? '+' : '-') + r.text)).toEqual(c.rows);
   });
 });
 

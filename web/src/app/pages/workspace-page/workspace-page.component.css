@@ -196,6 +196,7 @@
 .nx-add-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 7px 12px; margin-top: 6px; border-radius: 12px; border: 1.5px dashed var(--border); background: color-mix(in srgb, var(--surface) 50%, transparent); }
 .nx-add-row:focus-within { border-color: var(--primary); background: var(--surface); }
 .nx-add-plus { color: var(--primary); font-weight: 800; font-size: 1.15rem; line-height: 1; }
+.nx-add-many { flex: none; min-height: 36px; font-size: 0.82rem; }
 .nx-add-row input { flex: 1; min-width: 0; border: none; background: transparent; outline: none; font-size: 0.94rem; }
 .nx-doc-textarea { width: 100%; min-height: 360px; border: 1px solid var(--border); background: var(--surface); border-radius: 15px; padding: 16px; outline: none; resize: vertical; font-size: 1rem; line-height: 1.65; }
 .nx-done-section { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }

@@ -92,6 +92,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -145,6 +146,8 @@ fun EditorScreen(
     var showStoresSheet by remember { mutableStateOf(false) }
     var showMoveCollectionSheet by remember { mutableStateOf(false) }
     var showSendToListSheet by remember { mutableStateOf(false) }
+    var showAddMany by rememberSaveable { mutableStateOf(false) }
+    var addManyText by rememberSaveable { mutableStateOf("") }
     var showConflictDialog by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showFindBar by remember { mutableStateOf(false) }
@@ -1016,6 +1019,7 @@ fun EditorScreen(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.addListItem(text)
                         },
+                        onAddMany = { showAddMany = true },
                         onUpdateItem = viewModel::updateListItemText,
                         onMoveUp = { id ->
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1072,6 +1076,7 @@ fun EditorScreen(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.addListItem(text)
                         },
+                        onAddMany = { showAddMany = true },
                         onUpdateItem = viewModel::updateListItemText,
                         onToggleItem = { id ->
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1234,6 +1239,27 @@ fun EditorScreen(
             nearbyStoreFinder = nearbyStoreFinder,
             initialCategory = uiState.category,
             onDismiss = { showStoresSheet = false }
+        )
+    }
+
+    // Text shared to Samlist for this list
+    val addManyIncoming by AddManyInbox.incoming.collectAsStateWithLifecycle()
+    val takesMany = uiState.isLoaded && uiState.canEdit && !uiState.isRawMode && !uiState.isCorrupted && uiState.type != NoteType.TEXT
+    LaunchedEffect(addManyIncoming, takesMany) {
+        if (addManyIncoming?.noteId == viewModel.noteId && takesMany) showAddMany = true
+    }
+    if (showAddMany && takesMany) {
+        AddManyBottomSheet(
+            noteId = viewModel.noteId,
+            text = addManyText,
+            onTextChange = { addManyText = it },
+            isOnList = remember(uiState.items, uiState.isGroceryMode) { viewModel.onListCheck() },
+            onAdd = { texts ->
+                showAddMany = false
+                addManyText = ""
+                viewModel.addListItems(texts)
+            },
+            onDismiss = { showAddMany = false }
         )
     }
 

@@ -636,6 +636,9 @@
   }
   }
   <sl-move-lists-modal />
+  @if (addManyTo()) {
+    <sl-add-many-modal [isOnList]="isOnAddManyList()" (added)="addMany($event)" (closed)="addManyTo.set(null)" />
+  }
   @if (picker(); as p) {
     <sl-picker-modal
       [heading]="p.kind === 'move' ? i18n.t().moveToCollection : i18n.t().sendToList"
@@ -1157,6 +1160,8 @@
             />
             @if (editorDraft().trim().length > 0) {
               <button type="submit" class="nx-pill-cta nx-pill-sm">{{ i18n.t().add }}</button>
+            } @else {
+              <button type="button" class="nx-text-btn nx-add-many" data-testid="open-add-many" (click)="addManyTo.set(note.id)">{{ i18n.t().addMany }}</button>
             }
           </form>
         }

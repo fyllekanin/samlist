@@ -89,6 +89,8 @@ Ready-to-paste copy, policy declarations, and checklist for publishing **Samlist
 - **Does your app collect or share any of the required user data types?** → **No**
   - All notes/lists are stored locally on the user's device and optionally synced directly to the user's own Google Drive using the narrow `drive.file` scope.
   - Ephemeral live presence/edits sent through `sync.samlist.app` are end-to-end encrypted (`AES-256-GCM`) with keys derived on-device and wiped immediately when the room empties.
+  - Text in photos ("Add many") is read on the device with ML Kit's built-in model; pictures are never sent anywhere and ML Kit's own usage statistics are switched off (`TransportBackendDiscovery` is removed in the manifest).
+  - "Ask an AI" only hands the text the user wrote to the AI app they pick, like sharing to any other app.
   - Optional store arrival alerts run 100% locally via Android Geofencing; location is never transmitted to any developer server.
 
 ### Background Location Permission Declaration (`ACCESS_BACKGROUND_LOCATION`)

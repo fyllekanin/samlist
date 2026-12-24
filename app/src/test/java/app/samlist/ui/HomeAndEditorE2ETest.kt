@@ -10,6 +10,7 @@ import app.samlist.data.model.NoteType
 import app.samlist.data.model.ShareDirection
 import app.samlist.data.remote.LocalOnlyDriveSyncGateway
 import app.samlist.data.repository.NoteRepository
+import app.samlist.ui.editor.AddManyInbox
 import app.samlist.ui.editor.EditorFeedback
 import app.samlist.ui.editor.EditorViewModel
 import app.samlist.ui.home.HomeTab
@@ -421,5 +422,57 @@ class HomeAndEditorE2ETest {
         } finally {
             editorVm.viewModelScope.cancel()
         }
+    }
+
+    @Test
+    fun `Add many skips what is waiting on a grocery list and brings back what was done`() = runTest {
+        val (repo, _) = newRepo()
+        val note = repo.createNote(type = NoteType.CHECKLIST, title = "Veckohandling")
+        repo.saveStructuredNote(note.id, "Veckohandling", NoteType.CHECKLIST, NoteColor.SAGE, NoteCategory.GROCERY, "", emptyList())
+        val editorVm = EditorViewModel(note.id, repo)
+        try {
+            runCurrent()
+            editorVm.addListItems(listOf("2 liter mjölk", "ägg"))
+            runCurrent()
+            editorVm.toggleChecklistItem(editorVm.uiState.value.items[1].id)
+            runCurrent()
+            val isOnList = editorVm.onListCheck()
+            assertTrue(isOnList("1 dl Mjölk"))
+            assertFalse(isOnList("ägg")) // done: adding it again brings it back
+            assertFalse(isOnList("smör"))
+
+            editorVm.addListItems(listOf("Mjölk", "ägg", "smör", "bröd"))
+            runCurrent()
+            val state = editorVm.uiState.value
+            assertEquals(4, state.items.size)
+            assertTrue(state.items.none { it.isChecked })
+            assertEquals(EditorFeedback.AddedMultiple(3), state.editorFeedback)
+        } finally {
+            editorVm.viewModelScope.cancel()
+        }
+    }
+
+    @Test
+    fun `Several lines shared to a list wait to be chosen, one line or a text note is added at once`() = runTest {
+        val (repo, _) = newRepo()
+        val homeVm = HomeViewModel(repo)
+        val list = repo.createNote(type = NoteType.CHECKLIST, title = "Handla")
+        val text = repo.createNote(type = NoteType.TEXT, title = "Anteckning")
+        val opened = mutableListOf<String>()
+
+        homeVm.appendSharedTextToNote(list.id, "Here you go:\n- milk\n- eggs", opened::add)
+        runCurrent()
+        assertEquals(listOf(list.id), opened)
+        assertTrue(repo.getNote(list.id)!!.parsedContent.items.isEmpty())
+        assertEquals(null, AddManyInbox.take("another list"))
+        assertEquals("Here you go:\n- milk\n- eggs", AddManyInbox.take(list.id))
+        assertEquals(null, AddManyInbox.take(list.id)) // only once
+
+        homeVm.appendSharedTextToNote(list.id, "bread", opened::add)
+        homeVm.appendSharedTextToNote(text.id, "one\ntwo", opened::add)
+        runCurrent()
+        assertEquals(listOf("bread"), repo.getNote(list.id)!!.parsedContent.items.map { it.text })
+        assertTrue(repo.getNote(text.id)!!.parsedContent.plainText.contains("two"))
+        assertEquals(null, AddManyInbox.take(text.id))
     }
 }

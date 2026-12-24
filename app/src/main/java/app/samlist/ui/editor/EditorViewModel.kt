@@ -127,7 +127,7 @@ data class EditorUiState(
 }
 
 class EditorViewModel(
-    private val noteId: String,
+    val noteId: String,
     private val repository: NoteRepository,
     livePresenceClientFactory: () -> LivePresenceClient = { LivePresenceClient() }
 ) : ViewModel() {
@@ -1154,21 +1154,31 @@ class EditorViewModel(
         }
     }
 
-    fun addListItem(text: String) {
+    /** Whether something is waiting on the list already, so adding it again would do nothing */
+    fun onListCheck(): (String) -> Boolean {
+        val state = _uiState.value
+        if (state.type != NoteType.CHECKLIST) return { false }
+        val key: (String) -> String =
+            if (state.isGroceryMode) GroceryItemFormatter::normalizeName else { it -> it.trim().lowercase() }
+        val waiting = state.items.filterNot { it.isChecked }.map { key(it.text) }.toSet()
+        return { text -> key(formatNew(text, state.isGroceryMode)) in waiting }
+    }
+
+    private fun formatNew(line: String, isGrocery: Boolean): String {
+        if (!isGrocery) return line
+        val parsed = GroceryItemFormatter.parseQuickInput(line)
+        return GroceryItemFormatter.format(parsed.name, parsed.quantity, parsed.note)
+    }
+
+    fun addListItem(text: String) = addListItems(ListInputParser.splitPastedItems(text))
+
+    fun addListItems(lines: List<String>) {
         if (!_uiState.value.canEdit) return
-        val lines = ListInputParser.splitPastedItems(text)
         if (lines.isEmpty()) return
         val currentState = _uiState.value
         val isChecklist = currentState.type == NoteType.CHECKLIST
 
-        val formattedLines = lines.map { line ->
-            if (currentState.isGroceryMode) {
-                val parsed = GroceryItemFormatter.parseQuickInput(line)
-                GroceryItemFormatter.format(parsed.name, parsed.quantity, parsed.note)
-            } else {
-                line
-            }
-        }
+        val formattedLines = lines.map { formatNew(it, currentState.isGroceryMode) }
 
         val addedForHistory = mutableListOf<String>()
         val opsToEmit = mutableListOf<LiveOp>()

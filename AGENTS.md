@@ -52,6 +52,8 @@ cd sync && npm run typecheck           # Worker type check
 - `npm run build` / `npm start` regenerate `web/src/app/config/env.generated.ts` from env vars
   (`GOOGLE_CLIENT_ID`, `GOOGLE_API_KEY`, `DROPBOX_APP_KEY`, `SAMLIST_SYNC_URL` — relay, default `https://sync.samlist.app`). Don't commit a version containing real keys by accident.
 - Android reads `DROPBOX_APP_KEY` from env at build time into `BuildConfig`. Version comes from `-PsamlistVersionName/-PsamlistVersionCode` (code = MAJOR*10000+MINOR*100+PATCH); defaults in `app/build.gradle.kts`.
+- Test APK for a real phone, without a tag: `.github/workflows/android-test-apk.yml` (pushes to `main` touching the Android app, or
+  run by hand on any branch). Release-signed, version `<last tag>-test.<commit>`; download from the run's summary page.
 - Releases: bump versions (`web/package.json`, Android defaults), commit "Release vX.Y.Z: …", tag `vX.Y.Z`.
 
 ## Architecture — key files
@@ -165,6 +167,21 @@ One Durable Object class `NoteRoom`, two uses:
   stored in `localStorage` `samlist_grocery_custom_aisles_v1` (`GroceryAislesService`). Both key it by the same item name
   (`normalizeGroceryName` ⇄ `GroceryItemFormatter.normalizeName`, cases in `web/scripts/grocery-names.parity.cases.json`).
   The choices stay on each device for now (not synced between devices).
+
+## Add many (and asking an AI)
+
+- "Add many" beside the add field: write/paste (Android also speech and photos), or "Ask an AI", then tick what to add.
+  Web `components/add-many-modal/` ⇄ Android `ui/editor/AddManyBottomSheet.kt`; tests `web/e2e/add-many.spec.ts`,
+  `HomeAndEditorE2ETest`.
+- Text → rows: Web `utils/add-many.util.ts` ⇄ Android `data/markdown/AddManyParser.kt` (must stay identical; cases in
+  `web/scripts/add-many.parity.cases.json`). Headings and chat around a list are shown but not ticked, never dropped.
+- There is no AI of our own and nothing goes through the relay: the question opens in the person's own AI app or site and
+  the answer comes back by pasting or (Android) sharing to Samlist. Only what they wrote in the box is sent, never list
+  content. Gemini can't be opened with a question filled in, so the question is always copied too.
+- Android: text shared while a list waits for an answer goes straight to it (`AddManyInbox`, `MainActivity.handOverAnswer`:
+  sharing usually opens a second Samlist window). Several lines shared to a list otherwise also open "Add many".
+- Photos are read on the device (`data/photo/PhotoTextReader.kt`, ML Kit with the model built in, ~14 MB of the APK). Its
+  usage statistics are switched off in the manifest (`TransportBackendDiscovery` removed); keep it that way.
 
 ## Universal share links (cross-cloud feature, Dec 2026)
 
