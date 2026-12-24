@@ -1,0 +1,95 @@
+name: Android test APK
+
+# An installable APK for trying a change on a real phone before tagging a release: no tag, no GitHub Release.
+# Signed with the release key, so it installs over the app from GitHub Releases and keeps its data. It has the last
+# release's version code, so the next release installs over it too.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - 'web/public/grocery/**'
+      - '.github/workflows/android-test-apk.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-test-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-apk:
+    name: Build test APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # tags, for the version
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Resolve version from the last release
+        id: version
+        run: |
+          TAG=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*')
+          IFS=. read -r MAJOR MINOR PATCH <<< "${TAG#v}"
+          echo "name=${TAG#v}-test.$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+          echo "code=$((10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))" >> "$GITHUB_OUTPUT"
+
+      - name: Build signed APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SAMLIST_KEYSTORE_PATH: ${{ runner.temp }}/samlist-release.jks
+          SAMLIST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SAMLIST_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SAMLIST_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "Missing the Android signing secrets: the APK could not be installed." >&2
+            exit 1
+          fi
+          (umask 077 && echo "$KEYSTORE_B64" | base64 -d > "$SAMLIST_KEYSTORE_PATH")
+          ./gradlew assembleRelease \
+            -PsamlistVersionName="$VERSION_NAME" \
+            -PsamlistVersionCode="$VERSION_CODE" \
+            --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "samlist-${VERSION_NAME}.apk"
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/samlist-release.jks"
+
+      - name: Upload APK
+        id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          path: samlist-${{ steps.version.outputs.name }}.apk
+          archive: false # the .apk itself, not a zip: can be opened straight from the phone
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Link to the APK
+        env:
+          URL: ${{ steps.upload.outputs.artifact-url }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          {
+            echo "### [Download samlist-${VERSION_NAME}.apk](${URL})"
+            echo "Open this page on the phone, signed in to GitHub, and install it over the app from GitHub Releases."
+          } >> "$GITHUB_STEP_SUMMARY"
