@@ -54,6 +54,8 @@ cd sync && npm run typecheck           # Worker type check
 - Android reads `DROPBOX_APP_KEY` from env at build time into `BuildConfig`. Version comes from `-PsamlistVersionName/-PsamlistVersionCode` (code = MAJOR*10000+MINOR*100+PATCH); defaults in `app/build.gradle.kts`.
 - Test APK for a real phone, without a tag: `.github/workflows/android-test-apk.yml` (pushes to `main` touching the Android app, or
   run by hand on any branch). Release-signed, version `<last tag>-test.<commit>`; download from the run's summary page.
+- The Play bundle is built apart from the GitHub APK, with `-PsamlistPlayBuild=true` (`BuildConfig.PLAY_BUILD`): it never offers
+  updates from GitHub (`AppUpdateChecker`). Always pass it when building an AAB for Play by hand.
 - Releases: bump versions (`web/package.json`, Android defaults), commit "Release vX.Y.Z: …", tag `vX.Y.Z`.
 
 ## Architecture — key files

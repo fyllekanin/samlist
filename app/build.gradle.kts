@@ -24,6 +24,10 @@ android {
             .trimEnd('/').replace("\"", "")
         buildConfigField("String", "SYNC_URL", "\"$syncUrl\"")
 
+        // The Google Play bundle (-PsamlistPlayBuild=true): updates only ever come from Play, so no GitHub update popup
+        val playBuild = (project.findProperty("samlistPlayBuild") as String?).toBoolean()
+        buildConfigField("boolean", "PLAY_BUILD", "$playBuild")
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

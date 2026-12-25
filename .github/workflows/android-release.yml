@@ -88,7 +88,13 @@ jobs:
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
           mkdir -p release-artifacts
-          ./gradlew assembleRelease bundleRelease \
+          ./gradlew assembleRelease \
+            -PsamlistVersionName="$VERSION_NAME" \
+            -PsamlistVersionCode="$VERSION_CODE" \
+            --no-daemon
+          # On its own: the Play build has no GitHub update popup
+          ./gradlew bundleRelease \
+            -PsamlistPlayBuild=true \
             -PsamlistVersionName="$VERSION_NAME" \
             -PsamlistVersionCode="$VERSION_CODE" \
             --no-daemon

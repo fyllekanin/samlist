@@ -2,6 +2,7 @@ package app.samlist.data.update
 
 import android.content.Context
 import android.os.Build
+import app.samlist.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -33,9 +34,13 @@ class AppUpdateChecker(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun checkForUpdate(context: Context): AppUpdateInfo? = withContext(Dispatchers.IO) {
+    suspend fun checkForUpdate(context: Context): AppUpdateInfo? =
+        // Fixed when the app is built: in the Play build nothing leads to the GitHub check
+        if (BuildConfig.PLAY_BUILD) null else checkGitHub(context)
+
+    private suspend fun checkGitHub(context: Context): AppUpdateInfo? = withContext(Dispatchers.IO) {
         // Never prompt direct APK self-updates on Google Play Store installs (Play Store policy)
-        if (isInstalledFromPlayStore(context)) return@withContext null
+        if (!offersGitHubUpdates(BuildConfig.PLAY_BUILD, installerOf(context))) return@withContext null
 
         val currentVersion = runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
@@ -113,16 +118,19 @@ class AppUpdateChecker(
 
         private const val PLAY_STORE_PACKAGE = "com.android.vending"
 
+        /** Not in the build made for Google Play, however it got on the phone, nor in anything Play installed. */
+        fun offersGitHubUpdates(playBuild: Boolean, installer: String?): Boolean =
+            !playBuild && installer != PLAY_STORE_PACKAGE
+
         @Suppress("DEPRECATION")
-        fun isInstalledFromPlayStore(context: Context): Boolean {
+        private fun installerOf(context: Context): String? {
             return runCatching {
-                val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
                 } else {
                     context.packageManager.getInstallerPackageName(context.packageName)
                 }
-                installer == PLAY_STORE_PACKAGE
-            }.getOrDefault(false)
+            }.getOrNull()
         }
 
         fun isNewerVersion(latestTag: String, currentVersion: String): Boolean {
