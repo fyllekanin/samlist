@@ -41,7 +41,8 @@ cd sync && npm run typecheck           # Worker type check
   `fake-drive.ts`, shared interface `fake-cloud.ts`, incl. `failNext` for errors halfway): one `FakeDropbox` / `FakeDrive` = one account,
   install it on several browser contexts to simulate one person's devices. `cloud-safety.spec.ts` runs every data-safety scenario on both:
   add new ones there, not for one cloud. Helpers in
-  `e2e/support.ts`; select elements by `data-testid`. Runs in CI (`.github/workflows/web-e2e.yml`) on changes to `web/` or `sync/`.
+  `e2e/support.ts`; select elements by `data-testid`. Three tests run at a time (`workers`),
+  so a test may only touch accounts, contexts and rooms it made itself. Runs in CI (`.github/workflows/web-e2e.yml`) on changes to `web/` or `sync/`.
 - **Android against a local relay** (manual cross-device testing with the Web E2E setup): `SAMLIST_SYNC_URL=http://localhost:8787 ./gradlew assembleDebug`,
   then `adb reverse tcp:8787 tcp:8787` (debug builds allow cleartext to localhost only, `app/src/debug/`). Default is `https://sync.samlist.app`
   (`BuildConfig.SYNC_URL`). An emulator AVD `samlist_test` (Android 15) exists on the dev machine; it needs `/dev/kvm` access

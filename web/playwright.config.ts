@@ -15,8 +15,10 @@ export default defineConfig({
   testDir: './e2e',
   timeout: 60_000,
   expect: { timeout: 15_000 },
-  fullyParallel: false,
-  workers: 1,
+  // Three tests at a time, whichever file they are in: fits the 4 cores of a GitHub machine. Every test has its own
+  // accounts, browser contexts and relay rooms, so they don't meet.
+  fullyParallel: true,
+  workers: 3,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
