@@ -20,7 +20,7 @@ function aisleGroups(page: Page): Promise<Record<string, string[]>> {
         current = (el.firstChild?.textContent ?? '').trim();
         out[current] = [];
       } else {
-        const input = el.querySelector('input.nx-item-input') as HTMLInputElement | null;
+        const input = el.querySelector('textarea.nx-item-input') as HTMLTextAreaElement | null;
         out[current].push((input ? input.value : el.querySelector('.nx-item-formatted span')?.textContent ?? '').trim());
       }
     }

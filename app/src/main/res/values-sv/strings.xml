@@ -38,6 +38,8 @@
     <string name="note_type_text">Ren text</string>
     <string name="create_sheet_title">Skapa ny anteckning</string>
     <string name="create_checklist_subtitle">Bocka av matvaror, uppgifter eller packlistor</string>
+    <string name="create_grocery_title">Inköpslista</string>
+    <string name="create_grocery_subtitle">Sorteras efter avdelning i butiken</string>
     <string name="create_bullet_subtitle">Enkel lista med idéer, filmer eller påminnelser</string>
     <string name="create_text_subtitle">Fri text som sparas snyggt som Markdown</string>
     <string name="untitled_note">Namnlös %1$s</string>
@@ -320,9 +322,6 @@
     <string name="update_download_action">Uppdatera</string>
 
     <!-- drive.file Shared Import -->
-    <string name="import_shared_title">Hämta delad lista från Drive</string>
-    <string name="import_shared_body">Välj en delad lista en gång på samlist.app och dra nedåt här för att synka — sen hålls den uppdaterad automatiskt.</string>
-    <string name="import_shared_button">Hämta från Drive</string>
     <string name="onboarding_drive_title">Ha dina listor i ditt eget moln</string>
     <string name="onboarding_drive_body">Anslut Google Drive eller Dropbox för att säkerhetskopiera dina listor och ha dem på alla dina enheter.</string>
     <string name="onboarding_drive_connect">Anslut moln</string>
@@ -341,7 +340,10 @@
     <string name="theme_system">Följ systemet</string>
     <string name="theme_light">Ljust</string>
     <string name="theme_dark">Mörkt</string>
-    <string name="action_appearance">Utseende &amp; språk</string>
+    <string name="action_settings">Inställningar</string>
+    <string name="share_app">Tipsa en vän om Samlist</string>
+    <string name="share_app_message">Jag använder Samlist för delade listor. Det är gratis och funkar på Android och på webben: %1$s</string>
+    <string name="rate_app">Betygsätt Samlist på Google Play</string>
     <string name="receive_share_title">Lägg till i Samlist</string>
     <string name="receive_share_subtitle_one">1 rad redo att läggas till</string>
     <string name="receive_share_subtitle_many">%1$d rader redo att läggas till</string>
@@ -454,6 +456,8 @@
     <string name="share_migrate_action">Byt till länk och skicka</string>
     <string name="confirm_remove_from_shared_collection">Ta bort ”%1$s” från ”%2$s” för alla? Den finns kvar hos den som skapade den.</string>
     <string name="add_many">Lägg till flera</string>
+    <string name="add_many_hint">Mycket att lägga till? Med ”%1$s” kan du klistra in en hel lista, fota ett recept eller fråga en AI.</string>
+    <string name="add_many_hint_ok">Okej</string>
     <string name="add_many_title">Lägg till flera på en gång</string>
     <string name="add_many_placeholder">En sak per rad.\n\nEller skriv vad du behöver, som ”tacos för 6”, och be en AI göra listan.</string>
     <string name="add_many_paste">Klistra in</string>

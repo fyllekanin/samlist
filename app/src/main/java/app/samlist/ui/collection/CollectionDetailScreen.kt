@@ -1,6 +1,7 @@
 package app.samlist.ui.collection
 
 import android.content.Intent
+import android.util.Patterns
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -12,30 +13,32 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import android.util.Patterns
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import app.samlist.ui.common.ShareHistoryPreferences
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
@@ -48,6 +51,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -60,10 +64,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -76,6 +80,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,22 +89,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.samlist.ui.common.DeleteCollectionDialog
-import app.samlist.ui.common.LeaveCollectionDialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samlist.R
-import app.samlist.ui.common.MoveListsDialog
-import app.samlist.ui.common.PickListsSheet
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import app.samlist.data.model.NoteCategory
 import app.samlist.data.model.NoteColor
 import app.samlist.data.model.NoteType
 import app.samlist.data.model.ShareDirection
+import app.samlist.ui.common.ArchivedMessage
+import app.samlist.ui.common.DeleteCollectionDialog
+import app.samlist.ui.common.LeaveCollectionDialog
+import app.samlist.ui.common.MoveListsDialog
+import app.samlist.ui.common.PickListsSheet
+import app.samlist.ui.common.ShareHistoryPreferences
 import app.samlist.ui.common.cardContainerColor
 import app.samlist.ui.common.labelRes
 import app.samlist.ui.common.swatchColor
@@ -120,6 +134,10 @@ fun CollectionDetailScreen(
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
+    ArchivedMessage(viewModel.justArchived, snackbarHostState, viewModel::archivedMessageShown) {
+        // Back to the list you were in, as on the web
+        viewModel.undoArchive(it, onOpenNote)
+    }
 
     var showCreateNoteSheet by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
@@ -269,7 +287,8 @@ fun CollectionDetailScreen(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         showCreateNoteSheet = true
                     },
-                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    // The button's text isn't read out by screen readers, only the icon's description
+                    icon = { Icon(Icons.Default.Add, contentDescription = stringResource(R.string.action_new_list)) },
                     text = { Text(stringResource(R.string.action_new_list)) }
                 )
             }
@@ -457,6 +476,7 @@ fun CollectionDetailScreen(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
                 )
                 ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     headlineContent = { Text(stringResource(R.string.note_type_checklist), style = MaterialTheme.typography.titleMedium) },
                     supportingContent = { Text(stringResource(R.string.create_checklist_subtitle), style = MaterialTheme.typography.bodyMedium) },
                     leadingContent = { Icon(Icons.Default.Checklist, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
@@ -466,6 +486,17 @@ fun CollectionDetailScreen(
                     }
                 )
                 ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    headlineContent = { Text(stringResource(R.string.create_grocery_title), style = MaterialTheme.typography.titleMedium) },
+                    supportingContent = { Text(stringResource(R.string.create_grocery_subtitle), style = MaterialTheme.typography.bodyMedium) },
+                    leadingContent = { Icon(Icons.Default.ShoppingCart, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable {
+                        showCreateNoteSheet = false
+                        viewModel.createNoteInCollection(NoteType.CHECKLIST, onOpenNote, NoteCategory.GROCERY)
+                    }
+                )
+                ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     headlineContent = { Text(stringResource(R.string.note_type_bullet), style = MaterialTheme.typography.titleMedium) },
                     supportingContent = { Text(stringResource(R.string.create_bullet_subtitle), style = MaterialTheme.typography.bodyMedium) },
                     leadingContent = { Icon(Icons.AutoMirrored.Filled.FormatListBulleted, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
@@ -475,6 +506,7 @@ fun CollectionDetailScreen(
                     }
                 )
                 ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     headlineContent = { Text(stringResource(R.string.note_type_text), style = MaterialTheme.typography.titleMedium) },
                     supportingContent = { Text(stringResource(R.string.create_text_subtitle), style = MaterialTheme.typography.bodyMedium) },
                     leadingContent = { Icon(Icons.AutoMirrored.Filled.Notes, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
@@ -595,7 +627,17 @@ fun CollectionDetailScreen(
     }
 
     if (showRenameDialog && collection != null) {
-        var draftTitle by remember(collection.title) { mutableStateOf(collection.title) }
+        // The cursor goes last in the name, ready to change it
+        var draftTitle by remember(collection.title) {
+            mutableStateOf(TextFieldValue(collection.title, TextRange(collection.title.length)))
+        }
+        val nameFocus = remember { FocusRequester() }
+        val rename = {
+            if (draftTitle.text.isNotBlank()) {
+                viewModel.renameCollection(draftTitle.text)
+                showRenameDialog = false
+            }
+        }
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
             title = { Text(stringResource(R.string.collection_rename_dialog_title)) },
@@ -605,16 +647,21 @@ fun CollectionDetailScreen(
                     onValueChange = { draftTitle = it },
                     placeholder = { Text(stringResource(R.string.collection_name_placeholder)) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { rename() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(nameFocus)
                 )
+                LaunchedEffect(Unit) { nameFocus.requestFocus() }
             },
             confirmButton = {
                 Button(
-                    onClick = {
-                        viewModel.renameCollection(draftTitle)
-                        showRenameDialog = false
-                    },
-                    enabled = draftTitle.isNotBlank()
+                    onClick = rename,
+                    enabled = draftTitle.text.isNotBlank()
                 ) {
                     Text(stringResource(R.string.action_save))
                 }

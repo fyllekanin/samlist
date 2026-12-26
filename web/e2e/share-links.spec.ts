@@ -268,8 +268,8 @@ test('a guest is told they joined, and both people editing the same item end up 
   // Both reword "milk" while offline from each other
   await guest.context.setOffline(true);
   await o.context.setOffline(true);
-  await guest.page.getByTestId('list-item').first().locator('input.nx-item-input').fill('milk (oat)');
-  await o.page.getByTestId('list-item').first().locator('input.nx-item-input').fill('milk 2 liters');
+  await guest.page.getByTestId('list-item').first().locator('textarea.nx-item-input').fill('milk (oat)');
+  await o.page.getByTestId('list-item').first().locator('textarea.nx-item-input').fill('milk 2 liters');
   await o.page.keyboard.press('Tab');
   await guest.page.keyboard.press('Tab');
   await o.page.waitForTimeout(1200);

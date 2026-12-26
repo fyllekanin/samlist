@@ -38,6 +38,8 @@
     <string name="note_type_text">Ren tekst</string>
     <string name="create_sheet_title">Opret ny note</string>
     <string name="create_checklist_subtitle">Afkryds indkøb, opgaver eller pakkelister</string>
+    <string name="create_grocery_title">Indkøbsliste</string>
+    <string name="create_grocery_subtitle">Sorteres efter afdeling i butikken</string>
     <string name="create_bullet_subtitle">Enkel liste med idéer, film eller huskesedler</string>
     <string name="create_text_subtitle">Fri note gemt pænt som Markdown</string>
     <string name="untitled_note">Uden titel (%1$s)</string>
@@ -320,9 +322,6 @@
     <string name="update_download_action">Opdater</string>
 
     <!-- drive.file Shared Import -->
-    <string name="import_shared_title">Importer delt liste fra Drive</string>
-    <string name="import_shared_body">Vælg en liste delt med dig én gang på samlist.app, og træk ned for at opdatere her – så synkroniseres den automatisk.</string>
-    <string name="import_shared_button">Importer fra Drive</string>
     <string name="onboarding_drive_title">Gem dine lister i din egen sky</string>
     <string name="onboarding_drive_body">Forbind Google Drive eller Dropbox for at sikkerhedskopiere dine lister og have dem på alle dine enheder.</string>
     <string name="onboarding_drive_connect">Forbind sky</string>
@@ -341,7 +340,10 @@
     <string name="theme_system">Systemstandard</string>
     <string name="theme_light">Lyst</string>
     <string name="theme_dark">Mørkt</string>
-    <string name="action_appearance">Udseende &amp; sprog</string>
+    <string name="action_settings">Indstillinger</string>
+    <string name="share_app">Fortæl en ven om Samlist</string>
+    <string name="share_app_message">Jeg bruger Samlist til delte lister. Det er gratis og virker på Android og på nettet: %1$s</string>
+    <string name="rate_app">Bedøm Samlist på Google Play</string>
     <string name="receive_share_title">Tilføj til Samlist</string>
     <string name="receive_share_subtitle_one">1 punkt klar til at tilføje</string>
     <string name="receive_share_subtitle_many">%1$d punkter klar til at tilføje</string>
@@ -454,6 +456,8 @@
     <string name="share_migrate_action">Skift til link og send det</string>
     <string name="confirm_remove_from_shared_collection">Fjern “%1$s” fra “%2$s” for alle? Den bliver hos den, der lavede den.</string>
     <string name="add_many">Tilføj flere</string>
+    <string name="add_many_hint">Meget at tilføje? Med ”%1$s” kan du indsætte en hel liste, tage et billede af en opskrift eller spørge en AI.</string>
+    <string name="add_many_hint_ok">Forstået</string>
     <string name="add_many_title">Tilføj flere på én gang</string>
     <string name="add_many_placeholder">Én ting pr. linje.\n\nEller skriv, hvad du skal bruge, f.eks. ”tacos til 6”, og bed en AI om at lave listen.</string>
     <string name="add_many_paste">Indsæt</string>

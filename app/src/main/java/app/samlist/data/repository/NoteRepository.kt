@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
@@ -1282,6 +1283,24 @@ class NoteRepository(
         )
     }
 
+    /** A list archived from inside it, with what archiving took away, so the screen you land on can offer to undo it */
+    data class JustArchived(val noteId: String, val wasPinned: Boolean, val reminderAt: Long?)
+
+    private val _justArchived = MutableStateFlow<JustArchived?>(null)
+    val justArchived: StateFlow<JustArchived?> = _justArchived
+
+    fun archivedMessageShown() {
+        _justArchived.value = null
+    }
+
+    suspend fun undoArchive(archived: JustArchived) {
+        val note = noteDao.getNoteById(archived.noteId)?.takeUnless { it.isDeletedLocally } ?: return
+        if (!note.toDomain().isArchived) return
+        toggleArchive(archived.noteId)
+        if (archived.wasPinned) togglePin(archived.noteId)
+        archived.reminderAt?.takeIf { it > System.currentTimeMillis() }?.let { updateReminder(archived.noteId, it) }
+    }
+
     suspend fun toggleArchive(noteId: String): Boolean {
         val existing = noteDao.getNoteById(noteId)?.takeUnless { it.isDeletedLocally } ?: return false
         val domain = existing.toDomain()
@@ -1308,6 +1327,8 @@ class NoteRepository(
             )
         )
         triggerBackgroundSyncIfConnected()
+        _justArchived.value =
+            if (nextArchived) JustArchived(noteId, existing.isPinned, existing.reminderAt) else null
         return nextArchived
     }
 

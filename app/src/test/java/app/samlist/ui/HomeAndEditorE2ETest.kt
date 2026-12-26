@@ -267,6 +267,24 @@ class HomeAndEditorE2ETest {
         advanceUntilIdle()
         assertEquals(1, homeVm.uiState.value.entries.size)
 
+        // The hidden settings line in the file ("type=checklist") is not something a person can search for
+        homeVm.updateSearchQuery("checklist")
+        advanceUntilIdle()
+        assertEquals(0, homeVm.uiState.value.entries.size)
+
+        // Archived from inside the list: undo gives back the pin and the reminder too
+        val reminder = System.currentTimeMillis() + 3_600_000
+        repo.togglePin(personal.id)
+        repo.updateReminder(personal.id, reminder)
+        repo.toggleArchive(personal.id)
+        val archived = homeVm.justArchived.value!!
+        homeVm.archivedMessageShown()
+        homeVm.undoArchive(archived)
+        advanceUntilIdle()
+        val back = repo.getNote(personal.id)!!
+        assertEquals(listOf(false, true, reminder), listOf(back.isArchived, back.isPinned, back.reminderAt))
+        assertEquals(null, homeVm.justArchived.value)
+
         // Clear search, delete personal note, then undo restore
         homeVm.setSearchActive(false)
         var deletedSnap: app.samlist.data.model.Note? = null

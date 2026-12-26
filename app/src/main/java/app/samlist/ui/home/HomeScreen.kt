@@ -66,15 +66,17 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SettingsBrightness
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.StarOutline
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SyncProblem
@@ -95,6 +97,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
@@ -126,6 +129,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -140,6 +144,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samlist.R
+import app.samlist.ui.common.ArchivedMessage
 import app.samlist.ui.common.activeCloudName
 import app.samlist.ui.common.shareJoinErrorMessage
 import app.samlist.SharedIncomingText
@@ -197,6 +202,10 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
+    ArchivedMessage(viewModel.justArchived, snackbarHostState, viewModel::archivedMessageShown) {
+        // Back to the list you were in, as on the web
+        viewModel.undoArchive(it, onOpenNote)
+    }
 
     var showCreateSheet by remember { mutableStateOf(false) }
     var showCreateCollectionDialog by remember { mutableStateOf(false) }
@@ -312,8 +321,8 @@ fun HomeScreen(
                         }
                         IconButton(onClick = { showLanguageSheet = true }) {
                             Icon(
-                                imageVector = Icons.Default.Language,
-                                contentDescription = stringResource(R.string.action_appearance)
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = stringResource(R.string.action_settings)
                             )
                         }
                     }
@@ -334,7 +343,8 @@ fun HomeScreen(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     showCreateSheet = true
                 },
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                // The button's text isn't read out by screen readers, only the icon's description
+                icon = { Icon(Icons.Default.Add, contentDescription = stringResource(R.string.action_new)) },
                 text = { Text(stringResource(R.string.action_new)) }
             )
         }
@@ -547,14 +557,6 @@ fun HomeScreen(
                     EmptyState(
                         tab = currentTab,
                         isSearching = uiState.searchQuery.isNotBlank(),
-                        showImportShared = currentTab == HomeTab.SHARED &&
-                            uiState.driveAccount.isConnected &&
-                            uiState.searchQuery.isBlank(),
-                        onImportShared = {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse("https://samlist.app/?import=1"))
-                            )
-                        },
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
@@ -851,6 +853,15 @@ fun HomeScreen(
                     }
                 )
                 CreateTypeOption(
+                    icon = Icons.Default.ShoppingCart,
+                    title = stringResource(R.string.create_grocery_title),
+                    subtitle = stringResource(R.string.create_grocery_subtitle),
+                    onClick = {
+                        showCreateSheet = false
+                        viewModel.createNote(NoteType.CHECKLIST, onOpenNote, NoteCategory.GROCERY)
+                    }
+                )
+                CreateTypeOption(
                     icon = Icons.AutoMirrored.Filled.FormatListBulleted,
                     title = stringResource(R.string.note_type_bullet),
                     subtitle = stringResource(R.string.create_bullet_subtitle),
@@ -878,19 +889,6 @@ fun HomeScreen(
                         showCreateCollectionDialog = true
                     }
                 )
-                if (uiState.driveAccount.isConnected) {
-                    CreateTypeOption(
-                        icon = Icons.Default.FolderOpen,
-                        title = stringResource(R.string.import_shared_title),
-                        subtitle = stringResource(R.string.import_shared_body),
-                        onClick = {
-                            showCreateSheet = false
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse("https://samlist.app/?import=1"))
-                            )
-                        }
-                    )
-                }
             }
         }
     }
@@ -919,6 +917,14 @@ fun HomeScreen(
 
     if (showCreateCollectionDialog) {
         var collectionName by remember { mutableStateOf("") }
+        val nameFocus = remember { FocusRequester() }
+        val create = {
+            val trimmed = collectionName.trim()
+            if (trimmed.isNotEmpty()) {
+                showCreateCollectionDialog = false
+                viewModel.createCollection(trimmed, onOpenCollection)
+            }
+        }
         AlertDialog(
             onDismissRequest = { showCreateCollectionDialog = false },
             title = { Text(stringResource(R.string.collection_create_dialog_title)) },
@@ -928,18 +934,20 @@ fun HomeScreen(
                     onValueChange = { collectionName = it },
                     placeholder = { Text(stringResource(R.string.collection_name_placeholder)) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { create() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(nameFocus)
                 )
+                androidx.compose.runtime.LaunchedEffect(Unit) { nameFocus.requestFocus() }
             },
             confirmButton = {
                 Button(
-                    onClick = {
-                        val trimmed = collectionName.trim()
-                        if (trimmed.isNotEmpty()) {
-                            showCreateCollectionDialog = false
-                            viewModel.createCollection(trimmed, onOpenCollection)
-                        }
-                    },
+                    onClick = create,
                     enabled = collectionName.isNotBlank()
                 ) {
                     Text(stringResource(R.string.action_save))
@@ -1401,7 +1409,10 @@ private fun AppearanceAndLanguageBottomSheet(
                     )
                 }
             }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+            HorizontalDivider(modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+            // Above the long language list, or nobody would find them
+            AboutAppRows(onDone = onDismiss)
+            HorizontalDivider(modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
             Text(
                 text = stringResource(R.string.language_sheet_title),
                 style = MaterialTheme.typography.titleMedium,
@@ -1411,6 +1422,7 @@ private fun AppearanceAndLanguageBottomSheet(
                 val isSelected = option == currentLanguage
                 val label = option.labelRes?.let { stringResource(it) } ?: option.nativeLabel
                 ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     headlineContent = {
                         Text(
                             text = label,
@@ -1433,6 +1445,38 @@ private fun AppearanceAndLanguageBottomSheet(
                 )
             }
         }
+    }
+}
+
+/** "Tell a friend", and in the Google Play version "Rate" (other installs have no rating to give). Never asked for by popup. */
+@Composable
+private fun AboutAppRows(onDone: () -> Unit) {
+    val context = LocalContext.current
+    val message = stringResource(R.string.share_app_message, "https://samlist.app")
+    ListItem(
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        headlineContent = { Text(stringResource(R.string.share_app)) },
+        leadingContent = { Icon(Icons.Default.Share, contentDescription = null) },
+        modifier = Modifier.clickable {
+            onDone()
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message)
+            context.startActivity(Intent.createChooser(send, null))
+        }
+    )
+    if (BuildConfig.PLAY_BUILD) {
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            headlineContent = { Text(stringResource(R.string.rate_app)) },
+            leadingContent = { Icon(Icons.Default.StarOutline, contentDescription = null) },
+            modifier = Modifier.clickable {
+                onDone()
+                val page = "details?id=${context.packageName}"
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://$page"))) }
+                    .recoverCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/$page")))
+                    }
+            }
+        )
     }
 }
 
@@ -1511,6 +1555,7 @@ private fun ReceiveSharedTextBottomSheet(
                 ) {
                     items(existingNotes, key = { it.id }) { note ->
                         ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             headlineContent = {
                                 Text(
                                     text = note.title.ifBlank {
@@ -2329,6 +2374,7 @@ private fun CreateTypeOption(
     onClick: () -> Unit
 ) {
     ListItem(
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
         supportingContent = { Text(subtitle, style = MaterialTheme.typography.bodyMedium) },
         leadingContent = {
@@ -2346,8 +2392,6 @@ private fun CreateTypeOption(
 private fun EmptyState(
     tab: HomeTab,
     isSearching: Boolean,
-    showImportShared: Boolean = false,
-    onImportShared: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -2378,18 +2422,6 @@ private fun EmptyState(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (showImportShared) {
-                Spacer(modifier = Modifier.height(16.dp))
-                OutlinedButton(onClick = onImportShared) {
-                    Icon(
-                        imageVector = Icons.Default.FolderOpen,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.import_shared_button))
-                }
-            }
         }
     }
 }

@@ -8,17 +8,21 @@ Ready-to-paste copy, policy declarations, and checklist for publishing **Samlist
 
 - **App name (max 30 chars):** `Samlist`
 - **Short description (max 80 chars):**
-  `Shared checklists, smart groceries & notes synced directly via Google Drive.`
+  `Shared checklists, smart groceries & notes, kept in your own cloud.`
 - **Full description (max 4000 chars):**
   ```text
-  Samlist is a fast, calm, serverless app for shared lists, collections, and notes—backed directly by standard Markdown (.md) files in your own Google Drive.
+  Samlist is a fast, calm, serverless app for shared lists, collections, and notes—backed directly by standard Markdown (.md) files in your own Google Drive or Dropbox.
 
   No proprietary servers, no subscriptions, and no vendor lock-in. Your lists live as readable files you own and can access anytime on Android and the web (samlist.app).
 
   SHARED LISTS MADE EFFORTLESS
-  • Share individual lists—or entire Collections (like "Ski Trip 2026")—directly via Google Drive.
-  • Clear "Shared" badges show which lists are collaborative; tap to view or manage who has access.
-  • End-to-end encrypted real-time sync shows live check-offs, edits, and partner presence while shopping together.
+  • Share a list—or an entire Collection (like "Ski Trip")—with a link. Those who open it need no account.
+  • Clear "Shared" badges show which lists are shared; stop sharing whenever you like.
+  • Check-offs and edits show up for everyone while you shop, end-to-end encrypted.
+
+  ADD A WHOLE LIST AT ONCE
+  • Paste a list, say it, or take a photo of a recipe or note. Photos are read on your phone and never uploaded.
+  • Write "tacos for 6" and let ChatGPT, Gemini or Claude make the list. You tick what to add.
   • Send a 1-tap "At the store!" nudge so everyone viewing the list can add last-minute items.
 
   SMART GROCERY MODE
@@ -31,7 +35,7 @@ Ready-to-paste copy, policy declarations, and checklist for publishing **Samlist
   • Instant Quick-Capture bar right on the home screen adds items straight to your grocery or pinned list.
   • Supports Checklists, Bullet Lists, and Plain Text notes (with clickable URL detection and Find-in-Note highlighting).
   • Works fully offline—changes queue locally and sync cleanly when back online, with automatic conflict merging.
-  • Home screen widget, dark/light/system themes, and full English & Swedish support.
+  • Home screen widget, dark/light/system themes, and 10 languages.
 
   OPTIONAL STORE ARRIVAL ALERTS (100% ON-DEVICE)
   • Tag a list (Grocery, Pharmacy, Hardware) and optionally get a gentle notification when you arrive at a saved store.
@@ -45,17 +49,21 @@ Ready-to-paste copy, policy declarations, and checklist for publishing **Samlist
 
 - **Appnamn (max 30 tecken):** `Samlist`
 - **Kort beskrivning (max 80 tecken):**
-  `Delade checklistor, smarta inköp & anteckningar — direkt i din Google Drive.`
+  `Delade checklistor, smarta inköp & anteckningar i ditt eget moln.`
 - **Fullständig beskrivning:**
   ```text
-  Samlist är en snabb, enkel och serverlös app för delade listor, samlingar och anteckningar — synkad direkt som vanliga Markdown-filer (.md) i din egen Google Drive.
+  Samlist är en snabb, enkel och serverlös app för delade listor, samlingar och anteckningar — synkad direkt som vanliga Markdown-filer (.md) i din egen Google Drive eller Dropbox.
 
   Inga egna utvecklarservrar, inga abonnemang och ingen inlåsning. Dina listor finns alltid tillgängliga både i Android-appen och på webben (samlist.app).
 
   ENKEL DELNING I REALTID
-  • Dela enskilda listor — eller hela samlingar (t.ex. "Skidresa 2026") — direkt via Google Drive.
-  • Tydliga "Delad"-etiketter visar vilka listor som delas; tryck för att se och hantera vilka som har åtkomst.
-  • Direkt synkning i realtid (end-to-end-krypterad) visar avbockningar, ändringar och när din partner tittar på listan.
+  • Dela en lista — eller en hel samling (t.ex. "Skidresan") — med en länk. Den som öppnar den behöver inget konto.
+  • Tydliga "Delad"-etiketter visar vilka listor som delas; sluta dela när du vill.
+  • Avbockningar och ändringar syns för alla medan ni handlar, krypterat ände-till-ände.
+
+  LÄGG TILL EN HEL LISTA PÅ EN GÅNG
+  • Klistra in en lista, säg den eller fota ett recept eller en lapp. Bilden läses av i mobilen och skickas aldrig.
+  • Skriv "tacos för 6" och låt ChatGPT, Gemini eller Claude göra listan. Du bockar i vad som ska med.
   • Skicka en snabb "Jag är i affären!"-notis så att ni inte glömmer sista minuten-varor.
 
   SMART INKÖPSLÄGE
@@ -68,7 +76,7 @@ Ready-to-paste copy, policy declarations, and checklist for publishing **Samlist
   • Snabblägg direkt på startskärmen utan att ens öppna inköpslistan.
   • Stöd för checklistor, punktlistor och ren text (med klickbara länkar och sökmarkering).
   • Fungerar helt offline med smidig konflikthantering när du får täckning igen.
-  • Hemskärmswidget, ljust/mörkt tema och fullt stöd för svenska och engelska.
+  • Hemskärmswidget, ljust/mörkt tema och 10 språk.
 
   VALFRIA BUTIKSPÅMINNELSER (100 % PÅ ENHETEN)
   • Tagga en lista (Matbutik, Apotek, Byggvaruhus) och få en påminnelse när du kommer fram till en sparad butik.
@@ -83,6 +91,7 @@ Ready-to-paste copy, policy declarations, and checklist for publishing **Samlist
 - **Privacy Policy URL:** `https://samlist.app/privacy`
 - **Category:** Productivity
 - **Feature Graphic:** `docs/play-store-feature-graphic.png` (`1024×500`)
+- **Phone screenshots:** `docs/play-store/en-US/` and `docs/play-store/sv-SE/`, in order 1–6 (`1080×1920`, made-up lists)
 - **App Icon:** `web/public/icon.svg` (512×512 PNG export from `app/src/main/res/mipmap-xxxhdpi`)
 
 ### Data Safety Form Answers

@@ -1,5 +1,11 @@
 package app.samlist.ui.editor
 
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import android.app.Activity
@@ -154,6 +160,17 @@ fun EditorScreen(
     var findQuery by remember { mutableStateOf("") }
     var editingGroceryItemId by remember { mutableStateOf<String?>(null) }
     val isEditable = uiState.canEdit && !uiState.isCorrupted
+
+    // A new list is ready to be named, and Enter goes on to its first item
+    val titleFocus = remember { FocusRequester() }
+    val contentFocus = remember { FocusRequester() }
+    val isBlank = uiState.isLoaded && isEditable && !uiState.isRawMode && uiState.items.isEmpty() && uiState.plainText.isBlank()
+    var opened by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(uiState.isLoaded) {
+        if (!uiState.isLoaded || opened) return@LaunchedEffect
+        opened = true
+        if (isBlank && uiState.title.isBlank() && AddManyInbox.incoming.value?.noteId != viewModel.noteId) titleFocus.requestFocus()
+    }
 
     val screenBg by animateColorAsState(
         targetValue = uiState.color.cardContainerColor(),
@@ -870,6 +887,11 @@ fun EditorScreen(
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = if (isBlank) ImeAction.Next else ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(onNext = { contentFocus.requestFocus() }),
                 decorationBox = { inner ->
                     if (uiState.title.isEmpty()) {
                         Text(
@@ -882,6 +904,7 @@ fun EditorScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(titleFocus)
                     .padding(vertical = 8.dp)
             )
 
@@ -933,6 +956,9 @@ fun EditorScreen(
             }
 
             when {
+                // An empty list drawn first would hold its place at the add row, and the real one open scrolled to the end
+                !uiState.isLoaded -> Spacer(modifier = Modifier.weight(1f))
+
                 uiState.isRawMode -> {
                     RawMarkdownEditor(
                         rawMarkdown = uiState.rawMarkdown,
@@ -994,6 +1020,7 @@ fun EditorScreen(
                             highlightQuery = findQuery,
                             onTextChanged = viewModel::updatePlainText,
                             onCursorLineChanged = viewModel::onPlainTextCursorLineChanged,
+                            focusRequester = contentFocus,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -1020,6 +1047,7 @@ fun EditorScreen(
                             viewModel.addListItem(text)
                         },
                         onAddMany = { showAddMany = true },
+                        addFocus = contentFocus,
                         onUpdateItem = viewModel::updateListItemText,
                         onMoveUp = { id ->
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1077,6 +1105,7 @@ fun EditorScreen(
                             viewModel.addListItem(text)
                         },
                         onAddMany = { showAddMany = true },
+                        addFocus = contentFocus,
                         onUpdateItem = viewModel::updateListItemText,
                         onToggleItem = { id ->
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

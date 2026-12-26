@@ -120,7 +120,7 @@ export class NoteActionsFeature {
     const formatted = cleanLines.map((line) =>
       isGroceryTarget
         ? (() => {
-            const p = parseQuickGroceryInput(line);
+            const p = parseQuickGroceryInput(line, this.store.i18n.lang());
             return formatGroceryItem(p.name, p.quantity, p.note);
           })()
         : line

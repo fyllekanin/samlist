@@ -28,12 +28,13 @@
 
       <!-- Instant Quick-Add to Pinned/Grocery List -->
       @if (quickTargetNote(); as qNote) {
-        <form class="nx-quick-capture" (ngSubmit)="submitQuickCapture(qNote)">
+        <form class="nx-quick-capture" (ngSubmit)="submitQuickCapture(qNote); quickField.value = ''">
           <span class="nx-qc-dot" [style.background]="colorAccent(qNote.color)"></span>
           <input
+            #quickField
             name="quickCapture"
-            [ngModel]="quickDraft()"
-            (ngModelChange)="quickDraft.set($event)"
+            [value]="quickDraft()"
+            (input)="quickDraft.set(quickField.value)"
             (paste)="onQuickCapturePaste($event, qNote)"
             [placeholder]="i18n.t().quickAddTo(qNote.title || i18n.t().types[qNote.type])"
           />
@@ -224,7 +225,7 @@
             }
           </div>
         } @empty {
-          @if (browseCollections().length === 0) {
+          @if (browseCollections().length === 0 && !(search().trim() && shownArchived().length > 0)) {
           <div class="nx-empty" style="display: flex; flex-direction: column; align-items: center; gap: 10px;">
             <span>{{ sidebarEmptyMessage() }}</span>
             <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;">
@@ -243,13 +244,13 @@
         }
 
         <!-- Collapsible Archived Section -->
-        @if (store.archivedNotes().length > 0 && !search().trim()) {
+        @if (shownArchived().length > 0) {
           <div class="nx-archived-wrap">
             <button type="button" class="nx-archived-toggle" (click)="archivedOpen.set(!archivedOpen())">
-              <span>{{ archivedOpen() ? '▾' : '▸' }} {{ i18n.t().archivedHeader(store.archivedNotes().length) }}</span>
+              <span>{{ archivedOpen() || search().trim() ? '▾' : '▸' }} {{ i18n.t().archivedHeader(shownArchived().length) }}</span>
             </button>
-            @if (archivedOpen()) {
-              @for (note of store.archivedNotes(); track note.id) {
+            @if (archivedOpen() || search().trim()) {
+              @for (note of shownArchived(); track note.id) {
                 <button
                   type="button"
                   class="nx-nav-item nx-nav-archived"
@@ -619,6 +620,9 @@
           <button type="button" class="btn" style="justify-content: flex-start;" data-testid="new-checklist" (click)="createAndSelect('checklist')">
             ☑ {{ i18n.t().checklist }}
           </button>
+          <button type="button" class="btn" style="justify-content: flex-start;" data-testid="new-grocery" (click)="createAndSelect('checklist', 'grocery')">
+            🛒 {{ i18n.t().groceryList }}
+          </button>
           <button type="button" class="btn" style="justify-content: flex-start;" data-testid="new-bullet" (click)="createAndSelect('bullet')">
             • {{ i18n.t().bullet }}
           </button>
@@ -974,6 +978,7 @@
         [disabled]="note.canEdit === false"
         [ngModel]="note.title"
         (ngModelChange)="updateTitle(note, $event)"
+        (keydown.enter)="onTitleEnter($event, note)"
         [placeholder]="i18n.t().titlePlaceholder"
       />
 
@@ -1046,17 +1051,19 @@
                 ></button>
                 <div class="nx-item-main">
                   @if (editingRowId() === item.id || !hasBadges(item.text)) {
-                    <input
+                    <textarea
+                      rows="1"
+                      enterkeyhint="done"
                       class="nx-item-input"
                       [attr.data-row-id]="item.id"
                       [readOnly]="note.canEdit === false"
                       [ngModel]="item.text"
                       (ngModelChange)="updateItemText(note, item.id, $event)"
-                      (keydown.enter)="$event.stopPropagation(); editingRowId.set(null); $any($event.target).blur()"
+                      (keydown.enter)="$event.stopPropagation(); $event.preventDefault(); editingRowId.set(null); $any($event.target).blur()"
                       (keydown.escape)="$event.stopPropagation(); editingRowId.set(null); $any($event.target).blur()"
                       (focus)="editingRowId.set(item.id); emitRowFocus(note, item.id)"
                       (blur)="editingRowId.set(null); emitRowBlur(note, item.id)"
-                    />
+                    ></textarea>
                   } @else {
                     <div
                       class="nx-item-formatted"
@@ -1115,14 +1122,17 @@
               } @else {
                 <span class="nx-bdot nx-bdot-lg"></span>
               }
-              <input
+              <textarea
+                rows="1"
+                enterkeyhint="done"
                 class="nx-item-input"
                 [readOnly]="note.canEdit === false"
                 [ngModel]="item.text"
                 (ngModelChange)="updateItemText(note, item.id, $event)"
+                (keydown.enter)="$event.preventDefault(); $any($event.target).blur()"
                 (focus)="emitRowFocus(note, item.id)"
                 (blur)="emitRowBlur(note, item.id)"
-              />
+              ></textarea>
               @if (peerOnItem(note, item.id); as peerName) {
                 <span class="nx-avatar-mini">{{ peerName[0].toUpperCase() }}</span>
               }
@@ -1146,13 +1156,16 @@
         }
 
         @if (note.canEdit !== false) {
-          <form class="nx-add-row" (ngSubmit)="addEditorItem(note)">
+          <!-- Emptied at once and without ngModel (which writes late), so fast input like dictation neither runs on into
+               the item just added nor gets lost -->
+          <form class="nx-add-row" (ngSubmit)="addEditorItem(note); addField.value = ''">
             <span class="nx-add-plus">+</span>
             <input
+              #addField
               name="editorDraft"
               data-testid="add-item-input"
-              [ngModel]="editorDraft()"
-              (ngModelChange)="onDraftChange($event)"
+              [value]="editorDraft()"
+              (input)="onDraftChange(addField.value)"
               (paste)="onEditorDraftPaste($event, note)"
               (focus)="store.live.setLiveDraftActivity(editorDraft(), true)"
               (blur)="store.live.setLiveDraftActivity('', false)"
@@ -1161,9 +1174,15 @@
             @if (editorDraft().trim().length > 0) {
               <button type="submit" class="nx-pill-cta nx-pill-sm">{{ i18n.t().add }}</button>
             } @else {
-              <button type="button" class="nx-text-btn nx-add-many" data-testid="open-add-many" (click)="addManyTo.set(note.id)">{{ i18n.t().addMany }}</button>
+              <button type="button" class="nx-text-btn nx-add-many" data-testid="open-add-many" (click)="openAddMany(note.id)">{{ i18n.t().addMany }}</button>
             }
           </form>
+          @if (!addManyHintSeen()) {
+            <div class="nx-add-hint" data-testid="add-many-hint">
+              <span>{{ i18n.t().addManyHint(i18n.t().addMany) }}</span>
+              <button type="button" class="nx-text-btn" data-testid="add-many-hint-ok" (click)="closeAddManyHint()">{{ i18n.t().addManyHintOk }}</button>
+            </div>
+          }
         }
 
         @if (note.type === 'checklist' && checkedFor(note).length > 0) {

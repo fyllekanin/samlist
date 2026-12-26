@@ -70,7 +70,12 @@ export function normalizeGroceryName(text: string): string {
   return parseExistingGroceryItem(text).name.trim().toLowerCase().replace(/[ \t\n\x0B\f\r]+/g, ' ');
 }
 
-export function parseQuickGroceryInput(input: string): GroceryItemDetails {
+/** What a bare count is written with ("3 äpplen" → "3 st"); most languages just use the number. Same as Android. */
+function countUnit(lang: string): string {
+  return lang === 'sv' ? ' st' : lang === 'da' || lang === 'nb' ? ' stk' : '';
+}
+
+export function parseQuickGroceryInput(input: string, lang: string): GroceryItemDetails {
   const trimmed = input.trim();
   if (!trimmed) return { name: '' };
   if (trimmed.includes('—') || trimmed.includes('–') || trimmed.includes('(')) {
@@ -81,7 +86,7 @@ export function parseQuickGroceryInput(input: string): GroceryItemDetails {
     const unit = normalizeUnit(lead[2] ?? '');
     return {
       name: capFirst(lead[3].trim()),
-      quantity: unit ? `${lead[1]} ${unit}` : `${lead[1]} st`,
+      quantity: unit ? `${lead[1]} ${unit}` : `${lead[1]}${countUnit(lang)}`,
     };
   }
   const trail = TRAILING_QTY.exec(trimmed);

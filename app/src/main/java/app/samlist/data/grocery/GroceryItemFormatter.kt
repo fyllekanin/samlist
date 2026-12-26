@@ -1,5 +1,7 @@
 package app.samlist.data.grocery
 
+import java.util.Locale
+
 data class GroceryItemDetails(
     val name: String,
     val quantity: String? = null,
@@ -75,7 +77,7 @@ object GroceryItemFormatter {
      * - "3 paket bacon" -> name="Bacon", quantity="3 paket"
      * - "Mjölk — 2 liter (Arla)" -> preserves explicit formatting
      */
-    fun parseQuickInput(input: String): GroceryItemDetails {
+    fun parseQuickInput(input: String, lang: String = Locale.getDefault().language): GroceryItemDetails {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return GroceryItemDetails(name = "")
 
@@ -89,7 +91,7 @@ object GroceryItemFormatter {
             val number = leading.groupValues[1]
             val unit = normalizeUnit(leading.groupValues[2])
             val itemName = capitalizeFirst(leading.groupValues[3].trim())
-            val qty = if (unit.isEmpty()) "$number st" else "$number $unit"
+            val qty = if (unit.isEmpty()) "$number${countUnit(lang)}" else "$number $unit"
             return GroceryItemDetails(name = itemName, quantity = qty)
         }
 
@@ -102,6 +104,13 @@ object GroceryItemFormatter {
         }
 
         return GroceryItemDetails(name = capitalizeFirst(trimmed))
+    }
+
+    /** What a bare count is written with ("3 äpplen" → "3 st"); most languages just use the number. Same as Web. */
+    private fun countUnit(lang: String): String = when (lang) {
+        "sv" -> " st"
+        "da", "nb", "no" -> " stk"
+        else -> ""
     }
 
     fun normalizeName(nameOrFormatted: String): String {

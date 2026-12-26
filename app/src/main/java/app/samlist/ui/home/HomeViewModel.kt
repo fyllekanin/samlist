@@ -8,6 +8,7 @@ import app.samlist.ui.editor.AddManyInbox
 import app.samlist.R
 import app.samlist.data.markdown.ListInputParser
 import app.samlist.data.model.DriveAccountState
+import app.samlist.data.markdown.MarkdownNoteParser
 import app.samlist.data.model.Note
 import app.samlist.data.model.NoteCategory
 import app.samlist.data.model.NoteCollection
@@ -218,9 +219,18 @@ class HomeViewModel(
 
     private fun matchesNote(note: Note, query: String): Boolean {
         return note.title.contains(query, ignoreCase = true) ||
-            note.rawMarkdown.contains(query, ignoreCase = true) ||
+            MarkdownNoteParser.withoutHeader(note.rawMarkdown).contains(query, ignoreCase = true) ||
             (note.ownerName?.contains(query, ignoreCase = true) == true) ||
             note.sharedWith.any { it.contains(query, ignoreCase = true) }
+    }
+
+    val justArchived = repository.justArchived
+    fun archivedMessageShown() = repository.archivedMessageShown()
+    fun undoArchive(archived: NoteRepository.JustArchived, onOpen: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            repository.undoArchive(archived)
+            onOpen(archived.noteId)
+        }
     }
 
     fun selectTab(tab: HomeTab) {
@@ -246,9 +256,9 @@ class HomeViewModel(
         }
     }
 
-    fun createNote(type: NoteType, onCreated: (String) -> Unit) {
+    fun createNote(type: NoteType, onCreated: (String) -> Unit, category: NoteCategory = NoteCategory.NONE) {
         viewModelScope.launch {
-            val note = repository.createNote(type = type)
+            val note = repository.createNote(type = type, category = category)
             onCreated(note.id)
         }
     }

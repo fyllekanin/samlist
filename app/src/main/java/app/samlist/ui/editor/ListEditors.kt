@@ -25,7 +25,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,10 +58,12 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
@@ -75,6 +79,26 @@ import app.samlist.ui.common.labelRes
 
 // Bullet list and checklist editors (grocery aisles, done section, drag/reorder, live peers). Split out of EditorScreen.kt.
 
+/**
+ * After adding an item: scrolls just enough that the add field, pushed down by the new row, stays above the keyboard,
+ * with the items just added in view over it.
+ */
+private suspend fun LazyListState.keepAddRowInView(key: String) {
+    repeat(2) { withFrameNanos { } } // the new row is there only after the next layout
+    repeat(5) {
+        val top = layoutInfo.viewportStartOffset
+        val bottom = layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding
+        val row = layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+        val by = when {
+            row == null -> (bottom - top) / 2 // just out of sight, below
+            row.offset + row.size > bottom -> minOf(row.offset + row.size - bottom, row.offset - top)
+            else -> 0
+        }
+        if (by <= 0) return
+        if (animateScrollBy(by.toFloat()) == 0f) return
+    }
+}
+
 @Composable
 internal fun BulletListEditor(
     items: List<ListItem>,
@@ -88,6 +112,7 @@ internal fun BulletListEditor(
     onDraftHeld: (String) -> Unit = {},
     onAddItem: (String) -> Unit,
     onAddMany: () -> Unit,
+    addFocus: FocusRequester,
     onUpdateItem: (String, String) -> Unit,
     onMoveUp: (String) -> Unit,
     onMoveDown: (String) -> Unit,
@@ -211,6 +236,7 @@ internal fun BulletListEditor(
                                 onAddItem(it)
                                 draft = ""
                                 onDraftActivity("", true)
+                                bulletScope.launch { bulletListState.keepAddRowInView("add_bullet_row") }
                             } else {
                                 draft = it
                                 onDraftActivity(it, true)
@@ -218,14 +244,12 @@ internal fun BulletListEditor(
                         },
                         onFocusChanged = { focused -> onDraftActivity(if (focused) draft else "", focused) },
                         onAddMany = onAddMany,
+                        focusRequester = addFocus,
                         onSubmit = {
                             onAddItem(draft)
                             draft = ""
                             onDraftActivity("", true)
-                            bulletScope.launch {
-                                val targetIdx = bulletListState.layoutInfo.totalItemsCount - 1
-                                if (targetIdx >= 0) bulletListState.animateScrollToItem(targetIdx)
-                            }
+                            bulletScope.launch { bulletListState.keepAddRowInView("add_bullet_row") }
                         }
                     )
                 }
@@ -254,6 +278,7 @@ internal fun ChecklistEditor(
     onEditGroceryItem: (String) -> Unit,
     onAddItem: (String) -> Unit,
     onAddMany: () -> Unit,
+    addFocus: FocusRequester,
     onUpdateItem: (String, String) -> Unit,
     onToggleItem: (String) -> Unit,
     onMoveUp: (String) -> Unit,
@@ -574,6 +599,7 @@ internal fun ChecklistEditor(
                                 onAddItem(it)
                                 draft = ""
                                 onDraftActivity("", true)
+                                checklistScope.launch { checklistState.keepAddRowInView("add_checklist_row") }
                             } else {
                                 draft = it
                                 onDraftActivity(it, true)
@@ -581,16 +607,12 @@ internal fun ChecklistEditor(
                         },
                         onFocusChanged = { focused -> onDraftActivity(if (focused) draft else "", focused) },
                         onAddMany = onAddMany,
+                        focusRequester = addFocus,
                         onSubmit = {
                             onAddItem(draft)
                             draft = ""
                             onDraftActivity("", true)
-                            checklistScope.launch {
-                                val addIdx = checklistState.layoutInfo.visibleItemsInfo
-                                    .firstOrNull { it.key == "add_checklist_row" }?.index
-                                    ?: (checklistState.layoutInfo.totalItemsCount - 1)
-                                if (addIdx >= 0) checklistState.animateScrollToItem(addIdx)
-                            }
+                            checklistScope.launch { checklistState.keepAddRowInView("add_checklist_row") }
                         }
                     )
                     if (autocompleteMatches.isNotEmpty()) {

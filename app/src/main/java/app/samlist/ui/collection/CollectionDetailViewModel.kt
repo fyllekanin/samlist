@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.samlist.data.model.Note
 import app.samlist.data.model.NoteCollection
 import app.samlist.data.model.NoteColor
+import app.samlist.data.model.NoteCategory
 import app.samlist.data.model.NoteType
 import app.samlist.data.repository.MoveQuestion
 import app.samlist.data.repository.NoteRepository
@@ -66,10 +67,24 @@ class CollectionDetailViewModel(
         initialValue = CollectionDetailUiState(isDriveConnected = repository.isDriveConnected)
     )
 
-    fun createNoteInCollection(type: NoteType, onCreated: (String) -> Unit) {
+    val justArchived = repository.justArchived
+    fun archivedMessageShown() = repository.archivedMessageShown()
+    fun undoArchive(archived: NoteRepository.JustArchived, onOpen: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            repository.undoArchive(archived)
+            onOpen(archived.noteId)
+        }
+    }
+
+    fun createNoteInCollection(
+        type: NoteType,
+        onCreated: (String) -> Unit,
+        category: NoteCategory = NoteCategory.NONE
+    ) {
         viewModelScope.launch {
             val note = repository.createNote(
                 type = type,
+                category = category,
                 collectionId = collectionId
             )
             onCreated(note.id)

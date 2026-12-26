@@ -163,3 +163,27 @@ test('many things added to a shared list reach the others, who cannot be overwri
   await expect(g.page.getByTestId('list-item')).toHaveCount(42, { timeout: 20000 });
   await expect(o.page.getByTestId('list-item')).toHaveCount(42);
 });
+
+test('the hint about adding many shows until it is closed or used, then never again', async ({ browser }) => {
+  const { context, page } = await openAsGuest(browser);
+  await startLocal(page);
+  await createChecklist(page, 'Shop', ['Milk']);
+  const hint = page.getByTestId('add-many-hint');
+  await expect(hint).toContainText('Add many');
+  await page.reload();
+  await expect(hint).toBeVisible();
+
+  await open(context, page);
+  await expect(hint).toBeHidden();
+  await page.reload();
+  await expect(page.getByTestId('open-add-many')).toBeVisible();
+  await expect(hint).toBeHidden();
+});
+
+test('the hint about adding many can be closed', async ({ browser }) => {
+  const { page } = await openAsGuest(browser);
+  await startLocal(page);
+  await createChecklist(page, 'Shop', ['Milk']);
+  await page.getByTestId('add-many-hint-ok').click();
+  await expect(page.getByTestId('add-many-hint')).toBeHidden();
+});

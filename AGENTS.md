@@ -126,6 +126,12 @@ cd sync && npm run typecheck           # Worker type check
   samlist.app opens offline; never caches cloud/relay traffic (cross-origin). New deploys download in the background and
   `services/app-update.service.ts` shows a "new version, reload" banner. `public/_headers` keeps `ngsw*.js`/`ngsw.json`
   uncached. Not active under `ng serve` (dev / E2E).
+- A template hands event handlers the list **as last drawn**. Anything that changes items starts from `current(note)`
+  (workspace page), or two quick changes undo each other. The add fields bind `[value]`/`(input)`, not `ngModel`, which
+  writes late and joins fast input together.
+- An item's text is a `textarea` so long ones wrap; line breaks in it are turned into spaces (one item = one line in the file).
+- Search (both platforms) looks at `withoutHeader(rawMarkdown)`, or "list" would match `type=checklist` everywhere. It
+  covers archived lists too.
 - **Pending-sync state**: `SamlistStoreService.unsyncedNoteIds` (dirty cloud saves + share-link pushes queued offline)
   drives the cloud icon on list cards (`note-pending-sync`) and the count in the offline badge, like Android's
   `SyncStatus.PENDING_UPLOAD` icon.
@@ -140,6 +146,14 @@ cd sync && npm run typecheck           # Worker type check
 - UI: Compose screens in `ui/home`, `ui/editor` (`EditorScreen.kt` ~1.4k lines: the screen itself; its pieces in
   `ListEditors.kt`, `ListEditorRows.kt`, `TextEditors.kt`, `EditorBanners.kt`, `EditorBottomSheets.kt`,
   `ShareNoteBottomSheet.kt`, all `internal` in the same package), `ui/collection`, widget in `widget/`, reminders & geofenced store alerts in `data/reminder`, `data/location`.
+- Settings sheet (gear on the home screen, `HomeScreen.kt`): theme, "Tell a friend", "Rate" (only with `PLAY_BUILD`), language.
+  Ratings are never asked for by popup.
+- The editor draws a list only once it is loaded (`isLoaded`): drawing it empty first made long lists open scrolled to the end.
+- A new empty list opens with the cursor in the title, and Enter goes on to the first item (both platforms). Android keeps
+  the add field above the keyboard with `keepAddRowInView`. A list opened later never brings up the keyboard by itself.
+- A list archived from inside it: `NoteRepository.justArchived` makes the screen you land on show "Moved to archive · Undo"
+  (`ui/common/ArchivedMessage.kt`).
+- `ExtendedFloatingActionButton`'s text isn't read by screen readers: give its icon the description.
 - Deep links (`MainActivity.captureIncomingIntent`): `app.samlist://oauth/...` (Dropbox OAuth), `https://samlist.app/s/...` and `app.samlist://s/...` (share links).
   `https://samlist.app/s/` is a verified App Link (`autoVerify`): `web/public/.well-known/assetlinks.json` must list the SHA-256 of every key that
   signs installed APKs (GitHub release key and Play App Signing key are both in it).
@@ -164,6 +178,9 @@ One Durable Object class `NoteRoom`, two uses:
   The script drops every word the classifier already gets right without it, then commit the regenerated file.
 - Classifier: Web `utils/grocery-aisles.util.ts` ⇄ Android `data/grocery/GroceryAisleClassifier.kt` (must stay identical);
   shared cases in `web/scripts/grocery-aisles.parity.cases.json` (run by `parity.spec.ts` and `GroceryAisleClassifierTest`).
+- "Grocery list" is its own choice when creating a list: a checklist with `category=grocery` from the start.
+- A bare count ("6 eggs") gets a unit only where the language uses one: `st` (sv), `stk` (da, nb), else just the number
+  (`parseQuickGroceryInput` ⇄ `GroceryItemFormatter.parseQuickInput`).
 - Users can move an item to another aisle; the choice is per item name and wins over the word list in every grocery
   list. Android: `GroceryHistoryEntity.customAisle` (item detail sheet). Web: the aisle picker on each grouped row,
   stored in `localStorage` `samlist_grocery_custom_aisles_v1` (`GroceryAislesService`). Both key it by the same item name
@@ -184,6 +201,9 @@ One Durable Object class `NoteRoom`, two uses:
   sharing usually opens a second Samlist window). Several lines shared to a list otherwise also open "Add many".
 - Photos are read on the device (`data/photo/PhotoTextReader.kt`, ML Kit with the model built in, ~14 MB of the APK). Its
   usage statistics are switched off in the manifest (`TransportBackendDiscovery` removed); keep it that way.
+
+- A hint under the add field tells about "Add many" once, until it is closed or the button used (Web `samlist_add_many_hint_seen_v1`,
+  Android prefs `samlist_app_prefs`/`add_many_hint_seen`). There is no onboarding tour, on purpose.
 
 ## Universal share links (cross-cloud feature, Dec 2026)
 

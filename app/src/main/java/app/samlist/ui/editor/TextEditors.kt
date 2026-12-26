@@ -22,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
@@ -41,6 +43,7 @@ internal fun PlainTextEditor(
     highlightQuery: String = "",
     onTextChanged: (String) -> Unit,
     onCursorLineChanged: (Int?) -> Unit,
+    focusRequester: FocusRequester,
     modifier: Modifier = Modifier
 ) {
     var fieldValue by remember { mutableStateOf(TextFieldValue(text = text, selection = TextRange(text.length))) }
@@ -132,6 +135,7 @@ internal fun PlainTextEditor(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .focusRequester(focusRequester)
             .onFocusChanged { focus ->
                 if (!focus.isFocused) {
                     onCursorLineChanged(null)

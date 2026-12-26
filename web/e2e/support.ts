@@ -81,7 +81,7 @@ export async function showDone(page: Page): Promise<void> {
 export function itemTexts(page: Page): Promise<string[]> {
   return page.getByTestId('list-item').evaluateAll((rows) =>
     rows.map((row) => {
-      const input = row.querySelector('input.nx-item-input') as HTMLInputElement | null;
+      const input = row.querySelector('textarea.nx-item-input') as HTMLTextAreaElement | null;
       const text = row.querySelector('.nx-item-formatted span, .nx-inline-text')?.textContent ?? '';
       return (input ? input.value : text).trim();
     })

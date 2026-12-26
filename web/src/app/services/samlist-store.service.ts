@@ -13,7 +13,7 @@ import {
   NoteType,
 } from '../models/samlist.models';
 import { formatGroceryItem, parseExistingGroceryItem, parseQuickGroceryInput } from '../utils/grocery.util';
-import { formatShareableText, makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../utils/markdown.util';
+import { formatShareableText, makeId, parseMarkdown, serializeMarkdown, splitPastedLines, withoutHeader } from '../utils/markdown.util';
 import { beginPkceRedirect, consumePkceRedirectCallback, refreshPkceToken } from '../utils/oauth-pkce.util';
 import { DriveApiService, DriveAuthExpiredError, DriveConflictError } from './drive-api.service';
 import { DropboxApiService } from './dropbox-api.service';
@@ -1159,17 +1159,21 @@ export class SamlistStoreService {
     this.collections.set(this.loadInitialCollections());
   }
 
-  async createNote(type: NoteType, collectionId: string | null = this.activeCollectionId()): Promise<void> {
+  async createNote(
+    type: NoteType,
+    collectionId: string | null = this.activeCollectionId(),
+    category: NoteCategory = 'none',
+  ): Promise<void> {
     const parentCol = this.collections().find((c) => c.id === collectionId) ?? null;
     // In a collection shared by link the new list is yours, shared with everyone in it
     const viaLink = Boolean(this.collectionLinks.linkFor(parentCol));
-    const raw = serializeMarkdown(type);
+    const raw = serializeMarkdown(type, { category });
     const newNote: Note = {
       id: makeId(),
       title: '',
       type,
       color: 'default',
-      category: 'none',
+      category,
       collectionId,
       rawMarkdown: raw,
       parsed: parseMarkdown(raw, type),
@@ -1942,11 +1946,11 @@ export class SamlistStoreService {
     return true;
   }
 
-  private matchesNoteQuery(note: Note, query: string): boolean {
+  matchesNoteQuery(note: Note, query: string): boolean {
     if (!query) return true;
     return (
       note.title.toLowerCase().includes(query) ||
-      note.rawMarkdown.toLowerCase().includes(query) ||
+      withoutHeader(note.rawMarkdown).toLowerCase().includes(query) ||
       note.sharedWith.some((e) => e.toLowerCase().includes(query))
     );
   }

@@ -37,9 +37,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
@@ -102,7 +107,8 @@ internal fun ChecklistRow(
         Checkbox(
             checked = item.isChecked,
             enabled = enabled,
-            onCheckedChange = { if (enabled) onToggle() }
+            onCheckedChange = { if (enabled) onToggle() },
+            modifier = Modifier.semantics { contentDescription = item.text } // for screen readers
         )
         if (structured != null) {
             Column(
@@ -264,8 +270,17 @@ internal fun AddListItemRow(
     onValueChange: (String) -> Unit,
     onFocusChanged: (Boolean) -> Unit = {},
     onAddMany: () -> Unit,
+    focusRequester: FocusRequester = remember { FocusRequester() },
     onSubmit: () -> Unit
 ) {
+    // Told once, until "Add many" has been used or the hint closed
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("samlist_app_prefs", android.content.Context.MODE_PRIVATE) }
+    var showHint by remember { mutableStateOf(!prefs.getBoolean("add_many_hint_seen", false)) }
+    val hintSeen = {
+        showHint = false
+        prefs.edit().putBoolean("add_many_hint_seen", true).apply()
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -306,6 +321,7 @@ internal fun AddListItemRow(
             },
             modifier = Modifier
                 .weight(1f)
+                .focusRequester(focusRequester)
                 .onFocusChanged { focus -> onFocusChanged(focus.isFocused) }
                 .padding(vertical = 10.dp)
         )
@@ -314,8 +330,40 @@ internal fun AddListItemRow(
                 Text(stringResource(R.string.action_add))
             }
         } else {
-            TextButton(onClick = onAddMany) {
+            TextButton(onClick = {
+                hintSeen()
+                onAddMany()
+            }) {
                 Text(stringResource(R.string.add_many))
+            }
+        }
+    }
+    if (showHint) AddManyHint(onSeen = hintSeen)
+}
+
+@Composable
+private fun AddManyHint(onSeen: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.add_many_hint, stringResource(R.string.add_many)),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 8.dp)
+            )
+            TextButton(onClick = onSeen) {
+                Text(stringResource(R.string.add_many_hint_ok))
             }
         }
     }

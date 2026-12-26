@@ -38,6 +38,8 @@
     <string name="note_type_text">Tekstimuistiinpano</string>
     <string name="create_sheet_title">Luo uusi muistiinpano</string>
     <string name="create_checklist_subtitle">Merkitse ostokset, tehtävät tai pakattavat tavarat tehdyiksi</string>
+    <string name="create_grocery_title">Ostoslista</string>
+    <string name="create_grocery_subtitle">Järjestetään kaupan osastoittain</string>
     <string name="create_bullet_subtitle">Selkeä lista ideoille, elokuville tai muistutuksille</string>
     <string name="create_text_subtitle">Vapaamuotoinen muistiinpano siistinä Markdown-tiedostona</string>
     <string name="untitled_note">Nimetön %1$s</string>
@@ -320,9 +322,6 @@
     <string name="update_download_action">Päivitä</string>
 
     <!-- drive.file Shared Import -->
-    <string name="import_shared_title">Tuo jaettu lista Drivesta</string>
-    <string name="import_shared_body">Valitse sinulle jaettu lista kerran osoitteessa samlist.app ja vedä sitten täällä alaspäin päivittääksesi — se pysyy synkronoituna automaattisesti.</string>
-    <string name="import_shared_button">Tuo Drivesta</string>
     <string name="onboarding_drive_title">Pidä listasi omassa pilvessäsi</string>
     <string name="onboarding_drive_body">Yhdistä Google Drive tai Dropbox, niin listasi varmuuskopioidaan ja ovat kaikilla laitteillasi.</string>
     <string name="onboarding_drive_connect">Yhdistä pilvi</string>
@@ -341,7 +340,10 @@
     <string name="theme_system">Järjestelmän oletus</string>
     <string name="theme_light">Vaalea</string>
     <string name="theme_dark">Tumma</string>
-    <string name="action_appearance">Ulkoasu &amp; kieli</string>
+    <string name="action_settings">Asetukset</string>
+    <string name="share_app">Kerro Samlististä ystävälle</string>
+    <string name="share_app_message">Käytän Samlistiä jaettuihin listoihin. Se on ilmainen ja toimii Androidilla ja verkossa: %1$s</string>
+    <string name="rate_app">Arvioi Samlist Google Playssa</string>
     <string name="receive_share_title">Lisää Samlistiin</string>
     <string name="receive_share_subtitle_one">1 rivi valmiina lisättäväksi</string>
     <string name="receive_share_subtitle_many">%1$d riviä valmiina lisättäväksi</string>
@@ -454,6 +456,8 @@
     <string name="share_migrate_action">Vaihda linkkiin ja lähetä</string>
     <string name="confirm_remove_from_shared_collection">Poistetaanko ”%1$s” kokoelmasta ”%2$s” kaikilta? Se jää tekijälleen.</string>
     <string name="add_many">Lisää monta</string>
+    <string name="add_many_hint">Paljon lisättävää? ”%1$s” – liitä koko lista, kuvaa resepti tai kysy tekoälyltä.</string>
+    <string name="add_many_hint_ok">Selvä</string>
     <string name="add_many_title">Lisää monta kerralla</string>
     <string name="add_many_placeholder">Yksi asia per rivi.\n\nTai kirjoita mitä tarvitset, kuten ”tacot kuudelle”, ja pyydä tekoälyä tekemään lista.</string>
     <string name="add_many_paste">Liitä</string>

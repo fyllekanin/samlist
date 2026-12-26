@@ -38,6 +38,8 @@
     <string name="note_type_text">Texte brut</string>
     <string name="create_sheet_title">Créer une note</string>
     <string name="create_checklist_subtitle">Cochez vos courses, tâches ou affaires de voyage</string>
+    <string name="create_grocery_title">Liste de courses</string>
+    <string name="create_grocery_subtitle">Triée par rayon du magasin</string>
     <string name="create_bullet_subtitle">Liste simple d\'idées, de films ou de rappels</string>
     <string name="create_text_subtitle">Note libre enregistrée proprement en Markdown</string>
     <string name="untitled_note">%1$s sans titre</string>
@@ -320,9 +322,6 @@
     <string name="update_download_action">Mettre à jour</string>
 
     <!-- drive.file Shared Import -->
-    <string name="import_shared_title">Importer une liste partagée de Drive</string>
-    <string name="import_shared_body">Sélectionnez une fois sur samlist.app une liste partagée avec vous, puis tirez vers le bas pour actualiser ici — elle restera synchronisée automatiquement.</string>
-    <string name="import_shared_button">Importer depuis Drive</string>
     <string name="onboarding_drive_title">Vos listes dans votre propre cloud</string>
     <string name="onboarding_drive_body">Connectez Google Drive ou Dropbox pour sauvegarder vos listes et les retrouver sur tous vos appareils.</string>
     <string name="onboarding_drive_connect">Connecter un cloud</string>
@@ -341,7 +340,10 @@
     <string name="theme_system">Par défaut du système</string>
     <string name="theme_light">Clair</string>
     <string name="theme_dark">Sombre</string>
-    <string name="action_appearance">Apparence et langue</string>
+    <string name="action_settings">Paramètres</string>
+    <string name="share_app">Parler de Samlist à un proche</string>
+    <string name="share_app_message">J’utilise Samlist pour mes listes partagées. C’est gratuit et ça marche sur Android et sur le web : %1$s</string>
+    <string name="rate_app">Noter Samlist sur Google Play</string>
     <string name="receive_share_title">Ajouter à Samlist</string>
     <string name="receive_share_subtitle_one">1 article prêt à être ajouté</string>
     <string name="receive_share_subtitle_many">%1$d articles prêts à être ajoutés</string>
@@ -454,6 +456,8 @@
     <string name="share_migrate_action">Passer au lien et l’envoyer</string>
     <string name="confirm_remove_from_shared_collection">Retirer « %1$s » de « %2$s » pour tout le monde ? Elle reste chez la personne qui l’a créée.</string>
     <string name="add_many">Ajouter plusieurs</string>
+    <string name="add_many_hint">Beaucoup à ajouter ? « %1$s » permet de coller une liste entière, de photographier une recette ou de demander à une IA.</string>
+    <string name="add_many_hint_ok">Compris</string>
     <string name="add_many_title">En ajouter plusieurs à la fois</string>
     <string name="add_many_placeholder">Une chose par ligne.\n\nOu écrivez ce qu’il vous faut, comme « tacos pour 6 », et demandez à une IA de faire la liste.</string>
     <string name="add_many_paste">Coller</string>

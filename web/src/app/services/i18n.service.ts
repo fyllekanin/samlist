@@ -124,6 +124,7 @@ export interface Translations {
   newList: string;
   newCollection: string;
   checklist: string;
+  groceryList: string;
   bullet: string;
   text: string;
   titlePlaceholder: string;
@@ -186,6 +187,8 @@ export interface Translations {
   uncheckedReadded: (item: string) => string;
   itemsPasted: (count: number) => string;
   addMany: string;
+  addManyHint: (button: string) => string;
+  addManyHintOk: string;
   addManyTitle: string;
   addManyPlaceholder: string;
   addManyPaste: string;
@@ -418,6 +421,7 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     newList: 'New list',
     newCollection: 'Collection',
     checklist: 'Checklist',
+    groceryList: 'Grocery list',
     bullet: 'Bullet list',
     text: 'Plain text',
     titlePlaceholder: 'Title',
@@ -480,6 +484,8 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     uncheckedReadded: (item) => `Moved “${item}” back to list`,
     itemsPasted: (count) => `Added ${count} items`,
     addMany: 'Add many',
+    addManyHint: (button) => `Got a lot to add? “${button}” lets you paste a whole list or ask an AI.`,
+    addManyHintOk: 'Got it',
     addManyTitle: 'Add many at once',
     addManyPlaceholder: 'One thing per line.\n\nOr write what you need, like “tacos for 6”, and ask an AI to make the list.',
     addManyPaste: 'Paste',
@@ -813,6 +819,7 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     newList: 'Ny lista',
     newCollection: 'Samling',
     checklist: 'Checklista',
+    groceryList: 'Inköpslista',
     bullet: 'Punktlista',
     text: 'Ren text',
     titlePlaceholder: 'Rubrik',
@@ -875,6 +882,8 @@ const DICTIONARY: Record<'en' | 'sv', Translations> = {
     uncheckedReadded: (item) => `Flyttade tillbaka “${item}” till listan`,
     itemsPasted: (count) => `La till ${count} rader`,
     addMany: 'Lägg till flera',
+    addManyHint: (button) => `Mycket att lägga till? Med ”${button}” kan du klistra in en hel lista eller fråga en AI.`,
+    addManyHintOk: 'Okej',
     addManyTitle: 'Lägg till flera på en gång',
     addManyPlaceholder: 'En sak per rad.\n\nEller skriv vad du behöver, som ”tacos för 6”, och be en AI göra listan.',
     addManyPaste: 'Klistra in',

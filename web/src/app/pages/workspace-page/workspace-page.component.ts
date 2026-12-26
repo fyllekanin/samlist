@@ -55,6 +55,7 @@ function urlFor(col: string | null, note: string | null): string {
   return query ? `/?${query}` : '/';
 }
 const GUEST_CLOUD_PROMPT_DISMISSED_KEY = 'samlist_guest_cloud_prompt_dismissed_v1';
+const ADD_MANY_HINT_SEEN_KEY = 'samlist_add_many_hint_seen_v1';
 
 @Component({
   selector: 'sl-workspace-page',
@@ -96,6 +97,8 @@ export class WorkspacePageComponent {
   readonly showDocSettings = signal(false);
   /** "Add many" is open for this list */
   readonly addManyTo = signal<string | null>(null);
+  /** The hint about "Add many" is shown until it is closed or "Add many" has been used. */
+  readonly addManyHintSeen = signal(localStorage.getItem(ADD_MANY_HINT_SEEN_KEY) === '1');
   /** Choosing where the open list, or its items, should go */
   readonly picker = signal<{ kind: 'move' | 'send'; noteId: string } | null>(null);
   readonly showNewSheet = signal(false);
@@ -219,13 +222,14 @@ export class WorkspacePageComponent {
       if (colId && n.collectionId !== colId) return false;
       if (n.collectionId && folderIds.has(n.collectionId)) return false;
       if (mode === 'shared' && !this.isSharedNote(n)) return false;
-      if (!q) return true;
-      return (
-        n.title.toLowerCase().includes(q) ||
-        n.rawMarkdown.toLowerCase().includes(q) ||
-        n.sharedWith.some((e) => e.toLowerCase().includes(q))
-      );
+      return this.store.matchesNoteQuery(n, q);
     });
+  });
+
+  /** A search looks in the archive too */
+  readonly shownArchived = computed(() => {
+    const q = this.search().trim().toLowerCase();
+    return this.store.archivedNotes().filter((n) => this.store.matchesNoteQuery(n, q));
   });
 
   readonly quickTargetNote = computed(() => {
@@ -1028,7 +1032,7 @@ export class WorkspacePageComponent {
     this.editingRowId.set(itemId);
     this.emitRowFocus(note, itemId);
     setTimeout(() => {
-      const el = document.querySelector<HTMLInputElement>(`input[data-row-id="${itemId}"]`);
+      const el = document.querySelector<HTMLTextAreaElement>(`textarea[data-row-id="${itemId}"]`);
       el?.focus();
     }, 0);
   }
@@ -1151,7 +1155,7 @@ export class WorkspacePageComponent {
 
   private formatNewItem(note: Note, text: string): string {
     if (note.type !== 'checklist' || note.category !== 'grocery') return text;
-    const p = parseQuickGroceryInput(text);
+    const p = parseQuickGroceryInput(text, this.i18n.lang());
     return formatGroceryItem(p.name, p.quantity, p.note);
   }
 
@@ -1161,13 +1165,44 @@ export class WorkspacePageComponent {
     return (text: string) => Boolean(note) && keys.has(this.itemKey(note!, this.formatNewItem(note!, text)));
   });
 
+  /** Enter after naming a new list goes on to its first item (or the text). */
+  onTitleEnter(event: Event, note: Note): void {
+    if ((event as KeyboardEvent).isComposing || note.parsed.items.length > 0 || note.parsed.plainText.trim()) return;
+    const doc = (event.target as HTMLElement).closest('.nx-doc-content');
+    const next = doc?.querySelector<HTMLElement>('.nx-add-row input, textarea.nx-doc-textarea');
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+  }
+
+  openAddMany(noteId: string): void {
+    this.closeAddManyHint();
+    this.addManyTo.set(noteId);
+  }
+
+  closeAddManyHint(): void {
+    this.addManyHintSeen.set(true);
+    localStorage.setItem(ADD_MANY_HINT_SEEN_KEY, '1');
+  }
+
   addMany(texts: string[]): void {
     const note = this.store.notes().find((n) => n.id === this.addManyTo());
     this.addManyTo.set(null);
     if (note) this.smartAppendItems(note, texts, note.id === this.selectedNote()?.id, false);
   }
 
+  /**
+   * The list as it is now. A template hands over the list as last drawn, so two quick changes before the next redraw
+   * would undo each other.
+   */
+  private current(note: Note, itemId?: string): Note {
+    const now = this.store.notes().find((n) => n.id === note.id);
+    if (!now || (itemId && !now.parsed.items.some((i) => i.id === itemId))) return note;
+    return now;
+  }
+
   private smartAppendItems(note: Note, lines: string[], emitLive: boolean, showOpenAction: boolean): void {
+    note = this.current(note);
     if (note.canEdit === false) return;
     const next = [...note.parsed.items];
     const normalizeKey = (t: string) => this.itemKey(note, t);
@@ -1223,6 +1258,7 @@ export class WorkspacePageComponent {
   }
 
   toggleItemInline(note: Note, itemId: string): void {
+    note = this.current(note, itemId);
     if (note.canEdit === false) return;
     const idx = note.parsed.items.findIndex((i) => i.id === itemId);
     const target = idx >= 0 ? note.parsed.items[idx] : null;
@@ -1234,7 +1270,10 @@ export class WorkspacePageComponent {
   }
 
   updateItemText(note: Note, itemId: string, text: string): void {
+    note = this.current(note, itemId);
     if (note.canEdit === false) return;
+    // An item is one line in the file: a pasted line break would split it in two
+    text = text.replace(/\s*[\r\n]+\s*/g, ' ');
     const idx = note.parsed.items.findIndex((i) => i.id === itemId);
     const next = note.parsed.items.map((i) => (i.id === itemId ? { ...i, text } : i));
     this.commitNote(note, { items: next }, false);
@@ -1250,6 +1289,7 @@ export class WorkspacePageComponent {
   }
 
   moveItem(note: Note, itemId: string, direction: -1 | 1): void {
+    note = this.current(note, itemId);
     if (note.canEdit === false) return;
     const list = [...note.parsed.items];
     const from = list.findIndex((i) => i.id === itemId);
@@ -1266,6 +1306,7 @@ export class WorkspacePageComponent {
   }
 
   removeItem(note: Note, itemId: string): void {
+    note = this.current(note, itemId);
     if (note.canEdit === false) return;
     if (this.editingRowId() === itemId) this.editingRowId.set(null);
     const idx = note.parsed.items.findIndex((i) => i.id === itemId);
@@ -1526,10 +1567,10 @@ export class WorkspacePageComponent {
     }
   }
 
-  createAndSelect(type: NoteType): void {
+  createAndSelect(type: NoteType, category: NoteCategory = 'none'): void {
     this.showNewSheet.set(false);
     const beforeIds = new Set(this.store.notes().map((n) => n.id));
-    void this.store.createNote(type, this.selectedCollectionId());
+    void this.store.createNote(type, this.selectedCollectionId(), category);
     const created = this.store.notes().find((n) => !beforeIds.has(n.id));
     if (created) {
       if (this.filterMode() === 'shared' && !this.isSharedNote(created)) {

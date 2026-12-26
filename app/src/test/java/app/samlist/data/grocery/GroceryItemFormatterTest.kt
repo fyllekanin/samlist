@@ -12,6 +12,13 @@ import java.io.File
 class GroceryItemFormatterTest {
 
     @Test
+    fun `a bare count is written the way the language does`() {
+        assertEquals("3 st", GroceryItemFormatter.parseQuickInput("3 äpplen", "sv").quantity)
+        assertEquals("6 stk", GroceryItemFormatter.parseQuickInput("6 æg", "da").quantity)
+        assertEquals("6", GroceryItemFormatter.parseQuickInput("6 eggs", "en").quantity)
+    }
+
+    @Test
     fun `parses natural Swedish quick inputs with leading or trailing quantities`() {
         val milk = GroceryItemFormatter.parseQuickInput("2 liter mjölk")
         assertEquals("Mjölk", milk.name)

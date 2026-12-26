@@ -38,6 +38,8 @@
     <string name="note_type_text">Plain text</string>
     <string name="create_sheet_title">Create new note</string>
     <string name="create_checklist_subtitle">Check off groceries, tasks, or packing items</string>
+    <string name="create_grocery_title">Grocery list</string>
+    <string name="create_grocery_subtitle">Sorted by aisle in the store</string>
     <string name="create_bullet_subtitle">Simple list of ideas, movies, or reminders</string>
     <string name="create_text_subtitle">Freeform note stored cleanly as Markdown</string>
     <string name="untitled_note">Untitled %1$s</string>
@@ -320,9 +322,6 @@
     <string name="update_download_action">Update</string>
 
     <!-- drive.file Shared Import -->
-    <string name="import_shared_title">Import shared list from Drive</string>
-    <string name="import_shared_body">Pick a list shared with you once on samlist.app, then pull to refresh here — it will stay synced automatically.</string>
-    <string name="import_shared_button">Import from Drive</string>
     <string name="onboarding_drive_title">Keep your lists in your own cloud</string>
     <string name="onboarding_drive_body">Connect Google Drive or Dropbox to back up your lists and have them on all your devices.</string>
     <string name="onboarding_drive_connect">Connect cloud</string>
@@ -341,7 +340,10 @@
     <string name="theme_system">System default</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="action_appearance">Appearance &amp; language</string>
+    <string name="action_settings">Settings</string>
+    <string name="share_app">Tell a friend about Samlist</string>
+    <string name="share_app_message">I use Samlist for shared lists. It’s free and works on Android and on the web: %1$s</string>
+    <string name="rate_app">Rate Samlist on Google Play</string>
     <string name="receive_share_title">Add to Samlist</string>
     <string name="receive_share_subtitle_one">1 item ready to add</string>
     <string name="receive_share_subtitle_many">%1$d items ready to add</string>
@@ -454,6 +456,8 @@
     <string name="share_migrate_action">Switch to a link and send it</string>
     <string name="confirm_remove_from_shared_collection">Remove “%1$s” from “%2$s” for everyone? It stays with the person who made it.</string>
     <string name="add_many">Add many</string>
+    <string name="add_many_hint">Got a lot to add? “%1$s” lets you paste a whole list, take a photo of a recipe or ask an AI.</string>
+    <string name="add_many_hint_ok">Got it</string>
     <string name="add_many_title">Add many at once</string>
     <string name="add_many_placeholder">One thing per line.\n\nOr write what you need, like “tacos for 6”, and ask an AI to make the list.</string>
     <string name="add_many_paste">Paste</string>

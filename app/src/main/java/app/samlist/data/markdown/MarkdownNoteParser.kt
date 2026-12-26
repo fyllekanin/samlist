@@ -20,6 +20,7 @@ import app.samlist.data.model.ParsedNoteContent
 object MarkdownNoteParser {
 
     private val HEADER_COMMENT_REGEX = Regex("""^\s*<!--\s*samlist:(.+?)\s*-->\s*$""")
+    private val HEADER_LINES_REGEX = Regex("""^\s*<!--\s*samlist:.*?-->\s*$""", RegexOption.MULTILINE)
     private val ATTR_REGEX = Regex("""([a-zA-Z_-]+)=([a-zA-Z0-9_-]+)""")
     private val CHECKLIST_REGEX = Regex("""^\s*(?:[-*+•]\s*)?\[([ xX✓✔]?)]\s*(.*)$""")
     private val BULLET_REGEX = Regex("""^\s*[-*+•]\s+(.*)$""")
@@ -55,6 +56,9 @@ object MarkdownNoteParser {
         }
         return if (body.isEmpty()) "$header\n" else "$header\n$body\n"
     }
+
+    /** What the person wrote, without the hidden settings line: a search for "list" must not find `type=checklist` */
+    fun withoutHeader(rawMarkdown: String): String = rawMarkdown.replace(HEADER_LINES_REGEX, "")
 
     fun parse(
         rawMarkdown: String,

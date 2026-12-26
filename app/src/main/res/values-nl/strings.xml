@@ -38,6 +38,8 @@
     <string name="note_type_text">Tekstnotitie</string>
     <string name="create_sheet_title">Nieuwe notitie maken</string>
     <string name="create_checklist_subtitle">Vink boodschappen, taken of inpakspullen af</string>
+    <string name="create_grocery_title">Boodschappenlijst</string>
+    <string name="create_grocery_subtitle">Gesorteerd per afdeling in de winkel</string>
     <string name="create_bullet_subtitle">Eenvoudige lijst met ideeën, films of herinneringen</string>
     <string name="create_text_subtitle">Vrije notitie, netjes opgeslagen als Markdown</string>
     <string name="untitled_note">Naamloze %1$s</string>
@@ -320,9 +322,6 @@
     <string name="update_download_action">Updaten</string>
 
     <!-- drive.file Shared Import -->
-    <string name="import_shared_title">Gedeelde lijst uit Drive importeren</string>
-    <string name="import_shared_body">Kies eenmalig een lijst die met jou is gedeeld op samlist.app en trek hier omlaag om te vernieuwen — daarna blijft hij automatisch gesynchroniseerd.</string>
-    <string name="import_shared_button">Importeren uit Drive</string>
     <string name="onboarding_drive_title">Je lijsten in je eigen cloud</string>
     <string name="onboarding_drive_body">Koppel Google Drive of Dropbox om je lijsten te back-uppen en op al je apparaten te hebben.</string>
     <string name="onboarding_drive_connect">Cloud koppelen</string>
@@ -341,7 +340,10 @@
     <string name="theme_system">Systeemstandaard</string>
     <string name="theme_light">Licht</string>
     <string name="theme_dark">Donker</string>
-    <string name="action_appearance">Weergave &amp; taal</string>
+    <string name="action_settings">Instellingen</string>
+    <string name="share_app">Vertel een vriend over Samlist</string>
+    <string name="share_app_message">Ik gebruik Samlist voor gedeelde lijsten. Het is gratis en werkt op Android en op het web: %1$s</string>
+    <string name="rate_app">Beoordeel Samlist op Google Play</string>
     <string name="receive_share_title">Toevoegen aan Samlist</string>
     <string name="receive_share_subtitle_one">1 item klaar om toe te voegen</string>
     <string name="receive_share_subtitle_many">%1$d items klaar om toe te voegen</string>
@@ -454,6 +456,8 @@
     <string name="share_migrate_action">Overstappen op link en versturen</string>
     <string name="confirm_remove_from_shared_collection">‘%1$s’ voor iedereen uit ‘%2$s’ verwijderen? Hij blijft bij degene die hem maakte.</string>
     <string name="add_many">Meerdere</string>
+    <string name="add_many_hint">Veel toe te voegen? Met ‘%1$s’ plak je een hele lijst, maak je een foto van een recept of vraag je het een AI.</string>
+    <string name="add_many_hint_ok">Begrepen</string>
     <string name="add_many_title">Meerdere tegelijk toevoegen</string>
     <string name="add_many_placeholder">Eén ding per regel.\n\nOf schrijf wat je nodig hebt, zoals ‘taco’s voor 6’, en laat een AI de lijst maken.</string>
     <string name="add_many_paste">Plakken</string>
