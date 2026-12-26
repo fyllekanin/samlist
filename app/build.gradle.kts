@@ -6,6 +6,14 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// The version lives in the git tag only. CI passes it in; a build on your own machine takes the last release's.
+val lastRelease: String = providers.exec {
+    commandLine("git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*.[0-9]*.[0-9]*")
+    isIgnoreExitValue = true
+}.standardOutput.asText.get().trim().removePrefix("v").ifEmpty { "0.0.1" }
+val lastReleaseCode: Int = lastRelease.split(".").map { it.toIntOrNull() ?: 0 }
+    .let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
+
 android {
     namespace = "app.samlist"
     compileSdk = 36
@@ -14,8 +22,8 @@ android {
         applicationId = "app.samlist"
         minSdk = 26
         targetSdk = 36
-        versionCode = (project.findProperty("samlistVersionCode") as String?)?.toIntOrNull() ?: 10901
-        versionName = (project.findProperty("samlistVersionName") as String?)?.takeIf { it.isNotBlank() } ?: "1.9.1"
+        versionCode = (project.findProperty("samlistVersionCode") as String?)?.toIntOrNull() ?: lastReleaseCode
+        versionName = (project.findProperty("samlistVersionName") as String?)?.takeIf { it.isNotBlank() } ?: lastRelease
 
         val dropboxAppKey = (System.getenv("DROPBOX_APP_KEY") ?: "").replace("\"", "")
         buildConfigField("String", "DROPBOX_APP_KEY", "\"$dropboxAppKey\"")

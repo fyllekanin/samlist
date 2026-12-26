@@ -46,6 +46,7 @@ const CORS_HEADERS: Record<string, string> = {
 const ALLOWED_ORIGINS = new Set<string>([
   'https://samlist.app',
   'https://www.samlist.app',
+  'https://staging.samlist.app',
   'http://localhost:4200',
   'http://127.0.0.1:4200',
 ]);

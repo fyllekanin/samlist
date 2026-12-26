@@ -8,6 +8,7 @@ on:
       - main
   pull_request:
   workflow_dispatch:
+  workflow_call: # before a release
 
 permissions:
   contents: read

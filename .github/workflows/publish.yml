@@ -1,0 +1,76 @@
+name: Publish website and relay
+
+# Puts samlist.app and the relay live, after all tests. Runs as part of a release (android-release.yml), or by hand on
+# main for a web fix that should not wait for one.
+#
+# Cloudflare Pages builds samlist.app from the `production` branch, which only this workflow moves. Every push to `main`
+# goes to the staging site instead.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    if: github.event_name == 'workflow_dispatch' # a release has already run them
+    uses: ./.github/workflows/ci.yml
+
+  e2e:
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/web-e2e.yml
+
+  changes:
+    name: Is this commit ahead of what is live?
+    needs: [tests, e2e]
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      relay: ${{ steps.check.outputs.relay }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Compare with production
+        id: check
+        run: |
+          if ! git merge-base --is-ancestor origin/production HEAD; then
+            echo "What is live has changes this commit doesn't have. Publish a newer commit instead." >&2
+            exit 1
+          fi
+          if git diff --quiet origin/production HEAD -- sync .github/workflows/deploy-sync-worker.yml; then
+            echo "relay=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "relay=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Before the website, which may need what is new in it
+  relay:
+    needs: changes
+    if: ${{ !cancelled() && !failure() && needs.changes.outputs.relay == 'true' }}
+    uses: ./.github/workflows/deploy-sync-worker.yml
+    secrets: inherit
+
+  website:
+    name: Move production to this commit
+    needs: [changes, relay]
+    if: ${{ !cancelled() && !failure() && needs.changes.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      # Never forced: git refuses to go back to an older version
+      - name: Push to production (Cloudflare builds it)
+        run: git push origin HEAD:refs/heads/production

@@ -18,7 +18,7 @@ A tiny Cloudflare Worker (`sync.samlist.app`) only relays **E2E-encrypted** traf
 | `web/` | Web app (SPA, Cloudflare Pages) | Angular 22 standalone components + Signals, no UI lib, no NgRx |
 | `sync/` | Relay worker | Cloudflare Workers + Durable Objects (SQLite-backed), TypeScript |
 | `docs/` | Setup guides (Google OAuth, Dropbox app, Play Store listing) | |
-| `.github/workflows/` | `android-release.yml` (tag `vX.Y.Z` → signed APK/AAB + GitHub Release), `deploy-sync-worker.yml` (push to `main` touching `sync/**` → **auto-deploys to prod**) | |
+| `.github/workflows/` | `android-release.yml` (tag `vX.Y.Z` → all tests → signed APK/AAB + GitHub Release → `publish.yml`), `publish.yml` (relay + samlist.app live; also by hand on `main` for a web fix) | |
 
 ## Build / verify (run these after changes)
 
@@ -52,12 +52,16 @@ cd sync && npm run typecheck           # Worker type check
   `web/scripts/*.parity.cases.json`, which Android's `ShareLinkRecordsTest` also reads. Add cases there, not in one platform only.
 - `npm run build` / `npm start` regenerate `web/src/app/config/env.generated.ts` from env vars
   (`GOOGLE_CLIENT_ID`, `GOOGLE_API_KEY`, `DROPBOX_APP_KEY`, `SAMLIST_SYNC_URL` — relay, default `https://sync.samlist.app`). Don't commit a version containing real keys by accident.
-- Android reads `DROPBOX_APP_KEY` from env at build time into `BuildConfig`. Version comes from `-PsamlistVersionName/-PsamlistVersionCode` (code = MAJOR*10000+MINOR*100+PATCH); defaults in `app/build.gradle.kts`.
+- Android reads `DROPBOX_APP_KEY` from env at build time into `BuildConfig`. Version comes from `-PsamlistVersionName/-PsamlistVersionCode` (code = MAJOR*10000+MINOR*100+PATCH); without them, the last git tag.
 - Test APK for a real phone, without a tag: `.github/workflows/android-test-apk.yml` (pushes to `main` touching the Android app, or
   run by hand on any branch). Release-signed, version `<last tag>-test.<commit>`; download from the run's summary page.
 - The Play bundle is built apart from the GitHub APK, with `-PsamlistPlayBuild=true` (`BuildConfig.PLAY_BUILD`): it never offers
   updates from GitHub (`AppUpdateChecker`). Always pass it when building an AAB for Play by hand.
-- Releases: bump versions (`web/package.json`, Android defaults), commit "Release vX.Y.Z: …", tag `vX.Y.Z`.
+- Releases: push a tag `vX.Y.Z` on a commit in `main`. Nothing to bump: the tag is the only place the version lives
+  (`web/package.json` stays 0.0.0).
+- **Staging and production**: Cloudflare Pages builds every push to `main` as the staging site
+  (`staging.samlist.app`) and samlist.app only from the
+  `production` branch, which `publish.yml` moves (forward only; never push to it by hand). Staging uses the live relay.
 
 ## Architecture — key files
 
@@ -319,6 +323,6 @@ the relay instead, for any mix of Drive, Dropbox and no-cloud people.
 ## Conventions / gotchas
 - Keep Web and Android behaviour in parity; features usually land in both in one commit.
 - Never put plaintext list content or OAuth tokens through the worker.
-- Pushing `sync/` changes to `main` deploys to production immediately — keep worker changes backward-compatible with clients already in the wild (old Web tabs, released APKs).
+- The relay goes live with a release or `publish.yml`, before the website — keep worker changes backward-compatible with clients already in the wild (old Web tabs, released APKs).
 - Big files: use targeted reads (`grep -n`, `sed -n`) on the store, workspace page, EditorScreen, HomeScreen.
-- Commit style: imperative summary; release commits `Release vX.Y.Z: <highlights>`.
+- Commit style: imperative summary.

@@ -14,3 +14,7 @@
   Cache-Control: no-cache
 /worker-basic.min.js
   Cache-Control: no-cache
+
+# The staging site is not for search engines
+https://staging.samlist.app/*
+  X-Robots-Tag: noindex

@@ -1,12 +1,8 @@
 name: Deploy Sync Worker (Cloudflare)
 
+# Part of publish.yml, after the tests. By hand: only to put a relay fix live on its own.
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'sync/**'
-      - '.github/workflows/deploy-sync-worker.yml'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
