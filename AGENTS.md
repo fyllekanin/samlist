@@ -43,7 +43,7 @@ cd web  && npm run build && npm run e2e:site   # the finished site: addresses, s
   `fake-drive.ts`, shared interface `fake-cloud.ts`, incl. `failNext` for errors halfway): one `FakeDropbox` / `FakeDrive` = one account,
   install it on several browser contexts to simulate one person's devices. `cloud-safety.spec.ts` runs every data-safety scenario on both:
   add new ones there, not for one cloud. Helpers in
-  `e2e/support.ts`; select elements by `data-testid`. Four tests run at a time (`workers`),
+  `e2e/support.ts`; select elements by `data-testid`. Three tests run at a time (`workers`; four was slower on GitHub),
   so a test may only touch accounts, contexts and rooms it made itself. Runs in CI (`.github/workflows/web-e2e.yml`) on changes to `web/` or `sync/`.
 - `e2e/accessibility.spec.ts` checks the main screens with axe (light/dark, computer/phone); add new screens there. Tests tagged `@safari`
   also run in WebKit in CI (`E2E_SAFARI=1`). Without its system libraries, use the `mcr.microsoft.com/playwright` container of the same version.
