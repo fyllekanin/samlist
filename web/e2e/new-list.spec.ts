@@ -6,7 +6,7 @@ async function startLocal(page: Page): Promise<void> {
   await page.getByTestId('landing-start-local').click();
 }
 
-test('a new list is written straight through: name, Enter, first item', async ({ browser }) => {
+test('a new list is written straight through: name, Enter, first item', { tag: '@safari' }, async ({ browser }) => {
   const { page } = await openAsGuest(browser);
   await startLocal(page);
   await createList(page, 'checklist', 'Party');
@@ -17,7 +17,7 @@ test('a new list is written straight through: name, Enter, first item', async ({
   await expectItems(page, ['Cake']);
 });
 
-test('items added faster than the page redraws are all kept, each on its own', async ({ browser }) => {
+test('items added faster than the page redraws are all kept, each on its own', { tag: '@safari' }, async ({ browser }) => {
   const { page } = await openAsGuest(browser);
   await startLocal(page);
   await createList(page, 'checklist', 'Fast');

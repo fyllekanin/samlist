@@ -1,1 +1,3 @@
-/* /index.html 200
+/test / 302
+/s/* /shared 200
+/c/* /shared 200

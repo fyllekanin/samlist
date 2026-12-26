@@ -297,7 +297,7 @@
 
     <!-- Background Location Prominent Disclosure (Google Play Policy) -->
     <string name="bg_location_disclosure_title">Ubicación en segundo plano para avisos</string>
-    <string name="bg_location_disclosure_body">Samlist accede a tu ubicación para activar los avisos de llegada cuando entras en una tienda guardada, incluso si la app está cerrada o no la estás usando.\n\nTu ubicación se procesa al 100 % en tu dispositivo mediante geocercas de Android y nunca se envía a ningún servidor ni se comparte con terceros. Puedes desactivarlo en cualquier momento desde los ajustes del sistema.</string>
+    <string name="bg_location_disclosure_body" formatted="false">Samlist accede a tu ubicación para activar los avisos de llegada cuando entras en una tienda guardada, incluso si la app está cerrada o no la estás usando.\n\nTu ubicación se procesa al 100 % en tu dispositivo mediante geocercas de Android y nunca se envía a ningún servidor ni se comparte con terceros. Puedes desactivarlo en cualquier momento desde los ajustes del sistema.</string>
     <string name="bg_location_disclosure_accept">Continuar</string>
     <string name="bg_location_disclosure_decline">Ahora no</string>
 

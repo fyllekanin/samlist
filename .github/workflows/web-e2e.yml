@@ -36,6 +36,10 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            sync/package-lock.json
 
       - name: Install relay worker dependencies
         working-directory: sync
@@ -45,16 +49,23 @@ jobs:
         working-directory: web
         run: npm ci
 
-      - name: Install Playwright Chromium
+      - name: Install browsers (WebKit is Safari's engine)
         working-directory: web
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps --only-shell chromium webkit
 
       - name: Typecheck E2E tests
         working-directory: web
         run: npm run e2e:typecheck
 
-      - name: Run E2E tests (local relay + fake Dropbox)
+      # First: takes seconds, and tells when the site itself is broken
+      - name: Check the finished site (addresses, search engine pages, offline)
         working-directory: web
+        run: npm run build && npm run e2e:site
+
+      - name: Run E2E tests (local relay + fake clouds)
+        working-directory: web
+        env:
+          E2E_SAFARI: '1'
         run: npm run e2e
 
       - name: Upload report and traces

@@ -18,5 +18,5 @@
       }
     }
   ],
-  "navigationUrls": ["/**", "!/**/*.*", "!/**/*__*", "!/**/*__*/**", "!/.well-known/**"]
+  "navigationUrls": ["/**", "!/**/*.*", "!/**/*__*", "!/**/*__*/**", "!/.well-known/**", "!/(sv|nb|da|fi|de|es|fr|nl|it)", "!/sv/**", "!/shared-grocery-list", "!/packing-list", "!/sitemap.xml"]
 }

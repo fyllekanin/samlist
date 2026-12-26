@@ -5,13 +5,35 @@
     <!-- Required: deep links like /s/<room> are nested paths; without it assets resolve to /s/main.js -->
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Samlist — Shared lists, groceries &amp; notes in your Google Drive or Dropbox</title>
-    <meta
-      name="description"
-      content="Samlist is a free, ad-free shared list app for Web and Android. Share checklists, grocery lists, notes and whole collections with family and friends — stored as plain Markdown files in your own Google Drive or Dropbox."
-    />
+    <!-- pages:head -->
+    <title>Samlist: shared shopping lists, packing lists and notes</title>
+    <meta name="description" content="Free shared list app without ads. Make a grocery list, packing list or to-do list, send a link and tick things off together. Works in the browser and on Android." />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <link rel="canonical" href="https://samlist.app/" />
+    <link rel="alternate" hreflang="en" href="https://samlist.app/" />
+    <link rel="alternate" hreflang="sv" href="https://samlist.app/sv" />
+    <link rel="alternate" hreflang="nb" href="https://samlist.app/nb" />
+    <link rel="alternate" hreflang="da" href="https://samlist.app/da" />
+    <link rel="alternate" hreflang="fi" href="https://samlist.app/fi" />
+    <link rel="alternate" hreflang="de" href="https://samlist.app/de" />
+    <link rel="alternate" hreflang="es" href="https://samlist.app/es" />
+    <link rel="alternate" hreflang="fr" href="https://samlist.app/fr" />
+    <link rel="alternate" hreflang="nl" href="https://samlist.app/nl" />
+    <link rel="alternate" hreflang="it" href="https://samlist.app/it" />
+    <link rel="alternate" hreflang="x-default" href="https://samlist.app/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Samlist" />
+    <meta property="og:url" content="https://samlist.app/" />
+    <meta property="og:title" content="Samlist: shared shopping lists, packing lists and notes" />
+    <meta property="og:description" content="Free shared list app without ads. Make a grocery list, packing list or to-do list, send a link and tick things off together. Works in the browser and on Android." />
+    <meta property="og:image" content="https://samlist.app/pages/og-en.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Shared lists for groceries, packing and everything else" />
+    <meta property="og:locale" content="en_US" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://samlist.app/#website","url":"https://samlist.app/","name":"Samlist","inLanguage":["en","sv","nb","da","fi","de","es","fr","nl","it"]},{"@type":"SoftwareApplication","@id":"https://samlist.app/#app","name":"Samlist","url":"https://samlist.app/","image":"https://samlist.app/pages/og-en.jpg","screenshot":"https://samlist.app/pages/groceries-en.webp","applicationCategory":"LifestyleApplication","operatingSystem":"Web, Android","description":"Free shared list app without ads. Make a grocery list, packing list or to-do list, send a link and tick things off together. Works in the browser and on Android.","inLanguage":["en","sv","nb","da","fi","de","es","fr","nl","it"],"isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"downloadUrl":"https://github.com/fyllekanin/samlist/releases/latest","sameAs":["https://github.com/fyllekanin/samlist"],"featureList":["Share with a link","Everything for the trip together","Groceries sorted by aisle","Your lists stay yours"]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is Samlist free?","acceptedAnswer":{"@type":"Answer","text":"Yes. It is free, has no ads, and the code is open for anyone to read."}},{"@type":"Question","name":"Do the people I share with need an account?","acceptedAnswer":{"@type":"Answer","text":"No. They open the link in their browser and can add things and tick them off. They only connect Google Drive or Dropbox if they want the list on all their own devices."}},{"@type":"Question","name":"Does it work on iPhone?","acceptedAnswer":{"@type":"Answer","text":"Yes, in the browser. Open samlist.app in Safari and add it to your home screen to have it like an app. For Android there is an app."}},{"@type":"Question","name":"Does it work without internet?","acceptedAnswer":{"@type":"Answer","text":"Yes. You can read and change your lists offline, for example in a store with bad reception. The changes are sent when you are back online."}}]}]}</script>
+    <!-- /pages:head -->
     <meta name="theme-color" content="#5A27D6" />
     <meta name="application-name" content="Samlist" />
     <meta name="apple-mobile-web-app-title" content="Samlist" />
@@ -20,67 +42,6 @@
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-
-    <!-- Open Graph / social previews (WhatsApp, Messenger, Slack, LinkedIn, Facebook…) -->
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Samlist" />
-    <meta property="og:url" content="https://samlist.app/" />
-    <meta property="og:title" content="Samlist — Shared lists, groceries & notes in your Google Drive or Dropbox" />
-    <meta
-      property="og:description"
-      content="Free, ad-free shared checklists, grocery lists and notes for Web and Android. Your data lives in your own Google Drive or Dropbox."
-    />
-    <meta property="og:image" content="https://samlist.app/og-image.png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Samlist — shared lists, groceries and notes synced in your own Google Drive" />
-    <meta property="og:locale" content="en_US" />
-    <meta property="og:locale:alternate" content="sv_SE" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Samlist — Shared lists, groceries & notes in your Google Drive or Dropbox" />
-    <meta
-      name="twitter:description"
-      content="Free, ad-free shared checklists, grocery lists and notes for Web and Android. Your data lives in your own Google Drive or Dropbox."
-    />
-    <meta name="twitter:image" content="https://samlist.app/og-image.png" />
-
-    <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@graph": [
-          {
-            "@type": "WebSite",
-            "@id": "https://samlist.app/#website",
-            "url": "https://samlist.app/",
-            "name": "Samlist",
-            "inLanguage": ["en", "sv"]
-          },
-          {
-            "@type": "SoftwareApplication",
-            "@id": "https://samlist.app/#app",
-            "name": "Samlist",
-            "url": "https://samlist.app/",
-            "image": "https://samlist.app/og-image.png",
-            "applicationCategory": "ProductivityApplication",
-            "operatingSystem": "Web, Android",
-            "description": "Shared checklists, grocery lists, notes and collections for families and friends, stored as Markdown files in your own Google Drive. Free, no ads, no tracking.",
-            "inLanguage": ["en", "sv"],
-            "isAccessibleForFree": true,
-            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-            "downloadUrl": "https://github.com/fyllekanin/samlist/releases/latest",
-            "sameAs": ["https://github.com/fyllekanin/samlist"],
-            "featureList": [
-              "Shared checklists and bullet lists",
-              "Smart grocery mode with automatic aisle sorting",
-              "Shared collections of lists",
-              "Real-time live editing indicators",
-              "Store-arrival reminders",
-              "Offline-first, stored in your own Google Drive"
-            ]
-          }
-        ]
-      }
-    </script>
 
     <script>
       // Hide the crawlable static landing for returning users / non-home routes so there is no flash
@@ -91,8 +52,8 @@
           var returning =
             ls.getItem('samlist_drive_session_v1') || ls.getItem('samlist_web_notes_v1') || ls.getItem('samlist_drive_cache_notes_v1');
           var saved = ls.getItem('samlist_lang');
-          var sv = saved ? saved === 'sv' : (navigator.language || '').toLowerCase().indexOf('sv') === 0;
-          if (returning || sv || location.pathname !== '/') document.documentElement.className += ' sl-hide-static';
+          var other = (saved || navigator.language || 'en').slice(0, 2).toLowerCase() !== 'en' || (!saved && /[?&]lang=(?!en)/.test(location.search));
+          if (returning || other || location.pathname !== '/') document.documentElement.className += ' sl-hide-static';
         } catch (e) {}
       })();
     </script>
@@ -101,63 +62,60 @@
     </style>
 
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="https://apis.google.com/js/api.js" async defer></script>
   </head>
   <body>
     <sl-root>
-      <!-- Static, crawlable landing content. Angular replaces this on bootstrap. -->
-      <div id="sl-static" class="app-shell">
+      <!-- Written by scripts/pages/build-pages.mjs --index. Angular replaces it when it starts. -->
+    <!-- pages:body -->
+    <div id="sl-static" class="app-shell">
         <main class="main-content" style="flex: 1">
           <div class="landing-wrap">
             <section class="landing-hero">
               <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
                 <img src="/icon.svg" alt="Samlist logo" width="48" height="48" />
-                <span class="pill pill-primary">Serverless shared lists &amp; notes</span>
+                <span class="pill pill-primary">Free · No ads · No sign-up</span>
               </div>
-              <h1>Shared lists, collections &amp; smart groceries — in your Google Drive or Dropbox.</h1>
-              <p class="landing-subtitle">
-                Samlist keeps your checklists, bullet lists, and shared collections synced between Web and Android as
-                human-readable Markdown (.md) files. No custom servers, no lock-in.
-              </p>
-              <div class="landing-actions">
-                <a class="btn btn-lg" href="https://github.com/fyllekanin/samlist/releases/latest">📱 Download Android (.apk)</a>
-              </div>
+              <h1>Shared lists for groceries, packing and everything else</h1>
+              <p class="landing-subtitle">Write a list, send a link, and everyone can add things and tick them off together. Works on any phone or computer, and your lists are kept in your own Google Drive or Dropbox.</p>
+            </section>
+            <section class="drive-why-card">
+              <h2>How it works</h2>
+              <ol class="landing-steps"><li>Write what you need, or paste a whole list at once.</li><li>Send the link to the people you want to share with.</li><li>Tick things off together. Everyone sees changes right away.</li></ol>
             </section>
             <section class="feature-grid">
-              <div class="feature-card">
-                <span class="feature-icon">👥</span>
-                <h2>Crystal-clear sharing</h2>
-                <p>All your lists together in one clean view, with clear badges showing who shares each list.</p>
-              </div>
-              <div class="feature-card">
-                <span class="feature-icon">📁</span>
-                <h2>Shared collections</h2>
-                <p>Group related lists (e.g. Skiing 2026) into a cloud folder and share the whole trip in one tap.</p>
-              </div>
-              <div class="feature-card">
-                <span class="feature-icon">🛒</span>
-                <h2>Smart grocery mode</h2>
-                <p>Automatic Swedish &amp; English supermarket aisles plus natural quantity &amp; brand parsing like "2 liter milk".</p>
-              </div>
-              <div class="feature-card">
-                <span class="feature-icon">🔒</span>
-                <h2>Your data stays yours</h2>
-                <p>No tracking or ads. Every list is a plain .md file living directly inside your own Google Drive or Dropbox.</p>
-              </div>
+              <div class="feature-card"><span class="feature-icon">🔗</span><h2>Share with a link</h2><p>Send the link to family or friends. They open it in their browser and can start right away, without an account or an app.</p></div>
+              <div class="feature-card"><span class="feature-icon">📁</span><h2>Everything for the trip together</h2><p>Put lists that belong together in a collection, like packing, food and things to do, and share them all at once.</p></div>
+              <div class="feature-card"><span class="feature-icon">🛒</span><h2>Groceries sorted by aisle</h2><p>Write what you need and Samlist sorts it the way the store does. “2 liter milk” becomes milk, 2 liters.</p></div>
+              <div class="feature-card"><span class="feature-icon">🔒</span><h2>Your lists stay yours</h2><p>No ads and no tracking. Each list is an ordinary file in your own Google Drive or Dropbox. Shared lists are encrypted on the way, so we can’t read them.</p></div>
+            </section>
+            <section class="landing-faq">
+              <h2>Questions and answers</h2>
+              <h3>Is Samlist free?</h3><p>Yes. It is free, has no ads, and the code is open for anyone to read.</p>
+              <h3>Do the people I share with need an account?</h3><p>No. They open the link in their browser and can add things and tick them off. They only connect Google Drive or Dropbox if they want the list on all their own devices.</p>
+              <h3>Does it work on iPhone?</h3><p>Yes, in the browser. Open samlist.app in Safari and add it to your home screen to have it like an app. For Android there is an app.</p>
+              <h3>Does it work without internet?</h3><p>Yes. You can read and change your lists offline, for example in a store with bad reception. The changes are sent when you are back online.</p>
             </section>
             <section class="drive-why-card">
               <h2>Why does Samlist connect to Google Drive or Dropbox?</h2>
-              <p>
-                Samlist talks directly to your chosen cloud storage. On Google Drive it uses the privacy-focused drive.file scope so it can only access lists you create or pick; on Dropbox everything lives neatly inside /Samlist.
-              </p>
-              <a href="/privacy" class="inline-link">Read our Privacy Policy →</a>
+              <p>That is where your lists are saved, so you have them on all your devices and nobody else keeps them for you. In Google Drive, Samlist only sees the files it has made or that you choose. In Dropbox, everything is in the folder /Samlist. You can also start without connecting anything.</p>
+              <a href="/privacy" class="inline-link">Read our Privacy Policy</a>
             </section>
           </div>
         </main>
         <footer class="site-footer">
           <div class="site-footer-inner">
-            <span>Stored in your Google Drive or Dropbox</span>
             <div class="footer-links">
+              <a href="/shared-grocery-list">Shared grocery list</a>
+              <a href="/packing-list">Packing list</a>
+              <a href="/sv" hreflang="sv">Svenska</a>
+              <a href="/nb" hreflang="nb">Norsk</a>
+              <a href="/da" hreflang="da">Dansk</a>
+              <a href="/fi" hreflang="fi">Suomi</a>
+              <a href="/de" hreflang="de">Deutsch</a>
+              <a href="/es" hreflang="es">Español</a>
+              <a href="/fr" hreflang="fr">Français</a>
+              <a href="/nl" hreflang="nl">Nederlands</a>
+              <a href="/it" hreflang="it">Italiano</a>
               <a href="/privacy">Privacy Policy</a>
               <a href="/terms">Terms of Service</a>
               <a href="https://github.com/fyllekanin/samlist">GitHub</a>
@@ -165,6 +123,7 @@
           </div>
         </footer>
       </div>
+    <!-- /pages:body -->
       <noscript>Samlist needs JavaScript enabled to run.</noscript>
     </sl-root>
   </body>

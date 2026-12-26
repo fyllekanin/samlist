@@ -67,6 +67,10 @@ android {
         }
     }
 
+    lint {
+        // An error stops the build; newer library versions are Dependabot's job
+        disable += setOf("GradleDependency", "AndroidGradlePluginVersion")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

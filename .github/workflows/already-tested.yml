@@ -1,0 +1,38 @@
+name: Has this commit passed already?
+
+# A release or publish usually comes from a commit whose tests have just passed on main. Those are not run a second time.
+# Anything unclear (no run, still running, GitHub not answering) counts as "no", and the tests run.
+on:
+  workflow_call:
+    outputs:
+      ci:
+        description: "'true' if ci.yml has passed on main for this commit"
+        value: ${{ jobs.look.outputs.ci }}
+      e2e:
+        description: "'true' if web-e2e.yml has passed on main for this commit"
+        value: ${{ jobs.look.outputs.e2e }}
+
+permissions:
+  actions: read
+
+jobs:
+  look:
+    name: Has this commit passed already?
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      ci: ${{ steps.look.outputs.ci }}
+      e2e: ${{ steps.look.outputs.e2e }}
+    steps:
+      - name: Look for passed runs of this commit on main
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed() {
+            local n
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?head_sha=$GITHUB_SHA&branch=main&event=push&status=success" --jq .total_count) || n=0
+            if [ "${n:-0}" -gt 0 ]; then echo true; else echo false; fi
+          }
+          echo "ci=$(passed ci.yml)" >> "$GITHUB_OUTPUT"
+          echo "e2e=$(passed web-e2e.yml)" >> "$GITHUB_OUTPUT"

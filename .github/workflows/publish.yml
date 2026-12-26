@@ -11,23 +11,30 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: publish
   cancel-in-progress: false
 
 jobs:
+  before:
+    if: github.event_name == 'workflow_dispatch' # a release has already looked after the tests
+    uses: ./.github/workflows/already-tested.yml
+
   tests:
-    if: github.event_name == 'workflow_dispatch' # a release has already run them
+    needs: before
+    if: github.event_name == 'workflow_dispatch' && needs.before.outputs.ci != 'true'
     uses: ./.github/workflows/ci.yml
 
   e2e:
-    if: github.event_name == 'workflow_dispatch'
+    needs: before
+    if: github.event_name == 'workflow_dispatch' && needs.before.outputs.e2e != 'true'
     uses: ./.github/workflows/web-e2e.yml
 
   changes:
     name: Is this commit ahead of what is live?
-    needs: [tests, e2e]
+    needs: [before, tests, e2e]
     if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

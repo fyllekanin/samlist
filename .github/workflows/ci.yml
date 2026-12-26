@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   android:
-    name: Android unit tests
+    name: Android unit tests and lint
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -33,15 +33,22 @@ jobs:
           java-version: 17
           cache: gradle
 
-      - name: Run Android unit tests
-        run: ./gradlew testDebugUnitTest --no-daemon
+      - name: Reuse what earlier runs have compiled
+        uses: actions/cache@v6
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-tests-${{ github.sha }}
+          restore-keys: gradle-tests-
+
+      - name: Run Android unit tests and lint
+        run: ./gradlew testDebugUnitTest lintDebug --continue --no-daemon
 
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: android-test-reports
-          path: app/build/reports/tests/
+          path: app/build/reports/
           retention-days: 7
 
   web:
@@ -69,10 +76,10 @@ jobs:
 
       - name: Production build
         working-directory: web
-        run: npx ng build --configuration production
+        run: npm run build
 
   sync:
-    name: Relay worker typecheck
+    name: Relay typecheck and tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -93,3 +100,7 @@ jobs:
       - name: Typecheck
         working-directory: sync
         run: npm run typecheck
+
+      - name: Tests (against the real worker, run locally)
+        working-directory: sync
+        run: npm test

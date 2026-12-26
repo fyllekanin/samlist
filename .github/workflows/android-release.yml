@@ -9,26 +9,37 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  before:
+    uses: ./.github/workflows/already-tested.yml
+
   tests:
+    needs: before
+    if: needs.before.outputs.ci != 'true'
     uses: ./.github/workflows/ci.yml
 
   e2e:
+    needs: before
+    if: needs.before.outputs.e2e != 'true'
     uses: ./.github/workflows/web-e2e.yml
 
   publish:
     needs: build-and-release
+    # Spelled out: GitHub otherwise skips this too when the tests were skipped
+    if: ${{ !cancelled() && needs.build-and-release.result == 'success' }}
     uses: ./.github/workflows/publish.yml
     secrets: inherit
 
   build-and-release:
     name: Android app and GitHub Release
-    needs: [tests, e2e]
+    needs: [before, tests, e2e]
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
 

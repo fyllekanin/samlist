@@ -14,7 +14,7 @@ import {
 
 const owner = () => new FakeDropbox({ displayName: 'Olivia Owner', email: 'olivia@example.test' });
 
-test('a guest opens a share link and both see each other’s edits', async ({ browser }) => {
+test('a guest opens a share link and both see each other’s edits', { tag: '@safari' }, async ({ browser }) => {
   const ownerCloud = owner();
   const o = await openAsCloudUser(browser, ownerCloud);
   await createChecklist(o.page, 'Groceries', ['Milk', 'Bread']);

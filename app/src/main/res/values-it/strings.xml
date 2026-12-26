@@ -297,7 +297,7 @@
 
     <!-- Background Location Prominent Disclosure (Google Play Policy) -->
     <string name="bg_location_disclosure_title">Posizione in background per avvisi negozio</string>
-    <string name="bg_location_disclosure_body">Samlist accede ai dati di posizione per attivare gli avvisi all\'arrivo in negozio quando entri in un negozio salvato, anche quando l\'app è chiusa o non in uso.\n\nLa tua posizione viene elaborata al 100% sul dispositivo tramite il geofencing di Android e non viene mai inviata a server né condivisa con terze parti. Puoi disattivarla in qualsiasi momento nelle impostazioni di sistema.</string>
+    <string name="bg_location_disclosure_body" formatted="false">Samlist accede ai dati di posizione per attivare gli avvisi all\'arrivo in negozio quando entri in un negozio salvato, anche quando l\'app è chiusa o non in uso.\n\nLa tua posizione viene elaborata al 100% sul dispositivo tramite il geofencing di Android e non viene mai inviata a server né condivisa con terze parti. Puoi disattivarla in qualsiasi momento nelle impostazioni di sistema.</string>
     <string name="bg_location_disclosure_accept">Continua</string>
     <string name="bg_location_disclosure_decline">Non ora</string>
 

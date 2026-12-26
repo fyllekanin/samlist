@@ -1,0 +1,44 @@
+/* The pages made by scripts/pages/build-pages.mjs. Same look as the app, without needing it. */
+:root { color-scheme: light dark; --primary: #5a27d6; --on-primary: #fff; --bg: #f7f8fc; --surface: #fff; --text: #191847; --muted: #555878; --border: rgba(25, 24, 71, 0.12); --soft: #e9e0ff; --on-soft: #1f0063; }
+@media (prefers-color-scheme: dark) { :root { --primary: #c3b1ff; --on-primary: #2e008a; --bg: #0f111a; --surface: #161826; --text: #e6e7f2; --muted: #9da1bd; --border: rgba(230, 231, 242, 0.14); --soft: #4218ac; --on-soft: #e9e0ff; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1.05rem/1.6 Inter, Roboto, 'Segoe UI', system-ui, sans-serif; }
+a { color: var(--primary); }
+header, main, footer { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 16px; padding-bottom: 16px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.2rem; color: var(--text); text-decoration: none; }
+.open, .cta { display: inline-block; background: var(--primary); color: var(--on-primary); text-decoration: none; font-weight: 600; border-radius: 14px; padding: 9px 16px; }
+.cta { padding: 14px 24px; font-size: 1.08rem; }
+main section { margin: 0 0 44px; }
+main section > p, main section > h3 { max-width: 68ch; }
+h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.14; letter-spacing: -0.02em; margin: 0 0 16px; text-wrap: balance; }
+h2 { font-size: 1.45rem; line-height: 1.25; margin: 0 0 10px; }
+h3 { font-size: 1.05rem; margin: 20px 0 4px; }
+p { margin: 0 0 10px; }
+.lead { font-size: 1.18rem; color: var(--muted); max-width: 46ch; }
+.eyebrow { display: inline-block; background: var(--soft); color: var(--on-soft); border-radius: 8px; padding: 3px 10px; font-size: 0.88rem; font-weight: 600; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 290px); gap: 48px; align-items: center; padding-top: 24px; }
+.phone { width: 100%; height: auto; display: block; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; margin: 24px 0 0; }
+.steps { margin: 0; padding-left: 1.3em; max-width: 68ch; }
+.steps li { margin: 6px 0; }
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 26px 40px; }
+.features h2 { font-size: 1.15rem; }
+.features p { color: var(--muted); margin: 0; }
+.copy-list { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 26px; columns: 260px; column-gap: 36px; }
+.copy-list h2 { column-span: all; }
+.copy { column-span: all; margin: 4px 0 8px; font: inherit; font-weight: 600; color: var(--primary); background: transparent; border: 1.5px solid var(--primary); border-radius: 12px; padding: 9px 16px; cursor: pointer; }
+.copy[hidden] { display: none; }
+.copy:not([hidden]) { display: block; }
+.copy-list div { break-inside: avoid; padding-bottom: 6px; }
+.copy-list h3 { margin-top: 10px; }
+.copy-list ul { margin: 0 0 8px; padding-left: 1.2em; }
+.end { padding: 12px 0; }
+footer { border-top: 1px solid var(--border); padding-top: 22px; padding-bottom: 36px; font-size: 0.92rem; }
+footer nav { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 10px; }
+footer a { padding: 5px 0; }
+footer [aria-current] { color: var(--text); font-weight: 600; text-decoration: none; }
+@media (max-width: 720px) {
+  .hero { grid-template-columns: 1fr; gap: 30px; padding-top: 8px; }
+  .phone { max-width: 240px; margin: 0 auto; }
+}

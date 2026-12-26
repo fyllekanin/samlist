@@ -27,22 +27,27 @@ A tiny Cloudflare Worker (`sync.samlist.app`) only relays **E2E-encrypted** traf
 ./gradlew assembleDebug                # Android debug APK
 cd web  && npx ng build --configuration development   # Web compile check (skips prebuild env write)
 cd web  && npm start                   # dev server :4200 (prestart runs scripts/write-env.mjs)
-cd sync && npm run typecheck           # Worker type check
+cd sync && npm run typecheck && npm test   # Worker: type check, and tests against the real worker run locally
+./gradlew lintDebug                    # Android lint; errors stop CI
+cd web  && npm run build && npm run e2e:site   # the finished site: addresses, search engine pages, offline
 ```
 
 - **Web unit tests**: `cd web && npm test` (Vitest, `src/**/*.spec.ts` next to the file they test; typechecked by
-  `tsconfig.spec.json`). They cover the framework-free code in `utils/`; there are no component tests. The Worker has
-  no unit tests (typecheck is the gate). Android tests live in `app/src/test/`.
-- **CI** (`.github/workflows/ci.yml`, every push to `main` and every PR): Android unit tests, Web unit tests + build,
-  Worker typecheck.
+  `tsconfig.spec.json`). They cover the framework-free code in `utils/`; there are no component tests. The Worker's
+  tests are in `sync/test/` (Node's test runner; `--var SHARE_TTL_MS:…` makes lists run out quickly). Android tests live in `app/src/test/`.
+- **CI** (`.github/workflows/ci.yml`, every push to `main` and every PR): Android unit tests + lint, Web unit tests + build,
+  Worker typecheck + tests. Releases and publishes skip tests that already passed on `main` for the same commit (`already-tested.yml`).
 - **Web E2E** (`cd web && npm run e2e`, Playwright, Chromium): multi-user share-link scenarios in `web/e2e/`. Starts the real relay
   locally (`wrangler dev` on :8787, throwaway storage) and the app with the `e2e` build configuration (`src/app/config/env.e2e.ts`
   swaps in the local relay URL) on :4200 — stop your own `npm start` first. Both clouds are faked in-process (`e2e/fakes/fake-dropbox.ts`,
   `fake-drive.ts`, shared interface `fake-cloud.ts`, incl. `failNext` for errors halfway): one `FakeDropbox` / `FakeDrive` = one account,
   install it on several browser contexts to simulate one person's devices. `cloud-safety.spec.ts` runs every data-safety scenario on both:
   add new ones there, not for one cloud. Helpers in
-  `e2e/support.ts`; select elements by `data-testid`. Three tests run at a time (`workers`),
+  `e2e/support.ts`; select elements by `data-testid`. Four tests run at a time (`workers`),
   so a test may only touch accounts, contexts and rooms it made itself. Runs in CI (`.github/workflows/web-e2e.yml`) on changes to `web/` or `sync/`.
+- `e2e/accessibility.spec.ts` checks the main screens with axe (light/dark, computer/phone); add new screens there. Tests tagged `@safari`
+  also run in WebKit in CI (`E2E_SAFARI=1`). Without its system libraries, use the `mcr.microsoft.com/playwright` container of the same version.
+- **Finished site** (`web/e2e-site/`, `playwright.site.config.ts`): the production build served by Cloudflare's own tool on :8799.
 - **Android against a local relay** (manual cross-device testing with the Web E2E setup): `SAMLIST_SYNC_URL=http://localhost:8787 ./gradlew assembleDebug`,
   then `adb reverse tcp:8787 tcp:8787` (debug builds allow cleartext to localhost only, `app/src/debug/`). Default is `https://sync.samlist.app`
   (`BuildConfig.SYNC_URL`). An emulator AVD `samlist_test` (Android 15) exists on the dev machine; it needs `/dev/kvm` access
@@ -126,7 +131,7 @@ cd sync && npm run typecheck           # Worker type check
   a row of buttons. Delete stays last. Tests: `e2e/list-menu.spec.ts`.
 - `components/share-modal/` — share by link (the only way to share since Dec 2026). Lists shared by email in older
   versions still list their people (owners can remove them) plus a "switch to a link" card.
-- i18n: `services/i18n.service.ts` (interface + en/sv) + `i18n-locales/*.ts` (other 8 languages). Add every new string as a key in all 10; don't use inline `i18n.lang() === 'sv' ? … : …` (only `seo.service.ts` does, on purpose). Android: `res/values*/strings.xml`, same 10 languages.
+- i18n: `services/i18n.service.ts` (interface) + `i18n-locales/*.ts` (all 10 languages; they may only `import type`, since the page generator reads them with plain Node). Add every new string as a key in all 10; don't use inline `i18n.lang() === 'sv' ? … : …` (only `seo.service.ts` does, on purpose). Android: `res/values*/strings.xml`, same 10 languages.
 - **Service worker** (production builds only, `web/ngsw-config.json`, registered in `main.ts`): caches the app shell so
   samlist.app opens offline; never caches cloud/relay traffic (cross-origin). New deploys download in the background and
   `services/app-update.service.ts` shows a "new version, reload" banner. `public/_headers` keeps `ngsw*.js`/`ngsw.json`
@@ -140,7 +145,17 @@ cd sync && npm run typecheck           # Worker type check
 - **Pending-sync state**: `SamlistStoreService.unsyncedNoteIds` (dirty cloud saves + share-link pushes queued offline)
   drives the cloud icon on list cards (`note-pending-sync`) and the count in the offline badge, like Android's
   `SyncStatus.PENDING_UPLOAD` icon.
-- SPA fallback: `web/public/_redirects` (`/* /index.html 200`), so `/s/<room>` deep links work. `index.html` needs `<base href="/">`, or assets resolve under `/s/` and the page stays white.
+- **Pages for search engines** (`web/scripts/pages/`): `build-pages.mjs` runs after `ng build` (`postbuild`) and writes plain pages without
+  the app: the start page per language (`/sv`, `/de`…; English is `/`), pages about one use in en + sv (`/packing-list`,
+  `/sv/packlista`…, `TOPICS` in `copy.mjs`), `sitemap.xml` and `404.html`, plus copies of the app's page with their own head for `/privacy`,
+  `/terms` and shared links (`/shared`, noindex). Texts come from the translations (`landing*`, `seo*`) and `copy.mjs`.
+  After changing the English landing or SEO text run `node scripts/pages/build-pages.mjs --index` (the build stops if `src/index.html`
+  is out of date; that file can't be changed after the build, the service worker keeps its checksum). Pictures:
+  `render-images.mjs`, by hand. None of this exists under `ng serve`.
+- A new app route needs a line in `web/public/_redirects` (as `/s/*` and `/c/*` have), or it is a 404 in production: with a `404.html`
+  Cloudflare Pages no longer answers every address with the app. A new plain page must be excluded in `ngsw-config.json`
+  (`navigationUrls`), or returning visitors get the app there. `index.html` needs `<base href="/">`, or assets resolve under `/s/`.
+  To check the rules locally, copy the build to a folder outside the repo and run `wrangler pages dev` there.
 
 ### Android (`app/src/main/java/app/samlist/`)
 - `SamlistApplication.kt` — manual DI (no Hilt): builds clients, `NoteRepository`, schedulers.
@@ -167,7 +182,7 @@ cd sync && npm run typecheck           # Worker type check
 One Durable Object class `NoteRoom`, two uses:
 1. **Live rooms** — `wss://sync.samlist.app/room/<hash>`: presence (`peers`), AES-GCM-encrypted ops relayed opaquely, short replay buffer (30 ops / 5 min, wiped when the room empties). Room key derives from `driveFileId`, so live collaboration only applies to cloud-backed notes.
 2. **Share-link snapshots** — `https://sync.samlist.app/share/<roomId>` (DO name `s_<roomId>`):
-   - `POST` create (headers `X-Owner-Token`, `X-Write-Token`), `GET` fetch ciphertext (refreshes 30-day TTL), `PUT` update (needs `X-Write-Token`; optional body `baseVersion` → `409 {version}` if the snapshot moved on), `DELETE` revoke (owner token) → broadcasts `revoked`.
+   - `POST` create (headers `X-Owner-Token`, `X-Write-Token`), `GET` fetch ciphertext (refreshes 30-day TTL; an alarm deletes what nobody used), `PUT` update (needs `X-Write-Token`; optional body `baseVersion` → `409 {version}` if the snapshot moved on), `DELETE` revoke (owner token) → broadcasts `revoked`.
    - PUT broadcasts `snapshot_updated` to WebSocket clients on `/room/s_<roomId>`.
    - Schema changes to DO SQLite need explicit migrations (`ALTER TABLE` in `initSqlAndRestore`) — `CREATE TABLE IF NOT EXISTS` does not alter existing rooms, and **prod rooms already exist**.
 - Origin allow-list (`ALLOWED_ORIGINS`, `*.samlist.pages.dev`); Android sends no Origin.

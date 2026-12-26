@@ -2,6 +2,8 @@ import { DurableObject } from 'cloudflare:workers';
 
 export interface Env {
   NOTE_ROOMS: DurableObjectNamespace<NoteRoom>;
+  /** Only set by the tests: how long an unused shared list is kept */
+  SHARE_TTL_MS?: string;
 }
 
 interface SocketMeta {
@@ -53,7 +55,7 @@ const ALLOWED_ORIGINS = new Set<string>([
 
 const MAX_MESSAGE_BYTES = 65_536;
 const MAX_SNAPSHOT_BYTES = 262_144;
-const SHARE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const DEFAULT_SHARE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_BUFFERED_OPS = 30;
 const MAX_BUFFER_AGE_MS = 5 * 60 * 1000;
 const MAX_ROOM_SOCKETS = 32;
@@ -152,10 +154,12 @@ export class NoteRoom extends DurableObject<Env> {
   private bufferFloorSeq: number;
   private recentOps: BufferedEncryptedOp[] = [];
   private rateWindows = new WeakMap<WebSocket, RateWindow>();
+  private readonly shareTtlMs: number;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.bufferFloorSeq = Date.now();
+    this.shareTtlMs = Number(env.SHARE_TTL_MS) || DEFAULT_SHARE_TTL_MS;
     this.initSqlAndRestore();
     // Respond to 25s web heartbeats inside Cloudflare's hibernation layer without waking the DO
     this.ctx.setWebSocketAutoResponse(
@@ -558,6 +562,21 @@ export class NoteRoom extends DurableObject<Env> {
     }
   }
 
+  /** Wakes the room when its list may have run out, so an unused copy is deleted even if nobody ever asks for it again. */
+  private async ensureExpiryAlarm(expiresAt: number): Promise<void> {
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(expiresAt + 1000);
+  }
+
+  override async alarm(): Promise<void> {
+    const sql = this.ctx.storage.sql;
+    for (const row of sql.exec('SELECT expires_at FROM shared_snapshot WHERE id = 1').toArray()) {
+      const expiresAt = Number(row['expires_at']);
+      // Used since the alarm was set: look again when it runs out now
+      if (expiresAt > Date.now()) await this.ctx.storage.setAlarm(expiresAt + 1000);
+      else sql.exec('DELETE FROM shared_snapshot WHERE id = 1');
+    }
+  }
+
   private async handleShareHttp(request: Request, roomId: string): Promise<Response> {
     const sql = this.ctx.storage.sql;
     const now = Date.now();
@@ -597,7 +616,8 @@ export class NoteRoom extends DurableObject<Env> {
       if (!current) {
         return jsonResponse({ error: 'not_found' }, 404);
       }
-      sql.exec('UPDATE shared_snapshot SET expires_at = ? WHERE id = 1', now + SHARE_TTL_MS);
+      sql.exec('UPDATE shared_snapshot SET expires_at = ? WHERE id = 1', now + this.shareTtlMs);
+      await this.ensureExpiryAlarm(now + this.shareTtlMs);
       return jsonResponse({
         roomId,
         iv: current.iv,
@@ -694,8 +714,9 @@ export class NoteRoom extends DurableObject<Env> {
         body.ct,
         nextVersion,
         updatedAt,
-        now + SHARE_TTL_MS
+        now + this.shareTtlMs
       );
+      await this.ensureExpiryAlarm(now + this.shareTtlMs);
       return jsonResponse({ roomId, version: nextVersion, updatedAt }, existing ? 200 : 201);
     }
 
@@ -723,8 +744,10 @@ export class NoteRoom extends DurableObject<Env> {
       body.ct,
       nextVersion,
       updatedAt,
-      now + SHARE_TTL_MS
+      now + this.shareTtlMs
     );
+
+    await this.ensureExpiryAlarm(now + this.shareTtlMs);
 
     const senderClientId = typeof body.clientId === 'string' ? body.clientId.trim().slice(0, 64) : '';
     const senderName = sanitizeName(body.by, 'Someone');

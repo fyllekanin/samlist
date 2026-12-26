@@ -15,18 +15,22 @@ export default defineConfig({
   testDir: './e2e',
   timeout: 60_000,
   expect: { timeout: 15_000 },
-  // Three tests at a time, whichever file they are in: fits the 4 cores of a GitHub machine. Every test has its own
-  // accounts, browser contexts and relay rooms, so they don't meet.
+  // Four tests at a time, whichever file they are in: fits the 4 cores of a GitHub machine, as much of the time is spent
+  // waiting for undo timers. Every test has its own accounts, browser contexts and relay rooms, so they don't meet.
   fullyParallel: true,
-  workers: 3,
+  workers: 4,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: 'http://localhost:4200',
     locale: 'en-US',
     trace: 'retain-on-failure',
-    ...devices['Desktop Chrome'],
   },
+  projects: [
+    { name: 'chromium', use: devices['Desktop Chrome'] },
+    // Safari's engine (all browsers on iPhones use it): the basics, marked @safari. Only on request (CI does), since WebKit needs extra system libraries.
+    ...(process.env.E2E_SAFARI ? [{ name: 'safari', grep: /@safari/, use: devices['Desktop Safari'] }] : []),
+  ],
   webServer: [
     {
       command: `npx wrangler dev --port 8787 --ip 127.0.0.1 --persist-to "${relayState}"`,

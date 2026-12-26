@@ -1,7 +1,7 @@
 {
   "name": "Samlist — Shared lists & notes",
   "short_name": "Samlist",
-  "description": "Shared lists, collections & smart groceries backed by your own Google Drive.",
+  "description": "Shared lists for groceries, packing and everything else, kept in your own Google Drive or Dropbox.",
   "id": "/",
   "start_url": "/",
   "scope": "/",

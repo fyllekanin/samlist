@@ -6,11 +6,12 @@
     </a>
 
     @if (store.showWorkspace()) {
-      <div class="nx-view-switch nx-desktop-only" role="tablist">
+      <div class="nx-view-switch nx-desktop-only" role="group">
         <button
           type="button"
           class="nx-seg-btn"
           [class.active]="desktopView() === 'split'"
+          [attr.aria-pressed]="desktopView() === 'split'"
           data-testid="view-focus" (click)="viewChange.emit('split')"
         >
           <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -22,6 +23,7 @@
           type="button"
           class="nx-seg-btn"
           [class.active]="desktopView() === 'board'"
+          [attr.aria-pressed]="desktopView() === 'board'"
           data-testid="view-board" (click)="viewChange.emit('board')"
         >
           <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

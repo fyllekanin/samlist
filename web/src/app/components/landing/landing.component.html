@@ -38,6 +38,15 @@
       </p>
     </section>
 
+    <section class="drive-why-card">
+      <h2>{{ i18n.t().landingHow }}</h2>
+      <ol class="landing-steps">
+        @for (step of i18n.t().landingSteps; track step) {
+          <li>{{ step }}</li>
+        }
+      </ol>
+    </section>
+
     <section class="feature-grid">
       @for (feat of i18n.t().landingFeatures; track feat.title) {
         <div class="feature-card">
@@ -45,6 +54,14 @@
           <h2>{{ feat.title }}</h2>
           <p>{{ feat.body }}</p>
         </div>
+      }
+    </section>
+
+    <section class="landing-faq">
+      <h2>{{ i18n.t().landingFaqTitle }}</h2>
+      @for (item of i18n.t().landingFaq; track item.q) {
+        <h3>{{ item.q }}</h3>
+        <p>{{ item.a }}</p>
       }
     </section>
 
@@ -65,6 +82,9 @@
       <a href="https://github.com/fyllekanin/samlist/releases/latest" target="_blank" rel="noopener noreferrer">
         {{ i18n.t().footerDownloadAndroid }}
       </a>
+      @for (topic of i18n.t().landingTopics; track topic.href) {
+        <a [href]="topic.href">{{ topic.label }}</a>
+      }
       <a routerLink="/privacy">{{ i18n.t().footerPrivacy }}</a>
       <a routerLink="/terms">{{ i18n.t().footerTerms }}</a>
       <a href="https://github.com/fyllekanin/samlist" target="_blank" rel="noopener noreferrer">GitHub</a>

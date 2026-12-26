@@ -98,8 +98,8 @@
 .nx-archived-toggle { border: none; background: transparent; color: var(--text-muted); font-size: 0.78rem; font-weight: 600; text-align: left; padding: 6px 4px; cursor: pointer; }
 .nx-sidebar-foot { padding-top: 8px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
 .nx-new-wide-btn { width: 100%; padding: 9px 14px; border-radius: 11px; border: none; background: var(--primary); color: var(--on-primary); font-size: 0.86rem; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
-.nx-foot-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; padding: 2px 0; }
-.nx-foot-link { border: none; background: transparent; padding: 0; font-size: 0.73rem; color: var(--text-muted); text-decoration: none; cursor: pointer; }
+.nx-foot-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 8px; }
+.nx-foot-link { border: none; background: transparent; padding: 5px 2px; line-height: 1.2; font-size: 0.73rem; color: var(--text-muted); text-decoration: none; cursor: pointer; }
 .nx-foot-link:hover { color: var(--primary); text-decoration: underline; }
 /* Right Canvas */
 .nx-canvas { background: var(--bg); overflow-y: auto; display: flex; flex-direction: column; }
@@ -205,6 +205,7 @@
 .nx-done-section { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
 .nx-done-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .nx-done-toggle { border: none; background: transparent; color: var(--text-muted); font-size: 0.84rem; font-weight: 600; cursor: pointer; }
+.nx-done-actions .nx-text-btn { min-height: 32px; }
 .nx-done-actions { display: flex; gap: 8px; }
 /* Board Mode */
 .nx-board-wrap { max-width: 1680px; width: 100%; margin: 0 auto; padding: 22px clamp(16px, 3vw, 40px) 80px; }

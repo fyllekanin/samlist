@@ -3,7 +3,7 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: geolocation=(), camera=(), microphone=()
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: https:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com https://api.dropboxapi.com https://content.dropboxapi.com wss://sync.samlist.app https://sync.samlist.app; frame-src https://accounts.google.com https://docs.google.com; base-uri 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: https:; connect-src 'self' https://apis.google.com https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com https://api.dropboxapi.com https://content.dropboxapi.com wss://sync.samlist.app https://sync.samlist.app; frame-src https://accounts.google.com https://docs.google.com; base-uri 'self'; frame-ancestors 'none'
 
 # Service worker files must never be served stale, or clients miss new deploys
 /ngsw-worker.js
@@ -15,6 +15,12 @@
 /worker-basic.min.js
   Cache-Control: no-cache
 
-# The staging site is not for search engines
+# Only samlist.app itself is for search engines, and never a shared list
 https://staging.samlist.app/*
+  X-Robots-Tag: noindex
+https://samlist.pages.dev/*
+  X-Robots-Tag: noindex
+/s/*
+  X-Robots-Tag: noindex
+/c/*
   X-Robots-Tag: noindex

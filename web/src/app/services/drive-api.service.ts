@@ -216,10 +216,18 @@ export class DriveApiService {
     apiKey: string,
     pickerTitle: string
   ): Promise<PickedDriveItem[]> {
-    const gapi = (window as unknown as { gapi?: GapiGlobal }).gapi;
-    if (!gapi) {
-      throw new Error('Google Picker script did not load yet. Please refresh and try again.');
+    // Loaded when asked for: only this rarely used button needs it
+    if (!(window as unknown as { gapi?: GapiGlobal }).gapi) {
+      await new Promise<void>((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://apis.google.com/js/api.js';
+        script.onload = () => resolve();
+        script.onerror = () => reject(new Error('Google Picker script could not be loaded. Please try again.'));
+        document.head.appendChild(script);
+      });
     }
+    const gapi = (window as unknown as { gapi?: GapiGlobal }).gapi;
+    if (!gapi) throw new Error('Google Picker script could not be loaded. Please try again.');
 
     await new Promise<void>((resolve) => gapi.load('picker', () => resolve()));
 
