@@ -22,7 +22,7 @@ android {
     defaultConfig {
         applicationId = "app.samlist"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = (project.findProperty("samlistVersionCode") as String?)?.toIntOrNull() ?: lastReleaseCode
         versionName = (project.findProperty("samlistVersionName") as String?)?.takeIf { it.isNotBlank() } ?: lastRelease
 

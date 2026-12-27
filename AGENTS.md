@@ -23,7 +23,7 @@ A tiny Cloudflare Worker (`sync.samlist.app`) only relays **E2E-encrypted** traf
 ## Build / verify (run these after changes)
 
 ```bash
-./gradlew testDebugUnitTest            # Android unit tests (JDK 17); results in app/build/test-results/
+./gradlew testDebugUnitTest            # Android unit tests (Gradle fetches its own Java 25); results in app/build/test-results/
 ./gradlew assembleDebug                # Android debug APK
 cd web  && npx ng build --configuration development   # Web compile check (skips prebuild env write)
 cd web  && npm start                   # dev server :4200 (prestart runs scripts/write-env.mjs)
@@ -351,7 +351,13 @@ the relay instead, for any mix of Drive, Dropbox and no-cloud people.
 
 ## Conventions / gotchas
 - Android libraries move together: newer AndroidX needs a newer `compileSdk` and Android Gradle plugin (`checkDebugAarMetadata` says which),
-  so a Dependabot pull request without them can't pass. `compileSdk` follows the libraries; raising `targetSdk` changes behaviour and is its own job.
+  so a Dependabot pull request without them can't pass. `compileSdk` follows the libraries; raising `targetSdk` (now 37) changes behaviour: read Google's list and try the app on that version.
+- Release builds are shrunk (R8) and can break where debug builds work, as photo reading did after the move to Android Gradle plugin 9
+  (`proguard-rules.pro`). After updating build tools or libraries, sign `assembleRelease`'s APK with the debug key and try photos, sharing and saving.
+- Gradle runs on the Java in `gradle/gradle-daemon-jvm.properties` and downloads it itself; the workflows and `web/.nvmrc` must name the same Java and Node.
+  TypeScript in `web/` can't go past what Angular accepts.
+- Android 17 emulator: AVD `samlist_test_37` (image `google_atd`; the `google_apis` ones crash with software graphics). Screenshots don't work
+  there, `uiautomator dump` does. Reminders are approximate alarms and may come minutes late.
 - `quietly { }` (`util/Quietly.kt`) for calls whose failure doesn't matter; `runCatching` only when the result is used.
 - Swiping a card (`rememberSwipeActions` in `HomeScreen.kt`) acts once the swipe has settled, never in `confirmValueChange`: Compose calls that
   several times per swipe, so pinning undid itself. Check swipes on a phone or emulator after a Compose update; no test covers them.

@@ -68,7 +68,7 @@ Every note is stored as a standard `.md` file with an optional metadata comment:
 ## Building Locally
 
 ### Android App
-Requires JDK 17 and Android SDK (API 35).
+Requires Android SDK (API 37) and any JDK from 17 up to start Gradle, which then downloads the Java 25 it builds with.
 
 ```bash
 # Run all unit tests
@@ -79,7 +79,7 @@ Requires JDK 17 and Android SDK (API 35).
 ```
 
 ### Web App
-Requires Node.js 22.22.3+ or 24.15+ (see [`web/.nvmrc`](web/.nvmrc)).
+Requires Node.js 26 (see [`web/.nvmrc`](web/.nvmrc)).
 
 ```bash
 cd web

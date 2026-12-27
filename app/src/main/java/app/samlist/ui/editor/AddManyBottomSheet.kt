@@ -87,6 +87,12 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
 
+/** The camera app may write to the file we give it. From Android 18 the system no longer allows that by itself. */
+private class TakePictureTo : ActivityResultContracts.TakePicture() {
+    override fun createIntent(context: Context, input: Uri): Intent = super.createIntent(context, input)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+}
+
 /** [ask]: where the question can be filled in from a link; Gemini has no such link, so there it is pasted */
 private class AiApp(val name: String, val packageName: String, val site: String, val ask: String?)
 
@@ -184,7 +190,7 @@ internal fun AddManyBottomSheet(
         }
     }
 
-    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+    val takePhoto = rememberLauncherForActivityResult(TakePictureTo()) { taken ->
         val file = photoPath?.let { File(it) }
         if (taken && file != null) readPhoto(Uri.fromFile(file)) else { file?.delete(); photoPath = null }
     }
