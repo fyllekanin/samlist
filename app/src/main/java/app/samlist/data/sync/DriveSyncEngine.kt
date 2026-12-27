@@ -25,6 +25,12 @@ import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.util.UUID
 
+/** What to do with the cloud's copy of a list that is also shared by link */
+sealed interface CloudCopy {
+    data object Wait : CloudCopy
+    data class Keep(val content: ShareContent) : CloudCopy
+}
+
 /**
  * Two-way offline-first Google Drive sync engine for individual Markdown (.md) notes
  * and shared Collection folders (`mimeType = application/vnd.google-apps.folder`).
@@ -46,7 +52,10 @@ class DriveSyncEngine(
     /** Deleted moments ago and can still be undone: its cloud file stays until then */
     private val canUndoDelete: (noteId: String) -> Boolean = { false },
     /** Shared by link, which the cloud knows nothing about */
-    private val isSharedByLink: (noteId: String) -> Boolean = { false }
+    private val isSharedByLink: (noteId: String) -> Boolean = { false },
+    private val onSavingToCloud: (NoteEntity) -> Unit = {},
+    /** What an own list with a link should be, given the cloud's copy; null = as the cloud has it */
+    private val withCloudCopy: suspend (noteId: String, title: String, rawMarkdown: String) -> CloudCopy? = { _, _, _ -> null }
 ) : DriveSyncGateway {
 
     private val syncMutex = Mutex()
@@ -718,6 +727,22 @@ class DriveSyncEngine(
             latestAfterDownload.syncStatus == SyncStatus.CONFLICT.name ||
             latestAfterDownload.syncStatus == SyncStatus.LOCAL_ONLY.name
 
+        val keep = if (remoteCanEdit) withCloudCopy(latestAfterDownload.id, remoteTitle, remoteContent) else null
+        if (keep is CloudCopy.Wait) return // the checksum stays the old one, so it is looked at again
+        if (keep is CloudCopy.Keep && keep.content.rawMarkdown.trim() != remoteContent.trim()) {
+            saveIfUntouched(
+                latestAfterDownload,
+                latestAfterDownload.withContent(keep.content).copy(
+                    driveModifiedTime = remoteModifiedMs,
+                    driveMd5Checksum = remote.md5Checksum,
+                    collectionId = if (latestAfterDownload.isMovePending) latestAfterDownload.collectionId else effectiveCollectionId,
+                    conflictRemoteMarkdown = null,
+                    syncStatus = SyncStatus.PENDING_UPLOAD.name // saved over further on in this sync
+                )
+            )
+            return
+        }
+
         if (stillHasUnsynced && remoteContent.trim() != latestAfterDownload.rawMarkdown.trim()) {
             saveIfUntouched(
                 latestAfterDownload,
@@ -786,6 +811,18 @@ class DriveSyncEngine(
         if (remoteContent.trim() != latestAfterDownload.rawMarkdown.trim()) {
             onRemoteNoteUpdated(latestAfterDownload, updatedEntity)
         }
+    }
+
+    private fun NoteEntity.withContent(content: ShareContent): NoteEntity {
+        val parsed = MarkdownNoteParser.parse(content.rawMarkdown, fallbackType = runCatching { NoteType.valueOf(type) }.getOrDefault(NoteType.TEXT))
+        return copy(
+            title = content.title,
+            type = parsed.type.name,
+            rawMarkdown = content.rawMarkdown,
+            colorKey = parsed.color.key,
+            categoryKey = parsed.category.key,
+            updatedAt = System.currentTimeMillis()
+        )
     }
 
     private suspend fun pushLocalEntity(
@@ -862,6 +899,16 @@ class DriveSyncEngine(
                 latestRemote.md5Checksum != local.driveMd5Checksum
             ) {
                 val remoteContent = remoteClient.downloadFileContent(token, local.driveFileId)
+                val keep = withCloudCopy(local.id, DriveRestClient.stripMarkdownExtension(latestRemote.name), remoteContent)
+                if (keep is CloudCopy.Wait) return local // still waiting to be uploaded
+                if (keep is CloudCopy.Keep) {
+                    // Shared by link: no need to ask which one to keep
+                    val merged = noteDao.change(local.id) { fresh ->
+                        if (fresh.rawMarkdown != local.rawMarkdown || fresh.title != local.title) return@change null
+                        fresh.withContent(keep.content).copy(driveMd5Checksum = latestRemote.md5Checksum, conflictRemoteMarkdown = null)
+                    } ?: return local // edited meanwhile: the next sync takes it from there
+                    return pushLocalEntity(token, merged, parentFolderId, forceOverwrite, skipShareEmail)
+                }
                 if (remoteContent.trim() != local.rawMarkdown.trim()) {
                     return noteDao.change(local.id) {
                         it.copy(
@@ -875,6 +922,7 @@ class DriveSyncEngine(
             }
         }
 
+        onSavingToCloud(local)
         val patched = remoteClient.updateMarkdownFile(
             accessToken = token,
             fileId = local.driveFileId,

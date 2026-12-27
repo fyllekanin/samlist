@@ -21,8 +21,7 @@ object ListInputParser {
 
     fun splitPastedItems(rawInput: String): List<String> {
         return rawInput
-            .replace("\r\n", "\n")
-            .replace("\r", "\n")
+            .replace(MarkdownNoteParser.LINE_BREAKS, "\n")
             .split("\n")
             .map { line ->
                 var cleaned = line.trim()

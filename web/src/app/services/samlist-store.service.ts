@@ -941,6 +941,8 @@ export class SamlistStoreService {
       batch.forEach((id, j) => there[j] && this.unreadableFileIds.add(id));
     }
     const remote = await this.pendingCloud.applyTo(token, fetched);
+    remote.notes = await this.links.withCloudCopies(remote.notes);
+    if (this.dirtyNoteIds.size > 0) setTimeout(() => void this.flushAllDirtyNotes());
     const deletedHere = (id: string | null) => Boolean(id) && (this.pendingTrash.has(id!) || this.trashedFileIds.has(id!));
     return {
       collections: remote.collections.filter((c) => !deletedHere(c.driveFolderId)),
@@ -1535,6 +1537,11 @@ export class SamlistStoreService {
     notifyLive: boolean,
     forceOverwrite = false
   ): Promise<void> {
+    let sentChecksum: string | null | undefined;
+    // A list made here gets its cloud id at the first refresh, which can come in the middle of this
+    const idNow = () =>
+      (this.notes().find((n) => n.id === toSave.id) ??
+        this.notes().find((n) => Boolean(toSave.driveFileId) && n.driveFileId === toSave.driveFileId))?.id ?? toSave.id;
     try {
       const inFlight = this.inFlightNoteCreates.get(toSave.id);
       if (inFlight) {
@@ -1558,17 +1565,20 @@ export class SamlistStoreService {
         driveFileId: latestLocal.driveFileId ?? toSave.driveFileId,
         driveMd5Checksum: latestLocal.driveMd5Checksum ?? toSave.driveMd5Checksum,
       };
+      sentChecksum = mergedToSave.driveMd5Checksum;
       if (!mergedToSave.driveFileId) {
         await this.ensureNoteDriveFileId(token, mergedToSave);
       } else {
         // Saving never moves the file (moves have their own queue): another device may have moved it. The folder only
         // matters if the file is gone and the list has to be saved as a new one
         const parentCol = this.collections().find((c) => c.id === mergedToSave.collectionId);
+        await this.links.noteSavedToCloud(mergedToSave);
         const saved = await this.cloudApi().saveNote(token, mergedToSave, parentCol?.driveFolderId ?? null, forceOverwrite);
         if (saved.md5Checksum) {
+          const id = idNow();
           this.notes.update((prev) =>
             prev.map((n) =>
-              n.id === mergedToSave.id
+              n.id === id
                 ? {
                     ...n,
                     driveFileId: saved.id,
@@ -1586,6 +1596,9 @@ export class SamlistStoreService {
         (this.noteRevisions.get(mergedToSave.id) ?? 0) === saveRev
       ) {
         this.clearDirty(mergedToSave.id);
+        const id = idNow();
+        const now = this.notes().find((n) => n.id === id);
+        if (id !== mergedToSave.id && now?.rawMarkdown === mergedToSave.rawMarkdown && now.title === mergedToSave.title) this.clearDirty(id);
       }
       if (notifyLive && mergedToSave.id === this.editingNoteId()) {
         const isShared = mergedToSave.shareDirection !== 'personal' || mergedToSave.sharedWith.length > 0;
@@ -1598,11 +1611,29 @@ export class SamlistStoreService {
         }
       }
     } catch (err) {
+      const id = idNow();
       if (err instanceof DriveConflictError) {
-        this.clearDirty(toSave.id);
+        const mine = this.notes().find((n) => n.id === id);
+        // Shared by link: no need to ask which one to keep
+        const keep =
+          mine && err.remoteMd5Checksum && err.remoteMd5Checksum !== sentChecksum
+            ? await this.links.withCloudCopy(mine.id, { title: mine.title, rawMarkdown: err.remoteMarkdown })
+            : null;
+        const now = this.notes().find((n) => n.id === id);
+        if (keep === 'wait') {
+          this.markDirty(id); // tried again at the next refresh, which is soon
+          return;
+        }
+        if (keep && now) {
+          const next = { ...this.links.withContent(now, keep), driveMd5Checksum: err.remoteMd5Checksum };
+          this.notes.update((prev) => prev.map((n) => (n.id === now.id ? next : n)));
+          this.remoteUpdateVersion.update((v) => v + 1);
+          return this.pushSingleNoteToDriveInternal(token, next, notifyLive, forceOverwrite);
+        }
+        this.clearDirty(id);
         this.notes.update((prev) =>
           prev.map((n) =>
-            n.id === toSave.id
+            n.id === id
               ? {
                   ...n,
                   conflictRemoteMarkdown: err.remoteMarkdown,
@@ -1621,11 +1652,11 @@ export class SamlistStoreService {
         !msg.toLowerCase().includes('limit');
       if (isPermError) {
         // View-only remote file: stop retrying and mark read-only locally
-        this.clearDirty(toSave.id);
-        this.notes.update((prev) => prev.map((n) => (n.id === toSave.id ? { ...n, canEdit: false } : n)));
+        this.clearDirty(id);
+        this.notes.update((prev) => prev.map((n) => (n.id === id ? { ...n, canEdit: false } : n)));
         return;
       }
-      this.markDirty(toSave.id);
+      this.markDirty(id);
       this.handleDriveError(err, 'Save failed.');
     }
   }

@@ -6,6 +6,8 @@ export interface ShareSnapshotPayload {
   rawMarkdown: string;
   updatedAt: number;
   updatedBy: string;
+  /** Versions that led up to this one (`share-versions.util.ts`); absent from versions up to 1.10.0 */
+  versions?: string[];
 }
 
 export interface OwnedShareLink {
@@ -42,6 +44,8 @@ export interface ShareSyncBase {
   version: number;
   title: string;
   rawMarkdown: string;
+  /** The versions up to this one (`share-versions.util.ts`) */
+  versions?: string[];
 }
 
 export type SharePushResult =
@@ -284,6 +288,7 @@ export class ShareLinkService {
       rawMarkdown: typeof parsed.rawMarkdown === 'string' ? parsed.rawMarkdown : '',
       updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
       updatedBy: typeof parsed.updatedBy === 'string' ? parsed.updatedBy : 'Someone',
+      versions: Array.isArray(parsed.versions) ? parsed.versions.filter((v) => typeof v === 'string') : [],
     };
   }
 

@@ -1,5 +1,6 @@
 import { devices, expect } from '@playwright/test';
 import { test } from './fixtures';
+import { FakeDrive } from './fakes/fake-drive';
 import { FakeDropbox } from './fakes/fake-dropbox';
 import {
   addItem,
@@ -352,3 +353,42 @@ test('offline edits are marked as waiting and sync once back online', async ({ b
   await expect(o.page.getByTestId('note-pending-sync')).toHaveCount(0);
   await expect(o.page.getByTestId('offline-badge')).toHaveCount(0);
 });
+
+for (const [cloudName, newCloud] of [
+  ['Dropbox', () => new FakeDropbox({ displayName: 'Olivia', email: 'olivia@example.test' })],
+  ['Google Drive', () => new FakeDrive({ displayName: 'Olivia', email: 'olivia@example.test' })],
+] as const) {
+  test(`what a guest removed doesn't come back when the owner opens another device (${cloudName})`, async ({ browser }) => {
+    const cloud = newCloud();
+    const laptop = await openAsCloudUser(browser, cloud);
+    await createChecklist(laptop.page, 'Groceries', ['Milk', 'Bread']);
+    const url = await createShareLink(laptop.page);
+    await expect.poll(() => cloud.fileContaining('Bread')).toBeTruthy();
+    // The phone finds the link in the cloud too
+    const roomId = new URL(url).pathname.split('/').pop()!;
+    await expect.poll(() => cloud.fileContaining(roomId)).toBeTruthy();
+    const phone = await openAsCloudUser(browser, cloud);
+    await openList(phone.page, 'Groceries');
+    const guest = await openAsGuest(browser);
+    await guest.page.goto(url);
+    await expectItems(guest.page, ['Milk', 'Bread']);
+
+    // The laptop is put away; an item is added on the phone, and the phone put away too
+    await laptop.context.setOffline(true);
+    await addItem(phone.page, 'Eggs');
+    await expectItems(guest.page, ['Milk', 'Bread', 'Eggs']);
+    await expect.poll(() => cloud.fileContaining('Eggs')).toBeTruthy();
+    await phone.context.close();
+    await guest.page.getByRole('button', { name: 'Delete Eggs' }).click();
+    await addItem(guest.page, 'Tea');
+    await guest.page.waitForTimeout(1500);
+
+    // The cloud still has the phone's version, the link a newer one
+    await laptop.context.setOffline(false);
+    await expectItems(laptop.page, ['Milk', 'Bread', 'Tea']);
+    await laptop.page.waitForTimeout(4000);
+    await expectItems(laptop.page, ['Milk', 'Bread', 'Tea']);
+    await expectItems(guest.page, ['Milk', 'Bread', 'Tea']);
+    await expect.poll(() => cloud.fileContaining('Tea')).not.toContain('Eggs');
+  });
+}

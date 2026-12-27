@@ -693,6 +693,32 @@ class DriveSyncEngineTest {
     }
 
     @Test
+    fun `for a list with a link the cloud's copy never removes anything or asks which one to keep`() = runTest {
+        val mine = "- [ ] Milk\n- [ ] Tea from a friend\n"
+        for (status in listOf(SyncStatus.SYNCED, SyncStatus.PENDING_UPLOAD)) {
+            val dao = InMemoryNoteDao()
+            val remote = FakeDriveRemoteClient()
+            remote.files["f1"] = remoteFile("f1", "note-1", "md5-old") to "- [ ] Milk\n- [ ] Removed by a friend\n"
+            dao.upsert(syncedNote("note-1", "f1", mine, "md5-a").copy(syncStatus = status.name))
+            var answer: CloudCopy = CloudCopy.Wait
+            val engine = DriveSyncEngine(dao, remote, FakeTokenProvider(), withCloudCopy = { _, _, _ -> answer })
+
+            // The link hasn't heard of the cloud's copy yet: neither side is touched
+            engine.syncAll()
+            assertEquals(mine, dao.getNoteById("note-1")!!.rawMarkdown)
+            assertTrue(remote.files["f1"]!!.second.contains("Removed by a friend"))
+            assertEquals(status.name, dao.getNoteById("note-1")!!.syncStatus)
+
+            // An old copy: this device's version is saved over it
+            answer = CloudCopy.Keep(ShareContent("Groceries", mine))
+            engine.syncAll()
+            assertEquals(mine, remote.files["f1"]!!.second)
+            assertEquals(mine, dao.getNoteById("note-1")!!.rawMarkdown)
+            assertEquals(SyncStatus.SYNCED.name, dao.getNoteById("note-1")!!.syncStatus)
+        }
+    }
+
+    @Test
     fun `a list shared by link still shows as shared after a cloud sync`() = runTest {
         val dao = InMemoryNoteDao()
         val remote = FakeDriveRemoteClient()

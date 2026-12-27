@@ -222,5 +222,43 @@
       "title": "Food",
       "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] bread\n"
     }
+  },
+  {
+    "name": "a change of only capitals on the other side is kept",
+    "base": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n"
+    },
+    "local": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] eggs\n"
+    },
+    "remote": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] Milk\n"
+    },
+    "expected": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] Milk\n- [ ] eggs\n"
+    }
+  },
+  {
+    "name": "an invisible line break inside an item doesn't grow it",
+    "base": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n"
+    },
+    "local": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [x] b\u2028c\n"
+    },
+    "remote": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] d\n"
+    },
+    "expected": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] d\n- [x] b c\n"
+    }
   }
 ]

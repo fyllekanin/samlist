@@ -22,6 +22,7 @@ import app.samlist.data.model.ShareDirection
 import app.samlist.data.model.SyncStatus
 import app.samlist.data.repository.NoteRepository
 import app.samlist.data.sync.IncomingLiveOp
+import app.samlist.data.sync.LiveListOps
 import app.samlist.data.sync.LiveOp
 import app.samlist.data.sync.LiveOpItem
 import app.samlist.data.sync.LivePeer
@@ -320,7 +321,7 @@ class EditorViewModel(
             emitLiveOpIfShared(LiveOp(op = "text", text = _uiState.value.plainText))
         } else if (conflict.itemIndex != null && conflict.itemIndex in _uiState.value.items.indices) {
             emitLiveOpIfShared(
-                LiveOp(op = "edit", index = conflict.itemIndex, text = _uiState.value.items[conflict.itemIndex].text)
+                LiveOp(op = "edit", index = conflict.itemIndex, was = conflict.remoteText, text = _uiState.value.items[conflict.itemIndex].text)
             )
         }
         saveImmediately()
@@ -406,16 +407,27 @@ class EditorViewModel(
             }
             if (conflict.itemIndex != null && conflict.itemIndex in _uiState.value.items.indices) {
                 emitLiveOpIfShared(
-                    LiveOp(op = "edit", index = conflict.itemIndex, text = _uiState.value.items[conflict.itemIndex].text)
+                    LiveOp(op = "edit", index = conflict.itemIndex, was = conflict.remoteText, text = _uiState.value.items[conflict.itemIndex].text)
                 )
             }
             saveImmediately()
         }
     }
 
+    private var catchUpJob: Job? = null
+
     private fun applyIncomingLiveOp(incoming: IncomingLiveOp) {
         val currentState = _uiState.value
         if (currentState.isRawMode || currentState.hasConflict || currentState.isCorrupted) return
+        if (incoming.isReplay) {
+            // Missed while disconnected: the list may have moved on since, so fetch it instead of playing old messages on top
+            catchUpJob?.cancel()
+            catchUpJob = viewModelScope.launch {
+                delay(200L)
+                pullSingleNoteAndRefresh(updatedBy = null)
+            }
+            return
+        }
         val op = incoming.op
         var changed = false
         var whisper: LiveActivityWhisper? = null
@@ -449,19 +461,18 @@ class EditorViewModel(
                     state.copy(type = nextType, color = nextColor, category = nextCategory, rawMarkdown = raw)
                 }
                 "replace_items" -> {
-                    val incomingItems = op.items?.map { ListItem(text = it.text, isChecked = it.checked) }
-                        ?: return@update state
+                    val updatedItems = LiveListOps.apply(state.items, op) ?: return@update state
                     changed = true
                     whisper = LiveActivityWhisper.Updated(incoming.byName)
                     val raw = MarkdownNoteParser.serialize(
                         type = state.type,
-                        items = incomingItems,
+                        items = updatedItems,
                         color = state.color,
                         category = state.category,
                         isArchived = state.isArchived,
                         isPinned = state.isPinned
                     )
-                    state.copy(items = incomingItems, rawMarkdown = raw)
+                    state.copy(items = updatedItems, rawMarkdown = raw)
                 }
                 "title" -> {
                     val nextTitle = op.title ?: return@update state
@@ -494,20 +505,15 @@ class EditorViewModel(
                     )
                     state.copy(plainText = nextText, rawMarkdown = raw)
                 }
-                "toggle" -> {
-                    val checked = op.checked ?: return@update state
-                    val targetIdx = resolveTargetIndex(state.items, op.index, op.text)
-                    if (targetIdx !in state.items.indices) return@update state
-                    if (state.items[targetIdx].isChecked == checked) return@update state
+                "toggle", "delete", "reorder" -> {
+                    val updatedItems = LiveListOps.apply(state.items, op) ?: return@update state
                     changed = true
-                    val itemLabel = state.items[targetIdx].text
-                    whisper = if (checked) {
-                        LiveActivityWhisper.Checked(incoming.byName, itemLabel)
-                    } else {
-                        LiveActivityWhisper.Unchecked(incoming.byName, itemLabel)
-                    }
-                    val updatedItems = state.items.mapIndexed { idx, item ->
-                        if (idx == targetIdx) item.copy(isChecked = checked) else item
+                    val label = op.text.orEmpty()
+                    whisper = when {
+                        op.op == "delete" -> LiveActivityWhisper.Deleted(incoming.byName, label)
+                        op.op == "reorder" -> null
+                        op.checked == true -> LiveActivityWhisper.Checked(incoming.byName, label)
+                        else -> LiveActivityWhisper.Unchecked(incoming.byName, label)
                     }
                     val raw = MarkdownNoteParser.serialize(
                         type = state.type,
@@ -521,24 +527,23 @@ class EditorViewModel(
                 }
                 "edit" -> {
                     val newText = op.text ?: return@update state
-                    val targetIdx = op.index ?: return@update state
-                    if (targetIdx !in state.items.indices) return@update state
-                    if (state.items[targetIdx].text == newText) return@update state
-                    if (focusedItemIndex == targetIdx && editedRecently) {
+                    // Both typing in the same row: ask, whatever it said before
+                    val row = LiveListOps.target(state.items, op.index, op.was)
+                    val mine = focusedItemIndex
+                    val myText = mine?.let { state.items.getOrNull(it) }?.text
+                    if (editedRecently && myText != null && myText != newText && (row == mine || (row < 0 && op.index == mine))) {
                         return@update state.copy(
                             liveRowConflict = LiveRowConflict(
                                 byName = incoming.byName,
-                                itemIndex = targetIdx,
-                                myText = state.items[targetIdx].text,
+                                itemIndex = mine,
+                                myText = myText,
                                 remoteText = newText,
                                 isPlainText = false
                             )
                         )
                     }
+                    val updatedItems = LiveListOps.apply(state.items, op) ?: return@update state
                     changed = true
-                    val updatedItems = state.items.mapIndexed { idx, item ->
-                        if (idx == targetIdx) item.copy(text = newText) else item
-                    }
                     val raw = MarkdownNoteParser.serialize(
                         type = state.type,
                         items = updatedItems,
@@ -550,7 +555,6 @@ class EditorViewModel(
                     state.copy(items = updatedItems, rawMarkdown = raw)
                 }
                 "draft" -> {
-                    if (incoming.isReplay) return@update state
                     val draftText = op.text?.trim().orEmpty()
                     val nextDrafts = state.peerDrafts.toMutableMap()
                     if (draftText.isEmpty()) {
@@ -561,11 +565,10 @@ class EditorViewModel(
                     state.copy(peerDrafts = nextDrafts)
                 }
                 "add" -> {
-                    val newText = op.text?.trim()?.takeIf { it.isNotEmpty() } ?: return@update state
-                    val checked = op.checked ?: false
+                    val drafts = state.peerDrafts - incoming.byName
+                    val updatedItems = LiveListOps.apply(state.items, op) ?: return@update state.copy(peerDrafts = drafts)
                     changed = true
-                    whisper = LiveActivityWhisper.Added(incoming.byName, newText)
-                    val updatedItems = state.items + ListItem(text = newText, isChecked = checked)
+                    whisper = LiveActivityWhisper.Added(incoming.byName, op.text.orEmpty().trim())
                     val raw = MarkdownNoteParser.serialize(
                         type = state.type,
                         items = updatedItems,
@@ -574,47 +577,7 @@ class EditorViewModel(
                         isArchived = state.isArchived,
                         isPinned = state.isPinned
                     )
-                    state.copy(
-                        items = updatedItems,
-                        rawMarkdown = raw,
-                        peerDrafts = state.peerDrafts - incoming.byName
-                    )
-                }
-                "delete" -> {
-                    val targetIdx = resolveTargetIndex(state.items, op.index, op.text)
-                    if (targetIdx !in state.items.indices) return@update state
-                    changed = true
-                    whisper = LiveActivityWhisper.Deleted(incoming.byName, state.items[targetIdx].text)
-                    val updatedItems = state.items.filterIndexed { idx, _ -> idx != targetIdx }
-                    val raw = MarkdownNoteParser.serialize(
-                        type = state.type,
-                        items = updatedItems,
-                        color = state.color,
-                        category = state.category,
-                        isArchived = state.isArchived,
-                        isPinned = state.isPinned
-                    )
-                    state.copy(items = updatedItems, rawMarkdown = raw)
-                }
-                "reorder" -> {
-                    val fromIdx = op.from ?: return@update state
-                    val toIdx = op.to ?: return@update state
-                    if (fromIdx !in state.items.indices || toIdx !in state.items.indices || fromIdx == toIdx) {
-                        return@update state
-                    }
-                    changed = true
-                    val list = state.items.toMutableList()
-                    val moved = list.removeAt(fromIdx)
-                    list.add(toIdx, moved)
-                    val raw = MarkdownNoteParser.serialize(
-                        type = state.type,
-                        items = list,
-                        color = state.color,
-                        category = state.category,
-                        isArchived = state.isArchived,
-                        isPinned = state.isPinned
-                    )
-                    state.copy(items = list, rawMarkdown = raw)
+                    state.copy(items = updatedItems, rawMarkdown = raw, peerDrafts = drafts)
                 }
                 "clear_checked" -> {
                     val remaining = state.items.filterNot { it.isChecked }
@@ -663,9 +626,9 @@ class EditorViewModel(
             }
         }
         val activeWhisper = whisper
-        if (activeWhisper != null && !incoming.isReplay) {
+        if (activeWhisper != null) {
             showLiveWhisper(activeWhisper)
-        } else if (changed && !incoming.isReplay) {
+        } else if (changed) {
             showRemoteUpdatedBanner(incoming.byName)
         }
     }
@@ -685,20 +648,8 @@ class EditorViewModel(
         _uiState.update { it.copy(liveWhisper = null) }
     }
 
-    private fun resolveTargetIndex(items: List<ListItem>, preferredIndex: Int?, expectedText: String?): Int {
-        if (preferredIndex != null && preferredIndex in items.indices) {
-            if (expectedText == null || items[preferredIndex].text == expectedText) {
-                return preferredIndex
-            }
-        }
-        if (expectedText != null) {
-            val byText = items.indexOfFirst { it.text == expectedText }
-            if (byText >= 0) return byText
-        }
-        return preferredIndex ?: -1
-    }
-
     private fun emitLiveOpIfShared(op: LiveOp) {
+        sendWaitingEdit()
         val state = _uiState.value
         if (!state.canEdit) return
         val isShared = state.shareDirection != ShareDirection.PERSONAL || state.sharedWith.isNotEmpty()
@@ -1219,7 +1170,7 @@ class EditorViewModel(
                         working[checkedIdx] = working[checkedIdx].copy(text = formatted, isChecked = false)
                         opsToEmit += LiveOp(op = "toggle", index = checkedIdx, text = oldText, checked = false)
                         if (oldText != formatted) {
-                            opsToEmit += LiveOp(op = "edit", index = checkedIdx, text = formatted)
+                            opsToEmit += LiveOp(op = "edit", index = checkedIdx, was = oldText, text = formatted)
                         }
                         if (formattedLines.size == 1) {
                             feedback = EditorFeedback.UncheckedReadded(formatted)
@@ -1311,7 +1262,7 @@ class EditorViewModel(
                 LiveOp(op = "toggle", index = uncheckedIndex, text = oldCheckedText, checked = false)
             )
             if (oldCheckedText != formatted) {
-                emitLiveOpIfShared(LiveOp(op = "edit", index = uncheckedIndex, text = formatted))
+                emitLiveOpIfShared(LiveOp(op = "edit", index = uncheckedIndex, was = oldCheckedText, text = formatted))
             }
         } else {
             emitLiveOpIfShared(LiveOp(op = "add", text = formatted, checked = false))
@@ -1332,8 +1283,10 @@ class EditorViewModel(
         if (!_uiState.value.canEdit) return
         val formatted = GroceryItemFormatter.format(name, quantity, note)
         var updatedIdx = -1
+        var was: String? = null
         _uiState.update { state ->
             updatedIdx = state.items.indexOfFirst { it.id == itemId }
+            was = state.items.getOrNull(updatedIdx)?.text
             val updatedItems = state.items.map { item ->
                 if (item.id == itemId) item.copy(text = formatted) else item
             }
@@ -1348,7 +1301,7 @@ class EditorViewModel(
             state.copy(items = updatedItems, rawMarkdown = raw)
         }
         if (updatedIdx >= 0) {
-            emitLiveOpIfShared(LiveOp(op = "edit", index = updatedIdx, text = formatted))
+            emitLiveOpIfShared(LiveOp(op = "edit", index = updatedIdx, was = was, text = formatted))
         }
         saveImmediately()
         viewModelScope.launch {
@@ -1363,11 +1316,16 @@ class EditorViewModel(
         }
     }
 
+    /** An edit being typed (item id, message): sent when it pauses, or before anything else so messages arrive in order */
+    private var waitingEdit: Pair<String, LiveOp>? = null
+
     fun updateListItemText(itemId: String, newText: String) {
         if (!_uiState.value.canEdit) return
         var editedIndex = -1
+        var before: String? = null
         _uiState.update { state ->
             editedIndex = state.items.indexOfFirst { it.id == itemId }
+            before = state.items.getOrNull(editedIndex)?.text
             val updatedItems = state.items.map { item ->
                 if (item.id == itemId) item.copy(text = newText) else item
             }
@@ -1384,12 +1342,23 @@ class EditorViewModel(
         scheduleSave()
         if (editedIndex >= 0) {
             val idx = editedIndex
+            val waiting = waitingEdit
+            // What the others have: the text last sent, not the one a letter ago
+            val was = if (waiting?.first == itemId) waiting.second.was else before
+            if (waiting != null && waiting.first != itemId) sendWaitingEdit()
             throttledEditOpJob?.cancel()
+            waitingEdit = itemId to LiveOp(op = "edit", index = idx, was = was, text = newText)
             throttledEditOpJob = viewModelScope.launch {
                 delay(160L)
-                emitLiveOpIfShared(LiveOp(op = "edit", index = idx, text = newText))
+                sendWaitingEdit()
             }
         }
+    }
+
+    private fun sendWaitingEdit() {
+        val op = waitingEdit?.second ?: return
+        waitingEdit = null
+        emitLiveOpIfShared(op)
     }
 
     fun toggleChecklistItem(itemId: String) {
@@ -1446,6 +1415,7 @@ class EditorViewModel(
         if (!_uiState.value.canEdit) return
         var movedFrom = -1
         var movedTo = -1
+        var movedText = ""
         _uiState.update { state ->
             val list = state.items.toMutableList()
             val index = list.indexOfFirst { it.id == itemId }
@@ -1463,6 +1433,7 @@ class EditorViewModel(
 
             movedFrom = index
             movedTo = swapIndex
+            movedText = targetItem.text
             val moved = list.removeAt(index)
             list.add(swapIndex, moved)
             val raw = MarkdownNoteParser.serialize(
@@ -1476,7 +1447,7 @@ class EditorViewModel(
             state.copy(items = list, rawMarkdown = raw)
         }
         if (movedFrom >= 0 && movedTo >= 0) {
-            emitLiveOpIfShared(LiveOp(op = "reorder", from = movedFrom, to = movedTo))
+            emitLiveOpIfShared(LiveOp(op = "reorder", from = movedFrom, to = movedTo, text = movedText))
             saveImmediately()
         }
     }

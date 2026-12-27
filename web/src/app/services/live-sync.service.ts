@@ -39,6 +39,8 @@ export interface LiveOp {
   from?: number;
   to?: number;
   text?: string;
+  /** The text before an edit: how the other device finds the item */
+  was?: string;
   checked?: boolean;
   title?: string;
   items?: LiveOpItem[];

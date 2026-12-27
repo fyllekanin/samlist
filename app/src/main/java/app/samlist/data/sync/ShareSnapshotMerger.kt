@@ -208,7 +208,9 @@ object ShareSnapshotMerger {
                     }
                 }
             }
-            Entry((l ?: r!!).text, checked)
+            // Matched whatever the capitals: a change of only those on the other side counts too
+            val text = if (b != null && l != null && r != null && l.text == b.text) r.text else (l ?: r!!).text
+            Entry(text, checked)
         }
     }
 

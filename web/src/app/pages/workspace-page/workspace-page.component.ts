@@ -154,7 +154,6 @@ export class WorkspacePageComponent {
   private readonly urlTarget = signal<{ col: string | null; note: string | null } | null>(null);
   private urlTargetSawSync = false;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
-  private editOpTimer: ReturnType<typeof setTimeout> | null = null;
   private titleOpTimer: ReturnType<typeof setTimeout> | null = null;
   private textOpTimer: ReturnType<typeof setTimeout> | null = null;
   private draftOpTimer: ReturnType<typeof setTimeout> | null = null;
@@ -637,10 +636,6 @@ export class WorkspacePageComponent {
   }
 
   private clearOpTimers(): void {
-    if (this.editOpTimer) {
-      clearTimeout(this.editOpTimer);
-      this.editOpTimer = null;
-    }
     if (this.titleOpTimer) {
       clearTimeout(this.titleOpTimer);
       this.titleOpTimer = null;
@@ -1223,7 +1218,7 @@ export class WorkspacePageComponent {
         if (emitLive) {
           this.store.live.sendLiveOp({ op: 'toggle', index: checkedIdx, text: prevText, checked: false });
           if (prevText !== itemText) {
-            this.store.live.sendLiveOp({ op: 'edit', index: checkedIdx, text: itemText });
+            this.store.live.sendLiveOp({ op: 'edit', index: checkedIdx, was: prevText, text: itemText });
           }
         }
         uncheckedName = itemText;
@@ -1277,14 +1272,8 @@ export class WorkspacePageComponent {
     const idx = note.parsed.items.findIndex((i) => i.id === itemId);
     const next = note.parsed.items.map((i) => (i.id === itemId ? { ...i, text } : i));
     this.commitNote(note, { items: next }, false);
-    if (idx >= 0) {
-      if (this.editOpTimer) clearTimeout(this.editOpTimer);
-      const targetNoteId = note.id;
-      this.editOpTimer = setTimeout(() => {
-        if (this.selectedNote()?.id === targetNoteId) {
-          this.store.live.sendLiveOp({ op: 'edit', index: idx, text });
-        }
-      }, 160);
+    if (idx >= 0 && this.selectedNote()?.id === note.id) {
+      this.store.live.sendEditSoon(note.id, itemId, idx, note.parsed.items[idx].text, text);
     }
   }
 
@@ -1301,7 +1290,7 @@ export class WorkspacePageComponent {
     if (to < 0 || to >= list.length) return;
     const [moved] = list.splice(from, 1);
     list.splice(to, 0, moved);
-    this.store.live.sendLiveOp({ op: 'reorder', from, to });
+    this.store.live.sendLiveOp({ op: 'reorder', from, to, text: moved.text });
     this.commitNote(note, { items: list }, true);
   }
 

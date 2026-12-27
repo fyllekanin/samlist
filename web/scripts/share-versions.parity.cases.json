@@ -1,0 +1,182 @@
+{
+  "ids": [
+    {
+      "title": " Handla ",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] Mjölk 🥛\n",
+      "id": "EAIBwlOq3cle"
+    },
+    {
+      "title": "T",
+      "rawMarkdown": "",
+      "id": "Z4-BpxT7xyAw"
+    }
+  ],
+  "add": [
+    {
+      "versions": [],
+      "added": [
+        "a",
+        "b"
+      ],
+      "expected": [
+        "1:a",
+        "2:b"
+      ]
+    },
+    {
+      "versions": [
+        "1:a",
+        "2:b"
+      ],
+      "added": [
+        "b",
+        "a"
+      ],
+      "expected": [
+        "1:a",
+        "2:b",
+        "3:a"
+      ]
+    },
+    {
+      "versions": [
+        "9:x"
+      ],
+      "added": [],
+      "expected": [
+        "9:x"
+      ]
+    }
+  ],
+  "has": [
+    {
+      "versions": [
+        "1:a",
+        "2:b",
+        "3:a",
+        "4:c"
+      ],
+      "id": "b",
+      "since": "1:a",
+      "expected": true
+    },
+    {
+      "versions": [
+        "1:a",
+        "2:b",
+        "3:a",
+        "4:c"
+      ],
+      "id": "a",
+      "since": "1:a",
+      "expected": true
+    },
+    {
+      "versions": [
+        "1:a",
+        "2:b",
+        "3:a",
+        "4:c"
+      ],
+      "id": "a",
+      "since": "3:a",
+      "expected": false
+    },
+    {
+      "versions": [
+        "1:a",
+        "2:b",
+        "3:a",
+        "4:c"
+      ],
+      "id": "b",
+      "since": "3:a",
+      "expected": false
+    },
+    {
+      "versions": [
+        "1:a",
+        "2:b",
+        "3:a",
+        "4:c"
+      ],
+      "id": "c",
+      "since": "4:c",
+      "expected": false
+    },
+    {
+      "versions": [
+        "1:a",
+        "2:b",
+        "3:a",
+        "4:c"
+      ],
+      "id": "x",
+      "since": null,
+      "expected": false
+    },
+    {
+      "versions": [
+        "1:a",
+        "2:b",
+        "3:a",
+        "4:c"
+      ],
+      "id": "a",
+      "since": null,
+      "expected": true
+    },
+    {
+      "versions": [
+        "1:a",
+        "2:b",
+        "3:a",
+        "4:c"
+      ],
+      "id": "b",
+      "since": "0:gone",
+      "expected": true
+    }
+  ],
+  "upTo": [
+    {
+      "versions": [
+        "1:a",
+        "2:b",
+        "3:a",
+        "4:c"
+      ],
+      "id": "a",
+      "expected": [
+        "1:a",
+        "2:b",
+        "3:a"
+      ]
+    },
+    {
+      "versions": [
+        "1:a",
+        "2:b",
+        "3:a",
+        "4:c"
+      ],
+      "id": "c",
+      "expected": [
+        "1:a",
+        "2:b",
+        "3:a",
+        "4:c"
+      ]
+    },
+    {
+      "versions": [
+        "1:a",
+        "2:b",
+        "3:a",
+        "4:c"
+      ],
+      "id": "x",
+      "expected": []
+    }
+  ]
+}

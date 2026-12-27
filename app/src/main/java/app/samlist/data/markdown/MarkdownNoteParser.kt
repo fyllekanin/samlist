@@ -22,8 +22,11 @@ object MarkdownNoteParser {
     private val HEADER_COMMENT_REGEX = Regex("""^\s*<!--\s*samlist:(.+?)\s*-->\s*$""")
     private val HEADER_LINES_REGEX = Regex("""^\s*<!--\s*samlist:.*?-->\s*$""", RegexOption.MULTILINE)
     private val ATTR_REGEX = Regex("""([a-zA-Z_-]+)=([a-zA-Z0-9_-]+)""")
-    private val CHECKLIST_REGEX = Regex("""^\s*(?:[-*+•]\s*)?\[([ xX✓✔]?)]\s*(.*)$""")
-    private val BULLET_REGEX = Regex("""^\s*[-*+•]\s+(.*)$""")
+    private val CHECKLIST_REGEX = Regex("""(?s)^\s*(?:[-*+•]\s*)?\[([ xX✓✔]?)]\s*(.*)$""")
+    private val BULLET_REGEX = Regex("""(?s)^\s*[-*+•]\s+(.*)$""")
+
+    /** Also the invisible ones some apps put in copied text: an item is always one line */
+    val LINE_BREAKS = Regex("\r\n|[\n\r\u0085\u2028\u2029]")
 
     fun serialize(
         type: NoteType,
@@ -301,7 +304,7 @@ object MarkdownNoteParser {
     }
 
     private fun sanitizeSingleLine(text: String): String {
-        return text.replace("\r\n", " ").replace("\n", " ").trim()
+        return text.replace(LINE_BREAKS, " ").trim()
     }
 
     private fun containsBinaryCorruption(text: String): Boolean {

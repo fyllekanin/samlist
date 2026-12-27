@@ -16,7 +16,7 @@ export function parseAddMany(raw: string, andWord: string): AddManyRow[] {
   const lines = raw
     .replace(/[\u00a0\u2007\u202f]/g, ' ')
     .replace(/[\u200b\u2060\ufeff]/g, '')
-    .split(/\r\n|\r|\n/)
+    .split(/\r\n|[\n\r\u0085\u2028\u2029]/)
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith('```') && !RULE.test(l));
 

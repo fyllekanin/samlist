@@ -42,7 +42,9 @@ import app.samlist.data.remote.ShareSnapshotPayload
 import app.samlist.data.remote.ShareSyncBase
 import app.samlist.data.sync.NoteConflictMerger
 import app.samlist.data.sync.ShareContent
+import app.samlist.data.sync.CloudCopy
 import app.samlist.data.sync.ShareSnapshotMerger
+import app.samlist.data.sync.ShareVersions
 import android.util.Log
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -1626,6 +1628,61 @@ class NoteRepository(
     suspend fun syncShareNote(noteId: String): Boolean =
         shareSyncMutexes.computeIfAbsent(noteId) { Mutex() }.withLock { syncShareNoteLocked(noteId) }
 
+    /**
+     * The cloud's copy of an own list with a link. The link decides what is in the list, for everyone; the cloud's copy
+     * may be older, or saved by another of your devices that hasn't told the link yet. So one the link knows is
+     * ignored. Any other is left alone for a moment ([CloudCopy.Wait]), as the link mostly hears of it within seconds.
+     * After that it can only add to what is here: something missing from it may just not have reached it.
+     * Null when the cloud's copy is to be used as it is.
+     */
+    suspend fun withCloudCopy(noteId: String, title: String, rawMarkdown: String): CloudCopy? {
+        val client = shareLinkClient ?: return null
+        val owned = client.getOwnedLink(noteId) ?: return null
+        val cloud = ShareSnapshotMerger.shared(title, rawMarkdown)
+        val before = noteDao.getNoteById(noteId) ?: return null
+        if (ShareSnapshotMerger.shared(before.title, before.rawMarkdown) == cloud) return null
+        when (val res = client.fetchSnapshot(owned.roomId, owned.key)) {
+            is ShareFetchResult.Revoked -> return null
+            is ShareFetchResult.Ok -> {
+                val now = ShareVersions.id(ShareSnapshotMerger.shared(res.snapshot.title, res.snapshot.rawMarkdown))
+                client.linkVersions[noteId] = ShareVersions.with(res.snapshot.versions, listOf(now))
+            }
+            is ShareFetchResult.Error -> Unit
+        }
+        val versions = client.linkVersions[noteId] ?: client.getBase(noteId, owned.roomId)?.versions.orEmpty()
+        val id = ShareVersions.id(cloud)
+        val known = ShareVersions.has(versions, id, since = null)
+        val mine = noteDao.getNoteById(noteId) ?: return null
+        if (known) {
+            unknownCopies.remove(noteId)
+            return CloudCopy.Keep(ShareContent(mine.title, mine.rawMarkdown))
+        }
+        val first = unknownCopies[noteId]?.takeIf { it.first == id }
+        if (first == null) unknownCopies[noteId] = id to System.currentTimeMillis()
+        if (first == null || System.currentTimeMillis() - first.second < UNKNOWN_COPY_WAIT_MS) {
+            if (checkAgainJob?.isActive != true) {
+                checkAgainJob = repoScope.launch {
+                    delay(4_000L)
+                    triggerBackgroundSyncIfConnected()
+                }
+            }
+            return CloudCopy.Wait
+        }
+        unknownCopies.remove(noteId)
+        val both = ShareSnapshotMerger.mergeWithoutBase(ShareSnapshotMerger.shared(mine.title, mine.rawMarkdown), cloud, localIsNewer = false)
+        val next = ShareContent(both.title, ShareSnapshotMerger.withPersonalFlagsFrom(both.rawMarkdown, rawMarkdown))
+        if (next.title != mine.title || next.rawMarkdown != mine.rawMarkdown) {
+            // An editor with the list open takes it over, instead of saving over it
+            shareOverlays[noteId] = ShareContent(mine.title, mine.rawMarkdown) to next
+            _shareContentChanged.tryEmit(noteId)
+        }
+        return CloudCopy.Keep(next)
+    }
+
+    /** Cloud copies the link hasn't heard of (version id), and since when */
+    private val unknownCopies = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
+    private var checkAgainJob: kotlinx.coroutines.Job? = null
+
     /** The link a list is shared through right now */
     private fun liveRoom(client: ShareLinkClient, noteId: String): String? =
         client.getOwnedLink(noteId)?.roomId ?: client.getJoinedLink(noteId)?.takeIf { !it.revoked }?.roomId
@@ -1653,11 +1710,15 @@ class NoteRepository(
             }
             // Compare and merge without personal flags (pinned/archived stay per person)
             val remote = ShareSnapshotMerger.shared(res.snapshot.title, res.snapshot.rawMarkdown)
+            // A save by a version up to 1.10.0 drops the history: go on from what this device knew
+            val history = res.snapshot.versions.ifEmpty { client.getBase(noteId, roomId)?.versions.orEmpty() }
+            val versions = ShareVersions.with(history, listOf(ShareVersions.id(remote)))
+            client.linkVersions[noteId] = versions
             val local = noteDao.getNoteById(noteId)?.takeIf { !it.isDeletedLocally }
             if (local == null) {
                 if (joined != null) {
                     noteDao.upsert(buildJoinedEntity(noteId, res, null))
-                    client.saveBase(noteId, ShareSyncBase(res.version, remote.title, remote.rawMarkdown, roomId))
+                    client.saveBase(noteId, ShareSyncBase(res.version, remote.title, remote.rawMarkdown, roomId, versions = versions))
                     onNotesChanged()
                     return true
                 }
@@ -1665,19 +1726,32 @@ class NoteRepository(
             }
 
             val localContent = ShareSnapshotMerger.shared(local.title, local.rawMarkdown)
-            if (localContent == remote) {
-                client.saveBase(noteId, ShareSyncBase(res.version, remote.title, remote.rawMarkdown, roomId))
+            val base = client.getBase(noteId, roomId)
+            // Another of your devices may find one of these in the cloud, so the link has to know them
+            val untold = client.savedToCloud(noteId).filter { !ShareVersions.has(versions, it, since = null) }
+            if (localContent == remote && untold.isEmpty()) {
+                client.saveBase(noteId, ShareSyncBase(res.version, remote.title, remote.rawMarkdown, roomId, versions = versions))
                 return changedLocally
             }
-            val base = client.getBase(noteId, roomId)
+            val since = base?.versions?.lastOrNull()
+            // What both sides have in common: the last version synced here, or what is here if the link has already been
+            // there (it came from the cloud, or live from another device)
+            val localId = ShareVersions.id(localContent)
+            val alreadyThere = ShareVersions.has(versions, localId, since)
+            if (alreadyThere) {
+                // Remembered at once: what is here must not look added here after the next edit, if this sync fails
+                val upTo = ShareVersions.upTo(versions, localId)
+                client.saveBase(noteId, ShareSyncBase(base?.version ?: 0, localContent.title, localContent.rawMarkdown, roomId, upTo))
+            }
+            val common = if (alreadyThere) localContent else base?.let { ShareSnapshotMerger.shared(it.title, it.rawMarkdown) }
             val target: ShareContent
-            val needsPush: Boolean
-            if (base == null) {
+            var needsPush: Boolean
+            if (common == null) {
                 // No common ancestor (another of your devices made the link): keep what either side has
                 target = ShareSnapshotMerger.mergeWithoutBase(localContent, remote, local.updatedAt > res.updatedAt)
                 needsPush = target != remote
             } else {
-                val baseContent = ShareSnapshotMerger.shared(base.title, base.rawMarkdown)
+                val baseContent = common
                 when {
                     localContent == baseContent -> {
                         target = remote
@@ -1693,10 +1767,11 @@ class NoteRepository(
                     }
                 }
             }
+            if (untold.isNotEmpty()) needsPush = true
             if (!local.canEdit && needsPush) {
                 // View-only copy: never push; accept remote
                 if (applyShareContent(local, remote, owned != null)) changedLocally = true
-                client.saveBase(noteId, ShareSyncBase(res.version, remote.title, remote.rawMarkdown, roomId))
+                client.saveBase(noteId, ShareSyncBase(res.version, remote.title, remote.rawMarkdown, roomId, versions = versions))
                 return changedLocally
             }
 
@@ -1706,9 +1781,11 @@ class NoteRepository(
                 changedLocally = true
             }
             if (!needsPush) {
-                client.saveBase(noteId, ShareSyncBase(res.version, target.title, target.rawMarkdown, roomId))
+                client.saveBase(noteId, ShareSyncBase(res.version, target.title, target.rawMarkdown, roomId, versions = versions))
                 return changedLocally
             }
+            val saved = client.savedToCloud(noteId)
+            val pushedVersions = ShareVersions.with(versions, saved + localId + ShareVersions.id(target))
             val pushed = client.pushSnapshot(
                 roomId = roomId,
                 key = key,
@@ -1716,14 +1793,16 @@ class NoteRepository(
                     title = target.title,
                     rawMarkdown = target.rawMarkdown,
                     updatedAt = System.currentTimeMillis(),
-                    updatedBy = myShareName("Someone")
+                    updatedBy = myShareName("Someone"),
+                    versions = pushedVersions
                 ),
                 baseVersion = res.version
             )
             if (liveRoom(client, noteId) != roomId) return@repeat
             when (pushed) {
                 is SharePushResult.Ok -> {
-                    client.saveBase(noteId, ShareSyncBase(pushed.version, target.title, target.rawMarkdown, roomId))
+                    client.saveBase(noteId, ShareSyncBase(pushed.version, target.title, target.rawMarkdown, roomId, versions = pushedVersions))
+                    client.forgetSavedToCloud(noteId, saved)
                     return changedLocally
                 }
                 is SharePushResult.Conflict -> return@repeat // someone saved in between: fetch + merge again
@@ -2021,4 +2100,6 @@ private class ParsedNotes {
 /** Undo window after deleting a list, before its cloud file is deleted and its link revoked. */
 private const val UNDO_DELETE_MS = 15_000L
 private const val MAX_SHARE_SYNC_ATTEMPTS = 4
+/** How long another device gets to tell the link what it saved in the cloud */
+private const val UNKNOWN_COPY_WAIT_MS = 20_000L
 private const val SHARE_SYNC_PARALLELISM = 4

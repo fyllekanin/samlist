@@ -172,6 +172,9 @@ cd web  && npm run build && npm run e2e:site   # the finished site: addresses, s
   destructive fallback: every version needs its migration.
 - `data/sync/DriveSyncEngine.kt` — full reconcile (`syncAll`): collections → deletes → pull/reconcile → push pending. Works for both providers through `data/remote/CloudRemoteRouter.kt` (`DriveRestClient` / `DropboxRestClient` implement `DriveRemoteClient`).
 - Auth: `DriveAuthManager` (Google Play Services), `PkceOAuthManager` (Dropbox), `CloudTokenRouter`.
+- **Live messages** (both platforms) only make changes show up sooner; the sync right after decides. They name the item (`text`, or `was` for an
+  edit), and one that isn't here means do nothing: going by row number changed other items, for everyone. Web `utils/live-op.util.ts` ⇄
+  Android `data/sync/LiveListOps.kt` (cases: `live-ops.parity.cases.json`). Missed messages are never played back; the list is fetched.
 - `data/sync/LivePresenceClient.kt` — live presence/ops WebSocket (mirrors Web `live-sync.service.ts`).
 - UI: Compose screens in `ui/home`, `ui/editor` (`EditorScreen.kt` ~1.4k lines: the screen itself; its pieces in
   `ListEditors.kt`, `ListEditorRows.kt`, `TextEditors.kt`, `EditorBanners.kt`, `EditorBottomSheets.kt`,
@@ -258,6 +261,13 @@ Goal: unify the Google Drive + Dropbox journey — a Drive user and a Dropbox us
   normalized text (+ occurrence index); deletions win; additions from both sides kept; scalars: local wins if it changed vs base. An item edited
   on one side is paired with its original (one removed + one added between the same neighbours); edited on both sides →
   one item, local text wins, and a checkbox change on the other side carries over to the edited item.
+- **The link decides, the cloud's copy doesn't**: a linked list also reaches the owner's devices through their cloud, where the file
+  can be older than the link or saved by a device that hasn't told the link yet. Taking it over brought removed items back for
+  everyone. So each snapshot carries `versions` (numbered ids of the contents that led up to it; Web `utils/share-versions.util.ts` ⇄
+  Android `data/sync/ShareVersions.kt`, cases `share-versions.parity.cases.json`; missing from versions up to 1.10.0). For an own
+  linked list `withCloudCopy` (both platforms) ignores a cloud copy the link knows, waits up to 20 s for one it doesn't, and then only
+  *adds* from it. No "choose a version" question for these lists. A file put back to an old version by hand is therefore overwritten.
+  What a device has saved in the cloud is told to the link with its next push (`savedToCloud`).
 - **Personal flags**: `pinned` / `archived` (in the `.md` header) never travel through a share link — stripped from
   everything compared, merged or pushed, and each device's own values re-applied to incoming content
   (`withoutPersonalFlags` / `withPersonalFlagsFrom` on both platforms; cases in `web/scripts/share-personal-flags.parity.cases.json`).

@@ -58,6 +58,8 @@ data class LiveOp(
     val from: Int? = null,
     val to: Int? = null,
     val text: String? = null,
+    /** The text before an edit: how the other device finds the item */
+    val was: String? = null,
     val checked: Boolean? = null,
     val title: String? = null,
     val items: List<LiveOpItem>? = null,

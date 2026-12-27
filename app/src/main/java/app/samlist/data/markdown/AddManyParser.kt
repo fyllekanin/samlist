@@ -32,7 +32,7 @@ object AddManyParser {
         val lines = raw
             .replace(ODD_SPACES, " ")
             .replace(INVISIBLE, "")
-            .split("\r\n", "\r", "\n")
+            .split(MarkdownNoteParser.LINE_BREAKS)
             .map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("```") && !RULE.matches(it) }
 

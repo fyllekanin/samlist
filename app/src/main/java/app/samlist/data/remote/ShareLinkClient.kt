@@ -17,6 +17,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.security.SecureRandom
+import app.samlist.data.sync.ShareSnapshotMerger
+import app.samlist.data.sync.ShareVersions
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -27,7 +29,9 @@ data class ShareSnapshotPayload(
     val title: String,
     val rawMarkdown: String,
     val updatedAt: Long,
-    val updatedBy: String
+    val updatedBy: String,
+    /** Versions that led up to this one (`ShareVersions`); empty from versions up to 1.10.0 */
+    val versions: List<String> = emptyList()
 )
 
 @Serializable
@@ -90,7 +94,9 @@ data class ShareSyncBase(
     val title: String,
     val rawMarkdown: String,
     /** The link it was synced through; a new link starts without one (null: saved by an older version) */
-    val roomId: String? = null
+    val roomId: String? = null,
+    /** The versions up to this one ([ShareVersions]) */
+    val versions: List<String> = emptyList()
 )
 
 @Serializable
@@ -140,6 +146,24 @@ class ShareLinkClient(
     fun saveBase(noteId: String, base: ShareSyncBase) {
         bases = bases + (noteId to base)
         prefs.edit().putString(KEY_BASES, json.encodeToString(bases)).apply()
+    }
+
+    /** What each link last said, also while a sync is still working on it */
+    val linkVersions = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
+    /** Versions this device put in the person's cloud that the link hasn't heard of yet (list id -> version ids) */
+    private val savedToCloud = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
+    fun noteSavedToCloud(noteId: String, title: String, rawMarkdown: String) {
+        if (getOwnedLink(noteId) == null) return
+        val id = ShareVersions.id(ShareSnapshotMerger.shared(title, rawMarkdown))
+        savedToCloud.merge(noteId, listOf(id)) { old, new -> (old + new).takeLast(20) }
+    }
+
+    fun savedToCloud(noteId: String): List<String> = savedToCloud[noteId].orEmpty()
+
+    fun forgetSavedToCloud(noteId: String, told: List<String>) {
+        savedToCloud.computeIfPresent(noteId) { _, ids -> ids.filter { it !in told }.ifEmpty { null } }
     }
 
     @Synchronized

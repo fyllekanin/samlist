@@ -144,7 +144,9 @@ class SamlistApplication : Application() {
             },
             onRemoteNoteUpdated = ::notifyIfWatched,
             canUndoDelete = { ::noteRepository.isInitialized && noteRepository.isDeletePending(it) },
-            isSharedByLink = { shareLinkClient.getOwnedLink(it) != null }
+            isSharedByLink = { shareLinkClient.getOwnedLink(it) != null },
+            onSavingToCloud = { shareLinkClient.noteSavedToCloud(it.id, it.title, it.rawMarkdown) },
+            withCloudCopy = { id, title, raw -> if (::noteRepository.isInitialized) noteRepository.withCloudCopy(id, title, raw) else null }
         )
         themePreferences = ThemePreferences(this)
         connectivityMonitor = ConnectivityMonitor(this) {

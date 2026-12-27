@@ -1,4 +1,5 @@
 import { NOTE_CATEGORIES, NOTE_COLORS, Note, NoteCategory, NoteColor, NoteType } from '../../models/samlist.models';
+import { applyLiveItemOp, liveOpTarget } from '../../utils/live-op.util';
 import { makeId, serializeMarkdown } from '../../utils/markdown.util';
 import { DriveAuthExpiredError } from '../drive-api.service';
 import { IncomingLiveOp, LiveOp } from '../live-sync.service';
@@ -22,7 +23,33 @@ export class LiveCollabFeature {
 
   liveWhisperTimer: ReturnType<typeof setTimeout> | null = null;
 
+  /** An edit being typed: sent when it pauses, or before anything else so messages arrive in the order things happened */
+  private waitingEdit: { noteId: string; itemId: string; op: LiveOp; timer: ReturnType<typeof setTimeout> } | null = null;
+
+  sendEditSoon(noteId: string, itemId: string, index: number, before: string, text: string): void {
+    const waiting = this.waitingEdit;
+    let was = before;
+    if (waiting) {
+      clearTimeout(waiting.timer);
+      // What the others have: the text last sent, not the one a letter ago
+      if (waiting.noteId === noteId && waiting.itemId === itemId) was = waiting.op.was ?? before;
+      else this.sendWaitingEdit();
+    }
+    this.waitingEdit = { noteId, itemId, op: { op: 'edit', index, was, text }, timer: setTimeout(() => this.sendWaitingEdit(), 160) };
+  }
+
+  private sendWaitingEdit(): void {
+    const waiting = this.waitingEdit;
+    if (!waiting) return;
+    clearTimeout(waiting.timer);
+    this.waitingEdit = null;
+    if (this.store.editingNote()?.id === waiting.noteId) this.sendLiveOp(waiting.op);
+  }
+
   sendLiveOp(op: LiveOp): void {
+    this.sendWaitingEdit();
+    // Without a connection it goes out with the sync later; a socket that seems alive would tell only some
+    if (!this.store.isOnline()) return;
     const note = this.store.editingNote();
     if (!note || note.canEdit === false || !note.driveFileId) return;
     const isShared = note.shareDirection !== 'personal' || note.sharedWith.length > 0;
@@ -67,7 +94,7 @@ export class LiveCollabFeature {
       if (conflict.isPlainText) {
         this.sendLiveOp({ op: 'text', text: note.parsed.plainText });
       } else if (conflict.itemIndex !== null && note.parsed.items[conflict.itemIndex]) {
-        this.sendLiveOp({ op: 'edit', index: conflict.itemIndex, text: note.parsed.items[conflict.itemIndex].text });
+        this.sendLiveOp({ op: 'edit', index: conflict.itemIndex, was: conflict.remoteText, text: note.parsed.items[conflict.itemIndex].text });
       }
       void this.store.saveNote(note);
       return;
@@ -93,7 +120,7 @@ export class LiveCollabFeature {
           this.sendLiveOp({ op: 'add', text: cleanRemote, checked: false });
         }
         if (conflict.itemIndex !== null && nextItems[conflict.itemIndex]) {
-          this.sendLiveOp({ op: 'edit', index: conflict.itemIndex, text: nextItems[conflict.itemIndex].text });
+          this.sendLiveOp({ op: 'edit', index: conflict.itemIndex, was: conflict.remoteText, text: nextItems[conflict.itemIndex].text });
         }
       }
     }
@@ -117,11 +144,24 @@ export class LiveCollabFeature {
     void this.store.saveNote(updated);
   }
 
+  private catchUpTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private catchUpSoon(noteId: string): void {
+    if (this.catchUpTimer) clearTimeout(this.catchUpTimer);
+    this.catchUpTimer = setTimeout(() => void this.pullOpenNoteSilently(noteId, null), 200);
+  }
+
   applyIncomingLiveOp(openNoteId: string, incoming: IncomingLiveOp): void {
     const current = this.store.notes().find((n) => n.id === openNoteId);
-    if (!current) return;
+    if (!current || !this.store.isOnline()) return;
+    if (incoming.replay) {
+      // Missed while disconnected: the list may have moved on since, so fetch it instead of playing old messages on top
+      this.catchUpSoon(openNoteId);
+      return;
+    }
 
     const op = incoming.op;
+    const itemsAfter = applyLiveItemOp(current.parsed.items, op);
     const editedRecently = Date.now() - this.store.lastLocalSaveAt < 3500;
     let nextTitle = current.title;
     let nextType: NoteType = current.type;
@@ -133,20 +173,9 @@ export class LiveCollabFeature {
     let whisper: LiveWhisper | null = null;
     const t = this.store.i18n.t();
 
-    const resolveIdx = (preferred?: number | null, expectedText?: string): number => {
-      if (typeof preferred === 'number' && Number.isInteger(preferred) && preferred >= 0 && preferred < nextItems.length) {
-        if (!expectedText || nextItems[preferred].text === expectedText) return preferred;
-      }
-      if (expectedText) {
-        const found = nextItems.findIndex((i) => i.text === expectedText);
-        if (found >= 0) return found;
-      }
-      return typeof preferred === 'number' && Number.isInteger(preferred) ? preferred : -1;
-    };
-
     switch (op.op) {
       case 'nudge':
-        if (op.kind === 'at_store' && !incoming.replay) {
+        if (op.kind === 'at_store') {
           this.showLiveWhisper({ text: t.liveAtStore(incoming.by), isNudge: true });
         }
         return;
@@ -169,18 +198,8 @@ export class LiveCollabFeature {
         if (changed) whisper = { text: t.liveUpdatedList(incoming.by), isNudge: false };
         break;
       case 'replace_items':
-        if (Array.isArray(op.items)) {
-          // Reuse existing item IDs where text matches to avoid ejecting active focus unnecessarily
-          const pool = [...nextItems];
-          nextItems = op.items.map((it) => {
-            const matchIdx = pool.findIndex((existing) => existing.text === it.text);
-            const reusedId = matchIdx >= 0 ? pool.splice(matchIdx, 1)[0].id : makeId();
-            return {
-              id: reusedId,
-              text: it.text,
-              isChecked: Boolean(it.checked),
-            };
-          });
+        if (itemsAfter) {
+          nextItems = itemsAfter;
           changed = true;
           whisper = { text: t.liveUpdatedList(incoming.by), isNudge: false };
         }
@@ -207,41 +226,41 @@ export class LiveCollabFeature {
           changed = true;
         }
         break;
-      case 'toggle': {
-        const idx = resolveIdx(op.index, op.text);
-        if (idx >= 0 && idx < nextItems.length && typeof op.checked === 'boolean') {
-          if (nextItems[idx].isChecked !== op.checked) {
-            const label = nextItems[idx].text;
-            nextItems[idx] = { ...nextItems[idx], isChecked: op.checked };
-            changed = true;
-            whisper = {
-              text: op.checked ? t.liveChecked(incoming.by, label) : t.liveUnchecked(incoming.by, label),
-              isNudge: false,
-            };
-          }
+      case 'toggle':
+        if (itemsAfter) {
+          const label = op.text ?? '';
+          nextItems = itemsAfter;
+          changed = true;
+          whisper = {
+            text: op.checked ? t.liveChecked(incoming.by, label) : t.liveUnchecked(incoming.by, label),
+            isNudge: false,
+          };
         }
         break;
-      }
       case 'edit': {
-        const idx = op.index ?? -1;
-        if (idx >= 0 && idx < nextItems.length && typeof op.text === 'string' && nextItems[idx].text !== op.text) {
-          if (this.localFocusIndex === idx && editedRecently) {
-            this.store.liveRowConflict.set({
-              by: incoming.by,
-              itemIndex: idx,
-              myText: nextItems[idx].text,
-              remoteText: op.text,
-              isPlainText: false,
-            });
-            return;
-          }
-          nextItems[idx] = { ...nextItems[idx], text: op.text };
+        // Both typing in the same row: ask, whatever it said before
+        const row = liveOpTarget(nextItems, op.index, op.was);
+        const mine = this.localFocusIndex;
+        if (
+          editedRecently && mine !== null && nextItems[mine] && typeof op.text === 'string' &&
+          nextItems[mine].text !== op.text && (row === mine || (row < 0 && op.index === mine))
+        ) {
+          this.store.liveRowConflict.set({
+            by: incoming.by,
+            itemIndex: mine,
+            myText: nextItems[mine].text,
+            remoteText: op.text,
+            isPlainText: false,
+          });
+          return;
+        }
+        if (itemsAfter) {
+          nextItems = itemsAfter;
           changed = true;
         }
         break;
       }
       case 'draft': {
-        if (incoming.replay) return;
         const text = op.text?.trim() ?? '';
         const draftKey = incoming.clientId || incoming.by;
         this.store.peerDrafts.update((curr) => {
@@ -256,42 +275,34 @@ export class LiveCollabFeature {
         return;
       }
       case 'add': {
-        const cleaned = op.text?.trim();
-        if (cleaned) {
-          nextItems = [...nextItems, { id: makeId(), text: cleaned, isChecked: Boolean(op.checked) }];
+        const draftKey = incoming.clientId || incoming.by;
+        this.store.peerDrafts.update((curr) => {
+          if (!(draftKey in curr) && !(incoming.by in curr)) return curr;
+          const next = { ...curr };
+          delete next[draftKey];
+          delete next[incoming.by];
+          return next;
+        });
+        if (itemsAfter) {
+          nextItems = itemsAfter;
           changed = true;
-          whisper = { text: t.liveAdded(incoming.by, cleaned), isNudge: false };
-          const draftKey = incoming.clientId || incoming.by;
-          this.store.peerDrafts.update((curr) => {
-            if (!(draftKey in curr) && !(incoming.by in curr)) return curr;
-            const next = { ...curr };
-            delete next[draftKey];
-            delete next[incoming.by];
-            return next;
-          });
+          whisper = { text: t.liveAdded(incoming.by, op.text?.trim() ?? ''), isNudge: false };
         }
         break;
       }
-      case 'delete': {
-        const idx = resolveIdx(op.index, op.text);
-        if (idx >= 0 && idx < nextItems.length) {
-          const removedText = nextItems[idx].text;
-          nextItems = nextItems.filter((_, i) => i !== idx);
+      case 'delete':
+        if (itemsAfter) {
+          nextItems = itemsAfter;
           changed = true;
-          whisper = { text: t.liveDeleted(incoming.by, removedText), isNudge: false };
+          whisper = { text: t.liveDeleted(incoming.by, op.text ?? ''), isNudge: false };
         }
         break;
-      }
-      case 'reorder': {
-        const from = op.from ?? -1;
-        const to = op.to ?? -1;
-        if (from >= 0 && from < nextItems.length && to >= 0 && to < nextItems.length && from !== to) {
-          const [moved] = nextItems.splice(from, 1);
-          nextItems.splice(to, 0, moved);
+      case 'reorder':
+        if (itemsAfter) {
+          nextItems = itemsAfter;
           changed = true;
         }
         break;
-      }
       case 'clear_checked': {
         const remaining = nextItems.filter((i) => !i.isChecked);
         if (remaining.length !== nextItems.length) {
@@ -342,12 +353,10 @@ export class LiveCollabFeature {
 
     this.store.notes.update((prev) => prev.map((n) => (n.id === openNoteId ? updatedNote : n)));
     this.store.remoteUpdateVersion.update((v) => v + 1);
-    if (!incoming.replay) {
-      if (whisper) {
-        this.showLiveWhisper(whisper);
-      } else {
-        this.flashLiveBadge(openNoteId, incoming.by);
-      }
+    if (whisper) {
+      this.showLiveWhisper(whisper);
+    } else {
+      this.flashLiveBadge(openNoteId, incoming.by);
     }
   }
 
@@ -431,7 +440,11 @@ export class LiveCollabFeature {
 
       const changed = latest.rawMarkdown !== currentNote.rawMarkdown || latest.title !== currentNote.title;
       if (changed) {
-        this.store.notes.update((prev) => prev.map((n) => (n.id === openNoteId ? latest : n)));
+        const [next] = await this.store.links.withCloudCopies([latest]);
+        const now = this.store.notes().find((n) => n.id === openNoteId);
+        if (now?.rawMarkdown !== currentNote.rawMarkdown || now.title !== currentNote.title) return; // edited meanwhile
+        if (next.rawMarkdown === now.rawMarkdown && next.title === now.title && next.driveMd5Checksum === now.driveMd5Checksum) return;
+        this.store.notes.update((prev) => prev.map((n) => (n.id === openNoteId ? next : n)));
         this.store.remoteUpdateVersion.update((v) => v + 1);
         this.flashLiveBadge(openNoteId, updatedBy);
       } else if (latest.driveMd5Checksum && latest.driveMd5Checksum !== currentNote.driveMd5Checksum) {

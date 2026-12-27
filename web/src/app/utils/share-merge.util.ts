@@ -225,7 +225,9 @@ export function mergeEntries(base: Entry[], local: Entry[], remote: Entry[]): En
         }
       }
     }
-    return { text: (l ?? r)!.text, checked };
+    // Matched whatever the capitals: a change of only those on the other side counts too
+    const text = b && l && r && l.text === b.text ? r.text : (l ?? r)!.text;
+    return { text, checked };
   });
 }
 

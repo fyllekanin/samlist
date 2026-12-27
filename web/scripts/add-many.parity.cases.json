@@ -15,5 +15,6 @@
   { "name": "few bullets among plain lines: all ticked", "and": "and", "raw": "milk\neggs\nbread\n- tea\n- jam", "rows": ["+milk", "+eggs", "+bread", "+tea", "+jam"] },
   { "name": "links and emphasis", "and": "and", "raw": "- [Tortillas](https://example.test/a?b=1)\n- *fresh* lime\n- __salsa__\n- 3 * 4 plates", "rows": ["+Tortillas", "+fresh lime", "+salsa", "+3 * 4 plates"] },
   { "name": "odd spaces from web pages", "and": "and", "raw": "\u200b-\u00a0milk\n\u2013\u00a0eggs\n\ufeff", "rows": ["+milk", "+eggs"] },
+  { "name": "invisible line breaks", "and": "and", "raw": "milk\u2028eggs\u2029tea", "rows": ["+milk", "+eggs", "+tea"] },
   { "name": "nothing", "and": "and", "raw": " \n---\n- \n", "rows": [] }
 ]

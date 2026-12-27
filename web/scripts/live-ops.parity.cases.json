@@ -1,0 +1,18 @@
+[
+  {"name": "removes the item it names", "items": ["a", "b", "c"], "op": {"op": "delete", "index": 1, "text": "b"}, "expected": ["a", "c"]},
+  {"name": "finds it on another row", "items": ["x", "a", "b"], "op": {"op": "delete", "index": 1, "text": "b"}, "expected": ["x", "a"]},
+  {"name": "never removes another item when it isn't here", "items": ["a", "b", "c"], "op": {"op": "delete", "index": 1, "text": "new"}, "expected": null},
+  {"name": "the row decides between two that look the same", "items": ["a", "b", "+a"], "op": {"op": "delete", "index": 2, "text": "a"}, "expected": ["a", "b"]},
+  {"name": "a message that doesn't say which item does nothing", "items": ["a", "b"], "op": {"op": "delete", "index": 1}, "expected": null},
+  {"name": "ticks the right one", "items": ["x", "a"], "op": {"op": "toggle", "index": 0, "text": "a", "checked": true}, "expected": ["x", "+a"]},
+  {"name": "never ticks another item", "items": ["x", "y"], "op": {"op": "toggle", "index": 0, "text": "a", "checked": true}, "expected": null},
+  {"name": "already ticked", "items": ["+a"], "op": {"op": "toggle", "index": 0, "text": "a", "checked": true}, "expected": null},
+  {"name": "edits by the old text", "items": ["x", "milk"], "op": {"op": "edit", "index": 0, "was": "milk ", "text": "oat milk"}, "expected": ["x", "oat milk"]},
+  {"name": "an edit without the old text (up to 1.10.0) waits for the sync", "items": ["x", "milk"], "op": {"op": "edit", "index": 0, "text": "oat milk"}, "expected": null},
+  {"name": "adds last", "items": ["a"], "op": {"op": "add", "text": " b ", "checked": false}, "expected": ["a", "b"]},
+  {"name": "adding what is here already", "items": ["a", "b"], "op": {"op": "add", "text": "b", "checked": false}, "expected": null},
+  {"name": "moves", "items": ["a", "b", "c"], "op": {"op": "reorder", "from": 0, "to": 2, "text": "a"}, "expected": ["b", "c", "a"]},
+  {"name": "moves nothing when it isn't here", "items": ["a", "b", "c"], "op": {"op": "reorder", "from": 0, "to": 2, "text": "q"}, "expected": null},
+  {"name": "moves nothing past the end", "items": ["a", "b"], "op": {"op": "reorder", "from": 0, "to": 5, "text": "a"}, "expected": null},
+  {"name": "a whole list keeps what the other one doesn't have yet", "items": ["a", "mine", "b"], "op": {"op": "replace_items", "items": [{"text": "b", "checked": true}, {"text": "a", "checked": false}]}, "expected": ["+b", "a", "mine"]}
+]

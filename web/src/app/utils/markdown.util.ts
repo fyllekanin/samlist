@@ -11,8 +11,10 @@ import {
 
 const HEADER_REGEX = /^\s*<!--\s*samlist:(.+?)\s*-->\s*$/;
 const ATTR_REGEX = /([a-zA-Z_-]+)=([a-zA-Z0-9_-]+)/g;
-const CHECKLIST_REGEX = /^\s*(?:[-*+•]\s*)?\[([ xX✓✔]?)]\s*(.*)$/;
-const BULLET_REGEX = /^\s*[-*+•]\s+(.*)$/;
+const CHECKLIST_REGEX = /^\s*(?:[-*+•]\s*)?\[([ xX✓✔]?)]\s*(.*)$/s;
+const BULLET_REGEX = /^\s*[-*+•]\s+(.*)$/s;
+/** Also the invisible ones some apps put in copied text: an item is always one line */
+const LINE_BREAKS = /\r\n|[\n\r\u0085\u2028\u2029]/g;
 
 export function makeId(): string {
   return typeof crypto !== 'undefined' && crypto.randomUUID
@@ -51,12 +53,12 @@ export function serializeMarkdown(
   } else if (type === 'bullet') {
     body = (opts.items ?? [])
       .filter((i) => i.text.trim().length > 0)
-      .map((i) => `- ${i.text.replace(/\r?\n/g, ' ').trim()}`)
+      .map((i) => `- ${i.text.replace(LINE_BREAKS, ' ').trim()}`)
       .join('\n');
   } else {
     body = (opts.items ?? [])
       .filter((i) => i.text.trim().length > 0)
-      .map((i) => `- [${i.isChecked ? 'x' : ' '}] ${i.text.replace(/\r?\n/g, ' ').trim()}`)
+      .map((i) => `- [${i.isChecked ? 'x' : ' '}] ${i.text.replace(LINE_BREAKS, ' ').trim()}`)
       .join('\n');
   }
 
@@ -189,8 +191,7 @@ const LEADING_DECORATION_REGEX = /^\s*(?:[-*+•▪◦–—]\s*(?:\[[ xX✓✔]
 
 export function splitPastedLines(raw: string): string[] {
   return raw
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n')
+    .replace(LINE_BREAKS, '\n')
     .split('\n')
     .map((line) => line.replace(LEADING_DECORATION_REGEX, '').trim())
     .filter((line) => line.length > 0);

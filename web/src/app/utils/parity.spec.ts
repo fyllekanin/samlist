@@ -8,6 +8,8 @@
 //  - move-plan.parity.cases.json            <-> Android MovePlanTest.kt
 //  - cloud-file-names.parity.cases.json     <-> Android CloudFileNamesTest.kt
 //  - add-many.parity.cases.json              <-> Android AddManyParserTest.kt
+//  - live-ops.parity.cases.json              <-> Android LiveListOpsTest.kt
+//  - share-versions.parity.cases.json        <-> Android ShareVersionsTest.kt
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -24,9 +26,11 @@ import {
 import { fileNameToTitle, titleToFileName } from './cloud-file-name.util';
 import { buildGroceryAisleIndex, classifyWithIndex } from './grocery-aisles.util';
 import { normalizeGroceryName } from './grocery.util';
+import { applyLiveItemOp } from './live-op.util';
 import { canMoveList, planMove, stopsLink } from './move-plan.util';
 import { dropDuplicateOwned, mergeRecordSets, parseRecordSet, serializeRecordSet } from './share-link-records.util';
 import { mergeShareSnapshots, mergeWithoutBase, withPersonalFlagsFrom, withoutPersonalFlags } from './share-merge.util';
+import { hasVersion, shareVersionId, versionsUpTo, withVersions } from './share-versions.util';
 
 const web = resolve(__dirname, '../../..');
 const cases = (name: string): any[] => JSON.parse(readFileSync(resolve(web, 'scripts', name), 'utf8'));
@@ -38,9 +42,28 @@ describe('share merge (shared with Android)', () => {
   });
 });
 
+describe('versions behind a link (shared with Android)', () => {
+  const all = JSON.parse(readFileSync(resolve(web, 'scripts/share-versions.parity.cases.json'), 'utf8'));
+  it('ids, order and what is old news', async () => {
+    for (const c of all.ids) expect(await shareVersionId(c)).toBe(c.id);
+    for (const c of all.add) expect(withVersions(c.versions, c.added)).toEqual(c.expected);
+    for (const c of all.has) expect(hasVersion(c.versions, c.id, c.since)).toBe(c.expected);
+    for (const c of all.upTo) expect(versionsUpTo(c.versions, c.id)).toEqual(c.expected);
+    expect(withVersions(Array.from({ length: 60 }, (_, i) => `${i}`), ['new'])).toHaveLength(60);
+  });
+});
+
 describe('add many (shared with Android)', () => {
   it.each(cases('add-many.parity.cases.json').map((c) => [c.name, c]))('%s', (_name, c) => {
     expect(parseAddMany(c.raw, c.and).map((r) => (r.on ? '+' : '-') + r.text)).toEqual(c.rows);
+  });
+});
+
+describe('live messages (shared with Android)', () => {
+  it.each(cases('live-ops.parity.cases.json').map((c) => [c.name, c]))('%s', (_name, c) => {
+    const items = c.items.map((t: string, i: number) => ({ id: `${i}`, text: t.replace(/^\+/, ''), isChecked: t.startsWith('+') }));
+    const after = applyLiveItemOp(items, c.op);
+    expect(after && after.map((i) => (i.isChecked ? '+' : '') + i.text)).toEqual(c.expected);
   });
 });
 
