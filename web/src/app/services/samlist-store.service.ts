@@ -1387,6 +1387,8 @@ export class SamlistStoreService {
   async flushPendingNoteSave(noteId?: string): Promise<void> {
     if (noteId) {
       const t = this.pendingDriveSaveTimers.get(noteId);
+      // Only looked at: saving it anyway could put back what someone else removes at that moment
+      if (!t && !this.dirtyNoteIds.has(noteId) && !this.links.hasWaitingPush(noteId)) return;
       if (t) {
         clearTimeout(t);
         this.pendingDriveSaveTimers.delete(noteId);

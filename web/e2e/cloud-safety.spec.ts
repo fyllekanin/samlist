@@ -57,7 +57,7 @@ for (const [name, newCloud] of CLOUDS) {
       for (const title of ['One', 'Två 🛒', 'Three']) await createChecklist(o.page, title, [`in ${title}`]);
       await expect.poll(() => cloud.fileContaining('in Three')).toBeTruthy();
 
-      // Still open, it would merge its own version back into an edit made this soon after
+      // Still open, it could merge its own version back into an edit made this soon after
       await o.context.close();
       const other = await openAsCloudUser(browser, cloud);
       await openList(other.page, 'One');
@@ -73,6 +73,27 @@ for (const [name, newCloud] of CLOUDS) {
       await openList(other.page, 'Three');
       await expectItems(other.page, ['in Three']);
       expect(downloads).toHaveLength(1);
+    });
+
+    test('looking at lists writes nothing to the cloud', async ({ browser }) => {
+      const cloud = newCloud();
+      const o = await openAsCloudUser(browser, cloud);
+      for (const title of ['One', 'Two', 'Three']) await createChecklist(o.page, title, [`in ${title}`]);
+      await expect.poll(() => cloud.fileContaining('in Three')).toBeTruthy();
+      await o.context.close();
+
+      const other = await openAsCloudUser(browser, cloud);
+      const writes: string[] = [];
+      other.page.on('request', (r) => {
+        if (['POST', 'PATCH'].includes(r.method()) && /upload/.test(r.url())) writes.push(r.url());
+      });
+      for (const title of ['One', 'Two', 'Three', 'One']) {
+        await openList(other.page, title);
+        await expectItems(other.page, [`in ${title}`]);
+      }
+      // Longer than the wait before an edit is saved
+      await other.page.waitForTimeout(1500);
+      expect(writes).toEqual([]);
     });
 
     test('a new list never replaces an existing file with the same name', async ({ browser }) => {

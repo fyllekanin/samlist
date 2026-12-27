@@ -16,6 +16,11 @@ export class ShareLinksFeature {
 
   private readonly shareOnlyTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+  /** An edit that still has to be sent through the list's link */
+  hasWaitingPush(noteId: string): boolean {
+    return this.shareOnlyTimers.has(noteId);
+  }
+
   readonly pendingSharePushIds = new Set<string>();
 
   scheduleShareOnlyPush(noteId: string, immediate: boolean): void {
