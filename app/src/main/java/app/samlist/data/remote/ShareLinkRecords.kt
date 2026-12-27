@@ -103,8 +103,11 @@ object ShareLinkRecords {
         }.getOrDefault(RecordSet())
     }
 
+    fun RecordSet.withTokens(): RecordSet = copy(owned = owned.filter { it.ownerToken.isNotEmpty() })
+
     fun serialize(set: RecordSet): String {
-        val n = set.normalized()
+        // A link taken over from a shared collection's index (no owner token) is only for this device
+        val n = set.withTokens().normalized()
         val obj = buildJsonObject {
             put("v", JsonPrimitive(1))
             put("owned", JsonArray(n.owned.map { o ->
@@ -135,11 +138,12 @@ object ShareLinkRecords {
     /**
      * Two of a person's devices can make a link for the same list at the same moment. Only the newest stays (as every
      * version of the app has always picked); the others are marked as gone, and returned so their rooms can be stopped.
+     * A link taken over from a collection's index (no owner token) always gives way: only this device knows about it.
      */
     fun dropDuplicateOwned(set: RecordSet, now: Long = System.currentTimeMillis()): Pair<RecordSet, List<Owned>> {
         val winners = set.owned.filter { !it.driveFileId.isNullOrEmpty() }
             .groupBy { it.driveFileId }
-            .mapValues { (_, recs) -> recs.maxWith(compareBy<Owned> { it.changedAt }.thenBy { it.roomId }) }
+            .mapValues { (_, recs) -> recs.maxWith(compareBy<Owned> { it.ownerToken.isNotEmpty() }.thenBy { it.changedAt }.thenBy { it.roomId }) }
         val dropped = set.owned.filter { !it.driveFileId.isNullOrEmpty() && winners[it.driveFileId] != it }
         if (dropped.isEmpty()) return set to dropped
         return set.copy(
@@ -168,6 +172,7 @@ object ShareLinkRecords {
             }
             val newer = if (rec.changedAt > prev.changedAt) rec else prev
             owned[rec.roomId] = newer.copy(
+                ownerToken = newer.ownerToken.ifEmpty { rec.ownerToken.ifEmpty { prev.ownerToken } },
                 driveFileId = newer.driveFileId ?: rec.driveFileId ?: prev.driveFileId,
                 direct = rec.direct || prev.direct
             )

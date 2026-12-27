@@ -313,8 +313,7 @@ object CollectionLinks {
 
     /**
      * Whether another of your devices made this list's link moments ago (the index has its cloud file) but hasn't told
-     * your devices yet: wait for it, as a second link would give everyone the list twice. Not forever: that device may
-     * be gone.
+     * your devices yet: wait for it, as a second link would give everyone the list twice. After that, see [linkOfFile].
      */
     fun linkOnItsWay(manifest: Manifest, fileId: String?, now: Long): Boolean {
         if (fileId.isNullOrBlank()) return false
@@ -322,6 +321,21 @@ object CollectionLinks {
             it.fileId == fileId && it.roomId !in manifest.removed && kotlin.math.abs(now - it.addedAt) < LINK_ON_ITS_WAY_MS
         }
     }
+
+    /**
+     * The link a list of yours already has in this collection, by its cloud file (the newest, if there are several).
+     * Another device made it but never got to tell your other devices, say because the app was closed: go on with that
+     * one, never make a second.
+     */
+    fun linkOfFile(manifest: Manifest, fileId: String?): Entry? {
+        if (fileId.isNullOrBlank()) return null
+        return manifest.lists.filter { it.fileId == fileId && it.roomId !in manifest.removed }.maxWithOrNull(NEWEST_ENTRY)
+    }
+
+    /** Which of two links of the same list stays: the same answer on every device */
+    fun isNewerEntry(a: Entry, b: Entry): Boolean = NEWEST_ENTRY.compare(a, b) > 0
+
+    private val NEWEST_ENTRY = compareBy<Entry> { it.addedAt }.thenBy { it.roomId }
 
     fun parseUrl(raw: String): ParsedLink? =
         URL_PATTERN.find(raw.trim())?.let { ParsedLink(it.groupValues[1], it.groupValues[2]) }

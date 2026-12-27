@@ -1,4 +1,4 @@
-import { dropboxContentHash } from '../utils/content-hash.util';
+import { StartedUpload, dropboxContentHash } from '../utils/content-hash.util';
 import { Injectable } from '@angular/core';
 import { DriveUser, Note, NoteCollection, NoteColor, ShareDirection } from '../models/samlist.models';
 import { fileNameToTitle, titleToFileName } from '../utils/cloud-file-name.util';
@@ -168,9 +168,14 @@ export class DropboxApiService {
     return { collections, notes, unreadableFileIds };
   }
 
-  /** Dropbox listings are always up to date: a file that isn't in one is gone */
-  async isStillThere(_token: string, _fileId: string): Promise<boolean> {
-    return false;
+  /** For a file or folder this device doesn't have in its lists: is it really gone? */
+  async isStillThere(token: string, fileId: string): Promise<boolean> {
+    try {
+      return (await this.getMetadata(token, fileId)) !== null;
+    } catch (err) {
+      if (err instanceof DriveAuthExpiredError) throw err;
+      return true; // can't tell: don't take it for deleted
+    }
   }
 
   async fetchSingleNote(
@@ -260,6 +265,30 @@ export class DropboxApiService {
   private async folderPath(token: string, folderId: string | null | undefined): Promise<string> {
     if (!folderId) return ROOT_PATH;
     return (await this.getMetadata(token, folderId))?.path_display ?? ROOT_PATH;
+  }
+
+  /**
+   * What an upload whose answer never came left in the cloud, if anything. Dropbox files carry no id of ours: it has the
+   * name (maybe numbered) and content that were sent, and no list here has it (`known`).
+   */
+  async findStarted(
+    token: string,
+    _id: string,
+    started: StartedUpload,
+    known: ReadonlySet<string>
+  ): Promise<{ id: string; md5Checksum: string | null } | null> {
+    await this.ensureRootFolder(token);
+    const isFolder = started.hash === null;
+    const sent = titleToFileName(started.title || (isFolder ? 'Collection' : 'Untitled Note')).toLowerCase();
+    const found = (await this.listFolderRecursive(token, ROOT_PATH)).find((e) => {
+      if (known.has(e.id) || (e['.tag'] === 'folder') !== isFolder) return false;
+      const name = e.name.toLowerCase().replace(/\.md$/, '');
+      if (name !== sent && name.replace(/ \(\d+\)$/, '') !== sent) return false;
+      return isFolder ? e.path_lower === `${ROOT_PATH.toLowerCase()}/${e.name.toLowerCase()}` : e.content_hash === started.hash;
+    });
+    if (!found) return null;
+    if (found.path_display) this.pathById.set(found.id, found.path_display);
+    return { id: found.id, md5Checksum: found.content_hash ?? null };
   }
 
   async saveCollection(token: string, collection: NoteCollection): Promise<string> {

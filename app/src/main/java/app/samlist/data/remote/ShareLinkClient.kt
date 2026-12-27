@@ -3,6 +3,7 @@ package app.samlist.data.remote
 import android.content.Context
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -302,6 +303,7 @@ class ShareLinkClient(
     /** Stops a room you own: everyone who has its link sees it stopped. */
     /** Stops a link. Offline or relay trouble: remembered and stopped at the next sync, so it never quietly lives on. */
     suspend fun deleteRoom(roomId: String, ownerToken: String): Boolean = withContext(Dispatchers.IO) {
+        if (ownerToken.isEmpty()) return@withContext false // only the device that made the link can stop it
         queueRevoke(roomId, ownerToken)
         runCatching {
             val req = Request.Builder()
@@ -317,7 +319,9 @@ class ShareLinkClient(
     }
 
     /** A link to stop once [flushRevokes] runs (e.g. after a shared collection has let go of the list) */
-    fun queueRevoke(roomId: String, ownerToken: String) = savePendingRevokes { it + (roomId to ownerToken) }
+    fun queueRevoke(roomId: String, ownerToken: String) {
+        if (ownerToken.isNotEmpty()) savePendingRevokes { it + (roomId to ownerToken) }
+    }
 
     suspend fun flushRevokes() {
         for ((roomId, ownerToken) in pendingRevokes()) deleteRoom(roomId, ownerToken)
@@ -359,19 +363,21 @@ class ShareLinkClient(
         noteId: String,
         payload: ShareSnapshotPayload,
         driveFileId: String? = null
-    ): Result<Pair<OwnedShareLink, String>> = createRoom(payload).map { room ->
-        val link = OwnedShareLink(
-            noteId = noteId,
-            roomId = room.roomId,
-            key = room.key,
-            ownerToken = room.ownerToken,
-            version = room.version,
-            updatedAt = room.updatedAt,
-            changedAt = System.currentTimeMillis(),
-            driveFileId = driveFileId
-        )
-        saveOwnedLink(link)
-        link to buildShareLinkUrl(room.roomId, room.key)
+    ): Result<Pair<OwnedShareLink, String>> = withContext(NonCancellable) { // to its end: a link nobody here knows of can't be stopped
+        createRoom(payload).map { room ->
+            val link = OwnedShareLink(
+                noteId = noteId,
+                roomId = room.roomId,
+                key = room.key,
+                ownerToken = room.ownerToken,
+                version = room.version,
+                updatedAt = room.updatedAt,
+                changedAt = System.currentTimeMillis(),
+                driveFileId = driveFileId
+            )
+            saveOwnedLink(link)
+            link to buildShareLinkUrl(room.roomId, room.key)
+        }
     }
 
     suspend fun fetchSnapshot(roomId: String, key: String): ShareFetchResult = withContext(Dispatchers.IO) {

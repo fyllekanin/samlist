@@ -33,6 +33,9 @@ interface DriveSyncGateway {
     ): Result<Unit> = Result.success(Unit)
     fun clearCachedAccountState() = Unit
 
+    /** Whether a file or folder this device doesn't have really is deleted in the cloud; false when that can't be told */
+    suspend fun isGoneFromCloud(fileId: String): Boolean = false
+
     /** App-private JSON file in the connected cloud's Samlist folder (e.g. synced share-link records). */
     suspend fun readSidecarFile(name: String): Result<String?> =
         Result.failure(UnsupportedOperationException("No cloud connected"))

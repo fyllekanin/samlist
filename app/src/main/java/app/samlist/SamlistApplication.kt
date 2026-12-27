@@ -16,6 +16,7 @@ import app.samlist.data.remote.DriveSyncGateway
 import app.samlist.data.repository.NoteRepository
 import app.samlist.data.sync.ConnectivityMonitor
 import app.samlist.data.sync.DriveSyncEngine
+import app.samlist.data.sync.StartedUploads
 import app.samlist.data.sync.DriveSyncScheduler
 import app.samlist.data.sync.LivePresenceClient
 import app.samlist.data.update.AppUpdateChecker
@@ -146,7 +147,8 @@ class SamlistApplication : Application() {
             canUndoDelete = { ::noteRepository.isInitialized && noteRepository.isDeletePending(it) },
             isSharedByLink = { shareLinkClient.getOwnedLink(it) != null },
             onSavingToCloud = { shareLinkClient.noteSavedToCloud(it.id, it.title, it.rawMarkdown) },
-            withCloudCopy = { id, title, raw -> if (::noteRepository.isInitialized) noteRepository.withCloudCopy(id, title, raw) else null }
+            withCloudCopy = { id, title, raw -> if (::noteRepository.isInitialized) noteRepository.withCloudCopy(id, title, raw) else null },
+            startedUploads = StartedUploads(getSharedPreferences("samlist_started_uploads", MODE_PRIVATE))
         )
         themePreferences = ThemePreferences(this)
         connectivityMonitor = ConnectivityMonitor(this) {

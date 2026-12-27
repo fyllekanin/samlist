@@ -53,4 +53,14 @@ class DriveRestClientTest {
             assertEquals(title, DriveRestClient.stripMarkdownExtension(DriveRestClient.toMarkdownFilename(title)))
         }
     }
+
+    @Test
+    fun `deleting a list takes along the second file an older version made of it, but not a copy made in Drive`() = runTest {
+        fun file(id: String, created: String) = """{"id":"$id","createdTime":"$created","properties":{"samlist_note_id":"n1"}}"""
+        answers += 200 to file("f1", "2026-12-27T22:20:26.962Z")
+        answers += 200 to """{"files":[${file("f0", "2026-12-27T22:20:25.666Z")},${file("copy", "2026-12-29T10:00:00.000Z")}]}"""
+        answers += 200 to file("f0", "2026-12-27T22:20:25.666Z")
+        client.trashFile("t", "f1")
+        assertEquals(listOf("f1", "f0"), requests.filter { it.startsWith("PATCH") }.map { it.substringAfter("/files/").substringBefore("?") })
+    }
 }

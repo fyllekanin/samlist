@@ -1,6 +1,9 @@
 <div class="nx-shell" [class.nx-shell-landing]="!store.showWorkspace()">
   <!-- Top Bar -->
+  <!-- On a phone an open list has the whole screen; its own bar has the way back -->
+  @if (!phoneListOpen()) {
   <sl-workspace-topbar [desktopView]="desktopView()" (viewChange)="chooseDesktopView($event)" (brandClick)="onBrandClick()" (openCloud)="cloudModalOpen.set(true)" />
+  }
   <!-- Global Sync / Demo / Import Banners -->
   <sl-global-banners (openCloud)="cloudModalOpen.set(true)" />
 
@@ -27,7 +30,7 @@
       </div>
 
       <!-- Instant Quick-Add to Pinned/Grocery List -->
-      @if (quickTargetNote(); as qNote) {
+      @if (!(isMobileViewport() && selectedCollection()) && quickTargetNote(); as qNote) {
         <form class="nx-quick-capture" (ngSubmit)="submitQuickCapture(qNote); quickField.value = ''">
           <span class="nx-qc-dot" [style.background]="colorAccent(qNote.color)"></span>
           <input
@@ -48,8 +51,8 @@
         </form>
       }
 
-      <!-- Filter Strip -->
-      <div class="nx-filter-row">
+      <!-- Filter Strip (about all lists, so not inside a collection on a small screen) -->
+      <div class="nx-filter-row" [class.nx-desktop-only]="selectedCollection()">
         <button
           type="button"
           class="nx-chip"
@@ -93,8 +96,20 @@
             </span>
             <strong class="nx-col-manage-title" data-testid="collection-title">{{ activeCol.title }}</strong>
             <span class="nx-col-meta">{{ listsCountLabel(notesInCollectionCount(activeCol.id)) }}</span>
+            @if (isMobileViewport()) {
+              @if (!collectionLinkStopped(activeCol)) {
+                <button type="button" class="nx-icon-btn" data-testid="collection-share" [title]="i18n.t().share" [attr.aria-label]="i18n.t().share" (click)="store.sharingCollectionId.set(activeCol.id)">
+                  <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+                </button>
+              }
+              <button type="button" class="nx-icon-btn" data-testid="collection-settings" [class.active]="colSettingsOpen()" [attr.aria-expanded]="colSettingsOpen()" [title]="i18n.t().customizeList" [attr.aria-label]="i18n.t().customizeList" (click)="colSettingsOpen.set(!colSettingsOpen())">
+                <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>
+              </button>
+            }
           </div>
-          <ng-container *ngTemplateOutlet="colManage; context: { $implicit: activeCol }" />
+          @if (!isMobileViewport() || colSettingsOpen() || collectionLinkStopped(activeCol)) {
+            <ng-container *ngTemplateOutlet="colManage; context: { $implicit: activeCol }" />
+          }
         </div>
       } @else {
         @if (browseCollections().length > 0) {
@@ -697,7 +712,7 @@
         {{ i18n.t().renameCollection }}
       </button>
     }
-    @if (!collectionLinkStopped(activeCol)) {
+    @if (!collectionLinkStopped(activeCol) && !isMobileViewport()) {
       <button type="button" class="nx-mini-pill" data-testid="collection-share" (click)="store.sharingCollectionId.set(activeCol.id)">
         {{ i18n.t().share }}
       </button>
@@ -726,9 +741,12 @@
       </button>
 
       <div class="nx-doc-crumbs">
-        <span class="nx-type-tag">{{ rawMode() ? i18n.t().rawMd : i18n.t().types[note.type] }}</span>
+        <span class="nx-type-tag" [class.nx-desktop-only]="!rawMode()">{{ rawMode() ? i18n.t().rawMd : i18n.t().types[note.type] }}</span>
         @if (note.category !== 'none') {
-          <span class="nx-cat-tag">{{ i18n.t().categories[note.category] }}</span>
+          <span class="nx-cat-tag nx-desktop-only">{{ i18n.t().categories[note.category] }}</span>
+        }
+        @if (phoneListOpen() && !store.isOnline()) {
+          <span class="nx-type-tag" data-testid="offline-in-list">{{ i18n.t().offlineLabel }}</span>
         }
         @if (primaryPeer(); as peer) {
           <span class="nx-peer-pill">
@@ -974,8 +992,12 @@
     }
 
     <div class="nx-doc-content">
-      <input
+      <textarea
         #docTitleInput
+        rows="1"
+        enterkeyhint="next"
+        [slGrow]="note.title"
+        [attr.aria-label]="i18n.t().titlePlaceholder"
         class="nx-doc-title"
         data-testid="list-title"
         [disabled]="note.canEdit === false"
@@ -983,7 +1005,7 @@
         (ngModelChange)="updateTitle(note, $event)"
         (keydown.enter)="onTitleEnter($event, note)"
         [placeholder]="i18n.t().titlePlaceholder"
-      />
+      ></textarea>
 
       @if (note.type === 'checklist' && note.category === 'grocery' && !rawMode()) {
         <div class="nx-grocery-strip">
@@ -1057,7 +1079,7 @@
                   <span class="nx-avatar-mini">{{ peerName[0].toUpperCase() }}</span>
                 }
                 <!-- Aisle choice is personal (this device), so it works on view-only lists too -->
-                <label class="nx-row-aisle" [class.custom]="aisleChoiceFor(item.text) !== ''" [title]="i18n.t().aisleLabel">
+                <label class="nx-row-aisle" [class.nx-row-tool]="note.canEdit !== false" [class.custom]="aisleChoiceFor(item.text) !== ''" [title]="i18n.t().aisleLabel">
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v1a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 12.5V20h14v-7.5"/></svg>
                   <select
                     data-testid="aisle-select"
@@ -1130,7 +1152,7 @@
               (paste)="onEditorDraftPaste($event, note)"
               (focus)="store.live.setLiveDraftActivity(editorDraft(), true)"
               (blur)="store.live.setLiveDraftActivity('', false)"
-              [placeholder]="note.category === 'grocery' ? i18n.t().addGroceryPlaceholder : i18n.t().addItemPlaceholder"
+              [placeholder]="addPlaceholder(note)"
             />
             @if (editorDraft().trim().length > 0) {
               <button type="submit" class="nx-pill-cta nx-pill-sm">{{ i18n.t().add }}</button>
@@ -1205,6 +1227,7 @@
         rows="1"
         enterkeyhint="done"
         class="nx-item-input"
+        [slGrow]="editedName(item)"
         [attr.aria-label]="i18n.t().itemLabel"
         [attr.data-row-id]="item.id"
         [readOnly]="note.canEdit === false"

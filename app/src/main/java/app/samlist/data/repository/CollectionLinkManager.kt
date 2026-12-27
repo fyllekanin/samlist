@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Collection links: a whole collection shared through the relay (`https://samlist.app/c/<room>#<key>`). The room's
@@ -116,7 +118,10 @@ class CollectionLinkManager internal constructor(
     // ---- Sharing -----------------------------------------------------------------------------------------------
 
     /** Shares a collection by link (or returns its link): every list in it is shared, and lists added later too. */
-    suspend fun createLink(collectionId: String): Result<String> {
+    suspend fun createLink(collectionId: String): Result<String> =
+        withContext(NonCancellable) { makeLink(collectionId) } // leaving the screen halfway would lose the link just made
+
+    private suspend fun makeLink(collectionId: String): Result<String> {
         // Another of your devices may have shared it already: reuse that link
         if (gateway.isConnected) quietly { syncRecords() }
         val col = collectionDao.getById(collectionId) ?: return Result.failure(IllegalStateException("Collection not found"))
@@ -459,11 +464,17 @@ class CollectionLinkManager internal constructor(
 
             var col = collectionFor(recCollectionId, recFolderId)
             if (col == null) {
-                // Not loaded yet on a device that hasn't fetched its cloud: wait, never take that for "deleted"
-                if (gateway.isConnected && !repo.hasCloudData()) return
+                // Not here doesn't mean deleted: another device may just have made it, and this one only heard of its link
+                // so far. Deleting it here stops the link right away, so only the cloud can tell that it's gone
+                val gone = !recFolderId.isNullOrBlank() && roomId in cloudRooms && gateway.isGoneFromCloud(recFolderId)
+                if (collectionFor(recCollectionId, recFolderId) != null) return@repeat
                 if (isOwner) {
-                    // The collection was deleted: stop sharing it
-                    stopSharing(recCollectionId)
+                    if (gone) stopSharing(recCollectionId) else if (roomId in cloudRooms) repo.triggerSync()
+                    return
+                }
+                if (gateway.isConnected && !repo.hasCloudData()) return
+                if (gateway.isConnected && !gone && roomId in cloudRooms && !recFolderId.isNullOrBlank()) {
+                    repo.triggerSync() // its folder is there: fetch it
                     return
                 }
                 // Joined on another of your devices: bring the collection here
@@ -512,6 +523,57 @@ class CollectionLinkManager internal constructor(
         return note.driveFileId.isNullOrBlank() || note.shareDirection != ShareDirection.SHARED_WITH_ME.name
     }
 
+    /** The collection links in the connected account's own records file */
+    @Volatile private var cloudRooms: Set<String> = emptySet()
+
+    /**
+     * Whether a list that was in the collection really was taken out here: it is somewhere else now, or it was deleted or
+     * left. That it just isn't here says nothing.
+     */
+    private suspend fun wasTakenOut(listRoom: String, colId: String, remote: CollectionLinks.Manifest): Boolean {
+        val owned = client.ownedLinks.value.values.firstOrNull { it.roomId == listRoom }
+        val joined = client.joinedLinks.value.values.firstOrNull { it.roomId == listRoom }
+        val fileId = remote.lists.firstOrNull { it.roomId == listRoom }?.fileId
+        val here = noteDao.getAllNotesSnapshot().firstOrNull {
+            it.id == owned?.noteId || it.id == joined?.noteId || (fileId != null && it.driveFileId == fileId)
+        }
+        if (here != null) return here.isDeletedLocally || here.collectionId != colId
+        return owned == null && (joined == null || joined.revoked) && listRoom in client.getTombstones()
+    }
+
+    private val waitingSince = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** A list whose file isn't in the cloud yet: your other devices couldn't tell that its link is for the same list */
+    private fun waitsForFile(note: NoteEntity): Boolean {
+        if (!note.driveFileId.isNullOrBlank() || !gateway.isConnected) return false
+        val since = waitingSince.getOrPut(note.id) { System.currentTimeMillis() }
+        return System.currentTimeMillis() - since < WAIT_FOR_FILE_MS
+    }
+
+    private val doubleCheckedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /**
+     * The index has an older link for this same list, so everyone has it twice, and the device that made it hasn't cleared
+     * that up. If it isn't in your devices' records either, what was written through it is taken along and it goes (true).
+     */
+    private suspend fun dropOlderDouble(note: NoteEntity, listRoom: String, remote: CollectionLinks.Manifest, others: List<CollectionLinks.Entry>): Boolean {
+        val other = CollectionLinks.linkOfFile(remote.copy(lists = others), note.driveFileId) ?: return false
+        val mine = remote.lists.firstOrNull { it.roomId == listRoom } ?: return false
+        val now = System.currentTimeMillis()
+        if (now - mine.addedAt < DOUBLE_LINK_MS) return false
+        val checked = doubleCheckedAt[other.roomId]
+        if (checked == null || now - checked > DOUBLE_LINK_MS) {
+            doubleCheckedAt[other.roomId] = now
+            scope.launch {
+                delay(500L + (0L..2_000L).random())
+                repo.syncShareLinkRecords() // your other device's records may explain it: look there first
+                scheduleSync()
+            }
+            return false
+        }
+        return CollectionLinks.isNewerEntry(mine, other) && repo.rescueFromLink(note.id, other.roomId, other.key)
+    }
+
     /** This device's view of the index: its lists in the collection (sharing new ones) and lists taken out here */
     private suspend fun localManifest(
         col: CollectionEntity,
@@ -530,6 +592,8 @@ class CollectionLinkManager internal constructor(
         }
         val created = ArrayList<String>()
         var linkOnItsWay = false
+        var fileOnItsWay = false
+        val removedDoubles = HashMap<String, String>()
         // Two of your devices shared the same list at the same moment, each with its own link: the others see it twice
         var doubleLink = false
         // Lists whose link was stopped: nobody can open them any more
@@ -557,6 +621,17 @@ class CollectionLinkManager internal constructor(
                 continue
             }
             if (link == null && isMine(note)) {
+                val theirs = CollectionLinks.linkOfFile(remote, note.driveFileId)
+                if (theirs != null && theirs.roomId !in client.getTombstones()) {
+                    repo.adoptLink(note, theirs)
+                    link = client.getOwnedLink(note.id)
+                    link?.let { created.add(it.roomId) }
+                } else if (waitsForFile(note)) {
+                    fileOnItsWay = true
+                    continue
+                }
+            }
+            if (link == null && isMine(note)) {
                 repo.createOrGetShareLink(note.id)
                 link = client.getOwnedLink(note.id)
                 link?.let { created.add(it.roomId) }
@@ -566,13 +641,16 @@ class CollectionLinkManager internal constructor(
                 val replaced = client.replacedRoom(note.id)
                 val others = remote.lists.filter { it.roomId != link.roomId && it.roomId != replaced }
                 if (CollectionLinks.linkOnItsWay(remote.copy(lists = others), note.driveFileId, now)) doubleLink = true
+                else if (dropOlderDouble(note, link.roomId, remote, others)) {
+                    CollectionLinks.linkOfFile(remote.copy(lists = others), note.driveFileId)?.let { removedDoubles[note.id] = it.roomId }
+                }
                 lists.add(
                     CollectionLinks.Entry(
                         roomId = link.roomId,
                         key = link.key,
                         fileId = note.driveFileId ?: link.driveFileId,
                         addedAt = addedAt(link.roomId),
-                        replaces = replaced?.takeIf { it != link.roomId }
+                        replaces = replaced?.takeIf { it != link.roomId } ?: removedDoubles[note.id]
                     )
                 )
             }
@@ -587,17 +665,26 @@ class CollectionLinkManager internal constructor(
             repo.syncShareLinkRecords()
             scheduleSync()
         }
+        if (fileOnItsWay) scope.launch {
+            repo.triggerSync()
+            delay(2_000L)
+            scheduleSync()
+        }
         if (created.isNotEmpty()) {
             if (isOwner) store.updateOwned(roomId) { it.copy(createdLists = (it.createdLists + created).distinct()) }
             else store.updateJoined(roomId) { it.copy(createdLists = (it.createdLists + created).distinct()) }
             scheduleRecordsSync()
+            // Your other devices first: if the app is put to sleep right after the others got the list, one of them
+            // would make a second link for it
+            quietly { repo.syncShareLinkRecords() }
         }
 
         // Lists that were in the collection here last time and no longer are: taken out here (moved, deleted, left)
         val removed = HashMap<String, Long>()
         for (r in base?.rooms.orEmpty()) {
-            if (r !in present && r !in remote.removed) removed[r] = now
+            if (r !in present && r !in remote.removed && wasTakenOut(r, col.id, remote)) removed[r] = now
         }
+        for (r in removedDoubles.values) removed[r] = now
         for (e in remote.lists) if (e.roomId in dead) removed[e.roomId] = maxOf(now, e.addedAt)
         return CollectionLinks.Manifest(
             color = col.colorKey,
@@ -739,7 +826,10 @@ class CollectionLinkManager internal constructor(
         // still have it, so remember it was here and take it out for them right away
         val left = listed.filter { it in present && it !in rooms }
         if (left.isNotEmpty()) scheduleSync()
-        store.saveBase(roomId, CollectionLinkBase(title, color.key, rooms.toList() + left, manifest.ownerName))
+        // Was here before and isn't now, without a sign that it was taken out (it is being deleted, or isn't loaded): keep
+        // remembering it, or nothing would tell the others once that is clear
+        val unexplained = listed.filter { it in base?.rooms.orEmpty() }
+        store.saveBase(roomId, CollectionLinkBase(title, color.key, (rooms.toList() + left + unexplained).distinct(), manifest.ownerName))
         if (changed) repo.notifyChanged()
     }
 
@@ -775,6 +865,7 @@ class CollectionLinkManager internal constructor(
         }
         // The owner stopped sharing: your own lists in it stop being shared too; their lists become read-only copies
         val rec = store.joined.value.firstOrNull { it.roomId == roomId } ?: return
+        base?.let { store.saveBase(roomId, it.copy(rooms = emptyList())) } // still knows who shared it
         revokeCreatedLists(rec.createdLists, base, collectionFor(rec.collectionId, rec.folderId))
         store.setJoined(store.joined.value.map { if (it.roomId == roomId) it.copy(revoked = true, createdLists = emptyList()) else it })
         repo.notifyChanged()
@@ -795,6 +886,7 @@ class CollectionLinkManager internal constructor(
         if (!gateway.isConnected) return@withLock
         val remoteRaw = gateway.readSidecarFile(CollectionLinks.RECORDS_FILE_NAME).getOrElse { return@withLock }
         val remote = CollectionLinks.parseRecords(remoteRaw)
+        cloudRooms = (remote.owned.map { it.roomId } + remote.joined.map { it.roomId }).toSet()
         val local = CollectionLinks.RecordSet(store.owned.value, store.joined.value, store.tombstones())
         val merged = CollectionLinks.mergeRecords(local, remote)
         store.saveTombstones(merged.removed)
@@ -816,3 +908,9 @@ class CollectionLinkManager internal constructor(
 }
 
 private const val JUST_LEFT_MS = 10L * 60 * 1000
+
+/** A new list is only shared once its file is in the cloud (that is how your devices recognise it); at most this long */
+private const val WAIT_FOR_FILE_MS = 60_000L
+
+/** Two links of one list that both stay: how often to look into it, and how long the other device gets to do so */
+private const val DOUBLE_LINK_MS = 2L * 60 * 1000

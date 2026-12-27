@@ -79,7 +79,9 @@ export function parseRecordSet(raw: string | null): ShareLinkRecordSet {
 
 /** Deterministic JSON (sorted), so "did anything change?" is a string compare. */
 export function serializeRecordSet(set: ShareLinkRecordSet): string {
-  const owned = [...set.owned]
+  // A link taken over from a shared collection's index (no owner token) is only for this device
+  const owned = set.owned
+    .filter((o) => o.ownerToken)
     .sort((a, b) => a.roomId.localeCompare(b.roomId))
     .map((o) => ({ roomId: o.roomId, key: o.key, ownerToken: o.ownerToken, driveFileId: o.driveFileId, noteId: o.noteId, changedAt: o.changedAt, ...(o.direct ? { direct: true } : {}) }));
   const joined = [...set.joined]
@@ -93,6 +95,7 @@ export function serializeRecordSet(set: ShareLinkRecordSet): string {
 /**
  * Two of a person's devices can make a link for the same list at the same moment. Only the newest stays (as every
  * version of the app has always picked); the others are marked as gone, and returned so their rooms can be stopped.
+ * A link taken over from a collection's index (no owner token) always gives way: only this device knows about it.
  */
 export function dropDuplicateOwned(
   set: ShareLinkRecordSet,
@@ -102,7 +105,9 @@ export function dropDuplicateOwned(
   for (const rec of set.owned) {
     if (!rec.driveFileId) continue;
     const prev = winner.get(rec.driveFileId);
-    const wins = !prev || rec.changedAt > prev.changedAt || (rec.changedAt === prev.changedAt && rec.roomId > prev.roomId);
+    const sameKind = !prev || Boolean(prev.ownerToken) === Boolean(rec.ownerToken);
+    const newer = !prev || rec.changedAt > prev.changedAt || (rec.changedAt === prev.changedAt && rec.roomId > prev.roomId);
+    const wins = sameKind ? newer : Boolean(rec.ownerToken);
     if (wins) winner.set(rec.driveFileId, rec);
   }
   const dropped = set.owned.filter((r) => r.driveFileId && winner.get(r.driveFileId) !== r);
@@ -133,6 +138,7 @@ export function mergeRecordSets(a: ShareLinkRecordSet, b: ShareLinkRecordSet, no
     const newer = rec.changedAt > prev.changedAt ? rec : prev;
     owned.set(rec.roomId, {
       ...newer,
+      ownerToken: newer.ownerToken || rec.ownerToken || prev.ownerToken,
       driveFileId: newer.driveFileId ?? rec.driveFileId ?? prev.driveFileId,
       ...(rec.direct || prev.direct ? { direct: true } : {}),
     });

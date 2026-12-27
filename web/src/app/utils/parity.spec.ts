@@ -17,7 +17,7 @@ import { describe, expect, it } from 'vitest';
 import { parseAddMany } from './add-many.util';
 import { stepAmount, unitChoices, withUnit } from './amount.util';
 import {
-  linkOnItsWay,
+  linkOfFile, linkOnItsWay,
   mergeCollectionRecordSets,
   mergeManifests,
   parseCollectionRecordSet,
@@ -113,6 +113,16 @@ describe('share link records (shared with Android)', () => {
     expect(serializeRecordSet(merged)).toBe(serializeRecordSet(parseRecordSet(JSON.stringify(c.expected))));
   });
 
+  it('a link taken over from an index stays on this device and gives way to a real one', () => {
+    const link = (roomId: string, ownerToken: string, changedAt: number) => ({ roomId, key: 'k', ownerToken, driveFileId: 'f', noteId: 'n', changedAt });
+    const set = (...owned: ReturnType<typeof link>[]) => ({ v: 1 as const, owned, joined: [], removed: {} });
+    expect(serializeRecordSet(set(link('A', '', 9)))).toBe(serializeRecordSet(set()));
+    expect(mergeRecordSets(set(link('A', '', 9)), set(link('A', 't', 5)), 10).owned[0]?.ownerToken).toBe('t');
+    const { set: kept, dropped } = dropDuplicateOwned(set(link('A', '', 9), link('B', 't', 5)), 10);
+    expect(kept.owned.map((o) => o.roomId)).toEqual(['B']);
+    expect(dropped.map((o) => o.roomId)).toEqual(['A']);
+  });
+
   it('reads the compact format Android writes', () => {
     const parsed = parseRecordSet(
       '{"v":1,"owned":[{"roomId":"R9","key":"k","ownerToken":"t","driveFileId":null,"noteId":"n","changedAt":5}],"joined":[],"removed":{"R8":7}}'
@@ -152,6 +162,10 @@ describe('collection links (shared with Android)', () => {
 
   it.each((file.linkOnItsWay as any[]).map((c) => [c.name, c] as [string, any]))('link on its way: %s', (_name, c: any) => {
     expect(linkOnItsWay(manifest(c.manifest), c.fileId, c.now)).toBe(c.expected);
+  });
+
+  it.each((file.linkOfFile as any[]).map((c) => [c.name, c] as [string, any]))('link of a file: %s', (_name, c: any) => {
+    expect(linkOfFile(manifest(c.manifest), c.fileId)?.roomId ?? null).toBe(c.expected);
   });
 
   it.each((file.manifestMerge as any[]).map((c) => [c.name, c] as [string, any]))('index merge: %s', (_name, c: any) => {

@@ -61,6 +61,15 @@ class CollectionLinksTest {
     }
 
     @Test
+    fun findsAListsLinkLikeTheWeb() {
+        fun JsonObject.textOrNull(name: String) = getValue(name).let { if (it is JsonNull) null else it.jsonPrimitive.content }
+        for (c in cases["linkOfFile"]!!.jsonArray.map { it.jsonObject }) {
+            val found = CollectionLinks.linkOfFile(manifest(c["manifest"]!!.jsonObject), c.textOrNull("fileId"))?.roomId
+            assertEquals(c.textOrNull("name"), c.textOrNull("expected"), found)
+        }
+    }
+
+    @Test
     fun writesTheSameIndexTextAsTheWeb() {
         for (c in cases["manifestText"]!!.jsonArray.map { it.jsonObject }) {
             val label = c["name"]!!.jsonPrimitive.content

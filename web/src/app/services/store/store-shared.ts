@@ -47,4 +47,10 @@ export interface LiveWhisper {
 }
 
 /** How often share-linked lists are refreshed while the tab is visible. */
+/** How long a deleted list can be brought back */
+export const UNDO_DELETE_MS = 6000;
+/** Lists with a link that were deleted here (id -> when), until the link has been stopped */
+export const STORAGE_DELETED_LISTS = 'samlist_deleted_linked_lists_v1';
+/** New lists and collections whose upload has started, until the cloud's answer is in (id -> what was sent) */
+export const STORAGE_STARTED_UPLOADS = 'samlist_started_uploads_v1';
 export const SHARE_LINKS_REFRESH_MS = 30_000;

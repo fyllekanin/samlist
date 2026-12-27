@@ -79,6 +79,8 @@ class MainActivity : AppCompatActivity() {
                     if (cloudSyncDue && gateway.isConnected &&
                         (sinceLastSync > FOREGROUND_SHARE_SYNC_MS || app.noteRepository.hasPendingCloudChanges())
                     ) {
+                        // Shared lists first: what others changed shows at once, instead of after the whole cloud
+                        quietly { app.noteRepository.syncAllShareLinks() }
                         // Failed: again next round. syncNow includes the share links
                         cloudSyncDue = runCatching { app.noteRepository.syncNow().isFailure }.getOrDefault(true)
                     } else {

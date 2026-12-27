@@ -44,6 +44,7 @@ data class DriveFileDto(
     val name: String = "",
     val mimeType: String? = null,
     val modifiedTime: String? = null,
+    val createdTime: String? = null,
     val md5Checksum: String? = null,
     val ownedByMe: Boolean = true,
     val shared: Boolean = false,

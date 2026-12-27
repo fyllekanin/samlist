@@ -19,9 +19,11 @@ import app.samlist.data.remote.DriveRestClient
 import app.samlist.data.remote.DriveSyncGateway
 import app.samlist.data.remote.DriveTokenProvider
 import app.samlist.data.remote.ShareLinkClient
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.util.UUID
 
@@ -55,7 +57,8 @@ class DriveSyncEngine(
     private val isSharedByLink: (noteId: String) -> Boolean = { false },
     private val onSavingToCloud: (NoteEntity) -> Unit = {},
     /** What an own list with a link should be, given the cloud's copy; null = as the cloud has it */
-    private val withCloudCopy: suspend (noteId: String, title: String, rawMarkdown: String) -> CloudCopy? = { _, _, _ -> null }
+    private val withCloudCopy: suspend (noteId: String, title: String, rawMarkdown: String) -> CloudCopy? = { _, _, _ -> null },
+    private val startedUploads: StartedUploads = StartedUploads()
 ) : DriveSyncGateway {
 
     private val syncMutex = Mutex()
@@ -124,6 +127,7 @@ class DriveSyncEngine(
 
             // 3. Fetch all Samlist .md files (owned by user + shared with user + inside shared collections)
             val remoteFiles = remoteClient.listSamlistFiles(token)
+            takeOverStartedFiles(remoteFiles)
             val remoteById = remoteFiles.associateBy { it.id }
 
             // 4. Pull & reconcile remote files into local Room cache
@@ -134,7 +138,7 @@ class DriveSyncEngine(
                 .associateBy { it.driveFileId!! }
             val localByNoteId = activeLocal.associateBy { it.id }
 
-            for (remote in remoteFiles) {
+            for (remote in newestOfEach(remoteFiles)) {
                 if (remote.id in deletedDriveIds) continue // deleted here, still waiting to be deleted in the cloud
                 val propNoteId = remote.properties[DriveRestClient.PROP_NOTE_ID_KEY]
                 val existingLocal = localByDriveId[remote.id]
@@ -299,6 +303,7 @@ class DriveSyncEngine(
 
         // Pull remote Samlist collection folders
         val remoteFolders = remoteClient.listSamlistCollections(token)
+        takeOverStartedFolders(dao, remoteFolders)
         val remoteById = remoteFolders.associateBy { it.id }
 
         val (deletedLocal, activeLocal) = dao.getAllSnapshot().partition { it.isDeletedLocally }
@@ -391,8 +396,16 @@ class DriveSyncEngine(
         dao: CollectionDao,
         local: CollectionEntity,
         skipShareEmail: String? = null
-    ): CollectionEntity {
+    ): CollectionEntity = withContext(NonCancellable) { saveFolder(token, dao, local, skipShareEmail) }
+
+    /** Runs to its end once started, as [pushLocalEntity] does: else one collection could get two folders */
+    private suspend fun saveFolder(token: String, dao: CollectionDao, local: CollectionEntity, skipShareEmail: String?): CollectionEntity {
         if (local.driveFolderId.isNullOrBlank()) {
+            if (startedUploads.has(local.id)) {
+                takeOverStartedFolders(dao, remoteClient.listSamlistCollections(token))
+                dao.getById(local.id)?.takeIf { !it.driveFolderId.isNullOrBlank() }?.let { return saveFolder(token, dao, it, skipShareEmail) }
+            }
+            startedUploads.start(local.id, local.title, content = null)
             val created = remoteClient.createCollectionFolder(
                 accessToken = token,
                 collectionId = local.id,
@@ -416,6 +429,7 @@ class DriveSyncEngine(
                 syncStatus = if (latest.updatedAt > local.updatedAt) latest.syncStatus else SyncStatus.SYNCED.name
             )
             dao.upsert(updated)
+            startedUploads.done(local.id)
             return updated
         }
 
@@ -460,6 +474,11 @@ class DriveSyncEngine(
             onDataChanged()
             true
         }
+    }
+
+    override suspend fun isGoneFromCloud(fileId: String): Boolean {
+        val token = tokenProvider.getSilentAccessToken() ?: return false
+        return runCatching { isGone(token, fileId) }.getOrDefault(false)
     }
 
     override suspend fun readSidecarFile(name: String): Result<String?> {
@@ -825,14 +844,39 @@ class DriveSyncEngine(
         )
     }
 
+    /**
+     * Once started, a save runs to its end, also when the person types on or leaves the app (either cancels the caller).
+     * Stopped halfway, a new list would have a file in the cloud nobody here knows of, and the next save would make a
+     * second one: the list twice, for everyone.
+     */
     private suspend fun pushLocalEntity(
         token: String,
         local: NoteEntity,
         parentFolderId: String?,
         forceOverwrite: Boolean,
         skipShareEmail: String? = null
+    ): NoteEntity = withContext(NonCancellable) {
+        // As it is now: it may have got its file while this save was waiting its turn
+        val fileId = if (local.driveFileId.isNullOrBlank() && !forceOverwrite) noteDao.getNoteById(local.id)?.driveFileId else null
+        if (fileId.isNullOrBlank()) saveToCloud(token, local, parentFolderId, forceOverwrite, skipShareEmail)
+        else noteDao.getNoteById(local.id)?.let { saveToCloud(token, it, parentFolderId, forceOverwrite, skipShareEmail) } ?: local
+    }
+
+    private suspend fun saveToCloud(
+        token: String,
+        local: NoteEntity,
+        parentFolderId: String?,
+        forceOverwrite: Boolean,
+        skipShareEmail: String?
     ): NoteEntity {
         if (local.driveFileId.isNullOrBlank()) {
+            if (startedUploads.has(local.id)) {
+                takeOverStartedFiles(remoteClient.listSamlistFiles(token))
+                noteDao.getNoteById(local.id)?.takeIf { !it.driveFileId.isNullOrBlank() }?.let {
+                    return saveToCloud(token, it, parentFolderId, forceOverwrite, skipShareEmail)
+                }
+            }
+            startedUploads.start(local.id, local.title, local.rawMarkdown)
             val created = remoteClient.createMarkdownFile(
                 accessToken = token,
                 noteId = local.id,
@@ -865,6 +909,7 @@ class DriveSyncEngine(
                     conflictRemoteMarkdown = null
                 )
             }
+            startedUploads.done(local.id)
             if (updated == null) quietly { remoteClient.trashFile(token, created.id) } // deleted here during the upload
             return updated ?: local
         }
@@ -941,6 +986,41 @@ class DriveSyncEngine(
                 conflictRemoteMarkdown = null
             )
         } ?: local
+    }
+
+    /**
+     * Versions up to 1.11.0 could upload a new list twice. Both files are the same list, and only the one saved last
+     * counts, on every device (Web does the same): going from one to the other brought old content back at every sync.
+     */
+    private fun newestOfEach(files: List<DriveFileDto>): List<DriveFileDto> {
+        val newest = files.groupBy { it.properties[DriveRestClient.PROP_NOTE_ID_KEY] ?: it.id }
+            .mapValues { (_, same) -> same.maxBy { parseIsoTimestamp(it.modifiedTime) ?: 0L }.id }
+        return files.filter { newest[it.properties[DriveRestClient.PROP_NOTE_ID_KEY] ?: it.id] == it.id }
+    }
+
+    /** Lists whose upload got no answer: the file it made after all is theirs, not a new list */
+    private suspend fun takeOverStartedFiles(files: List<DriveFileDto>) {
+        val all = noteDao.getAllNotesSnapshot()
+        val known = all.mapNotNull { it.driveFileId }.toMutableSet()
+        for (note in all.filter { it.driveFileId.isNullOrBlank() && startedUploads.has(it.id) }) {
+            val file = startedUploads.find(note.id, files, known) ?: continue
+            noteDao.change(note.id) {
+                it.copy(driveFileId = file.id, driveMd5Checksum = file.md5Checksum, syncStatus = SyncStatus.PENDING_UPLOAD.name)
+            }
+            known += file.id
+            startedUploads.done(note.id)
+        }
+    }
+
+    private suspend fun takeOverStartedFolders(dao: CollectionDao, folders: List<DriveFileDto>) {
+        val all = dao.getAllSnapshot()
+        val known = all.mapNotNull { it.driveFolderId }.toMutableSet()
+        for (col in all.filter { it.driveFolderId.isNullOrBlank() && startedUploads.has(it.id) }) {
+            val folder = startedUploads.find(col.id, folders, known) ?: continue
+            dao.upsert(col.copy(driveFolderId = folder.id, syncStatus = SyncStatus.PENDING_UPLOAD.name))
+            known += folder.id
+            startedUploads.done(col.id)
+        }
     }
 
     private fun extractSharingInfo(

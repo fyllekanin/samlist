@@ -34,6 +34,7 @@ import {
   withAmount,
 } from '../../utils/grocery.util';
 import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../../utils/markdown.util';
+import { GrowDirective } from '../../utils/grow.directive';
 
 const DESKTOP_VIEW_KEY = 'samlist_desktop_view_v1';
 
@@ -64,7 +65,7 @@ const ADD_MANY_HINT_SEEN_KEY = 'samlist_add_many_hint_seen_v1';
 @Component({
   selector: 'sl-workspace-page',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, RouterLink, CloudConnectModalComponent, WorkspaceTopbarComponent, GlobalBannersComponent, LandingComponent, MoveListsModalComponent, PickerModalComponent, AddManyModalComponent, AmountModalComponent],
+  imports: [FormsModule, GrowDirective, NgTemplateOutlet, RouterLink, CloudConnectModalComponent, WorkspaceTopbarComponent, GlobalBannersComponent, LandingComponent, MoveListsModalComponent, PickerModalComponent, AddManyModalComponent, AmountModalComponent],
   templateUrl: './workspace-page.component.html',
   styleUrl: './workspace-page.component.css',
 })
@@ -77,9 +78,17 @@ export class WorkspacePageComponent {
   readonly sidebarSearchInput = viewChild<ElementRef<HTMLInputElement>>('sidebarSearchInput');
   readonly findInput = viewChild<ElementRef<HTMLInputElement>>('findInput');
   readonly canvasScroll = viewChild<ElementRef<HTMLElement>>('canvasScroll');
-  readonly docTitleInput = viewChild<ElementRef<HTMLInputElement>>('docTitleInput');
+  readonly docTitleInput = viewChild<ElementRef<HTMLTextAreaElement>>('docTitleInput');
   readonly plainTextarea = viewChild<ElementRef<HTMLTextAreaElement>>('plainTextarea');
 
+  /** On a phone the example in brackets wouldn't fit beside "Add many" */
+  addPlaceholder(note: Note): string {
+    const text = note.category === 'grocery' ? this.i18n.t().addGroceryPlaceholder : this.i18n.t().addItemPlaceholder;
+    return this.isMobileViewport() ? text.replace(/ \(.*\)/, '') : text;
+  }
+  /** The collection's controls, folded away on a phone */
+  readonly colSettingsOpen = signal(false);
+  readonly phoneListOpen = computed(() => this.isMobileViewport() && this.mobileEditorOpen() && this.store.showWorkspace());
   readonly isMobileViewport = signal(typeof window !== 'undefined' ? window.innerWidth <= 920 : false);
   readonly desktopView = signal<'split' | 'board'>(
     localStorage.getItem(DESKTOP_VIEW_KEY) === 'board' ? 'board' : 'split'
@@ -499,6 +508,7 @@ export class WorkspacePageComponent {
   /** Opens a collection like a folder; Back returns to the previous view */
   openCollection(colId: string): void {
     if (this.selectedCollectionId() === colId) return;
+    this.colSettingsOpen.set(false);
     this.openCollectionFolderId = this.store.collections().find((c) => c.id === colId)?.driveFolderId ?? null;
     this.search.set('');
     // Switching straight between collections replaces the entry, so Back still leads out of them
@@ -1208,12 +1218,12 @@ export class WorkspacePageComponent {
 
   /** Enter after naming a new list goes on to its first item (or the text). */
   onTitleEnter(event: Event, note: Note): void {
-    if ((event as KeyboardEvent).isComposing || note.parsed.items.length > 0 || note.parsed.plainText.trim()) return;
+    if ((event as KeyboardEvent).isComposing) return;
+    event.preventDefault(); // a name is one line, however it wraps
+    if (note.parsed.items.length > 0 || note.parsed.plainText.trim()) return;
     const doc = (event.target as HTMLElement).closest('.nx-doc-content');
     const next = doc?.querySelector<HTMLElement>('.nx-add-row input, textarea.nx-doc-textarea');
-    if (!next) return;
-    event.preventDefault();
-    next.focus();
+    next?.focus();
   }
 
   openAddMany(noteId: string): void {
@@ -1468,8 +1478,9 @@ export class WorkspacePageComponent {
     this.store.saveNote({ ...note, rawMarkdown: raw, parsed, updatedAt: Date.now() }, false);
   }
 
-  updateTitle(note: Note, title: string): void {
+  updateTitle(note: Note, typed: string): void {
     if (note.canEdit === false) return;
+    const title = typed.replace(/\s*\n\s*/g, ' '); // pasted
     this.commitNote(note, { title }, false);
     if (this.titleOpTimer) clearTimeout(this.titleOpTimer);
     const targetNoteId = note.id;

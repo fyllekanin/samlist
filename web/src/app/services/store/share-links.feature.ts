@@ -5,6 +5,7 @@ import { SHARE_LINK_RECORDS_FILE, ShareLinkRecordSet, dropDuplicateOwned, mergeR
 import { ShareContent, mergeShareSnapshots, mergeWithoutBase, sameShareContent, sharedContent, withPersonalFlagsFrom, withoutPersonalFlags } from '../../utils/share-merge.util';
 import { JoinedShareLink, OwnedShareLink, buildShareLinkUrl, parseShareLinkUrl } from '../share-link.service';
 import type { SamlistStoreService } from '../samlist-store.service';
+import { UNDO_DELETE_MS } from './store-shared';
 
 /** How long another device gets to tell the link what it saved in the cloud */
 const UNKNOWN_COPY_WAIT_MS = 20_000;
@@ -774,10 +775,14 @@ export class ShareLinksFeature {
       return; // offline / transient: next refresh retries
     }
     const remote = parseRecordSet(remoteRaw);
+    this.cloudRecords = { account: this.store.accountKey(), rooms: new Set(remote.owned.map((o) => o.roomId)) };
     const { set: merged, dropped } = dropDuplicateOwned(mergeRecordSets(this.localShareRecordSet(), remote));
     for (const gone of dropped) {
       const note = this.store.notes().find((n) => n.driveFileId === gone.driveFileId);
-      if (note) this.store.moves.saveReplacedRoom(note.id, gone.roomId);
+      if (note) {
+        this.store.moves.saveReplacedRoom(note.id, gone.roomId);
+        await this.rescueFromLink(note.id, gone.roomId, gone.key).catch(() => false);
+      }
       this.store.shareLinks.queueRevoke(gone.roomId, gone.ownerToken);
     }
     this.applyShareRecordSet(merged);
@@ -846,7 +851,7 @@ export class ShareLinksFeature {
       if (!note || note.shareLinkRole === 'joined') continue; // not loaded here: stays in the cloud file
       const existing = prevOwned[note.id];
       if (existing && existing.roomId === rec.roomId) {
-        nextOwned[note.id] = { ...existing, driveFileId: rec.driveFileId ?? existing.driveFileId ?? null, changedAt: rec.changedAt, ...(rec.direct ? { direct: true } : {}) };
+        nextOwned[note.id] = { ...existing, ownerToken: existing.ownerToken || rec.ownerToken, driveFileId: rec.driveFileId ?? existing.driveFileId ?? null, changedAt: rec.changedAt, ...(rec.direct ? { direct: true } : {}) };
         continue;
       }
       if (nextOwned[note.id] && (nextOwned[note.id].changedAt ?? 0) >= rec.changedAt) continue;
@@ -866,7 +871,11 @@ export class ShareLinksFeature {
     for (const [id, l] of Object.entries(prevOwned)) {
       if (nextOwned[id] || Object.values(nextOwned).some((o) => o.roomId === l.roomId)) continue;
       const tomb = merged.removed[l.roomId];
-      if (tomb !== undefined && tomb >= (l.changedAt ?? l.updatedAt)) continue;
+      if (tomb !== undefined && tomb >= (l.changedAt ?? l.updatedAt)) {
+        // Stopped by another of your devices, which may not have had what it takes to stop it everywhere
+        this.store.shareLinks.queueRevoke(l.roomId, l.ownerToken);
+        continue;
+      }
       if (!notes.some((n) => n.id === id)) nextOwned[id] = l;
     }
 
@@ -940,22 +949,21 @@ export class ShareLinksFeature {
     // Shared collections first: they join lists added by others and share lists added here
     await this.store.collectionLinks.syncAll().catch(() => {});
     await this.store.shareLinks.flushRevokes();
-    if (this.store.cloudNotesFetched) await this.revokeOrphanedOwnedLinks();
+    await this.revokeOrphanedOwnedLinks();
     const ownedIds = Object.keys(this.store.ownedShareLinks());
-    for (const id of ownedIds) {
-      await this.pullShareLinkByNoteId(id).catch(() => {});
-    }
-    for (const j of this.store.joinedShareLinks()) {
-      if (!j.revoked) {
-        await this.pullShareLinkByNoteId(j.noteId).catch(() => {});
-      }
-    }
+    const waiting = [...ownedIds, ...this.store.joinedShareLinks().filter((j) => !j.revoked).map((j) => j.noteId)];
+    // A few at a time, so what others changed shows soon also with many shared lists (each list still has its own queue)
+    const next = async (): Promise<void> => {
+      for (let id = waiting.shift(); id; id = waiting.shift()) await this.pullShareLinkByNoteId(id).catch(() => {});
+    };
+    await Promise.all([next(), next(), next(), next()]);
   }
 
   /**
    * Revokes share links of lists that no longer exist (deleted here, on another device or straight in the
    * cloud), so guests see "owner stopped sharing" instead of a live list nobody owns.
-   * Only trusted when the note set reflects the cloud (or the list was deleted right here).
+   * That a list isn't here is no proof: another tab or device may just have made it, and this tab only heard of its
+   * link so far. It has to have been deleted in this browser, or its file has to be gone from this account's cloud.
    */
   async revokeOrphanedOwnedLinks(): Promise<void> {
     const pendingUndo = this.store.deletedNoteUndo()?.id;
@@ -970,7 +978,15 @@ export class ShareLinksFeature {
         l.noteId !== pendingUndo
     );
     if (orphans.length === 0) return;
+    const deleted = this.store.deletedLists();
     for (const link of orphans) {
+      const at = deleted[link.noteId];
+      const deletedHere = at !== undefined && (this.store.justDeletedId === link.noteId || Date.now() - at >= UNDO_DELETE_MS);
+      if (!deletedHere) {
+        if (at !== undefined || !link.driveFileId || !this.inCloudRecords(link.roomId)) continue;
+        if (!(await this.store.isGoneFromCloud(link.driveFileId))) continue;
+        if (this.store.notes().some((n) => n.id === link.noteId || n.driveFileId === link.driveFileId)) continue;
+      }
       const ok = await this.store.shareLinks.revokeShareRoom(link.roomId, link.ownerToken);
       if (!ok && this.store.isOnline()) {
         // Room already gone (expired) counts as revoked; a network error is retried next time
@@ -983,8 +999,63 @@ export class ShareLinksFeature {
       delete nextMap[link.noteId];
       this.store.ownedShareLinks.set(nextMap);
       this.store.shareLinks.saveOwnedLinks(nextMap);
+      this.store.rememberDeleted(link.noteId, false);
+      this.scheduleShareRecordsSync();
+      this.store.collectionLinks.scheduleSync(); // a shared collection it was in stops listing it
     }
-    this.scheduleShareRecordsSync();
+  }
+
+  /** The links in the connected account's own records file, and whose account that is */
+  private cloudRecords: { account: string; rooms: Set<string> } = { account: '', rooms: new Set() };
+
+  /** Links of another account (kept in this browser) say nothing about files in this one */
+  private inCloudRecords(roomId: string): boolean {
+    return this.cloudRecords.account === this.store.accountKey() && this.cloudRecords.rooms.has(roomId);
+  }
+
+  /**
+   * Your list's link was made by another of your devices, which only got to put it in the shared collection's index:
+   * use that one. Its owner token (needed to stop it) comes with that device's records, if it ever gets to send them.
+   */
+  adoptLink(note: Note, entry: { roomId: string; key: string; addedAt: number }): void {
+    this.store.shareLinks.removeBase(note.id);
+    const next = {
+      ...this.store.ownedShareLinks(),
+      [note.id]: {
+        noteId: note.id, roomId: entry.roomId, key: entry.key, ownerToken: '', version: 0,
+        updatedAt: entry.addedAt, changedAt: entry.addedAt, driveFileId: note.driveFileId,
+      },
+    };
+    this.store.ownedShareLinks.set(next);
+    this.store.shareLinks.saveOwnedLinks(next);
+    this.removeJoinedTwins(new Set([entry.roomId]));
+    this.store.notes.update((prev) =>
+      prev.map((n) =>
+        n.id === note.id
+          ? { ...n, shareLinkRoomId: entry.roomId, shareLinkRole: 'owner', shareDirection: n.shareDirection === 'personal' ? 'shared_by_me' : n.shareDirection }
+          : n
+      )
+    );
+  }
+
+  /**
+   * One list got two links, and this one goes: what people wrote through it is taken along first. False when that
+   * couldn't be checked now.
+   */
+  async rescueFromLink(noteId: string, roomId: string, key: string): Promise<boolean> {
+    const res = await this.store.shareLinks.fetchSnapshot(roomId, key);
+    if (res.status === 'revoked') return true;
+    const note = this.store.notes().find((n) => n.id === noteId);
+    if (res.status !== 'ok' || !note) return false;
+    const mine = sharedContent(note);
+    const theirs = sharedContent(res.snapshot);
+    const base = this.store.shareLinks.getBase(noteId);
+    const known = base?.roomId === roomId ? base : null;
+    const both = known ? mergeShareSnapshots(sharedContent(known), mine, theirs) : mergeWithoutBase(mine, theirs, true);
+    if (sameShareContent(both, mine)) return true;
+    this.store.saveNote(this.withContent(note, { title: both.title, rawMarkdown: withPersonalFlagsFrom(both.rawMarkdown, note.rawMarkdown) }), true);
+    this.store.remoteUpdateVersion.update((v) => v + 1);
+    return true;
   }
 
   markShareLinkRevoked(noteId: string): void {

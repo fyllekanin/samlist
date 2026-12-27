@@ -112,6 +112,13 @@ cd web  && npm run build && npm run e2e:site   # the finished site: addresses, s
 - Dropbox file names: Web `utils/cloud-file-name.util.ts` ⇄ Android `data/remote/CloudFileNames.kt` (must stay identical;
   cases in `web/scripts/cloud-file-names.parity.cases.json`). Characters a file name can't have become full-width
   lookalikes and are turned back into the title when read.
+- **A list is only gone if somebody deleted it**: a tab or device that doesn't have a list proves nothing (it can be hours behind). A link
+  stops, or a list leaves a shared collection, only when it was deleted, left or moved here, or when the cloud confirms the file or
+  folder is gone (`isGoneFromCloud`). Tests: `e2e/stale-tabs.spec.ts`. On Web the collection base belongs to the tab (`ownBases`).
+- **A new list is uploaded once**: `samlist_started_uploads_v1` (Web) ⇄ `StartedUploads` (Android) remember an upload until its answer is in; without
+  one, the next try looks for the file first (`findStarted` / `takeOverStartedFiles`). On Android a started upload runs to its end
+  (`NonCancellable`): typing on used to cancel it halfway. Two files with one `samlist_note_id` (versions up to 1.11.0) are one list: the
+  newest counts, and deleting the list takes the other along.
 - Two devices saving at the same moment: Drive can't refuse a save (and app versions up to 1.8.0 overwrite on Dropbox
   too), so `savedHereAt` remembers when this device saved, and what another device saved over within 3 s is merged
   back in (`restoreOverwritten` on both platforms).
@@ -145,6 +152,8 @@ cd web  && npm run build && npm run e2e:site   # the finished site: addresses, s
 - A template hands event handlers the list **as last drawn**. Anything that changes items starts from `current(note)`
   (workspace page), or two quick changes undo each other. The add fields bind `[value]`/`(input)`, not `ngModel`, which
   writes late and joins fast input together.
+- **On a phone** (tests: `e2e/phone.spec.ts`): an open list has the whole screen (no topbar), a collection's controls are behind one button, and
+  a row's arrows and aisle show only while that item is edited. Long names wrap; `slGrow` does it where `field-sizing` is missing.
 - An item's text is a `textarea` so long ones wrap; line breaks in it are turned into spaces (one item = one line in the file).
 - Search (both platforms) looks at `withoutHeader(rawMarkdown)`, or "list" would match `type=checklist` everywhere. It
   covers archived lists too.
@@ -278,11 +287,11 @@ Goal: unify the Google Drive + Dropbox journey — a Drive user and a Dropbox us
   everything compared, merged or pushed, and each device's own values re-applied to incoming content
   (`withoutPersonalFlags` / `withPersonalFlagsFrom` on both platforms; cases in `web/scripts/share-personal-flags.parity.cases.json`).
   Type, color and category are shared.
-- **Deleted lists**: an owned link whose list no longer exists is revoked (after the undo window, and on every sync), so
+- **Deleted lists**: an owned link whose list was deleted (see "only gone if somebody deleted it") is revoked, after the undo window, so
   guests get "owner stopped sharing" rather than an ownerless live list. Before creating a link, both platforms re-read
   the records file, so a second device reuses an existing link instead of making a parallel room.
-- Android editor safety: when sync rewrites a list under an open editor, the repository records an "overlay" (old → new) and 3-way merges the
-  editor's next save against it (`reconcileWithShareOverlay`), so a stale editor state can't clobber collaborators. The editor reloads via
+- Android editor safety: when sync rewrites a list under an open editor, the repository records what changed (`OpenListChanges`, old → new) and 3-way merges the
+  editor's next save against it (`fromEditor`; `shownInEditor` says what it has read), so a stale editor state can't clobber collaborators. The editor reloads via
   `shareContentChanged` once the user pauses.
 - **Live updates**: Web `ShareLinkService.watchShareRoom`; Android `ShareRoomWatcher` (opened by `EditorViewModel` while a share-linked list is
   open, 15 s poll fallback while the socket is down); both reuse the PUT `clientId` so the relay doesn't echo our own saves.
@@ -347,6 +356,8 @@ the relay instead, for any mix of Drive, Dropbox and no-cloud people.
 - A list can leave the collection while its sync is under way (a refresh, another device), and a collection can get
   another id: `applyManifest` looks the id up each time, and what was here when the sync started (`present`) stays in
   the base until it is out for everyone. Two devices that gave one list two links settle it at once (`settleDoubleLink`).
+- One list, one link: after waiting 2 minutes for the other device's record, the link in the index is adopted (`adoptLink`, without an owner token
+  until the record comes). A new list goes into the index once its file is in the cloud and its link in the records file, in that order.
 - Races like these mostly show on slow machines (CI): to reproduce, run E2E shards pinned to one core each (`taskset -c`).
 - Deleting a collection you share asks first and says the sharing ends, also when swiped on Android (undo can't bring
   the sharing back); swiping a joined one offers to leave it.

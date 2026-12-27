@@ -1,6 +1,7 @@
 package app.samlist.ui.editor
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -27,12 +29,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.samlist.R
 import app.samlist.ui.common.activeCloudName
 
 // Banners and dialogs above the editor: sync conflict, conflict resolution, hand-edited file warning. Split out of EditorScreen.kt.
+
+/** A thin moving line while a shared list just opened fetches what others changed. Its room is always there, so nothing jumps */
+@Composable
+internal fun CatchingUpLine(visible: Boolean) {
+    Box(modifier = Modifier.fillMaxWidth().height(2.dp)) {
+        if (!visible) return@Box
+        val label = stringResource(R.string.drive_status_syncing)
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp).semantics { contentDescription = label })
+    }
+}
 
 @Composable
 internal fun SyncConflictBanner(

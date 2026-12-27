@@ -38,7 +38,7 @@
 .nx-clear-btn:hover { opacity: 1; }
 .nx-quick-capture { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 11px; border-radius: 11px; background: var(--surface); border: 1px dashed color-mix(in srgb, var(--primary) 42%, var(--border)); }
 .nx-qc-dot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; }
-.nx-quick-capture input { flex: 1; min-width: 0; border: none; background: transparent; outline: none; font-size: 0.85rem; }
+.nx-quick-capture input { text-overflow: ellipsis; flex: 1; min-width: 0; border: none; background: transparent; outline: none; font-size: 0.85rem; }
 .nx-qc-add { width: 25px; height: 25px; border-radius: 7px; border: none; background: var(--primary); color: var(--on-primary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .nx-filter-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .nx-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font-size: 0.79rem; font-weight: 600; color: var(--text-muted); cursor: pointer; white-space: nowrap; }
@@ -129,7 +129,7 @@
 .nx-mini-pill.active { background: var(--primary-container); color: var(--on-primary-container); border-color: transparent; }
 .nx-danger-pill { color: var(--danger); margin-left: auto; }
 .nx-doc-content { display: flex; flex-direction: column; gap: 7px; }
-.nx-doc-title { width: 100%; border: none; background: transparent; outline: none; font-size: clamp(1.45rem, 3vw, 2rem); font-weight: 800; letter-spacing: -0.03em; padding: 2px 0 6px; color: var(--text); }
+.nx-doc-title { width: 100%; border: none; background: transparent; outline: none; font-size: clamp(1.45rem, 3vw, 2rem); font-weight: 800; letter-spacing: -0.03em; padding: 2px 0 6px; color: var(--text); resize: none; overflow: hidden; field-sizing: content; overflow-wrap: anywhere; line-height: 1.2; }
 .nx-grocery-strip { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
 .nx-aisle-title { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--primary); margin-top: 10px; margin-bottom: 2px; display: flex; align-items: center; gap: 6px; }
 .nx-aisle-title span { opacity: 0.65; }
@@ -233,8 +233,11 @@ button.nx-qty-add { display: none; background: transparent; color: var(--primary
 .nx-whisper-float {
   position: fixed;
   bottom: calc(20px + env(safe-area-inset-bottom));
-  left: 50%;
-  transform: translateX(-50%);
+  /* Not left: 50%, which leaves it only half the width to grow in */
+  left: 16px;
+  right: 16px;
+  width: fit-content;
+  margin-inline: auto;
   z-index: 65;
   display: flex;
   align-items: center;
@@ -261,8 +264,11 @@ button.nx-qty-add { display: none; background: transparent; color: var(--primary
 .nx-toast {
   position: fixed;
   bottom: calc(20px + env(safe-area-inset-bottom));
-  left: 50%;
-  transform: translateX(-50%);
+  /* Not left: 50%, which leaves it only half the width to grow in */
+  left: 16px;
+  right: 16px;
+  width: fit-content;
+  margin-inline: auto;
   z-index: 60;
   background: var(--text);
   color: var(--bg);
@@ -291,8 +297,30 @@ button.nx-qty-add { display: none; background: transparent; color: var(--primary
   .nx-canvas { display: none; }
   .nx-body.nx-mobile-editing .nx-sidebar { display: none; }
   .nx-body.nx-mobile-editing .nx-canvas { display: flex; }
-  .nx-doc-crumbs { order: 3; flex: 1 0 100%; padding-top: 4px; }
+  .nx-doc-crumbs { order: 3; flex: 1 0 100%; }
+  /* The list's own bar takes the place of the app's */
+  .nx-doc-shell { padding-top: 0; }
+  .nx-doc-toolbar { position: sticky; top: 0; z-index: 25; padding: 10px 0; background: var(--bg); }
+  .nx-doc-toolbar .nx-icon-btn, .nx-col-manage-top .nx-icon-btn { width: 40px; height: 40px; }
+  .nx-share-btn { height: 40px; }
+  .nx-chip, .nx-mini-pill, .nx-back-row, .nx-foot-link { min-height: 36px; }
+  .nx-foot-link { display: inline-flex; align-items: center; }
+  .nx-swatch-sm { width: 30px; height: 30px; }
+  .nx-dot-row { gap: 12px; padding: 4px; }
+  .nx-nav-title { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
   .nx-toast-above-fab { bottom: calc(82px + env(safe-area-inset-bottom)); }
+}
+
+/* Phones: the width belongs to the text. What else can be done with an item shows on the one being edited */
+@media (max-width: 680px) {
+  .nx-item-row:not(:focus-within) .nx-row-move, .nx-item-row:not(:focus-within) .nx-row-tool { display: none; }
+  .nx-item-row { gap: 8px; padding-right: 4px; }
+  .nx-banner { flex-wrap: wrap; justify-content: flex-end; }
+  .nx-banner > span { flex: 1 0 100%; }
+  .nx-item-row > .nx-check-circle { margin-right: 3px; }
+  .nx-row-move { width: 30px; height: 40px; margin-right: -6px; }
+  .nx-row-del { height: 40px; }
+  .nx-qty-add { margin-left: -8px; }
 }
 
 /* Collections open like folders */

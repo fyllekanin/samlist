@@ -38,6 +38,43 @@ const CLOUDS: [string, () => FakeCloud][] = [
 
 for (const [name, newCloud] of CLOUDS) {
   test.describe(name, () => {
+    test('closing the page while a new list uploads does not make a second one', async ({ browser }) => {
+      const cloud = newCloud();
+      const o = await openAsCloudUser(browser, cloud);
+      const release = cloud.hold('upload');
+      await createChecklist(o.page, 'Food', ['Milk']);
+      await expect.poll(() => cloud.files().size).toBe(1); // it is there, but the page never hears about it
+      await o.page.close();
+      release();
+
+      const back = await o.context.newPage();
+      await back.goto('/');
+      await expect.poll(() => [...cloud.files().keys()]).toEqual(['/Samlist/Food.md']);
+      expect(cloud.fileContaining('Milk')).toBeTruthy();
+      await expect(back.getByTestId('nav-note')).toHaveCount(1);
+      await openList(back, 'Food');
+      await expectItems(back, ['Milk']);
+    });
+
+    test('a list whose upload got no answer is not uploaded twice, and an older empty list stays its own', async ({ browser }) => {
+      const cloud = newCloud();
+      const o = await openAsCloudUser(browser, cloud);
+      await createChecklist(o.page, 'Food', []);
+      await expect.poll(() => [...cloud.files().keys()]).toEqual(['/Samlist/Food.md']);
+      await expect(o.page.getByTestId('note-pending-sync')).toHaveCount(0);
+
+      const release = cloud.hold('upload');
+      await createChecklist(o.page, 'Food', []);
+      await expect.poll(() => cloud.files().size).toBe(2);
+      await o.page.close();
+      release();
+      const back = await o.context.newPage();
+      await back.goto('/');
+      await expect(back.getByTestId('nav-note')).toHaveCount(2);
+      await expect(back.getByTestId('note-pending-sync')).toHaveCount(0);
+      expect(cloud.files().size).toBe(2);
+    });
+
     test('Swedish letters and emoji in list and collection names reach the cloud and come back', async ({ browser }) => {
       const cloud = newCloud();
       const o = await openAsCloudUser(browser, cloud);
@@ -617,4 +654,20 @@ test('Google Drive: a list missing from a listing is only gone when its file is'
   cloud.deleteElsewhere('/Samlist/Brand new.md');
   await o.page.reload();
   await expect(navNote(o.page, 'Brand new')).toHaveCount(0);
+});
+
+test('Drive: a list an older version uploaded twice is there once, and stays deleted', async ({ browser }) => {
+  const drive = new FakeDrive(olivia);
+  const o = await openAsCloudUser(browser, drive);
+  await createChecklist(o.page, 'Snacks', ['Egg']);
+  await expect.poll(() => drive.fileContaining('Egg')).toBeTruthy();
+  drive.addTwin('/Samlist/Snacks.md', '<!-- samlist:type=checklist -->\n', '2026-01-01T10:00:00.000Z');
+  const other = await openAsCloudUser(browser, drive);
+  await expect(navNote(other.page, 'Snacks')).toHaveCount(1);
+  await openList(other.page, 'Snacks');
+  await expectItems(other.page, ['Egg']);
+  await deleteOpenList(other.page);
+  await expect.poll(() => drive.files().size, { timeout: 15_000 }).toBe(0);
+  await other.page.reload();
+  await expect(navNote(other.page, 'Snacks')).toHaveCount(0);
 });

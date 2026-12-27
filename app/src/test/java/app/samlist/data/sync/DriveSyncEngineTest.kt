@@ -21,10 +21,12 @@ import app.samlist.data.remote.DriveUserDto
 import app.samlist.data.reminder.ReminderScheduler
 import app.samlist.data.reminder.rescheduleAll
 import app.samlist.data.repository.NoteRepository
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -125,6 +127,8 @@ class DriveSyncEngineTest {
         val unlisted = mutableSetOf<String>()
         /** Something else that happens while a file is being downloaded */
         var duringDownload: suspend () -> Unit = {}
+        /** The file or folder exists, but its answer is still on its way */
+        var afterCreate: suspend () -> Unit = {}
         private var nextId = 1
 
         override suspend fun getAboutUser(accessToken: String): DriveUserDto =
@@ -219,6 +223,7 @@ class DriveSyncEngineTest {
                 properties = props
             )
             files[id] = dto to rawMarkdown
+            afterCreate()
             return dto
         }
 
@@ -788,5 +793,89 @@ class DriveSyncEngineTest {
         engine.syncAll()
         assertEquals(setOf("f1"), remote.files.keys.toSet())
         assertTrue(remote.trashedIds.isEmpty())
+    }
+
+    @Test
+    fun `typing on or leaving while a new list uploads never makes a second file`() = runTest {
+        val dao = InMemoryNoteDao()
+        val remote = FakeDriveRemoteClient()
+        dao.upsert(syncedNote("note-1", "f1", "- [ ] Milk\n", "md5-a").copy(driveFileId = null, syncStatus = SyncStatus.PENDING_UPLOAD.name))
+        val engine = DriveSyncEngine(dao, remote, FakeTokenProvider())
+        remote.afterCreate = { delay(1_000L) }
+
+        val first = launch { engine.pushSingleNote("note-1") }
+        delay(300L)
+        first.cancel() // the next thing typed, or the app going to the background
+        dao.change("note-1") { it.copy(rawMarkdown = "- [ ] Milk\n- [ ] Bread\n", syncStatus = SyncStatus.PENDING_UPLOAD.name) }
+        engine.pushSingleNote("note-1")
+        engine.syncAll()
+
+        assertEquals(1, remote.files.size)
+        assertEquals(remote.files.keys.single(), dao.getNoteById("note-1")!!.driveFileId)
+        assertTrue(remote.files.values.single().second.contains("Bread"))
+    }
+
+    @Test
+    fun `only a file or folder that really is deleted counts as gone`() = runTest {
+        val remote = FakeDriveRemoteClient()
+        remote.files["f1"] = remoteFile("f1", "note-1", "md5-a") to ""
+        remote.files["f2"] = remoteFile("f2", "note-2", "md5-a").copy(trashed = true) to ""
+        val engine = DriveSyncEngine(InMemoryNoteDao(), remote, FakeTokenProvider())
+        assertEquals(false, engine.isGoneFromCloud("f1"))
+        assertEquals(true, engine.isGoneFromCloud("f2"))
+        assertEquals(true, engine.isGoneFromCloud("never-there"))
+        remote.metadataError = DriveApiException(503, "unavailable")
+        assertEquals(false, engine.isGoneFromCloud("f2"))
+    }
+
+    @Test
+    fun `an upload that got no answer is taken over, on Drive and on Dropbox`() = runTest {
+        for (isDropbox in listOf(false, true)) for (wholeSync in listOf(false, true)) {
+            val dao = InMemoryNoteDao()
+            val remote = FakeDriveRemoteClient()
+            dao.upsert(syncedNote("note-1", "f1", "- [ ] Milk\n", "md5-a").copy(driveFileId = null, title = "Food", syncStatus = SyncStatus.PENDING_UPLOAD.name))
+            val started = StartedUploads() // kept on the device, also when the app is closed
+            remote.afterCreate = { throw java.io.IOException("connection lost") }
+            assertTrue(DriveSyncEngine(dao, remote, FakeTokenProvider(), startedUploads = started).pushSingleNote("note-1").isFailure)
+            remote.afterCreate = {}
+            assertEquals(1, remote.files.size)
+            if (isDropbox) { // no ids of ours, its own checksum, and a number since the name was taken
+                val (id, file) = remote.files.entries.single()
+                remote.files[id] = file.first.copy(
+                    name = "food (1).md", properties = emptyMap(), md5Checksum = StartedUploads.dropboxContentHash(file.second)
+                ) to file.second
+            }
+            dao.change("note-1") { it.copy(rawMarkdown = "- [ ] Milk\n- [ ] Bread\n") }
+
+            val engine = DriveSyncEngine(dao, remote, FakeTokenProvider(), startedUploads = started)
+            if (wholeSync) engine.syncAll() else engine.pushSingleNote("note-1")
+            val label = "dropbox=$isDropbox wholeSync=$wholeSync"
+            assertEquals(label, 1, remote.files.size)
+            assertEquals(label, listOf("note-1"), dao.getAllNotesSnapshot().map { it.id })
+            assertTrue(label, remote.files.values.single().second.contains("Bread"))
+            assertEquals(label, SyncStatus.SYNCED.name, dao.getNoteById("note-1")!!.syncStatus)
+        }
+    }
+
+    @Test
+    fun `Dropbox content hash is the same as on the web`() {
+        assertEquals("4f8b42c22dd3729b519ba6f68d2da7cc5b2d606d05daed5ad5128cc03e6c6358", StartedUploads.dropboxContentHash("abc"))
+    }
+
+    @Test
+    fun `of two files for one list only the newest counts, at every sync`() = runTest {
+        val dao = InMemoryNoteDao()
+        val remote = FakeDriveRemoteClient()
+        remote.files["new"] = remoteFile("new", "note-1", "md5-new").copy(modifiedTime = "2026-12-27T22:20:30Z") to "- [ ] Egg\n"
+        remote.files["old"] = remoteFile("old", "note-1", "md5-old").copy(modifiedTime = "2026-12-27T22:20:25Z") to ""
+        val engine = DriveSyncEngine(dao, remote, FakeTokenProvider())
+        engine.syncAll()
+        val first = dao.getNoteById("note-1")!!
+        assertEquals("new", first.driveFileId)
+        assertEquals("- [ ] Egg\n", first.rawMarkdown)
+        val writes = dao.writes
+        repeat(2) { engine.syncAll() }
+        assertEquals(writes, dao.writes)
+        assertEquals(first, dao.getNoteById("note-1"))
     }
 }

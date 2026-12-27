@@ -74,6 +74,8 @@ data class LiveRowConflict(
 data class EditorUiState(
     val noteId: String = "",
     val isLoaded: Boolean = false,
+    /** A shared list was just opened and what others changed is still being fetched */
+    val isCatchingUp: Boolean = false,
     val title: String = "",
     val type: NoteType = NoteType.CHECKLIST,
     val color: NoteColor = NoteColor.DEFAULT,
@@ -689,8 +691,19 @@ class EditorViewModel(
             }
         } ?: return
         watcher.watch(roomId, myDisplayName())
-        // Catch up on anything missed while the list was closed
-        viewModelScope.launch { syncShareLinkNow() }
+        // Catch up on anything missed while the list was closed; shown only when it takes a moment
+        viewModelScope.launch {
+            val sign = launch {
+                delay(300L)
+                _uiState.update { it.copy(isCatchingUp = true) }
+            }
+            try {
+                syncShareLinkNow()
+            } finally {
+                sign.cancel()
+                _uiState.update { it.copy(isCatchingUp = false) }
+            }
+        }
     }
 
     private suspend fun syncShareLinkNow() {
@@ -721,6 +734,7 @@ class EditorViewModel(
             }
             val latest = repository.getNote(noteId) ?: return@launch
             val current = _uiState.value
+            if (latest.rawMarkdown == current.rawMarkdown && latest.title == current.title) repository.shownInEditor(latest)
             val latestCanEdit = latest.canEdit && !repository.isJoinedShareLinkRevoked(noteId)
             if (latest.rawMarkdown != current.rawMarkdown || latest.title != current.title ||
                 latestCanEdit != current.canEdit || current.shareLinkRevoked != repository.isJoinedShareLinkRevoked(noteId)
@@ -826,6 +840,7 @@ class EditorViewModel(
     }
 
     private fun applyLoadedNote(note: Note) {
+        repository.shownInEditor(note)
         _uiState.update {
             it.copy(
                 isLoaded = true,
@@ -1858,7 +1873,8 @@ class EditorViewModel(
                     category = state.category,
                     plainText = state.plainText,
                     items = state.items,
-                    isArchived = state.isArchived
+                    isArchived = state.isArchived,
+                    fromEditor = true
                 )
             }
         }
@@ -1920,7 +1936,8 @@ class EditorViewModel(
             category = state.category,
             plainText = state.plainText,
             items = state.items,
-            isArchived = state.isArchived
+            isArchived = state.isArchived,
+            fromEditor = true
         )
         signalLocalEditingAndFastPush()
     }

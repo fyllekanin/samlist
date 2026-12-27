@@ -9,6 +9,8 @@ import {
   OwnedCollectionLinkRecord,
   buildCollectionLinkUrl,
   mergeCollectionRecordSets,
+  isNewerEntry,
+  linkOfFile,
   linkOnItsWay,
   mergeManifests,
   parseCollectionLinkUrl,
@@ -26,6 +28,10 @@ import {
 } from './store-shared';
 
 const JUST_LEFT_MS = 10 * 60 * 1000;
+/** A new list is only shared once its file is in the cloud (that is how your devices recognise it); at most this long */
+const WAIT_FOR_FILE_MS = 60_000;
+/** Two links of one list that both stay: how often to look into it, and how long the other device gets to do so */
+const DOUBLE_LINK_MS = 2 * 60 * 1000;
 
 /** What this device last synced for a collection link: the base for title/color, and which lists were in it here */
 interface CollectionLinkBase {
@@ -107,15 +113,40 @@ export class CollectionLinksFeature {
     save(STORAGE_JOINED_COLLECTION_LINKS, next);
   }
 
+  /**
+   * What this tab last synced. Its own, not what another tab saved meanwhile: that one may have lists this tab hasn't,
+   * which would then look as if they were taken out here.
+   */
+  private readonly ownBases = load<Record<string, CollectionLinkBase>>(STORAGE_COLLECTION_LINK_BASES, {});
+
   private bases(): Record<string, CollectionLinkBase> {
-    return load<Record<string, CollectionLinkBase>>(STORAGE_COLLECTION_LINK_BASES, {});
+    return this.ownBases;
   }
 
   private saveBase(roomId: string, base: CollectionLinkBase | null): void {
-    const all = this.bases();
-    if (base) all[roomId] = base;
-    else delete all[roomId];
+    const all = load<Record<string, CollectionLinkBase>>(STORAGE_COLLECTION_LINK_BASES, {});
+    if (base) all[roomId] = this.ownBases[roomId] = base;
+    else {
+      delete all[roomId];
+      delete this.ownBases[roomId];
+    }
     save(STORAGE_COLLECTION_LINK_BASES, all);
+  }
+
+  /**
+   * Whether a list that was in the collection really was taken out here: it is somewhere else now, or it was deleted
+   * or left. That it just isn't here says nothing, as this tab may never have had it.
+   */
+  private wasTakenOut(roomId: string, colId: string, remote: CollectionManifest): boolean {
+    const owned = Object.values(this.store.ownedShareLinks()).find((l) => l.roomId === roomId);
+    const fileId = remote.lists.find((e) => e.roomId === roomId)?.fileId ?? null;
+    if (this.store.isDeletedHere(fileId)) return true;
+    const here = this.store
+      .notes()
+      .find((n) => n.shareLinkRoomId === roomId || n.id === owned?.noteId || (fileId !== null && n.driveFileId === fileId));
+    if (here) return here.collectionId !== colId;
+    const alive = owned || this.store.joinedShareLinks().some((j) => j.roomId === roomId && !j.revoked);
+    return !alive && roomId in this.store.shareLinks.loadTombstones();
   }
 
   private tombstones(): Record<string, number> {
@@ -587,14 +618,19 @@ export class CollectionLinksFeature {
 
       let col = this.collectionFor(rec);
       if (!col) {
+        // Not here doesn't mean deleted: another tab or device may just have made it, and this one only heard of its
+        // link so far. Deleting it here stops the link right away, so only the cloud can tell that it's gone
+        const gone = rec.folderId && this.inCloudRecords(roomId) ? await this.store.isGoneFromCloud(rec.folderId) : false;
+        if (this.collectionFor(rec)) continue;
         if (owned) {
-          // Not loaded yet (a device that hasn't fetched its cloud yet): wait, never take that for "deleted"
-          if (this.store.accessToken() && !this.store.cloudNotesFetched) return;
-          // The collection was deleted: stop sharing it
-          await this.stopSharing(rec.collectionId, { quiet: true });
+          if (gone) await this.stopSharing(rec.collectionId, { quiet: true });
           return;
         }
         if (this.store.accessToken() && !this.store.cloudNotesFetched) return;
+        // Its folder is still there (the lists are being fetched again), or another tab is just making it. One from an
+        // account that isn't connected now gets a folder in this one
+        const elsewhere = rec.folderId && !this.inCloudRecords(roomId) && this.cloudRecords.account === this.store.accountKey();
+        if (this.store.accessToken() && !gone && !(elsewhere && Date.now() - rec.changedAt > WAIT_FOR_FILE_MS) && rec.folderId) return;
         // Joined on another of your devices: bring the collection here
         col = this.attachOrCreateCollection(roomId, res.snapshot.title, remote);
       }
@@ -652,6 +688,36 @@ export class CollectionLinksFeature {
     return !note.driveFileId || note.shareDirection !== 'shared_with_me';
   }
 
+  private readonly waitingSince = new Map<string, number>();
+
+  /** A list whose file isn't in the cloud yet: your other devices couldn't tell that its link is for the same list */
+  private waitsForFile(note: Note): boolean {
+    if (note.driveFileId || !this.store.accessToken()) return false;
+    const since = this.waitingSince.get(note.id) ?? Date.now();
+    this.waitingSince.set(note.id, since);
+    return Date.now() - since < WAIT_FOR_FILE_MS;
+  }
+
+  private readonly doubleCheckedAt = new Map<string, number>();
+
+  /**
+   * The index has an older link for this same list, so everyone has it twice, and the device that made it hasn't cleared
+   * that up. If it isn't in your devices' records either, what was written through it is taken along and it goes.
+   */
+  private async dropOlderDouble(note: Note, room: string, remote: CollectionManifest, others: CollectionManifestEntry[], out: Map<string, string>): Promise<void> {
+    const other = linkOfFile({ ...remote, lists: others }, note.driveFileId);
+    const mine = remote.lists.find((e) => e.roomId === room);
+    if (!other || !mine || Date.now() - mine.addedAt < DOUBLE_LINK_MS) return;
+    const checked = this.doubleCheckedAt.get(other.roomId);
+    if (checked === undefined || Date.now() - checked > DOUBLE_LINK_MS) {
+      this.doubleCheckedAt.set(other.roomId, Date.now());
+      this.settleDoubleLink(); // your other device's records may explain it: look there first
+      return;
+    }
+    if (!isNewerEntry(mine, other)) return;
+    if (await this.store.links.rescueFromLink(note.id, other.roomId, other.key)) out.set(note.id, other.roomId);
+  }
+
   /** This device's view of the index: its lists in the collection (sharing new ones) and lists taken out here */
   private async localManifest(
     col: NoteCollection,
@@ -694,6 +760,7 @@ export class CollectionLinksFeature {
     // Lists whose link was stopped: nobody can open them any more
     const dead = new Set(this.deadRooms);
     const created: string[] = [];
+    const removedDoubles = new Map<string, string>();
     for (const note of inCollection) {
       if (note.shareLinkRole === 'joined') {
         const j = this.store.joinedShareLinks().find((l) => l.noteId === note.id);
@@ -714,6 +781,17 @@ export class CollectionLinksFeature {
         continue;
       }
       if (!link && this.isMine(note) && note.id !== undoNote?.id) {
+        const theirs = linkOfFile(remote, note.driveFileId);
+        if (theirs && !(theirs.roomId in this.store.shareLinks.loadTombstones())) {
+          this.store.links.adoptLink(note, theirs);
+          link = this.store.ownedShareLinks()[note.id];
+          if (link) created.push(link.roomId);
+        } else if (this.waitsForFile(note)) {
+          setTimeout(() => this.scheduleSync(), 1500);
+          continue;
+        }
+      }
+      if (!link && this.isMine(note) && note.id !== undoNote?.id) {
         await this.store.links.createOrGetShareLink(note.id, { quiet: true });
         link = this.store.ownedShareLinks()[note.id];
         if (link) created.push(link.roomId);
@@ -723,12 +801,13 @@ export class CollectionLinksFeature {
         const replaces = this.store.moves.replacedRoom(note.id);
         const others = remote.lists.filter((e) => e.roomId !== link.roomId && e.roomId !== replaces);
         if (linkOnItsWay({ ...remote, lists: others }, note.driveFileId, now)) this.settleDoubleLink();
+        else if (note.driveFileId) await this.dropOlderDouble(note, link.roomId, remote, others, removedDoubles);
         lists.push({
           roomId: link.roomId,
           key: link.key,
           fileId: note.driveFileId ?? link.driveFileId ?? null,
           addedAt: addedAt(link.roomId),
-          ...(replaces && replaces !== link.roomId ? { replaces } : {}),
+          ...(replaces && replaces !== link.roomId ? { replaces } : removedDoubles.has(note.id) ? { replaces: removedDoubles.get(note.id)! } : {}),
         });
       }
     }
@@ -736,13 +815,17 @@ export class CollectionLinksFeature {
       const createdLists = [...new Set([...rec.createdLists, ...created])];
       if (isOwner) this.updateOwned(rec.roomId, { createdLists });
       else this.updateJoined(rec.roomId, { createdLists });
+      // Your other devices first: if this tab is closed right after the others got the list, one of them would make a
+      // second link for it
+      if (this.store.accessToken()) await this.store.links.syncShareLinkRecords().catch(() => {});
     }
 
     // Lists that were in the collection here last time and no longer are: taken out here (moved, deleted, left)
     const removed: Record<string, number> = {};
     for (const roomId of base?.rooms ?? []) {
-      if (!present.has(roomId) && !(roomId in remote.removed)) removed[roomId] = now;
+      if (!present.has(roomId) && !(roomId in remote.removed) && this.wasTakenOut(roomId, col.id, remote)) removed[roomId] = now;
     }
+    for (const roomId of removedDoubles.values()) removed[roomId] = now;
     for (const e of remote.lists) if (dead.has(e.roomId)) removed[e.roomId] = Math.max(now, e.addedAt);
     const manifest: CollectionManifest = {
       v: 1,
@@ -864,7 +947,10 @@ export class CollectionLinksFeature {
     // have it, so remember it was here and take it out for them right away
     const left = manifest.lists.map((e) => e.roomId).filter((r) => present.has(r) && !rooms.includes(r));
     if (left.length > 0) this.scheduleSync();
-    this.saveBase(roomId, { title, color, rooms: [...new Set([...rooms, ...left])], ownerName: manifest.ownerName });
+    // Was here before and isn't now, without a sign that it was taken out (it is being deleted, or isn't loaded): keep
+    // remembering it, or nothing would tell the others once that is clear
+    const unexplained = manifest.lists.map((e) => e.roomId).filter((r) => base?.rooms.includes(r));
+    this.saveBase(roomId, { title, color, rooms: [...new Set([...rooms, ...left, ...unexplained])], ownerName: manifest.ownerName });
     this.store.remoteUpdateVersion.update((v) => v + 1);
   }
 
@@ -908,6 +994,7 @@ export class CollectionLinksFeature {
     // The owner stopped sharing: your own lists in it stop being shared too; their lists become read-only copies
     const rec = this.store.joinedCollectionLinks().find((r) => r.roomId === roomId);
     if (!rec) return;
+    if (base) this.saveBase(roomId, { ...base, rooms: [] }); // still knows who shared it
     await this.revokeCreatedLists(rec, base);
     this.setJoined(this.store.joinedCollectionLinks().map((r) => (r.roomId === roomId ? { ...r, revoked: true, createdLists: [] } : r)));
   }
@@ -921,6 +1008,13 @@ export class CollectionLinksFeature {
       this.recordsTimer = null;
       void this.syncRecords();
     }, 1500);
+  }
+
+  /** The collection links in the connected account's own records file, and whose account that is */
+  private cloudRecords: { account: string; rooms: Set<string> } = { account: '', rooms: new Set() };
+
+  private inCloudRecords(roomId: string): boolean {
+    return this.cloudRecords.account === this.store.accountKey() && this.cloudRecords.rooms.has(roomId);
   }
 
   syncRecords(): Promise<void> {
@@ -940,6 +1034,7 @@ export class CollectionLinksFeature {
       return;
     }
     const remote = parseCollectionRecordSet(remoteRaw);
+    this.cloudRecords = { account: this.store.accountKey(), rooms: new Set([...remote.owned, ...remote.joined].map((r) => r.roomId)) };
     const local: CollectionLinkRecordSet = {
       v: 1,
       owned: this.store.ownedCollectionLinks(),

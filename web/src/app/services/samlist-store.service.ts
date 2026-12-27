@@ -16,6 +16,7 @@ import { formatGroceryItem, parseExistingGroceryItem, parseQuickGroceryInput } f
 import { formatShareableText, makeId, parseMarkdown, serializeMarkdown, splitPastedLines, withoutHeader } from '../utils/markdown.util';
 import { beginPkceRedirect, consumePkceRedirectCallback, refreshPkceToken } from '../utils/oauth-pkce.util';
 import { DriveApiService, DriveAuthExpiredError, DriveConflictError } from './drive-api.service';
+import { StartedUpload, dropboxContentHash } from '../utils/content-hash.util';
 import { DropboxApiService } from './dropbox-api.service';
 import { I18nService } from './i18n.service';
 import { IncomingLiveOp, LiveOp, LiveSyncService } from './live-sync.service';
@@ -42,7 +43,7 @@ import {
   parseRecordSet,
   serializeRecordSet,
 } from '../utils/share-link-records.util';
-import { STORAGE_NOTES, STORAGE_LOCAL_MODE, STORAGE_COLLECTIONS, STORAGE_DRIVE_CACHE_NOTES, STORAGE_DRIVE_CACHE_COLLECTIONS, STORAGE_DIRTY_NOTES, STORAGE_PENDING_TRASH, STORAGE_DRIVE_SESSION, STORAGE_LAST_EMAIL, STORAGE_RECENT_SHARE_EMAILS, STORAGE_CLIENT_ID, STORAGE_API_KEY, STORAGE_DROPBOX_APP_KEY, PersistedDriveSession, LiveRowConflict, LiveWhisper, SHARE_LINKS_REFRESH_MS } from './store/store-shared';
+import { STORAGE_NOTES, STORAGE_LOCAL_MODE, STORAGE_COLLECTIONS, STORAGE_DRIVE_CACHE_NOTES, STORAGE_DRIVE_CACHE_COLLECTIONS, STORAGE_DIRTY_NOTES, STORAGE_PENDING_TRASH, STORAGE_DRIVE_SESSION, STORAGE_LAST_EMAIL, STORAGE_RECENT_SHARE_EMAILS, STORAGE_CLIENT_ID, STORAGE_API_KEY, STORAGE_DROPBOX_APP_KEY, STORAGE_DELETED_LISTS, STORAGE_STARTED_UPLOADS, UNDO_DELETE_MS, PersistedDriveSession, LiveRowConflict, LiveWhisper, SHARE_LINKS_REFRESH_MS } from './store/store-shared';
 import { CollectionLinksFeature } from './store/collection-links.feature';
 import type { JoinedCollectionLinkRecord, OwnedCollectionLinkRecord } from '../utils/collection-links.util';
 import { ShareLinksFeature } from './store/share-links.feature';
@@ -55,6 +56,8 @@ export type { LiveRowConflict, LiveWhisper } from './store/store-shared';
 
 /** Two saves closer than this were made without knowing of each other */
 const SAVED_AT_ONCE_MS = 3000;
+/** A file that is in the cloud but not in the lists here: how often the lists are fetched again for it at most */
+const LOOK_AGAIN_MS = 60_000;
 
 @Injectable({ providedIn: 'root' })
 export class SamlistStoreService {
@@ -610,21 +613,35 @@ export class SamlistStoreService {
 
     const api = this.cloudApi();
     const folderIds = new Map<string, string>();
+    // After each one: closing the page halfway must not upload the first ones again next time
+    const keepRest = () => {
+      try {
+        localStorage.setItem(STORAGE_NOTES, JSON.stringify(notes.filter((n) => !uploaded.has(n.id))));
+        const stillUsed = new Set(notes.filter((n) => !uploaded.has(n.id)).map((n) => n.collectionId));
+        const rest = cols.map((c) => (folderIds.has(c.id) ? { ...c, driveFolderId: folderIds.get(c.id)! } : c));
+        localStorage.setItem(STORAGE_COLLECTIONS, JSON.stringify(rest.filter((c) => !c.driveFolderId || stillUsed.has(c.id))));
+      } catch {
+        // ignore
+      }
+    };
+    const uploaded = new Set<string>();
+    for (const c of cols) if (c.driveFolderId) folderIds.set(c.id, c.driveFolderId);
     for (const c of colsToUpload) {
       try {
-        folderIds.set(c.id, await api.saveCollection(token, c));
+        folderIds.set(c.id, await this.createCollectionFolder(token, c));
+        keepRest();
       } catch {
         // stays local
       }
     }
-    const uploaded = new Set<string>();
     const owned = { ...this.ownedShareLinks() };
     let ownedChanged = false;
     for (const n of toUpload) {
       try {
         const folderId = n.collectionId ? folderIds.get(n.collectionId) ?? null : null;
-        const saved = await api.saveNote(token, n, folderId);
+        const saved = await this.createNoteFile(token, n, folderId);
         uploaded.add(n.id);
+        keepRest();
         if (owned[n.id]) {
           // Lets the link follow the list to its cloud id (see rekeyOwnedLinks)
           owned[n.id] = { ...owned[n.id], driveFileId: saved.id };
@@ -638,12 +655,7 @@ export class SamlistStoreService {
       this.ownedShareLinks.set(owned);
       this.shareLinks.saveOwnedLinks(owned);
     }
-    try {
-      localStorage.setItem(STORAGE_NOTES, JSON.stringify(notes.filter((n) => !uploaded.has(n.id))));
-      localStorage.setItem(STORAGE_COLLECTIONS, JSON.stringify(cols.filter((c) => !folderIds.has(c.id))));
-    } catch {
-      // ignore
-    }
+    keepRest();
   }
 
   private async handleOAuthCallbackIfPresent(): Promise<void> {
@@ -1092,6 +1104,63 @@ export class SamlistStoreService {
     for (const id of [...this.pendingTrash]) if (id !== this.undoableFileId) await this.trashOne(token, id);
   }
 
+  /**
+   * Whether something this tab doesn't have is really gone from the cloud. That it isn't here proves nothing: another
+   * tab or device may just have made it. If it is there after all, the lists are fetched again to get it.
+   */
+  async isGoneFromCloud(fileId: string): Promise<boolean> {
+    const token = this.accessToken();
+    if (!token || !this.isOnline()) return false;
+    if (this.pendingTrash.has(fileId) || this.trashedFileIds.has(fileId)) return true;
+    let there = true;
+    try {
+      there = await this.cloudApi().isStillThere(token, fileId);
+    } catch (err) {
+      this.handleDriveError(err, '');
+    }
+    if (there && Date.now() - (this.lookedFor.get(fileId) ?? 0) > LOOK_AGAIN_MS && !this.syncing()) {
+      this.lookedFor.set(fileId, Date.now());
+      setTimeout(() => void this.refreshDrive());
+    }
+    return !there;
+  }
+
+  private readonly lookedFor = new Map<string, number>();
+
+  /** The list whose undo window has just closed in this tab */
+  justDeletedId: string | null = null;
+
+  /** Which account's lists these are */
+  accountKey(): string {
+    return `${this.activeProvider()}:${this.driveUser()?.emailAddress?.trim().toLowerCase() ?? ''}`;
+  }
+
+  /** Deleted here, also in another tab or an earlier visit */
+  isDeletedHere(fileId: string | null | undefined): boolean {
+    return Boolean(fileId) && (this.pendingTrash.has(fileId!) || this.trashedFileIds.has(fileId!));
+  }
+
+  /** Lists with a link that were deleted in this browser, and when: their links stop once undo is no longer possible */
+  deletedLists(): Record<string, number> {
+    try {
+      return (JSON.parse(localStorage.getItem(STORAGE_DELETED_LISTS) ?? '{}') as Record<string, number>) ?? {};
+    } catch {
+      return {};
+    }
+  }
+
+  rememberDeleted(noteId: string, deleted: boolean): void {
+    const next = this.deletedLists();
+    if (deleted) next[noteId] = Date.now();
+    else if (noteId in next) delete next[noteId];
+    else return;
+    try {
+      localStorage.setItem(STORAGE_DELETED_LISTS, JSON.stringify(next));
+    } catch {
+      // ignore quota errors
+    }
+  }
+
   async refreshDrive(): Promise<void> {
     const token = this.accessToken();
     if (!token || !this.isOnline()) return;
@@ -1140,6 +1209,7 @@ export class SamlistStoreService {
       }
       this.collections.set(this.collectionLinks.annotate(mergedCols));
       this.notes.set(this.followCollectionIds(mergedNotes, colsBefore, mergedCols));
+      this.cloudNotesFetched = true;
       this.remoteUpdateVersion.update((v) => v + 1);
       void this.links.syncShareLinkRecords().then(() => this.links.syncAllShareLinks());
     } catch (err) {
@@ -1453,6 +1523,57 @@ export class SamlistStoreService {
     }
   }
 
+  /**
+   * Uploads a new list. If an earlier try got no answer (page closed, connection lost), its file may be there all the
+   * same: then that one is used, or everyone would get the list twice.
+   */
+  private async createNoteFile(token: string, note: Note, folderId?: string | null) {
+    const left = await this.findStartedUpload(token, note.id, note.title, note.rawMarkdown);
+    const file = left ? { ...note, driveFileId: left.id, driveMd5Checksum: left.md5Checksum } : note;
+    const saved = await this.cloudApi().saveNote(token, file, folderId);
+    this.changeStartedUploads((all) => delete all[note.id]);
+    return saved;
+  }
+
+  /** As createNoteFile, for a collection */
+  private async createCollectionFolder(token: string, col: NoteCollection): Promise<string> {
+    const left = await this.findStartedUpload(token, col.id, col.title, null);
+    const id = await this.cloudApi().saveCollection(token, left ? { ...col, driveFolderId: left.id } : col);
+    this.changeStartedUploads((all) => delete all[col.id]);
+    return id;
+  }
+
+  /** Null: nothing was left behind, and this upload is remembered as started. */
+  private async findStartedUpload(token: string, id: string, title: string, content: string | null) {
+    const before = this.startedUploads()[id];
+    if (before) {
+      const known = new Set([...this.notes().map((n) => n.driveFileId), ...this.collections().map((c) => c.driveFolderId)]);
+      const found = await this.cloudApi().findStarted(token, id, before, known as Set<string>);
+      if (found) return found;
+    }
+    const hash = content === null ? null : await dropboxContentHash(content);
+    this.changeStartedUploads((all) => (all[id] = { title, hash }));
+    return null;
+  }
+
+  private startedUploads(): Record<string, StartedUpload> {
+    try {
+      return (JSON.parse(localStorage.getItem(STORAGE_STARTED_UPLOADS) ?? '{}') as Record<string, StartedUpload>) ?? {};
+    } catch {
+      return {};
+    }
+  }
+
+  private changeStartedUploads(change: (all: Record<string, StartedUpload>) => void): void {
+    const all = this.startedUploads();
+    change(all);
+    try {
+      localStorage.setItem(STORAGE_STARTED_UPLOADS, JSON.stringify(all));
+    } catch {
+      // Storage full: only matters if this upload is cut off
+    }
+  }
+
   async ensureNoteDriveFileId(token: string, note: Note): Promise<string> {
     const latest = this.notes().find((n) => n.id === note.id) ?? note;
     if (latest.driveFileId) return latest.driveFileId;
@@ -1465,7 +1586,7 @@ export class SamlistStoreService {
         parentCol && !parentCol.driveFolderId
           ? await this.ensureCollectionDriveFolderId(token, parentCol)
           : parentCol?.driveFolderId;
-      const saved = await this.cloudApi().saveNote(token, latest, parentFolderId);
+      const saved = await this.createNoteFile(token, latest, parentFolderId);
       this.notes.update((prev) =>
         prev.map((n) => (n.id === note.id ? { ...n, driveFileId: saved.id, driveMd5Checksum: saved.md5Checksum } : n))
       );
@@ -1499,8 +1620,7 @@ export class SamlistStoreService {
     const existing = this.inFlightColCreates.get(col.id);
     if (existing) return existing;
 
-    const promise = this.cloudApi()
-      .saveCollection(token, latest)
+    const promise = this.createCollectionFolder(token, latest)
       .then((folderId) => {
         this.collections.update((prev) => prev.map((c) => (c.id === col.id ? { ...c, driveFolderId: folderId } : c)));
         return folderId;
@@ -1931,6 +2051,7 @@ export class SamlistStoreService {
     this.editingNoteId.set(null);
     this.notes.update((prev) => prev.filter((n) => n.id !== note.id));
     this.deletedNoteUndo.set(note);
+    if (this.ownedShareLinks()[note.id]) this.rememberDeleted(note.id, true);
     if (this.undoToastTimer) clearTimeout(this.undoToastTimer);
     this.undoToastTimer = setTimeout(() => {
       if (this.deletedNoteUndo()?.id === note.id) {
@@ -1938,9 +2059,10 @@ export class SamlistStoreService {
       }
       this.finishDelete();
       // Undo window over: a deleted list's share link must stop working for guests
+      this.justDeletedId = note.id;
       void this.links.revokeOrphanedOwnedLinks();
       this.collectionLinks.scheduleSync();
-    }, 6000);
+    }, UNDO_DELETE_MS);
 
     if (note.shareDirection !== 'shared_with_me') {
       let fileId = note.driveFileId;
@@ -1964,6 +2086,7 @@ export class SamlistStoreService {
     if (!note) return;
     this.deletedNoteUndo.set(null);
     if (this.undoToastTimer) clearTimeout(this.undoToastTimer);
+    this.rememberDeleted(note.id, false);
     this.notes.update((prev) => [note, ...prev]);
     if (this.deletedNoteWasDirty) {
       this.markDirty(note.id);

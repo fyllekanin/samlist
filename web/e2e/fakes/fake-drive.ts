@@ -18,6 +18,7 @@ interface Entry {
   trashed: boolean;
   content: string;
   modifiedTime: string;
+  createdTime: string;
 }
 
 const FOLDER = 'application/vnd.google-apps.folder';
@@ -101,6 +102,12 @@ export class FakeDrive implements FakeCloud {
     const e = this.at(path);
     e.content = change(e.content);
     e.modifiedTime = new Date().toISOString();
+  }
+
+  /** As versions up to 1.11.0 could do: the same new list uploaded a second time */
+  addTwin(path: string, content: string, modifiedTime: string): void {
+    const e = { ...this.at(path), id: randomUUID().replace(/-/g, ''), content, modifiedTime };
+    this.entries.set(e.id, e);
   }
 
   private at(path: string): Entry {
@@ -190,6 +197,7 @@ export class FakeDrive implements FakeCloud {
         trashed: false,
         content,
         modifiedTime: new Date().toISOString(),
+        createdTime: new Date().toISOString(),
       };
       this.entries.set(e.id, e);
       return [200, this.dto(e)];
@@ -253,6 +261,7 @@ export class FakeDrive implements FakeCloud {
       name: e.name,
       mimeType: e.mimeType,
       modifiedTime: e.modifiedTime,
+      createdTime: e.createdTime,
       ...(e.mimeType === FOLDER ? {} : {
             md5Checksum: createHash('md5').update(e.content).digest('hex'),
             sha256Checksum: createHash('sha256').update(e.content).digest('hex'),

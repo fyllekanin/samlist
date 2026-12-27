@@ -1,5 +1,6 @@
 package app.samlist.data.remote
 
+import app.samlist.util.quietly
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -18,8 +19,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 class DriveApiException(val statusCode: Int, message: String) : IOException(message) {
     /** Google also answers 403 for "too many requests" and "storage full": that says nothing about permissions */
@@ -420,21 +423,37 @@ class DriveRestClient(
         }
 
     override suspend fun trashFile(accessToken: String, fileId: String) = withContext(Dispatchers.IO) {
-        val url = "$DRIVE_BASE_URL/files/$fileId".toHttpUrl()
-        val payload = json.encodeToString(DriveFileMetadataRequest(trashed = true))
         try {
-            executeForString(
-                Request.Builder()
-                    .url(url)
-                    .header("Authorization", "Bearer $accessToken")
-                    .patch(payload.toRequestBody(JSON_MEDIA_TYPE))
-                    .build()
-            )
+            val deleted = trash(accessToken, fileId)
+            quietly { trashTwins(accessToken, json.decodeFromString<DriveFileDto>(deleted)) }
         } catch (e: DriveApiException) {
             // Already deleted, unshared, or not owner (403 on shared_with_me)
             if (e.statusCode != 404 && !e.isPermissionDenied) throw e
         }
         Unit
+    }
+
+    private fun trash(accessToken: String, fileId: String): String = executeForString(
+        Request.Builder()
+            .url("$DRIVE_BASE_URL/files/$fileId".toHttpUrl().newBuilder().addQueryParameter("fields", TWIN_FIELDS).build())
+            .header("Authorization", "Bearer $accessToken")
+            .patch(json.encodeToString(DriveFileMetadataRequest(trashed = true)).toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+    )
+
+    /**
+     * Versions up to 1.11.0 could upload a new list twice, seconds apart. Only the newest of the two is shown, so the
+     * other goes along when the list is deleted, or it would show up in its place.
+     */
+    private fun trashTwins(accessToken: String, deleted: DriveFileDto) {
+        val noteId = deleted.properties[PROP_NOTE_ID_KEY] ?: return
+        if (deleted.mimeType == FOLDER_MIME_TYPE) return
+        val query = "properties has { key='$PROP_NOTE_ID_KEY' and value='$noteId' } and 'me' in owners and trashed = false"
+        for (twin in listFilesByQuery(accessToken, query)) {
+            if (twin.id == deleted.id || twin.mimeType == FOLDER_MIME_TYPE) continue
+            val created = listOf(twin, deleted).map { file -> file.createdTime?.let { Instant.parse(it).toEpochMilli() } ?: return }
+            if (abs(created[0] - created[1]) <= TWIN_MS) trash(accessToken, twin.id) // else a copy made in Drive
+        }
     }
 
     private fun findSidecarFileId(accessToken: String, name: String): String? {
@@ -556,8 +575,10 @@ class DriveRestClient(
 
         private const val DRIVE_BASE_URL = "https://www.googleapis.com/drive/v3"
         private const val DRIVE_UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3"
+        private const val TWIN_FIELDS = "id,mimeType,createdTime,properties"
+        private const val TWIN_MS = 10 * 60_000L
         private const val FILE_FIELDS =
-            "id,name,mimeType,modifiedTime,md5Checksum,ownedByMe,shared,trashed,parents,owners(displayName,emailAddress),permissions(id,emailAddress,displayName,role,type),properties,capabilities(canEdit)"
+            "id,name,mimeType,modifiedTime,createdTime,md5Checksum,ownedByMe,shared,trashed,parents,owners(displayName,emailAddress),permissions(id,emailAddress,displayName,role,type),properties,capabilities(canEdit)"
 
         private val JSON_MEDIA_TYPE = "application/json; charset=UTF-8".toMediaType()
 

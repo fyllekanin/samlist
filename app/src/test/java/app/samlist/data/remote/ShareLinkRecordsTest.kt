@@ -49,6 +49,17 @@ class ShareLinkRecordsTest {
     }
 
     @Test
+    fun aLinkTakenOverFromAnIndexStaysOnThisDeviceAndGivesWayToARealOne() {
+        fun link(room: String, token: String, at: Long) = ShareLinkRecords.Owned(room, "k", token, "f", "n", at)
+        fun set(vararg owned: ShareLinkRecords.Owned) = ShareLinkRecords.RecordSet(owned = owned.toList())
+        assertTrue(ShareLinkRecords.parse(ShareLinkRecords.serialize(set(link("A", "", 9)))).isEmpty)
+        assertEquals("t", ShareLinkRecords.merge(set(link("A", "", 9)), set(link("A", "t", 5)), 10).owned.single().ownerToken)
+        val (kept, dropped) = ShareLinkRecords.dropDuplicateOwned(set(link("A", "", 9), link("B", "t", 5)), 10)
+        assertEquals(listOf("B"), kept.owned.map { it.roomId })
+        assertEquals(listOf("A"), dropped.map { it.roomId })
+    }
+
+    @Test
     fun snapshotMergeMatchesSharedCases() {
         for (c in loadCases("share-merge.parity.cases.json").filter { it["base"] is JsonObject }) {
             val merged = ShareSnapshotMerger.merge(

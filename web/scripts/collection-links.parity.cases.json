@@ -115,5 +115,13 @@
     {"name": "that device never told us: make our own", "manifest": {"lists": [{"roomId": "A", "key": "kA", "fileId": "f1", "addedAt": 1000000}], "removed": {}}, "fileId": "f1", "now": 1200000, "expected": false},
     {"name": "another list", "manifest": {"lists": [{"roomId": "A", "key": "kA", "fileId": "f1", "addedAt": 1000000}], "removed": {}}, "fileId": "f2", "now": 1030000, "expected": false},
     {"name": "not in the cloud yet", "manifest": {"lists": [{"roomId": "A", "key": "kA", "fileId": "f1", "addedAt": 1000000}], "removed": {}}, "fileId": null, "now": 1030000, "expected": false}
+  ],
+  "linkOfFile": [
+    {"name": "however old, it is the list's link", "manifest": {"lists": [{"roomId": "A", "key": "kA", "fileId": "f1", "addedAt": 5}, {"roomId": "B", "key": "kB", "fileId": "f2", "addedAt": 9}], "removed": {}}, "fileId": "f1", "expected": "A"},
+    {"name": "the newest of two", "manifest": {"lists": [{"roomId": "A", "key": "kA", "fileId": "f1", "addedAt": 5}, {"roomId": "B", "key": "kB", "fileId": "f1", "addedAt": 9}], "removed": {}}, "fileId": "f1", "expected": "B"},
+    {"name": "two made at the same moment: every device picks the same", "manifest": {"lists": [{"roomId": "B", "key": "kB", "fileId": "f1", "addedAt": 5}, {"roomId": "A", "key": "kA", "fileId": "f1", "addedAt": 5}], "removed": {}}, "fileId": "f1", "expected": "B"},
+    {"name": "another list", "manifest": {"lists": [{"roomId": "A", "key": "kA", "fileId": "f1", "addedAt": 5}], "removed": {}}, "fileId": "f2", "expected": null},
+    {"name": "a link that doesn't say which file it is", "manifest": {"lists": [{"roomId": "A", "key": "kA", "fileId": null, "addedAt": 5}], "removed": {}}, "fileId": "f1", "expected": null},
+    {"name": "a list that isn't in the cloud yet", "manifest": {"lists": [{"roomId": "A", "key": "kA", "fileId": null, "addedAt": 5}], "removed": {}}, "fileId": null, "expected": null}
   ]
 }

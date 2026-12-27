@@ -311,13 +311,29 @@ export function mergeCollectionRecordSets(
 
 /**
  * Whether another of your devices made this list's link moments ago (the index has its cloud file) but hasn't told your
- * devices yet: wait for it, as a second link would give everyone the list twice. Not forever: that device may be gone.
+ * devices yet: wait for it, as a second link would give everyone the list twice. After that, see `linkOfFile`.
  */
 export function linkOnItsWay(manifest: CollectionManifest, fileId: string | null | undefined, now: number): boolean {
   if (!fileId) return false;
   return manifest.lists.some(
     (l) => l.fileId === fileId && !(l.roomId in manifest.removed) && Math.abs(now - l.addedAt) < LINK_ON_ITS_WAY_MS
   );
+}
+
+/**
+ * The link a list of yours already has in this collection, by its cloud file (the newest, if there are several). Another
+ * device made it but never got to tell your other devices, say because the app was closed: go on with that one, never
+ * make a second.
+ */
+export function linkOfFile(manifest: CollectionManifest, fileId: string | null | undefined): CollectionManifestEntry | null {
+  if (!fileId) return null;
+  const all = manifest.lists.filter((l) => l.fileId === fileId && !(l.roomId in manifest.removed));
+  return all.reduce<CollectionManifestEntry | null>((best, l) => (!best || isNewerEntry(l, best) ? l : best), null);
+}
+
+/** Which of two links of the same list stays: the same answer on every device */
+export function isNewerEntry(a: CollectionManifestEntry, b: CollectionManifestEntry): boolean {
+  return a.addedAt > b.addedAt || (a.addedAt === b.addedAt && a.roomId > b.roomId);
 }
 
 export function parseCollectionLinkUrl(raw: string): { roomId: string; key: string } | null {

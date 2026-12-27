@@ -9,6 +9,12 @@ export async function driveContentHash(text: string): Promise<string> {
   return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
 }
 
+/** What an upload sent, to recognize its file by; `hash` (as Dropbox counts it) is null for a folder */
+export interface StartedUpload {
+  title: string;
+  hash: string | null;
+}
+
 /** Dropbox's `content_hash`: SHA-256 of the SHA-256 of every 4 MB */
 export async function dropboxContentHash(text: string): Promise<string> {
   const bytes = new TextEncoder().encode(text);

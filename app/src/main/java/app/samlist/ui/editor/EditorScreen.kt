@@ -958,6 +958,8 @@ fun EditorScreen(
                 }
             }
 
+            CatchingUpLine(visible = uiState.isCatchingUp)
+
             when {
                 // An empty list drawn first would hold its place at the add row, and the real one open scrolled to the end
                 !uiState.isLoaded -> Spacer(modifier = Modifier.weight(1f))

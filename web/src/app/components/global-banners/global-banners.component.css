@@ -18,3 +18,8 @@
 .nx-clear-btn:hover { opacity: 1; }
 .nx-banner-accent { background: var(--primary-container); color: var(--on-primary-container); }
 .nx-banner-danger { background: var(--danger-bg); color: var(--danger); }
+@media (max-width: 680px) {
+  .nx-global-banner { flex-wrap: wrap; justify-content: flex-end; }
+  .nx-global-banner > span { flex: 1 0 100%; }
+  .nx-global-banner button, .nx-global-banner a { min-height: 36px; min-width: 36px; }
+}

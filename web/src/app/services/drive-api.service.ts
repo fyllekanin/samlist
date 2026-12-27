@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { DriveUser, Note, NoteCollection, NoteColor, ShareDirection } from '../models/samlist.models';
-import { driveContentHash } from '../utils/content-hash.util';
+import { StartedUpload, driveContentHash } from '../utils/content-hash.util';
 import { parseMarkdown } from '../utils/markdown.util';
 
 const DRIVE_BASE = 'https://www.googleapis.com/drive/v3';
@@ -116,6 +116,10 @@ interface GoogleGlobal {
 interface GapiGlobal {
   load: (module: string, callback: () => void) => void;
 }
+
+type TwinInfo = { id: string; mimeType?: string; createdTime?: string; properties?: Record<string, string> };
+const TWIN_FIELDS = 'id,mimeType,createdTime,properties';
+const TWIN_MS = 10 * 60_000;
 
 @Injectable({ providedIn: 'root' })
 export class DriveApiService {
@@ -532,6 +536,23 @@ export class DriveApiService {
     }
   }
 
+  /** What an upload whose answer never came left in the cloud, if anything */
+  async findStarted(
+    token: string,
+    id: string,
+    started: StartedUpload,
+    _known: ReadonlySet<string>
+  ): Promise<{ id: string; md5Checksum: string | null } | null> {
+    const key = started.hash === null ? 'samlist_collection_id' : 'samlist_note_id';
+    const found = await this.listAllPages(
+      token,
+      `properties has { key='${key}' and value='${id}' } and 'me' in owners and trashed = false`
+    );
+    // Lists carry their collection's id too
+    const file = found.find((f) => (f.mimeType === FOLDER_MIME) === (started.hash === null));
+    return file ? { id: file.id, md5Checksum: file.md5Checksum ?? null } : null;
+  }
+
   async saveCollection(token: string, collection: NoteCollection): Promise<string> {
     if (collection.driveFolderId) {
       await this.driveFetch(token, `${DRIVE_BASE}/files/${collection.driveFolderId}?fields=id`, {
@@ -595,17 +616,42 @@ export class DriveApiService {
   }
 
   async trashItem(token: string, fileOrFolderId: string): Promise<void> {
+    let deleted: TwinInfo | null = null;
     try {
-      await this.driveFetch(token, `${DRIVE_BASE}/files/${fileOrFolderId}`, {
+      const res = await this.driveFetch(token, `${DRIVE_BASE}/files/${fileOrFolderId}?fields=${TWIN_FIELDS}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json; charset=UTF-8' },
         body: JSON.stringify({ trashed: true }),
       });
+      deleted = (await res.json()) as TwinInfo;
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       // Already gone, or not ours to delete; but Google also says 403 for "too many requests", which is worth a retry
       if (msg.includes('HTTP 404') || (msg.includes('HTTP 403') && !isTemporaryCloudError(err))) return;
       throw err;
+    }
+    await this.trashTwins(token, deleted).catch(() => undefined);
+  }
+
+  /**
+   * Versions up to 1.11.0 could upload a new list twice, seconds apart. Only the newest of the two is shown, so the
+   * other goes along when the list is deleted, or it would show up in its place.
+   */
+  private async trashTwins(token: string, deleted: TwinInfo): Promise<void> {
+    const noteId = deleted.properties?.['samlist_note_id'];
+    if (!noteId || deleted.mimeType === FOLDER_MIME) return;
+    const q = encodeURIComponent(
+      `properties has { key='samlist_note_id' and value='${noteId}' } and 'me' in owners and trashed = false`
+    );
+    const res = await this.driveFetch(token, `${DRIVE_BASE}/files?q=${q}&spaces=drive&fields=files(${TWIN_FIELDS})`);
+    for (const twin of ((await res.json()) as { files?: TwinInfo[] }).files ?? []) {
+      const apart = Math.abs(Date.parse(twin.createdTime ?? '') - Date.parse(deleted.createdTime ?? ''));
+      if (twin.id === deleted.id || twin.mimeType === FOLDER_MIME || !(apart <= TWIN_MS)) continue; // else a copy made in Drive
+      await this.driveFetch(token, `${DRIVE_BASE}/files/${twin.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+        body: JSON.stringify({ trashed: true }),
+      });
     }
   }
 
