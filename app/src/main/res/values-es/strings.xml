@@ -230,8 +230,11 @@
     <string name="cd_edit_item_details">Editar cantidad, marca, pasillo y frecuencia</string>
     <string name="grocery_item_sheet_title">Detalles del artículo</string>
     <string name="grocery_item_name_label">Nombre del artículo</string>
-    <string name="grocery_quantity_label">Cantidad y unidad</string>
-    <string name="grocery_quantity_placeholder">ej. 2 litros, 800 g, 3 paquetes</string>
+    <string name="amount">Cantidad</string>
+    <string name="amount_less">Menos</string>
+    <string name="amount_more">Más</string>
+    <string name="amount_none">Sin cantidad</string>
+    <string name="amount_remove">Quitar cantidad</string>
     <string name="grocery_comment_label">Marca o comentario</string>
     <string name="grocery_comment_placeholder">ej. Ecológico, sin lactosa, poco maduro</string>
     <string name="grocery_aisle_label">Pasillo de la tienda</string>

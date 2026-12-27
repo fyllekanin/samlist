@@ -24,18 +24,11 @@ object GroceryItemFormatter {
         """^\s*(.+?)(?:\s+[—–-]\s+([^()]+?))?(?:\s*\(([^)]+)\))?\s*$"""
     )
 
-    private const val UNIT_PATTERN =
-        """st|styck|stycken|paket|pkt|förp|g|gram|hg|kg|kilo|ml|cl|dl|l|liter|burk|burkar|flaska|flaskor|påse|påsar|pack|pcs|lb|oz"""
+    /** As the app writes it: goes by the last long dash, so names with a hyphen stay whole */
+    private val WRITTEN_REGEX = Regex("""^\s*(.+)\s+—\s+([^()—]+?)(?:\s*\(([^)]+)\))?\s*$""")
 
-    private val LEADING_QTY_REGEX = Regex(
-        """^\s*(\d+(?:[.,]\d+)?)\s*($UNIT_PATTERN)?\s+(.+)$""",
-        RegexOption.IGNORE_CASE
-    )
-
-    private val TRAILING_QTY_REGEX = Regex(
-        """^\s*(.+?)\s+(\d+(?:[.,]\d+)?)\s*($UNIT_PATTERN)\s*$""",
-        RegexOption.IGNORE_CASE
-    )
+    /** In an ordinary checklist only a number counts as an amount: "Call mum — tomorrow" is just text */
+    private val PLAIN_LIST_REGEX = Regex("""^\s*(.+)\s+—\s+(\d[^\s()—]*(?:\s+[^\s()—]+){0,2})(?:\s*\(([^)]+)\))?\s*$""")
 
     fun format(name: String, quantity: String? = null, note: String? = null): String {
         val cleanName = name.trim()
@@ -59,7 +52,8 @@ object GroceryItemFormatter {
         val trimmed = rawItemText.trim()
         if (trimmed.isEmpty()) return GroceryItemDetails(name = "")
 
-        val match = STRUCTURED_REGEX.matchEntire(trimmed) ?: return GroceryItemDetails(name = trimmed)
+        val match = WRITTEN_REGEX.matchEntire(trimmed) ?: STRUCTURED_REGEX.matchEntire(trimmed)
+            ?: return GroceryItemDetails(name = trimmed)
         val baseName = match.groupValues[1].trim()
         val qty = match.groupValues[2].trim().takeIf { it.isNotEmpty() }
         val note = match.groupValues[3].trim().takeIf { it.isNotEmpty() }
@@ -86,48 +80,25 @@ object GroceryItemFormatter {
             return parseExisting(trimmed)
         }
 
-        val leading = LEADING_QTY_REGEX.matchEntire(trimmed)
-        if (leading != null) {
-            val number = leading.groupValues[1]
-            val unit = normalizeUnit(leading.groupValues[2])
-            val itemName = capitalizeFirst(leading.groupValues[3].trim())
-            val qty = if (unit.isEmpty()) "$number${countUnit(lang)}" else "$number $unit"
-            return GroceryItemDetails(name = itemName, quantity = qty)
-        }
-
-        val trailing = TRAILING_QTY_REGEX.matchEntire(trimmed)
-        if (trailing != null) {
-            val itemName = capitalizeFirst(trailing.groupValues[1].trim())
-            val number = trailing.groupValues[2]
-            val unit = normalizeUnit(trailing.groupValues[3])
-            return GroceryItemDetails(name = itemName, quantity = "$number $unit")
-        }
-
-        return GroceryItemDetails(name = capitalizeFirst(trimmed))
+        val found = Amounts.find(trimmed, lang) ?: return GroceryItemDetails(name = capitalizeFirst(trimmed))
+        return GroceryItemDetails(name = capitalizeFirst(found.name.trim()), quantity = found.amount)
     }
 
-    /** What a bare count is written with ("3 äpplen" → "3 st"); most languages just use the number. Same as Web. */
-    private fun countUnit(lang: String): String = when (lang) {
-        "sv" -> " st"
-        "da", "nb", "no" -> " stk"
-        else -> ""
+    /** Name, amount and note of an item in an ordinary checklist */
+    fun parsePlain(text: String): GroceryItemDetails {
+        val m = PLAIN_LIST_REGEX.matchEntire(text)?.groupValues ?: return GroceryItemDetails(name = text)
+        return GroceryItemDetails(name = m[1].trim(), quantity = m[2], note = m[3].trim().ifEmpty { null })
+    }
+
+    /** The item with another amount (empty = none); name and note stay */
+    fun withAmount(text: String, amount: String, isGrocery: Boolean): String {
+        val now = if (isGrocery) parseExisting(text) else parsePlain(text)
+        return format(now.name, Amounts.clean(amount), now.note)
     }
 
     fun normalizeName(nameOrFormatted: String): String {
         val core = parseExisting(nameOrFormatted).name
         return core.trim().lowercase().replace(Regex("""\s+"""), " ")
-    }
-
-    private fun normalizeUnit(raw: String): String {
-        return when (raw.trim().lowercase()) {
-            "" -> ""
-            "l", "liter" -> "liter"
-            "pkt", "paket" -> "paket"
-            "g", "gram" -> "g"
-            "kg", "kilo" -> "kg"
-            "st", "styck", "stycken" -> "st"
-            else -> raw.trim().lowercase()
-        }
     }
 
     private fun capitalizeFirst(text: String): String {

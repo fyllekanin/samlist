@@ -230,8 +230,11 @@
     <string name="cd_edit_item_details">Aantal, merk, gangpad &amp; herhaling bewerken</string>
     <string name="grocery_item_sheet_title">Itemdetails</string>
     <string name="grocery_item_name_label">Naam van item</string>
-    <string name="grocery_quantity_label">Aantal &amp; eenheid</string>
-    <string name="grocery_quantity_placeholder">bijv. 2 liter, 800 g, 3 pakken</string>
+    <string name="amount">Aantal</string>
+    <string name="amount_less">Minder</string>
+    <string name="amount_more">Meer</string>
+    <string name="amount_none">Geen aantal</string>
+    <string name="amount_remove">Aantal verwijderen</string>
     <string name="grocery_comment_label">Merk of opmerking</string>
     <string name="grocery_comment_placeholder">bijv. Biologisch, Campina, niet te rijp</string>
     <string name="grocery_aisle_label">Gangpad</string>

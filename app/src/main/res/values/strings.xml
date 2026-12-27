@@ -230,8 +230,11 @@
     <string name="cd_edit_item_details">Edit quantity, brand, aisle &amp; recurrence</string>
     <string name="grocery_item_sheet_title">Item details</string>
     <string name="grocery_item_name_label">Item name</string>
-    <string name="grocery_quantity_label">Quantity &amp; unit</string>
-    <string name="grocery_quantity_placeholder">e.g. 2 liter, 800 g, 3 packs</string>
+    <string name="amount">Amount</string>
+    <string name="amount_less">Less</string>
+    <string name="amount_more">More</string>
+    <string name="amount_none">No amount</string>
+    <string name="amount_remove">Remove amount</string>
     <string name="grocery_comment_label">Brand or comment</string>
     <string name="grocery_comment_placeholder">e.g. Organic, Arla, not too ripe</string>
     <string name="grocery_aisle_label">Store aisle</string>

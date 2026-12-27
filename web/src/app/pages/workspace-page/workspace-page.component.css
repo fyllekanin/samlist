@@ -137,10 +137,18 @@
 .nx-item-row:focus-within { border-color: var(--primary); }
 .nx-row-peer { background: color-mix(in srgb, var(--tertiary-container) 35%, var(--surface)); border-color: color-mix(in srgb, var(--primary) 55%, transparent); }
 .nx-item-done-row { background: transparent; border-color: transparent; min-height: 36px; padding: 4px 10px; }
-.nx-item-main { flex: 1; min-width: 0; display: flex; align-items: center; min-height: 28px; }
+/* The amount sits beside the name, or below it when they don't fit on one line */
+.nx-item-main { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 28px; }
+.nx-item-main > .nx-item-input, .nx-item-main > .nx-item-formatted { flex: 1 1 auto; width: auto; max-width: 100%; }
 .nx-item-input { width: 100%; flex: 1; min-width: 0; border: none; background: transparent; outline: none; font-size: 0.95rem; line-height: 1.4; padding: 0; resize: none; overflow: hidden; field-sizing: content; overflow-wrap: anywhere; }
 .nx-item-formatted { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; cursor: text; font-size: 0.95rem; font-weight: 500; width: 100%; line-height: 1.4; }
 .nx-qty-badge { font-size: 0.74rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--primary-container); color: var(--on-primary-container); }
+button.nx-qty-badge { flex: none; position: relative; min-height: 28px; border: none; font-family: inherit; font-size: 0.8rem; cursor: pointer; }
+button.nx-qty-badge::after { content: ''; position: absolute; inset: -8px 0; }
+button.nx-qty-badge:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* Offered while the item is being edited, so lists without amounts stay calm */
+button.nx-qty-add { display: none; background: transparent; color: var(--primary); }
+.nx-item-row:focus-within .nx-qty-add { display: block; }
 .nx-brand-note { font-size: 0.82rem; color: var(--text-muted); }
 .nx-row-move, .nx-row-del {
   width: 34px;

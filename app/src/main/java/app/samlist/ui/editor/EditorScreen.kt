@@ -1210,7 +1210,16 @@ fun EditorScreen(
     val editingGroceryItem = editingGroceryItemId?.let { id ->
         uiState.items.firstOrNull { it.id == id }
     }
-    if (editingGroceryItem != null) {
+    if (editingGroceryItem != null && !uiState.isGroceryMode) {
+        val details = GroceryItemFormatter.parsePlain(editingGroceryItem.text)
+        AmountBottomSheet(
+            itemId = editingGroceryItem.id,
+            name = details.name,
+            current = details.quantity.orEmpty(),
+            onSave = { viewModel.setItemAmount(editingGroceryItem.id, it) },
+            onDismiss = { editingGroceryItemId = null }
+        )
+    } else if (editingGroceryItem != null) {
         val norm = GroceryItemFormatter.normalizeName(editingGroceryItem.text)
         val matchingHistory = uiState.groceryHistory.firstOrNull { it.normalizedName == norm }
         GroceryItemDetailBottomSheet(

@@ -230,8 +230,11 @@
     <string name="cd_edit_item_details">Modifica quantità, marca, reparto &amp; ricorrenza</string>
     <string name="grocery_item_sheet_title">Dettagli articolo</string>
     <string name="grocery_item_name_label">Nome articolo</string>
-    <string name="grocery_quantity_label">Quantità &amp; unità</string>
-    <string name="grocery_quantity_placeholder">es. 2 litri, 800 g, 3 confezioni</string>
+    <string name="amount">Quantità</string>
+    <string name="amount_less">Meno</string>
+    <string name="amount_more">Più</string>
+    <string name="amount_none">Nessuna quantità</string>
+    <string name="amount_remove">Rimuovi quantità</string>
     <string name="grocery_comment_label">Marca o nota</string>
     <string name="grocery_comment_placeholder">es. Bio, Granarolo, non troppo maturo</string>
     <string name="grocery_aisle_label">Reparto</string>

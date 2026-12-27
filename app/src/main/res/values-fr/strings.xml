@@ -230,8 +230,11 @@
     <string name="cd_edit_item_details">Modifier quantité, marque, rayon et récurrence</string>
     <string name="grocery_item_sheet_title">Détails de l\'article</string>
     <string name="grocery_item_name_label">Nom de l\'article</string>
-    <string name="grocery_quantity_label">Quantité et unité</string>
-    <string name="grocery_quantity_placeholder">ex. 2 litres, 800 g, 3 paquets</string>
+    <string name="amount">Quantité</string>
+    <string name="amount_less">Moins</string>
+    <string name="amount_more">Plus</string>
+    <string name="amount_none">Aucune quantité</string>
+    <string name="amount_remove">Retirer la quantité</string>
     <string name="grocery_comment_label">Marque ou commentaire</string>
     <string name="grocery_comment_placeholder">ex. Bio, sans lactose, pas trop mûr</string>
     <string name="grocery_aisle_label">Rayon du magasin</string>

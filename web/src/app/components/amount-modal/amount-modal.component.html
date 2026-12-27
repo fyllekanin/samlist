@@ -1,0 +1,26 @@
+<div class="modal-backdrop" (click)="close()">
+  <form class="modal-panel card-color-default panel" role="dialog" aria-modal="true" [attr.aria-label]="i18n.t().amount + ': ' + itemName()" data-testid="amount-dialog" (click)="$event.stopPropagation()" (submit)="$event.preventDefault(); saved.emit(amount())">
+    <div class="modal-header modal-header-nowrap">
+      <strong class="title">{{ itemName() }}</strong>
+      <button type="button" class="btn btn-icon" [title]="i18n.t().close" [attr.aria-label]="i18n.t().close" (click)="close()">✕</button>
+    </div>
+    <div class="modal-body body">
+      <div class="stepper">
+        <button type="button" class="round" data-testid="amount-less" [attr.aria-label]="i18n.t().amountLess" [disabled]="!amount().trim()" (click)="step(false)">−</button>
+        <input class="input-field value" data-testid="amount-value" autocomplete="off" enterkeyhint="done" [attr.aria-label]="i18n.t().amount" [placeholder]="i18n.t().amountNone" [value]="amount()" (input)="amount.set($any($event.target).value)" />
+        <button type="button" class="round" data-testid="amount-more" [attr.aria-label]="i18n.t().amountMore" (click)="step(true)">+</button>
+      </div>
+      <div class="units">
+        @for (u of units(); track u.label) {
+          <button type="button" class="unit" [class.on]="u.on" [attr.aria-pressed]="u.on" (click)="chooseUnit(u.choice)">{{ u.label }}</button>
+        }
+      </div>
+      <div class="actions">
+        @if (current()) {
+          <button type="button" class="btn btn-ghost" data-testid="amount-remove" (click)="saved.emit('')">{{ i18n.t().amountRemove }}</button>
+        }
+        <button type="submit" class="btn btn-primary save" data-testid="amount-save">{{ i18n.t().save }}</button>
+      </div>
+    </div>
+  </form>
+</div>

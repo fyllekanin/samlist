@@ -230,8 +230,11 @@
     <string name="cd_edit_item_details">Menge, Marke, Abteilung &amp; Wiederholung bearbeiten</string>
     <string name="grocery_item_sheet_title">Artikeldetails</string>
     <string name="grocery_item_name_label">Artikelname</string>
-    <string name="grocery_quantity_label">Menge &amp; Einheit</string>
-    <string name="grocery_quantity_placeholder">z. B. 2 Liter, 800 g, 3 Packungen</string>
+    <string name="amount">Menge</string>
+    <string name="amount_less">Weniger</string>
+    <string name="amount_more">Mehr</string>
+    <string name="amount_none">Keine Menge</string>
+    <string name="amount_remove">Menge entfernen</string>
     <string name="grocery_comment_label">Marke oder Hinweis</string>
     <string name="grocery_comment_placeholder">z. B. Bio, Alnatura, nicht zu reif</string>
     <string name="grocery_aisle_label">Abteilung</string>

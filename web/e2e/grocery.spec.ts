@@ -60,7 +60,7 @@ test('moving a grocery item to another aisle is remembered, in every grocery lis
   await makeGrocery(page);
   await addItem(page, '2 liter milk');
   await expect.poll(() => aisleGroups(page)).toEqual({ Bakery: ['Bread'], Drinks: ['Milk'] });
-  await expect(page.locator('.nx-qty-badge')).toHaveText('2 liter');
+  await expect(page.getByRole('button', { name: 'Amount: 2 liter, Milk' })).toHaveText('2 liter');
 
   // Back to automatic
   await picker(page, 'Milk').selectOption('');

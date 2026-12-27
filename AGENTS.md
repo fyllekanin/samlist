@@ -213,8 +213,14 @@ One Durable Object class `NoteRoom`, two uses:
 - Classifier: Web `utils/grocery-aisles.util.ts` ⇄ Android `data/grocery/GroceryAisleClassifier.kt` (must stay identical);
   shared cases in `web/scripts/grocery-aisles.parity.cases.json` (run by `parity.spec.ts` and `GroceryAisleClassifierTest`).
 - "Grocery list" is its own choice when creating a list: a checklist with `category=grocery` from the start.
-- A bare count ("6 eggs") gets a unit only where the language uses one: `st` (sv), `stk` (da, nb), else just the number
-  (`parseQuickGroceryInput` ⇄ `GroceryItemFormatter.parseQuickInput`).
+- **Amounts** are written in the file as `Name — 2 liter (note)`, in grocery lists and ordinary checklists, but nobody has to type that: the
+  amount is a button beside the name (− / +, units in the person's language), and "+ Amount" shows while an item is edited. While
+  editing, the field holds only the name. Rules, units and plurals: Web `utils/amount.util.ts` + `grocery.util.ts` ⇄ Android
+  `data/grocery/Amounts.kt` + `GroceryItemFormatter.kt` (cases: `web/scripts/amounts.parity.cases.json`). UI: Web
+  `components/amount-modal/` and the `#itemText` template, Android `AmountSheet.kt` (also inside `GroceryItemDetailSheet`).
+- Only grocery lists rearrange what is typed ("2 bottles of water" → Water, 2 bottles). In an ordinary checklist text stays as written, and
+  only `— <number …>` at the end counts as an amount (`parsePlainItem` ⇄ `parsePlain`).
+- A bare count ("6 eggs") gets a unit only where the language uses one: `st` (sv), `stk` (da, nb), else just the number (`countUnit`).
 - Users can move an item to another aisle; the choice is per item name and wins over the word list in every grocery
   list. Android: `GroceryHistoryEntity.customAisle` (item detail sheet). Web: the aisle picker on each grouped row,
   stored in `localStorage` `samlist_grocery_custom_aisles_v1` (`GroceryAislesService`). Both key it by the same item name

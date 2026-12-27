@@ -446,6 +446,30 @@ class HomeAndEditorE2ETest {
     }
 
     @Test
+    fun `An amount can be chosen, changed and removed, in ordinary and grocery lists`() = runTest {
+        val (repo, _) = newRepo()
+        for (category in listOf(NoteCategory.NONE, NoteCategory.GROCERY)) {
+            val list = repo.createNote(type = NoteType.CHECKLIST, title = "List", category = category)
+            val editorVm = EditorViewModel(list.id, repo)
+            try {
+                runCurrent()
+                editorVm.addListItem("Water (cold)")
+                runCurrent()
+                fun text() = editorVm.uiState.value.items.single().text
+                val id = editorVm.uiState.value.items.single().id
+                editorVm.setItemAmount(id, "2 bottles")
+                assertEquals(if (category == NoteCategory.GROCERY) "Water — 2 bottles (cold)" else "Water (cold) — 2 bottles", text())
+                editorVm.setItemAmount(id, "3bottles")
+                assertTrue(text(), text().contains("— 3 bottles"))
+                editorVm.setItemAmount(id, "")
+                assertEquals("Water (cold)", text())
+            } finally {
+                editorVm.viewModelScope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun `Add many skips what is waiting on a grocery list and brings back what was done`() = runTest {
         val (repo, _) = newRepo()
         val note = repo.createNote(type = NoteType.CHECKLIST, title = "Veckohandling")

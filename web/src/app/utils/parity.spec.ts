@@ -10,10 +10,12 @@
 //  - add-many.parity.cases.json              <-> Android AddManyParserTest.kt
 //  - live-ops.parity.cases.json              <-> Android LiveListOpsTest.kt
 //  - share-versions.parity.cases.json        <-> Android ShareVersionsTest.kt
+//  - amounts.parity.cases.json              <-> Android AmountsTest.kt
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseAddMany } from './add-many.util';
+import { stepAmount, unitChoices, withUnit } from './amount.util';
 import {
   linkOnItsWay,
   mergeCollectionRecordSets,
@@ -25,7 +27,7 @@ import {
 } from './collection-links.util';
 import { fileNameToTitle, titleToFileName } from './cloud-file-name.util';
 import { buildGroceryAisleIndex, classifyWithIndex } from './grocery-aisles.util';
-import { normalizeGroceryName } from './grocery.util';
+import { normalizeGroceryName, parsePlainItem, parseQuickGroceryInput, withAmount } from './grocery.util';
 import { applyLiveItemOp } from './live-op.util';
 import { canMoveList, planMove, stopsLink } from './move-plan.util';
 import { dropDuplicateOwned, mergeRecordSets, parseRecordSet, serializeRecordSet } from './share-link-records.util';
@@ -39,6 +41,27 @@ describe('share merge (shared with Android)', () => {
   it.each(cases('share-merge.parity.cases.json').map((c) => [c.name, c]))('%s', (_name, c) => {
     const merged = c.base ? mergeShareSnapshots(c.base, c.local, c.remote) : mergeWithoutBase(c.local, c.remote, c.localIsNewer);
     expect(merged).toEqual(c.expected);
+  });
+});
+
+describe('amounts (shared with Android)', () => {
+  const all = JSON.parse(readFileSync(resolve(web, 'scripts/amounts.parity.cases.json'), 'utf8'));
+  it.each<any>(all.typed)('typed: $text', (c) => {
+    const p = parseQuickGroceryInput(c.text, c.lang);
+    expect([p.name, p.quantity ?? null]).toEqual([c.name, c.amount]);
+  });
+  it.each<any>(all.plain)('in an ordinary list: $text', (c) => {
+    const p = parsePlainItem(c.text);
+    expect([p.name, p.quantity ?? null, p.note ?? null]).toEqual([c.name, c.amount, c.note]);
+  });
+  it('steps, units and writing it down', () => {
+    for (const c of all.step) expect([c.amount, stepAmount(c.amount, c.up, c.lang)]).toEqual([c.amount, c.expected]);
+    for (const c of all.unit) {
+      const choice = unitChoices(c.lang).find((u) => u[0] === c.choice)!;
+      expect(withUnit(c.amount, choice, c.lang)).toBe(c.expected);
+    }
+    for (const c of all.set) expect(withAmount(c.text, c.amount, c.grocery)).toBe(c.expected);
+    for (const [lang, units] of Object.entries(all.choices)) expect(unitChoices(lang).map((u) => u.join('/'))).toEqual(units);
   });
 });
 

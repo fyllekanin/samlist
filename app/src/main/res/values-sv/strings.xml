@@ -230,8 +230,11 @@
     <string name="cd_edit_item_details">Ändra mängd, märke, avdelning &amp; återkommande</string>
     <string name="grocery_item_sheet_title">Varudetaljer</string>
     <string name="grocery_item_name_label">Vara</string>
-    <string name="grocery_quantity_label">Mängd &amp; enhet</string>
-    <string name="grocery_quantity_placeholder">t.ex. 2 liter, 800 g, 3 paket</string>
+    <string name="amount">Mängd</string>
+    <string name="amount_less">Mindre</string>
+    <string name="amount_more">Mer</string>
+    <string name="amount_none">Ingen mängd</string>
+    <string name="amount_remove">Ta bort mängd</string>
     <string name="grocery_comment_label">Märke eller kommentar</string>
     <string name="grocery_comment_placeholder">t.ex. Ekologisk, Arla, mogen</string>
     <string name="grocery_aisle_label">Avdelning i butiken</string>

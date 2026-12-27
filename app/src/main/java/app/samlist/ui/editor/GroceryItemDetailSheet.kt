@@ -25,10 +25,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,19 +39,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.samlist.R
+import app.samlist.data.grocery.Amounts
 import app.samlist.data.grocery.GroceryAisle
 import app.samlist.data.grocery.GroceryAisleClassifier
 import app.samlist.data.grocery.GroceryItemFormatter
 import app.samlist.data.local.GroceryHistoryItem
 import app.samlist.data.model.ListItem
 import app.samlist.ui.common.labelRes
-
-private val QUICK_QUANTITIES_SV = listOf(
-    "1 st", "2 st", "3 st", "500 g", "800 g", "1 kg", "1 liter", "2 liter", "1 paket", "2 paket", "3 paket"
-)
-private val QUICK_QUANTITIES_EN = listOf(
-    "1 pc", "2 pcs", "3 pcs", "500 g", "800 g", "1 kg", "1 liter", "2 liters", "1 pack", "2 packs", "3 packs"
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,168 +72,142 @@ fun GroceryItemDetailBottomSheet(
     var isFavorite by remember(item.id) { mutableStateOf(historyItem?.isFavorite ?: false) }
     var recurrenceDays by remember(item.id) { mutableStateOf(historyItem?.recurrenceDays) }
 
-    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-    val isSwedish = remember(configuration) {
-        val locale = configuration.locales.get(0) ?: java.util.Locale.getDefault()
-        locale.language.equals("sv", ignoreCase = true)
-    }
-    val quickQuantities = if (isSwedish) QUICK_QUANTITIES_SV else QUICK_QUANTITIES_EN
-
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .heightIn(max = 620.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.grocery_item_sheet_title),
-                style = MaterialTheme.typography.titleMedium
-            )
-
-            OutlinedTextField(
-                value = name,
-                onValueChange = {
-                    name = it
-                    if (!aisleTouched) {
-                        selectedAisle = GroceryAisleClassifier.classify(it)
-                    }
-                },
-                label = { Text(stringResource(R.string.grocery_item_name_label)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = quantity,
-                onValueChange = { quantity = it },
-                label = { Text(stringResource(R.string.grocery_quantity_label)) },
-                placeholder = { Text(stringResource(R.string.grocery_quantity_placeholder)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Row(
+    // Opens in full, with the buttons always in view
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(modifier = Modifier.imePadding()) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    .weight(1f, fill = false)
+                    .heightIn(max = 620.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                quickQuantities.forEach { preset ->
-                    SuggestionChip(
-                        onClick = { quantity = preset },
-                        label = { Text(preset) }
-                    )
-                }
-            }
-
-            OutlinedTextField(
-                value = comment,
-                onValueChange = { comment = it },
-                label = { Text(stringResource(R.string.grocery_comment_label)) },
-                placeholder = { Text(stringResource(R.string.grocery_comment_placeholder)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Text(
-                text = stringResource(R.string.grocery_aisle_label),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                GroceryAisle.entries.forEach { aisle ->
-                    FilterChip(
-                        selected = selectedAisle == aisle,
-                        onClick = {
-                            selectedAisle = aisle
-                            aisleTouched = true
-                        },
-                        label = { Text(stringResource(aisle.labelRes())) }
-                    )
-                }
-            }
-
-            HorizontalDivider()
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                    contentDescription = null,
-                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.grocery_favorite_toggle),
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                    Text(
-                        text = stringResource(R.string.grocery_favorite_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = isFavorite,
-                    onCheckedChange = { isFavorite = it }
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Repeat,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
                 Text(
-                    text = stringResource(R.string.grocery_recurrence_label),
+                    text = stringResource(R.string.grocery_item_sheet_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        if (!aisleTouched) {
+                            selectedAisle = GroceryAisleClassifier.classify(it)
+                        }
+                    },
+                    label = { Text(stringResource(R.string.grocery_item_name_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                AmountField(quantity, onChange = { quantity = it })
+
+                OutlinedTextField(
+                    value = comment,
+                    onValueChange = { comment = it },
+                    label = { Text(stringResource(R.string.grocery_comment_label)) },
+                    placeholder = { Text(stringResource(R.string.grocery_comment_placeholder)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text(
+                    text = stringResource(R.string.grocery_aisle_label),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val options = listOf(
-                    null to R.string.grocery_recurrence_none,
-                    7 to R.string.grocery_recurrence_weekly,
-                    14 to R.string.grocery_recurrence_biweekly,
-                    30 to R.string.grocery_recurrence_monthly
-                )
-                options.forEach { (days, labelRes) ->
-                    FilterChip(
-                        selected = recurrenceDays == days,
-                        onClick = { recurrenceDays = days },
-                        label = { Text(stringResource(labelRes)) }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    GroceryAisle.entries.forEach { aisle ->
+                        FilterChip(
+                            selected = selectedAisle == aisle,
+                            onClick = {
+                                selectedAisle = aisle
+                                aisleTouched = true
+                            },
+                            label = { Text(stringResource(aisle.labelRes())) }
+                        )
+                    }
+                }
+
+                HorizontalDivider()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                        contentDescription = null,
+                        tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.grocery_favorite_toggle),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            text = stringResource(R.string.grocery_favorite_subtitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = isFavorite,
+                        onCheckedChange = { isFavorite = it }
                     )
                 }
-            }
 
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Repeat,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.grocery_recurrence_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val options = listOf(
+                        null to R.string.grocery_recurrence_none,
+                        7 to R.string.grocery_recurrence_weekly,
+                        14 to R.string.grocery_recurrence_biweekly,
+                        30 to R.string.grocery_recurrence_monthly
+                    )
+                    options.forEach { (days, labelRes) ->
+                        FilterChip(
+                            selected = recurrenceDays == days,
+                            onClick = { recurrenceDays = days },
+                            label = { Text(stringResource(labelRes)) }
+                        )
+                    }
+                }
+            }
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.End
             ) {
                 TextButton(onClick = onDismiss) {
@@ -252,7 +220,7 @@ fun GroceryItemDetailBottomSheet(
                         if (cleanName.isNotEmpty()) {
                             onSave(
                                 cleanName,
-                                quantity.trim().takeIf { it.isNotEmpty() },
+                                Amounts.clean(quantity).takeIf { it.isNotEmpty() },
                                 comment.trim().takeIf { it.isNotEmpty() },
                                 if (aisleTouched) selectedAisle else null,
                                 isFavorite,

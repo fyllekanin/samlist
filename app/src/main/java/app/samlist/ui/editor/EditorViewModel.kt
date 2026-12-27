@@ -1271,25 +1271,22 @@ class EditorViewModel(
         viewModelScope.launch { repository.recordGroceryItemAdded(formatted) }
     }
 
-    fun updateGroceryItemDetails(
-        itemId: String,
-        name: String,
-        quantity: String?,
-        note: String?,
-        customAisle: GroceryAisle?,
-        isFavorite: Boolean,
-        recurrenceDays: Int?
-    ) {
+    /** Empty = no amount */
+    fun setItemAmount(itemId: String, amount: String) =
+        replaceItemText(itemId) { GroceryItemFormatter.withAmount(it, amount, isGrocery = _uiState.value.isGroceryMode) }
+
+    private fun replaceItemText(itemId: String, change: (String) -> String) {
         if (!_uiState.value.canEdit) return
-        val formatted = GroceryItemFormatter.format(name, quantity, note)
         var updatedIdx = -1
         var was: String? = null
+        var text: String? = null
         _uiState.update { state ->
             updatedIdx = state.items.indexOfFirst { it.id == itemId }
             was = state.items.getOrNull(updatedIdx)?.text
             val updatedItems = state.items.map { item ->
-                if (item.id == itemId) item.copy(text = formatted) else item
+                if (item.id == itemId) item.copy(text = change(item.text)) else item
             }
+            text = updatedItems.getOrNull(updatedIdx)?.text
             val raw = MarkdownNoteParser.serialize(
                 type = state.type,
                 items = updatedItems,
@@ -1301,9 +1298,22 @@ class EditorViewModel(
             state.copy(items = updatedItems, rawMarkdown = raw)
         }
         if (updatedIdx >= 0) {
-            emitLiveOpIfShared(LiveOp(op = "edit", index = updatedIdx, was = was, text = formatted))
+            emitLiveOpIfShared(LiveOp(op = "edit", index = updatedIdx, was = was, text = text))
         }
         saveImmediately()
+    }
+
+    fun updateGroceryItemDetails(
+        itemId: String,
+        name: String,
+        quantity: String?,
+        note: String?,
+        customAisle: GroceryAisle?,
+        isFavorite: Boolean,
+        recurrenceDays: Int?
+    ) {
+        if (!_uiState.value.canEdit) return
+        replaceItemText(itemId) { GroceryItemFormatter.format(name, quantity, note) }
         viewModelScope.launch {
             repository.updateGroceryItemPreferences(
                 name = name,

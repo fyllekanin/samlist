@@ -230,8 +230,11 @@
     <string name="cd_edit_item_details">Rediger mængde, mærke, afdeling &amp; gentagelse</string>
     <string name="grocery_item_sheet_title">Varedetaljer</string>
     <string name="grocery_item_name_label">Varenavn</string>
-    <string name="grocery_quantity_label">Mængde &amp; enhed</string>
-    <string name="grocery_quantity_placeholder">f.eks. 2 liter, 800 g, 3 pk</string>
+    <string name="amount">Mængde</string>
+    <string name="amount_less">Mindre</string>
+    <string name="amount_more">Mere</string>
+    <string name="amount_none">Ingen mængde</string>
+    <string name="amount_remove">Fjern mængde</string>
     <string name="grocery_comment_label">Mærke eller kommentar</string>
     <string name="grocery_comment_placeholder">f.eks. Økologisk, Arla, ikke for modne</string>
     <string name="grocery_aisle_label">Butiksafdeling</string>

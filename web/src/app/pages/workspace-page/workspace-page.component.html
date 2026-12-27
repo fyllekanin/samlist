@@ -643,6 +643,9 @@
   @if (addManyTo()) {
     <sl-add-many-modal [isOnList]="isOnAddManyList()" (added)="addMany($event)" (closed)="addManyTo.set(null)" />
   }
+  @if (amountItem(); as a) {
+    <sl-amount-modal [itemName]="a.name" [current]="a.amount" (saved)="saveAmount($event)" (closed)="amountFor.set(null)" />
+  }
   @if (picker(); as p) {
     <sl-picker-modal
       [heading]="p.kind === 'move' ? i18n.t().moveToCollection : i18n.t().sendToList"
@@ -1049,40 +1052,7 @@
                   (mousedown)="$event.preventDefault()"
                   (click)="toggleItemInline(note, item.id)"
                 ></button>
-                <div class="nx-item-main">
-                  @if (editingRowId() === item.id || !hasBadges(item.text)) {
-                    <textarea
-                      rows="1"
-                      enterkeyhint="done"
-                      class="nx-item-input"
-                      [attr.aria-label]="i18n.t().itemLabel"
-                      [attr.data-row-id]="item.id"
-                      [readOnly]="note.canEdit === false"
-                      [ngModel]="item.text"
-                      (ngModelChange)="updateItemText(note, item.id, $event)"
-                      (keydown.enter)="$event.stopPropagation(); $event.preventDefault(); editingRowId.set(null); $any($event.target).blur()"
-                      (keydown.escape)="$event.stopPropagation(); editingRowId.set(null); $any($event.target).blur()"
-                      (focus)="editingRowId.set(item.id); emitRowFocus(note, item.id)"
-                      (blur)="editingRowId.set(null); emitRowBlur(note, item.id)"
-                    ></textarea>
-                  } @else {
-                    <div
-                      class="nx-item-formatted"
-                      [attr.tabindex]="note.canEdit !== false ? 0 : null"
-                      (click)="note.canEdit !== false && startRowEdit(note, item.id)"
-                      (keydown.enter)="note.canEdit !== false && startRowEdit(note, item.id)"
-                      (keydown.space)="$event.preventDefault(); note.canEdit !== false && startRowEdit(note, item.id)"
-                    >
-                      <span>{{ parseItem(item.text).name }}</span>
-                      @if (parseItem(item.text).quantity; as qty) {
-                        <span class="nx-qty-badge">{{ qty }}</span>
-                      }
-                      @if (parseItem(item.text).note; as brand) {
-                        <span class="nx-brand-note">{{ brand }}</span>
-                      }
-                    </div>
-                  }
-                </div>
+                <ng-container [ngTemplateOutlet]="itemText" [ngTemplateOutletContext]="{ $implicit: note, item }" />
                 @if (peerOnItem(note, item.id); as peerName) {
                   <span class="nx-avatar-mini">{{ peerName[0].toUpperCase() }}</span>
                 }
@@ -1123,18 +1093,7 @@
               } @else {
                 <span class="nx-bdot nx-bdot-lg"></span>
               }
-              <textarea
-                rows="1"
-                enterkeyhint="done"
-                class="nx-item-input"
-                [attr.aria-label]="i18n.t().itemLabel"
-                [readOnly]="note.canEdit === false"
-                [ngModel]="item.text"
-                (ngModelChange)="updateItemText(note, item.id, $event)"
-                (keydown.enter)="$event.preventDefault(); $any($event.target).blur()"
-                (focus)="emitRowFocus(note, item.id)"
-                (blur)="emitRowBlur(note, item.id)"
-              ></textarea>
+              <ng-container [ngTemplateOutlet]="itemText" [ngTemplateOutletContext]="{ $implicit: note, item }" />
               @if (peerOnItem(note, item.id); as peerName) {
                 <span class="nx-avatar-mini">{{ peerName[0].toUpperCase() }}</span>
               }
@@ -1216,7 +1175,13 @@
                       <polyline points="20 6 9 17 4 12"/>
                     </svg>
                   </button>
-                  <span class="nx-inline-text done">{{ item.text }}</span>
+                  <span class="nx-inline-text done">{{ itemDetails(note, item.text).name }}</span>
+                  @if (itemDetails(note, item.text).note; as brand) {
+                    <span class="nx-brand-note">{{ brand }}</span>
+                  }
+                  @if (itemDetails(note, item.text).quantity; as qty) {
+                    <span class="nx-qty-badge">{{ qty }}</span>
+                  }
                   @if (note.canEdit !== false) {
                     <button type="button" class="nx-row-del" [title]="i18n.t().delete" [attr.aria-label]="i18n.t().delete + ' ' + item.text" (click)="removeItem(note, item.id)">✕</button>
                   }
@@ -1229,4 +1194,52 @@
     </div>
   </div>
 }
+</ng-template>
+
+<!-- An item's name, and its amount as a button of its own: nobody has to know how the two are written in the file -->
+<ng-template #itemText let-note let-item="item">
+  @let details = itemDetails(note, item.text);
+  <div class="nx-item-main">
+    @if (editingRowId() === item.id || !(details.quantity || details.note)) {
+      <textarea
+        rows="1"
+        enterkeyhint="done"
+        class="nx-item-input"
+        [attr.aria-label]="i18n.t().itemLabel"
+        [attr.data-row-id]="item.id"
+        [readOnly]="note.canEdit === false"
+        [ngModel]="editedName(item)"
+        (ngModelChange)="renameItem(note, item.id, $event)"
+        (keydown.enter)="$event.stopPropagation(); $event.preventDefault(); $any($event.target).blur()"
+        (keydown.escape)="$event.stopPropagation(); $any($event.target).blur()"
+        (focus)="beginRowEdit(note, item.id)"
+        (blur)="editingRowId.set(null); emitRowBlur(note, item.id)"
+      ></textarea>
+    } @else {
+      <div
+        class="nx-item-formatted"
+        [attr.tabindex]="note.canEdit !== false ? 0 : null"
+        (click)="note.canEdit !== false && startRowEdit(note, item.id)"
+        (keydown.enter)="note.canEdit !== false && startRowEdit(note, item.id)"
+        (keydown.space)="$event.preventDefault(); note.canEdit !== false && startRowEdit(note, item.id)"
+      >
+        <span>{{ details.name }}</span>
+        @if (details.note) {
+          <span class="nx-brand-note">{{ details.note }}</span>
+        }
+      </div>
+    }
+    @if (note.type === 'checklist' && note.canEdit !== false) {
+      <button
+        type="button"
+        data-testid="item-amount"
+        [class]="details.quantity ? 'nx-qty-badge' : 'nx-qty-badge nx-qty-add'"
+        [attr.aria-label]="i18n.t().amount + ': ' + (details.quantity ? details.quantity + ', ' : '') + details.name"
+        (mousedown)="$event.preventDefault()"
+        (click)="amountFor.set({ noteId: note.id, itemId: item.id })"
+      >{{ details.quantity || '+ ' + i18n.t().amount }}</button>
+    } @else if (details.quantity) {
+      <span class="nx-qty-badge">{{ details.quantity }}</span>
+    }
+  </div>
 </ng-template>

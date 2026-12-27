@@ -1,3 +1,5 @@
+import { cleanAmount, findAmount } from './amount.util';
+
 export interface GroceryItemDetails {
   name: string;
   quantity?: string;
@@ -5,36 +7,10 @@ export interface GroceryItemDetails {
 }
 
 const STRUCTURED_REGEX = /^\s*(.+?)(?:\s+[—–-]\s+([^()]+?))?(?:\s*\(([^)]+)\))?\s*$/;
-const UNIT_PATTERN =
-  'st|styck|stycken|paket|pkt|förp|g|gram|hg|kg|kilo|ml|cl|dl|l|liter|burk|burkar|flaska|flaskor|påse|påsar|pack|pcs|lb|oz';
-const LEADING_QTY = new RegExp(`^\\s*(\\d+(?:[.,]\\d+)?)\\s*(${UNIT_PATTERN})?\\s+(.+)$`, 'i');
-const TRAILING_QTY = new RegExp(`^\\s*(.+?)\\s+(\\d+(?:[.,]\\d+)?)\\s*(${UNIT_PATTERN})\\s*$`, 'i');
-
-function normalizeUnit(raw: string): string {
-  switch (raw.trim().toLowerCase()) {
-    case '':
-      return '';
-    case 'l':
-    case 'liter':
-      return 'liter';
-    case 'pkt':
-    case 'paket':
-      return 'paket';
-    case 'g':
-    case 'gram':
-      return 'g';
-    case 'kg':
-    case 'kilo':
-      return 'kg';
-    case 'st':
-    case 'styck':
-    case 'stycken':
-      return 'st';
-    default:
-      return raw.trim().toLowerCase();
-  }
-}
-
+/** As the app writes it: goes by the last long dash, so names with a hyphen stay whole */
+const WRITTEN_REGEX = /^\s*(.+)\s+—\s+([^()—]+?)(?:\s*\(([^)]+)\))?\s*$/;
+/** In an ordinary checklist only a number counts as an amount: "Call mum — tomorrow" is just text */
+const PLAIN_LIST_REGEX = /^\s*(.+)\s+—\s+(\d[^\s()—]*(?:\s+[^\s()—]+){0,2})(?:\s*\(([^)]+)\))?\s*$/;
 function capFirst(text: string): string {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
 }
@@ -52,7 +28,7 @@ export function formatGroceryItem(name: string, quantity?: string, note?: string
 export function parseExistingGroceryItem(raw: string): GroceryItemDetails {
   const trimmed = raw.trim();
   if (!trimmed) return { name: '' };
-  const m = STRUCTURED_REGEX.exec(trimmed);
+  const m = WRITTEN_REGEX.exec(trimmed) ?? STRUCTURED_REGEX.exec(trimmed);
   if (!m) return { name: trimmed };
   return {
     name: m[1].trim() || trimmed,
@@ -70,9 +46,16 @@ export function normalizeGroceryName(text: string): string {
   return parseExistingGroceryItem(text).name.trim().toLowerCase().replace(/[ \t\n\x0B\f\r]+/g, ' ');
 }
 
-/** What a bare count is written with ("3 äpplen" → "3 st"); most languages just use the number. Same as Android. */
-function countUnit(lang: string): string {
-  return lang === 'sv' ? ' st' : lang === 'da' || lang === 'nb' ? ' stk' : '';
+/** Name, amount and note of an item in an ordinary checklist */
+export function parsePlainItem(text: string): GroceryItemDetails {
+  const m = PLAIN_LIST_REGEX.exec(text);
+  return m ? { name: m[1].trim(), quantity: m[2], note: m[3]?.trim() || undefined } : { name: text };
+}
+
+/** The item with another amount (empty = none); name and note stay */
+export function withAmount(text: string, amount: string, isGrocery: boolean): string {
+  const now = isGrocery ? parseExistingGroceryItem(text) : parsePlainItem(text);
+  return formatGroceryItem(now.name, cleanAmount(amount), now.note);
 }
 
 export function parseQuickGroceryInput(input: string, lang: string): GroceryItemDetails {
@@ -81,21 +64,6 @@ export function parseQuickGroceryInput(input: string, lang: string): GroceryItem
   if (trimmed.includes('—') || trimmed.includes('–') || trimmed.includes('(')) {
     return parseExistingGroceryItem(trimmed);
   }
-  const lead = LEADING_QTY.exec(trimmed);
-  if (lead) {
-    const unit = normalizeUnit(lead[2] ?? '');
-    return {
-      name: capFirst(lead[3].trim()),
-      quantity: unit ? `${lead[1]} ${unit}` : `${lead[1]}${countUnit(lang)}`,
-    };
-  }
-  const trail = TRAILING_QTY.exec(trimmed);
-  if (trail) {
-    const unit = normalizeUnit(trail[3]);
-    return {
-      name: capFirst(trail[1].trim()),
-      quantity: `${trail[2]} ${unit}`,
-    };
-  }
-  return { name: capFirst(trimmed) };
+  const found = findAmount(trimmed, lang);
+  return found ? { name: capFirst(found.name.trim()), quantity: found.amount } : { name: capFirst(trimmed) };
 }

@@ -186,6 +186,11 @@ export interface Translations {
   duplicateList: string;
   duplicateSuffix: string;
   alreadyOnList: (item: string) => string;
+  amount: string;
+  amountLess: string;
+  amountMore: string;
+  amountNone: string;
+  amountRemove: string;
   aisleLabel: string;
   aisleAutomatic: (aisle: string) => string;
   aisleMoved: (item: string, aisle: string) => string;

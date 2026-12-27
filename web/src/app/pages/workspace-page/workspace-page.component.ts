@@ -17,6 +17,7 @@ import {
 import { GlobalBannersComponent } from '../../components/global-banners/global-banners.component';
 import { MoveListsModalComponent } from '../../components/move-lists-modal/move-lists-modal.component';
 import { AddManyModalComponent } from '../../components/add-many-modal/add-many-modal.component';
+import { AmountModalComponent } from '../../components/amount-modal/amount-modal.component';
 import { PickerModalComponent, PickerRow } from '../../components/picker-modal/picker-modal.component';
 import { LandingComponent } from '../../components/landing/landing.component';
 import { WorkspaceTopbarComponent } from '../../components/workspace-topbar/workspace-topbar.component';
@@ -25,9 +26,12 @@ import { GroceryAislesService } from '../../services/grocery-aisles.service';
 import { I18nService } from '../../services/i18n.service';
 import { SamlistStoreService } from '../../services/samlist-store.service';
 import {
+  GroceryItemDetails,
   formatGroceryItem,
   parseExistingGroceryItem,
+  parsePlainItem,
   parseQuickGroceryInput,
+  withAmount,
 } from '../../utils/grocery.util';
 import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../../utils/markdown.util';
 
@@ -60,7 +64,7 @@ const ADD_MANY_HINT_SEEN_KEY = 'samlist_add_many_hint_seen_v1';
 @Component({
   selector: 'sl-workspace-page',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, RouterLink, CloudConnectModalComponent, WorkspaceTopbarComponent, GlobalBannersComponent, LandingComponent, MoveListsModalComponent, PickerModalComponent, AddManyModalComponent],
+  imports: [FormsModule, NgTemplateOutlet, RouterLink, CloudConnectModalComponent, WorkspaceTopbarComponent, GlobalBannersComponent, LandingComponent, MoveListsModalComponent, PickerModalComponent, AddManyModalComponent, AmountModalComponent],
   templateUrl: './workspace-page.component.html',
   styleUrl: './workspace-page.component.css',
 })
@@ -117,6 +121,17 @@ export class WorkspacePageComponent {
   /** The list `editorDraft` was typed in (null when it is empty) */
   private draftNote: Note | null = null;
   readonly editingRowId = signal<string | null>(null);
+  /** " — 2 liter (Arla)": what follows the name in the item being edited, kept out of the field */
+  private readonly editingRest = signal('');
+  readonly amountFor = signal<{ noteId: string; itemId: string } | null>(null);
+  readonly amountItem = computed(() => {
+    const at = this.amountFor();
+    const note = at && this.store.notes().find((n) => n.id === at.noteId);
+    const item = note?.parsed.items.find((i) => i.id === at?.itemId);
+    if (!note || !item) return null;
+    const details = this.itemDetails(note, item.text);
+    return { note, item, name: details.name, amount: details.quantity ?? '' };
+  });
 
   private readonly localToast = signal<{ message: string; actionLabel?: string; onAction?: () => void } | null>(null);
   private undoRemovedNoteId: string | null = null;
@@ -595,7 +610,7 @@ export class WorkspacePageComponent {
   onKeyDown(event: KeyboardEvent): void {
     if (event.defaultPrevented || !this.store.showWorkspace()) return;
     const hasShareModal = Boolean(
-      this.store.sharingNoteId() || this.store.sharingCollectionId() || this.store.moves.pickingFor() || this.store.moves.pending() || this.picker() || this.addManyTo()
+      this.store.sharingNoteId() || this.store.sharingCollectionId() || this.store.moves.pickingFor() || this.store.moves.pending() || this.picker() || this.addManyTo() || this.amountItem()
     );
     if (hasShareModal) return;
 
@@ -1001,10 +1016,42 @@ export class WorkspacePageComponent {
     return parseExistingGroceryItem(text);
   }
 
-  hasBadges(text: string): boolean {
-    const p = parseExistingGroceryItem(text);
-    return Boolean(p.quantity || p.note);
+  itemDetails(note: Note, text: string): GroceryItemDetails {
+    if (note.type !== 'checklist') return { name: text };
+    return note.category === 'grocery' ? parseExistingGroceryItem(text) : parsePlainItem(text);
   }
+
+  saveAmount(amount: string): void {
+    const at = this.amountItem();
+    this.amountFor.set(null);
+    if (!at) return;
+    (document.activeElement as HTMLElement | null)?.blur();
+    this.editingRowId.set(null);
+    const text = withAmount(at.item.text, amount, at.note.category === 'grocery');
+    if (text !== at.item.text) this.updateItemText(at.note, at.item.id, text);
+  }
+
+  beginRowEdit(note: Note, itemId: string): void {
+    const text = note.parsed.items.find((i) => i.id === itemId)?.text ?? '';
+    const { name } = this.itemDetails(note, text);
+    this.editingRest.set(text.startsWith(name) ? text.slice(name.length) : '');
+    this.editingRowId.set(itemId);
+    this.emitRowFocus(note, itemId);
+  }
+
+  editedName(item: ListItem): string {
+    const rest = this.editingRest();
+    return this.editingRowId() === item.id && rest && item.text.endsWith(rest) ? item.text.slice(0, -rest.length) : item.text;
+  }
+
+  renameItem(note: Note, itemId: string, name: string): void {
+    const now = this.current(note, itemId).parsed.items.find((i) => i.id === itemId)?.text ?? '';
+    const rest = this.editingRowId() === itemId ? this.editingRest() : '';
+    // Not when someone else changed the amount meanwhile: the field then shows all of it
+    const keep = name.trim() && (now === '' || now.endsWith(rest));
+    this.updateItemText(note, itemId, keep ? name + rest : name);
+  }
+
 
   peerOnItem(note: Note, itemId: string): string | null {
     const idx = note.parsed.items.findIndex((i) => i.id === itemId);
@@ -1024,8 +1071,7 @@ export class WorkspacePageComponent {
   }
 
   startRowEdit(note: Note, itemId: string): void {
-    this.editingRowId.set(itemId);
-    this.emitRowFocus(note, itemId);
+    this.beginRowEdit(note, itemId);
     setTimeout(() => {
       const el = document.querySelector<HTMLTextAreaElement>(`textarea[data-row-id="${itemId}"]`);
       el?.focus();

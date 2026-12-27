@@ -37,7 +37,7 @@ export async function createChecklist(page: Page, title: string, items: string[]
 }
 
 /** Creates an empty list of the given type and names it. */
-export async function createList(page: Page, type: 'checklist' | 'bullet' | 'text', title: string): Promise<void> {
+export async function createList(page: Page, type: 'checklist' | 'grocery' | 'bullet' | 'text', title: string): Promise<void> {
   await page.getByTestId('new-list').click();
   await page.getByTestId(`new-${type}`).click();
   const titleInput = page.getByTestId('list-title');

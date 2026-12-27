@@ -230,8 +230,11 @@
     <string name="cd_edit_item_details">Muokkaa määrää, merkkiä, osastoa &amp; toistuvuutta</string>
     <string name="grocery_item_sheet_title">Tuotteen tiedot</string>
     <string name="grocery_item_name_label">Tuotteen nimi</string>
-    <string name="grocery_quantity_label">Määrä &amp; yksikkö</string>
-    <string name="grocery_quantity_placeholder">esim. 2 litraa, 800 g, 3 pkt</string>
+    <string name="amount">Määrä</string>
+    <string name="amount_less">Vähemmän</string>
+    <string name="amount_more">Enemmän</string>
+    <string name="amount_none">Ei määrää</string>
+    <string name="amount_remove">Poista määrä</string>
     <string name="grocery_comment_label">Merkki tai kommentti</string>
     <string name="grocery_comment_placeholder">esim. Luomu, Valio, ei liian kypsä</string>
     <string name="grocery_aisle_label">Kaupan osasto</string>

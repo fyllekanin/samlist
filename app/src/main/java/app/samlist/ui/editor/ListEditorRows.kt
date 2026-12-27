@@ -4,9 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.samlist.R
+import app.samlist.data.grocery.GroceryItemDetails
 import app.samlist.data.grocery.GroceryItemFormatter
 import app.samlist.data.model.ListItem
 
@@ -84,6 +87,14 @@ internal fun ChecklistRow(
             null
         }
     }
+
+    // In an ordinary list the field holds only the name; the amount is a button beside it. What follows the name
+    // (" — 2 liter") is as it was when the editing began, or typing a dash would move words out of the field.
+    val plain = remember(item.text, isGroceryMode) {
+        if (isGroceryMode) GroceryItemDetails(item.text) else GroceryItemFormatter.parsePlain(item.text)
+    }
+    var restWhileEditing by remember { mutableStateOf("") }
+    val rest = if (isEditingInline) restWhileEditing else item.text.removePrefix(plain.name).takeIf { item.text.startsWith(plain.name) }.orEmpty()
 
     val decoratedModifier = if (focusedPeerName != null) {
         modifier
@@ -148,17 +159,7 @@ internal fun ChecklistRow(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     structured.quantity?.let { qty ->
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = qty,
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                        AmountBadge(qty)
                     }
                     structured.note?.let { brandNote ->
                         Text(
@@ -172,7 +173,7 @@ internal fun ChecklistRow(
         } else {
             val rowFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
             BasicTextField(
-                value = item.text,
+                value = item.text.removeSuffix(rest),
                 enabled = enabled,
                 singleLine = false,
                 maxLines = 6,
@@ -183,12 +184,14 @@ internal fun ChecklistRow(
                     rowFocusManager.clearFocus()
                 }),
                 onValueChange = {
+                    // Not when someone else changed the amount meanwhile: the field then shows all of it
+                    val keep = if (it.isNotBlank() && (item.text.isEmpty() || item.text.endsWith(rest))) rest else ""
                     if (it.contains("\n")) {
-                        onUpdateText(it.replace("\n", " ").trimEnd())
+                        onUpdateText(it.replace("\n", " ").trimEnd() + keep)
                         isEditingInline = false
                         rowFocusManager.clearFocus()
                     } else {
-                        onUpdateText(it)
+                        onUpdateText(it + keep)
                     }
                 },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
@@ -207,11 +210,43 @@ internal fun ChecklistRow(
                 modifier = Modifier
                     .weight(1f)
                     .onFocusChanged { focus ->
+                        if (focus.isFocused && !isEditingInline) restWhileEditing = rest
                         isEditingInline = focus.isFocused
                         onFocusChanged(focus.isFocused)
                     }
                     .padding(vertical = 8.dp)
             )
+            if (!isGroceryMode) {
+                // Ends the editing first: the field knows only the amount from when it began
+                val chooseAmount = {
+                    rowFocusManager.clearFocus()
+                    onEditDetails()
+                }
+                plain.note?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp)
+                    )
+                }
+                val amount = plain.quantity
+                if (amount != null) {
+                    val label = stringResource(R.string.amount) + ": " + amount
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .clickable(enabled = enabled, onClickLabel = label, onClick = chooseAmount)
+                            .heightIn(min = 40.dp)
+                            .padding(horizontal = 4.dp)
+                    ) {
+                        AmountBadge(amount)
+                    }
+                } else if (isEditingInline && enabled) {
+                    // Offered while the item is being edited, so lists without amounts stay calm
+                    TextButton(onClick = chooseAmount) { Text("+ " + stringResource(R.string.amount)) }
+                }
+            }
             if (isFavorite && !item.isChecked) {
                 Icon(
                     imageVector = Icons.Filled.Star,

@@ -43,6 +43,13 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page.getByTestId('list-title')).toBeVisible();
       await expectAccessible(page, 'a checklist');
 
+      await page.getByRole('textbox', { name: 'Item', exact: true }).first().click();
+      await page.getByTestId('item-amount').first().click();
+      await page.getByTestId('amount-more').click();
+      await expectAccessible(page, 'choosing an amount');
+      await page.getByTestId('amount-save').click();
+      await expectAccessible(page, 'a checklist with an amount');
+
       await page.getByTestId('list-settings').click();
       await expectAccessible(page, "the list's menu");
       await page.keyboard.press('Escape');
