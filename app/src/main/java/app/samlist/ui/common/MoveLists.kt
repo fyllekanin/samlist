@@ -126,7 +126,7 @@ internal fun PickListsSheet(
                         if (note.isShared) stringResource(R.string.badge_shared_generic) else null
                     ).joinToString(" · ")
                     ListItem(
-                        headlineContent = { Text(note.title.ifBlank { stringResource(note.type.labelRes()) }) },
+                        content = { Text(note.title.ifBlank { stringResource(note.type.labelRes()) }) },
                         supportingContent = if (details.isEmpty()) null else ({ Text(details) }),
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         leadingContent = { Checkbox(checked = note.id in picked, onCheckedChange = null) },

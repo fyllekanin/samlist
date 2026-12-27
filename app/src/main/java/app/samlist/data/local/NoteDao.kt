@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -44,4 +45,14 @@ interface NoteDao {
 
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    /**
+     * Changes a list as it is right now, with nothing able to save in between: the editor, the cloud sync and share links
+     * all write to the same row, and a copy read a moment ago would undo what another just saved. [edit] returns null to
+     * leave it alone. Null when the list is gone or was left alone. Nothing is written when nothing changed: every write
+     * makes all open screens read their lists again.
+     */
+    @Transaction
+    suspend fun change(id: String, edit: (NoteEntity) -> NoteEntity?): NoteEntity? =
+        getNoteById(id)?.let { now -> edit(now)?.also { if (it != now) upsert(it) } }
 }

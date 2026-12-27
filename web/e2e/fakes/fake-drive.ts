@@ -31,6 +31,8 @@ export class FakeDrive implements FakeCloud {
   private readonly entries = new Map<string, Entry>();
   token = `fake-google-${randomUUID()}`;
   offline = false;
+  /** Files Google's listing doesn't have yet (it can lag behind); asking for the file itself works */
+  readonly unlisted = new Set<string>();
   /** Listings never return more than this many per page */
   pageLimit = 2;
   private readonly holds = new Map<CloudOp, Promise<void>>();
@@ -230,7 +232,7 @@ export class FakeDrive implements FakeCloud {
     for (const part of rest.split(' and ').map((p) => p.trim()).filter(Boolean)) {
       const m = part.match(/^(name|mimeType) = '([^']*)'$/);
       if (m) tests.push((e) => e[m[1] as 'name' | 'mimeType'] === m[2]);
-      else if (part === 'trashed = false') tests.push((e) => !this.isTrashed(e));
+      else if (part === 'trashed = false') tests.push((e) => !this.isTrashed(e) && !this.unlisted.has(e.name));
       else if (part !== "'me' in owners") return [400, { error: { message: `Invalid query: ${part}` } }];
     }
     const found = [...this.entries.values()].filter((e) => tests.every((t) => t(e)));
@@ -251,7 +253,10 @@ export class FakeDrive implements FakeCloud {
       name: e.name,
       mimeType: e.mimeType,
       modifiedTime: e.modifiedTime,
-      ...(e.mimeType === FOLDER ? {} : { md5Checksum: createHash('md5').update(e.content).digest('hex') }),
+      ...(e.mimeType === FOLDER ? {} : {
+            md5Checksum: createHash('md5').update(e.content).digest('hex'),
+            sha256Checksum: createHash('sha256').update(e.content).digest('hex'),
+          }),
       ownedByMe: true,
       shared: false,
       trashed: this.isTrashed(e),

@@ -102,6 +102,7 @@ export const TRANSLATIONS: Translations = {
   cloudNoPermission: (provider) => `No tienes permiso para cambiar este elemento en ${provider}.`,
   cloudItemNotFound: (provider) => `No se encontró en ${provider} (puede que se haya eliminado).`,
   syncFailed: 'Error de sincronización.',
+  browserStorageFull: 'Este navegador no puede guardar más. Conecta una nube para no perder tus listas.',
   syncNow: 'Sincronizar',
   disconnect: 'Desconectar',
   newBtn: 'Nuevo',

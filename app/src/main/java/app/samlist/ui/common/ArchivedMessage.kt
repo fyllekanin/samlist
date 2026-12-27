@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samlist.R
 import app.samlist.data.repository.NoteRepository.JustArchived
@@ -23,6 +24,7 @@ fun ArchivedMessage(
     onUndo: (JustArchived) -> Unit
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val archived by justArchived.collectAsStateWithLifecycle()
     LaunchedEffect(archived) {
@@ -31,8 +33,8 @@ fun ArchivedMessage(
         scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
             val result = snackbarHostState.showSnackbar(
-                message = context.getString(R.string.snackbar_note_archived),
-                actionLabel = context.getString(R.string.action_undo),
+                message = resources.getString(R.string.snackbar_note_archived),
+                actionLabel = resources.getString(R.string.action_undo),
                 duration = SnackbarDuration.Long
             )
             if (result == SnackbarResult.ActionPerformed) onUndo(note)

@@ -616,8 +616,11 @@ export class NoteRoom extends DurableObject<Env> {
       if (!current) {
         return jsonResponse({ error: 'not_found' }, 404);
       }
-      sql.exec('UPDATE shared_snapshot SET expires_at = ? WHERE id = 1', now + this.shareTtlMs);
-      await this.ensureExpiryAlarm(now + this.shareTtlMs);
+      // Open apps read every shared list twice a minute: note that it is in use about once a day, not every time
+      if (current.expiresAt - now < this.shareTtlMs * (29 / 30)) {
+        sql.exec('UPDATE shared_snapshot SET expires_at = ? WHERE id = 1', now + this.shareTtlMs);
+        await this.ensureExpiryAlarm(now + this.shareTtlMs);
+      }
       return jsonResponse({
         roomId,
         iv: current.iv,

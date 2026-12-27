@@ -517,7 +517,7 @@ class DriveRestClient(
         while (true) {
             attempt++
             httpClient.newCall(request).execute().use { response ->
-                val responseText = response.body?.string().orEmpty()
+                val responseText = response.body.string().orEmpty()
                 if (response.isSuccessful) {
                     return responseText
                 }

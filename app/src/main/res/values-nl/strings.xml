@@ -10,14 +10,11 @@
     <string name="action_close_search">Zoeken sluiten</string>
     <string name="search_placeholder">Zoek notities, items, personen…</string>
     <string name="action_sync_drive">Synchroniseren met %1$s</string>
-    <string name="action_language">Taal</string>
 
     <!-- Drive Status & Sync Sheet -->
     <string name="drive_status_syncing">Synchroniseren…</string>
     <string name="drive_status_issue">Sync-probleem</string>
     <string name="drive_status_connected">Drive</string>
-    <string name="drive_status_connect">Koppel Drive</string>
-    <string name="drive_sheet_title">Google Drive-synchronisatie</string>
     <string name="drive_connected_plain">Gekoppeld</string>
     <string name="drive_connected_as">Gekoppeld als %1$s</string>
     <string name="drive_last_synced">Laatst gesynchroniseerd: %1$s</string>
@@ -29,8 +26,6 @@
     <!-- Language Sheet -->
     <string name="language_sheet_title">App-taal</string>
     <string name="language_system">Telefoontaal volgen</string>
-    <string name="language_swedish">Svenska</string>
-    <string name="language_english">English</string>
 
     <!-- Note Types & Create Sheet -->
     <string name="note_type_checklist">Checklist</string>
@@ -48,9 +43,6 @@
     <string name="empty_checklist">Lege checklist</string>
     <string name="empty_list">Lege lijst</string>
     <string name="empty_note">Lege notitie</string>
-    <string name="checklist_done_summary">%1$d/%2$d afgevinkt</string>
-    <string name="checklist_more_and_done">+%1$d meer • %2$d/%3$d afgevinkt</string>
-    <string name="more_items_count">+%1$d meer items</string>
     <string name="corrupted_preview">Extern bestand kon niet goed worden gelezen. Open om het veilig te bekijken.</string>
     <string name="badge_shared_by">Gedeeld door %1$s</string>
     <string name="badge_shared_with_one">Gedeeld met %1$s</string>
@@ -140,8 +132,6 @@
     <string name="share_sheet_title">Deze notitie delen</string>
     <string name="share_owned_by">Eigendom van %1$s en met jou gedeeld.</string>
     <string name="share_another_person">iemand anders</string>
-    <string name="share_drive_not_connected">Koppel Google Drive op het startscherm om live te delen met andere Google-accounts. E-mailadressen die je hier toevoegt worden lokaal opgeslagen en automatisch gedeeld zodra je bent gekoppeld.</string>
-    <string name="share_email_placeholder">naam@example.com</string>
     <string name="action_share">Delen</string>
     <string name="share_only_you">Alleen jij hebt toegang tot deze notitie.</string>
     <string name="share_people_with_access">Mensen met toegang</string>
@@ -215,7 +205,6 @@
 
     <!-- Smart Store Guards (Active Hours, Exclude, Specific Store) -->
     <string name="stores_active_hours_title">Actieve uren</string>
-    <string name="stores_active_hours_range">%1$s – %2$s</string>
     <string name="stores_active_hours_hint">Stil buiten deze uren (bijv. vroege diensten). Langsrijden wordt automatisch genegeerd (2 min verblijf + snelheidscheck).</string>
     <string name="stores_excluded_badge">Uitgesloten (gedempt)</string>
     <string name="cd_exclude_store">Winkel uitsluiten (bijv. werkplek)</string>
@@ -235,10 +224,8 @@
     <string name="aisle_other">Overig</string>
 
     <string name="grocery_group_by_aisle">Groepeer op gangpad</string>
-    <string name="grocery_quick_add_toggle">Favorieten &amp; weer nodig</string>
     <string name="grocery_running_low_label">Bijna op?</string>
     <string name="grocery_favorites_label">Favorieten</string>
-    <string name="grocery_suggestions_label">Suggesties</string>
     <string name="grocery_add_placeholder">Item toevoegen (bijv. 2 liter melk)…</string>
     <string name="cd_edit_item_details">Aantal, merk, gangpad &amp; herhaling bewerken</string>
     <string name="grocery_item_sheet_title">Itemdetails</string>
@@ -316,8 +303,6 @@
 
     <!-- Partner-friendly conveniences -->
     <string name="action_uncheck_all">Alles uitvinken</string>
-    <string name="share_send_invite_btn">Uitnodigingslink sturen (SMS / WhatsApp)</string>
-    <string name="share_invite_message">Ik heb \"%1$s\" met je gedeeld in Samlist! Tik hier om de lijst toe te voegen: https://samlist.app/?import=1</string>
     <string name="update_available_banner">Nieuwe versie beschikbaar (%1$s)</string>
     <string name="update_download_action">Updaten</string>
 
@@ -364,8 +349,6 @@
     <string name="action_at_store_nudge">In de winkel!</string>
     <string name="at_store_sms_message">Ik ben in de winkel! Zet alles wat je nog nodig hebt op \"%1$s\" in Samlist 🛒</string>
     <string name="snackbar_nudge_sent">Iedereen die deze lijst bekijkt heeft een seintje gekregen!</string>
-    <string name="share_role_editor">Mag bewerken</string>
-    <string name="share_role_viewer">Alleen lezen</string>
     <string name="menu_send_to_list">Items naar lijst sturen…</string>
     <string name="send_to_list_title">Items naar lijst sturen</string>
     <string name="send_to_list_subtitle">Niet-afgevinkte items worden netjes samengevoegd met de gekozen lijst.</string>
@@ -382,7 +365,6 @@
     <string name="snackbar_sorted_az">Alfabetisch gesorteerd</string>
     <string name="checklist_all_done_title">Helemaal klaar! 🎉</string>
     <string name="checklist_all_done_subtitle">Elk item op deze lijst is afgevinkt.</string>
-    <string name="links_detected_label">Links</string>
     <string name="shortcut_new_checklist_short">Nieuwe checklist</string>
     <string name="shortcut_new_checklist_long">Een nieuwe checklist maken</string>
     <string name="shortcut_new_note_short">Nieuwe notitie</string>
@@ -394,7 +376,6 @@
     <string name="action_close">Sluiten</string>
     <string name="filter_all_lists">Alles (%1$d)</string>
     <string name="filter_shared_only">Gedeeld (%1$d)</string>
-    <string name="share_recent_recipients">Eerder gedeeld met</string>
     <string name="editor_view_only_banner">Alleen lezen — je kunt deze lijst bekijken, maar alleen bewerkers kunnen wijzigingen aanbrengen.</string>
     <string name="editor_archived_banner">Deze notitie is gearchiveerd.</string>
     <string name="editor_apply_raw_mode">Toepassen &amp; ruwe modus sluiten</string>
@@ -429,9 +410,6 @@
     <string name="share_link_create">Link maken</string>
     <string name="share_link_confirm_reset">Nieuwe link maken? De oude link werkt direct niet meer voor iedereen die hem heeft.</string>
     <string name="share_link_confirm_stop">Stoppen met delen via deze link? Wie hem opende houdt een alleen-lezen kopie, maar krijgt geen updates meer.</string>
-    <string name="share_invite_email_title">Of nodig uit via e-mail</string>
-    <string name="share_invite_email_provider_note">Alleen voor mensen die ook %1$s gebruiken. Stuur iedereen anders de link.</string>
-    <string name="share_invite_email_not_connected">Koppel een cloud om ook via e-mail uit te nodigen.</string>
     <string name="join_shared_link_title">Gedeelde link openen</string>
     <string name="join_shared_link_action">Openen</string>
     <string name="share_link_invalid">Ongeldige deellink. Controleer of de hele link (inclusief #…) is gekopieerd.</string>
@@ -479,6 +457,8 @@
     <string name="add_many_prompt">Maak hier een lijst van:\n\n%1$s\n\nAntwoord alleen met de lijst: één ding per regel, met de hoeveelheid als die ertoe doet. Geen kopjes en geen andere tekst.</string>
     <string name="add_many_other_ai">Een andere app…</string>
     <string name="add_many_speak">Spreken</string>
+    <string name="add_many_speak_again">Opnieuw zeggen</string>
+    <string name="add_many_speak_more">Meer zeggen</string>
     <string name="add_many_speak_hint">Zeg ‘en’ ertussen: ‘melk en eieren en brood’</string>
     <string name="add_many_photo">Foto</string>
     <string name="add_many_take_photo">Foto maken</string>

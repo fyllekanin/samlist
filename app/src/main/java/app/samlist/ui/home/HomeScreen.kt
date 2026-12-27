@@ -1,5 +1,8 @@
 package app.samlist.ui.home
 
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
+import app.samlist.util.quietly
 import android.content.Intent
 import android.net.Uri
 import app.samlist.BuildConfig
@@ -111,14 +114,18 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxDefaults
+import androidx.compose.material3.SwipeToDismissBoxState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -134,6 +141,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -202,6 +210,7 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     ArchivedMessage(viewModel.justArchived, snackbarHostState, viewModel::archivedMessageShown) {
         // Back to the list you were in, as on the web
         viewModel.undoArchive(it, onOpenNote)
@@ -392,14 +401,14 @@ fun HomeScreen(
                                 scope.launch {
                                     snackbarHostState.currentSnackbarData?.dismiss()
                                     val msg = when {
-                                        res.addedCount > 1 -> context.getString(R.string.snackbar_items_pasted, res.addedCount)
-                                        res.reUncheckedName != null -> context.getString(R.string.snackbar_unchecked_readded, res.reUncheckedName)
-                                        res.addedCount > 0 -> context.getString(R.string.snackbar_quick_added, targetTitle)
-                                        res.duplicateName != null -> context.getString(R.string.snackbar_already_on_list, res.duplicateName)
+                                        res.addedCount > 1 -> resources.getString(R.string.snackbar_items_pasted, res.addedCount)
+                                        res.reUncheckedName != null -> resources.getString(R.string.snackbar_unchecked_readded, res.reUncheckedName)
+                                        res.addedCount > 0 -> resources.getString(R.string.snackbar_quick_added, targetTitle)
+                                        res.duplicateName != null -> resources.getString(R.string.snackbar_already_on_list, res.duplicateName)
                                         else -> null
                                     }
                                     if (msg != null) {
-                                        val action = if (res.addedCount > 0) context.getString(R.string.action_open) else null
+                                        val action = if (res.addedCount > 0) resources.getString(R.string.action_open) else null
                                         val snackRes = snackbarHostState.showSnackbar(
                                             message = msg,
                                             actionLabel = action,
@@ -585,9 +594,10 @@ fun HomeScreen(
                                         )
                                         TextButton(
                                             onClick = {
-                                                context.startActivity(
-                                                    Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))
-                                                )
+                                                // A phone without a browser can't open it
+                                                quietly {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl)))
+                                                }
                                             }
                                         ) {
                                             Text(stringResource(R.string.update_download_action))
@@ -676,7 +686,7 @@ fun HomeScreen(
                                             scope.launch {
                                                 snackbarHostState.currentSnackbarData?.dismiss()
                                                 snackbarHostState.showSnackbar(
-                                                    message = context.getString(
+                                                    message = resources.getString(
                                                         if (willPin) R.string.snackbar_note_pinned else R.string.snackbar_note_unpinned
                                                     ),
                                                     duration = SnackbarDuration.Short
@@ -694,8 +704,8 @@ fun HomeScreen(
                                                         scope.launch {
                                                             snackbarHostState.currentSnackbarData?.dismiss()
                                                             val result = snackbarHostState.showSnackbar(
-                                                                message = context.getString(R.string.snackbar_collection_deleted),
-                                                                actionLabel = context.getString(R.string.action_undo),
+                                                                message = resources.getString(R.string.snackbar_collection_deleted),
+                                                                actionLabel = resources.getString(R.string.action_undo),
                                                                 duration = SnackbarDuration.Long
                                                             )
                                                             if (result == SnackbarResult.ActionPerformed) {
@@ -728,7 +738,7 @@ fun HomeScreen(
                                             scope.launch {
                                                 snackbarHostState.currentSnackbarData?.dismiss()
                                                 snackbarHostState.showSnackbar(
-                                                    message = context.getString(
+                                                    message = resources.getString(
                                                         if (willPin) R.string.snackbar_note_pinned else R.string.snackbar_note_unpinned
                                                     ),
                                                     duration = SnackbarDuration.Short
@@ -741,8 +751,8 @@ fun HomeScreen(
                                                 scope.launch {
                                                     snackbarHostState.currentSnackbarData?.dismiss()
                                                     val result = snackbarHostState.showSnackbar(
-                                                        message = context.getString(R.string.snackbar_note_deleted),
-                                                        actionLabel = context.getString(R.string.action_undo),
+                                                        message = resources.getString(R.string.snackbar_note_deleted),
+                                                        actionLabel = resources.getString(R.string.action_undo),
                                                         duration = SnackbarDuration.Long
                                                     )
                                                     if (result == SnackbarResult.ActionPerformed) {
@@ -814,8 +824,8 @@ fun HomeScreen(
                                                 scope.launch {
                                                     snackbarHostState.currentSnackbarData?.dismiss()
                                                     val result = snackbarHostState.showSnackbar(
-                                                        message = context.getString(R.string.snackbar_note_deleted),
-                                                        actionLabel = context.getString(R.string.action_undo),
+                                                        message = resources.getString(R.string.snackbar_note_deleted),
+                                                        actionLabel = resources.getString(R.string.action_undo),
                                                         duration = SnackbarDuration.Long
                                                     )
                                                     if (result == SnackbarResult.ActionPerformed) {
@@ -1023,6 +1033,27 @@ fun HomeScreen(
     }
 }
 
+/**
+ * What swiping a card does; the card then slides back. Once per swipe, and not remembered: a deleted list that comes
+ * back with Undo must not still count as swiped away.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun rememberSwipeActions(onRight: () -> Unit, onLeft: () -> Unit): SwipeToDismissBoxState {
+    val threshold = SwipeToDismissBoxDefaults.positionalThreshold
+    val state = remember { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, threshold) }
+    val swipedRight by rememberUpdatedState(onRight)
+    val swipedLeft by rememberUpdatedState(onLeft)
+    LaunchedEffect(state) {
+        snapshotFlow { state.settledValue }.collect { value ->
+            if (value == SwipeToDismissBoxValue.Settled) return@collect
+            if (value == SwipeToDismissBoxValue.StartToEnd) swipedRight() else swipedLeft()
+            state.reset()
+        }
+    }
+    return state
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SwipeableNoteItem(
@@ -1033,21 +1064,7 @@ internal fun SwipeableNoteItem(
     modifier: Modifier = Modifier,
     collectionTitle: String? = null
 ) {
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> {
-                    onTogglePin()
-                    false // Spring card back into place after toggling pin
-                }
-                SwipeToDismissBoxValue.EndToStart -> {
-                    onDelete()
-                    false
-                }
-                SwipeToDismissBoxValue.Settled -> false
-            }
-        }
-    )
+    val dismissState = rememberSwipeActions(onRight = onTogglePin, onLeft = onDelete)
 
     SwipeToDismissBox(
         state = dismissState,
@@ -1141,21 +1158,7 @@ private fun SwipeableCollectionItem(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> {
-                    onTogglePin()
-                    false
-                }
-                SwipeToDismissBoxValue.EndToStart -> {
-                    onDelete()
-                    false
-                }
-                SwipeToDismissBoxValue.Settled -> false
-            }
-        }
-    )
+    val dismissState = rememberSwipeActions(onRight = onTogglePin, onLeft = onDelete)
 
     SwipeToDismissBox(
         state = dismissState,
@@ -1236,6 +1239,7 @@ private fun CollectionCard(
     onTogglePin: () -> Unit
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val cardBg by animateColorAsState(
         targetValue = collection.color.cardContainerColor(),
         animationSpec = tween(250),
@@ -1316,7 +1320,7 @@ private fun CollectionCard(
 
                 if (childNotes.isNotEmpty()) {
                     val previewNames = childNotes.take(4).joinToString(" · ") { child ->
-                        child.title.ifBlank { context.getString(child.type.labelRes()) }
+                        child.title.ifBlank { resources.getString(child.type.labelRes()) }
                     }
                     Text(
                         text = previewNames,
@@ -1423,7 +1427,7 @@ private fun AppearanceAndLanguageBottomSheet(
                 val label = option.labelRes?.let { stringResource(it) } ?: option.nativeLabel
                 ListItem(
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    headlineContent = {
+                    content = {
                         Text(
                             text = label,
                             style = MaterialTheme.typography.bodyLarge
@@ -1455,7 +1459,7 @@ private fun AboutAppRows(onDone: () -> Unit) {
     val message = stringResource(R.string.share_app_message, "https://samlist.app")
     ListItem(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        headlineContent = { Text(stringResource(R.string.share_app)) },
+        content = { Text(stringResource(R.string.share_app)) },
         leadingContent = { Icon(Icons.Default.Share, contentDescription = null) },
         modifier = Modifier.clickable {
             onDone()
@@ -1466,15 +1470,15 @@ private fun AboutAppRows(onDone: () -> Unit) {
     if (BuildConfig.PLAY_BUILD) {
         ListItem(
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            headlineContent = { Text(stringResource(R.string.rate_app)) },
+            content = { Text(stringResource(R.string.rate_app)) },
             leadingContent = { Icon(Icons.Default.StarOutline, contentDescription = null) },
             modifier = Modifier.clickable {
                 onDone()
                 val page = "details?id=${context.packageName}"
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://$page"))) }
-                    .recoverCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/$page")))
-                    }
+                quietly {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://$page"))) }
+                        .getOrElse { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/$page"))) }
+                }
             }
         )
     }
@@ -1556,7 +1560,7 @@ private fun ReceiveSharedTextBottomSheet(
                     items(existingNotes, key = { it.id }) { note ->
                         ListItem(
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            headlineContent = {
+                            content = {
                                 Text(
                                     text = note.title.ifBlank {
                                         stringResource(
@@ -1669,7 +1673,7 @@ private fun DriveSyncBottomSheet(
     val sheetScope = rememberCoroutineScope()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     ) {
         // Scrolls and stays above the keyboard, so the "Open a shared link" field is visible while typing
         Column(
@@ -1796,7 +1800,7 @@ private fun DriveSyncBottomSheet(
                     fun launchPkceProvider(provider: CloudProvider, key: String) {
                         val uri = samlistApp?.pkceOAuthManager?.buildAuthorizeUri(provider, key) ?: return
                         onDismiss()
-                        sheetContext.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        quietly { sheetContext.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                     }
 
                     Column(
@@ -2375,7 +2379,7 @@ private fun CreateTypeOption(
 ) {
     ListItem(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
+        content = { Text(title, style = MaterialTheme.typography.titleMedium) },
         supportingContent = { Text(subtitle, style = MaterialTheme.typography.bodyMedium) },
         leadingContent = {
             Icon(

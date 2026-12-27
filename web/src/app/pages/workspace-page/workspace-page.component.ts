@@ -120,8 +120,8 @@ export class WorkspacePageComponent {
 
   private readonly localToast = signal<{ message: string; actionLabel?: string; onAction?: () => void } | null>(null);
   private undoRemovedNoteId: string | null = null;
-  private undoRemovedItems: ListItem[] = [];
-  private undoRemovedIndex: number | null = null;
+  /** With where in the list they were */
+  private undoRemovedItems: { index: number; item: ListItem }[] = [];
 
   readonly activeToast = computed(() => {
     const local = this.localToast();
@@ -1314,8 +1314,7 @@ export class WorkspacePageComponent {
     const next = note.parsed.items.filter((i) => i.id !== itemId);
     if (target) {
       this.undoRemovedNoteId = note.id;
-      this.undoRemovedItems = [target];
-      this.undoRemovedIndex = idx;
+      this.undoRemovedItems = [{ index: idx, item: target }];
       this.store.live.sendLiveOp({ op: 'delete', index: idx, text: target.text });
     }
     this.commitNote(note, { items: next }, true);
@@ -1355,8 +1354,7 @@ export class WorkspacePageComponent {
     if (removed.length === 0) return;
     const next = note.parsed.items.filter((i) => !i.isChecked);
     this.undoRemovedNoteId = note.id;
-    this.undoRemovedItems = removed;
-    this.undoRemovedIndex = null;
+    this.undoRemovedItems = note.parsed.items.flatMap((item, index) => (item.isChecked ? [{ index, item }] : []));
     this.store.live.sendLiveOp({ op: 'clear_checked' });
     this.commitNote(note, { items: next }, true);
     this.showToast(this.i18n.t().checkedCleared(removed.length), {
@@ -1368,28 +1366,17 @@ export class WorkspacePageComponent {
   private undoRemoved(): void {
     const targetNoteId = this.undoRemovedNoteId;
     const toRestore = this.undoRemovedItems;
-    const restoreIdx = this.undoRemovedIndex;
     this.undoRemovedNoteId = null;
     this.undoRemovedItems = [];
-    this.undoRemovedIndex = null;
     this.localToast.set(null);
     if (!targetNoteId || toRestore.length === 0) return;
     const note = this.store.notes().find((n) => n.id === targetNoteId);
     if (!note || note.canEdit === false) return;
     const next = [...note.parsed.items];
-    if (toRestore.length === 1 && restoreIdx !== null && restoreIdx >= 0 && restoreIdx <= next.length) {
-      next.splice(restoreIdx, 0, toRestore[0]);
-    } else {
-      next.push(...toRestore);
-    }
+    for (const { index, item } of toRestore) next.splice(Math.min(index, next.length), 0, item);
+    // The whole list, so everyone gets them back in the same place
     if (targetNoteId === this.selectedNote()?.id) {
-      if (toRestore.length === 1 && restoreIdx !== null && restoreIdx < next.length - 1) {
-        this.store.live.sendLiveOp({ op: 'replace_items', items: next.map((i) => ({ text: i.text, checked: i.isChecked })) });
-      } else {
-        for (const item of toRestore) {
-          this.store.live.sendLiveOp({ op: 'add', text: item.text, checked: item.isChecked });
-        }
-      }
+      this.store.live.sendLiveOp({ op: 'replace_items', items: next.map((i) => ({ text: i.text, checked: i.isChecked })) });
     }
     this.commitNote(note, { items: next }, true);
   }
@@ -1606,7 +1593,6 @@ export class WorkspacePageComponent {
     this.localToast.set(null);
     this.undoRemovedNoteId = null;
     this.undoRemovedItems = [];
-    this.undoRemovedIndex = null;
     this.store.deletedNoteUndo.set(null);
   }
 
@@ -1620,7 +1606,6 @@ export class WorkspacePageComponent {
       this.localToast.set(null);
       this.undoRemovedNoteId = null;
       this.undoRemovedItems = [];
-      this.undoRemovedIndex = null;
     }, 5000);
   }
 

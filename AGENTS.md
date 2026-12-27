@@ -43,7 +43,7 @@ cd web  && npm run build && npm run e2e:site   # the finished site: addresses, s
   `fake-drive.ts`, shared interface `fake-cloud.ts`, incl. `failNext` for errors halfway): one `FakeDropbox` / `FakeDrive` = one account,
   install it on several browser contexts to simulate one person's devices. `cloud-safety.spec.ts` runs every data-safety scenario on both:
   add new ones there, not for one cloud. Helpers in
-  `e2e/support.ts`; select elements by `data-testid`. Three tests run at a time (`workers`; four was slower on GitHub),
+  `e2e/support.ts`; select elements by `data-testid`. Three tests run at a time (`workers`; four was no faster on GitHub),
   so a test may only touch accounts, contexts and rooms it made itself. Runs in CI (`.github/workflows/web-e2e.yml`) on changes to `web/` or `sync/`.
 - `e2e/accessibility.spec.ts` checks the main screens with axe (light/dark, computer/phone); add new screens there. Tests tagged `@safari`
   also run in WebKit in CI (`E2E_SAFARI=1`). Without its system libraries, use the `mcr.microsoft.com/playwright` container of the same version.
@@ -93,6 +93,11 @@ cd web  && npm run build && npm run e2e:site   # the finished site: addresses, s
   edits, or whose file couldn't be read (`unreadableFileIds`) keep this device's version. A failed listing throws; it must
   never look like deleted lists. Deletes wait in `samlist_pending_trash_v1` until the cloud has confirmed them (Android:
   the row stays `isDeletedLocally`).
+- A list missing from a listing is only dropped once its own file is confirmed gone (Web `isStillThere`, Android `isGone`): Google's
+  listings can lag behind. Web downloads only files whose checksum differs from what it has (`utils/content-hash.util.ts`).
+- **Several tabs** (Web) share one `localStorage`, and each tab writes everything it knows: anything stored there must be taken over
+  when another tab changes it (`followOtherTabs`), or the tabs erase each other's lists. Tests: `e2e/two-tabs.spec.ts`.
+  When the browser refuses to store lists that live nowhere else, `browserStorageFull` shows a banner.
 - A cloud error is either temporary (offline, 408/429/5xx, and on Drive also 403 with a rate-limit or quota reason) or a
   real refusal. Only a real refusal may make a list read-only, drop an edit or count a delete as done (Web
   `isTemporaryCloudError`, Android `DriveApiException.isTemporary` / `isPermissionDenied`). Drive "saves" into a trashed
@@ -160,6 +165,10 @@ cd web  && npm run build && npm run e2e:site   # the finished site: addresses, s
 ### Android (`app/src/main/java/app/samlist/`)
 - `SamlistApplication.kt` — manual DI (no Hilt): builds clients, `NoteRepository`, schedulers.
 - `data/repository/NoteRepository.kt` — single source of truth over Room; every local save sets `syncStatus` (`PENDING_UPLOAD`/`LOCAL_ONLY`) and triggers background sync.
+  Change an existing row with `noteDao.change(id) { … }`, never by saving a copy read before a network call: that undoes what was
+  written meanwhile. Unchanged rows aren't written, and screens get the same `Note` instance back for lists that didn't change.
+- Background scopes carry `logFailures`, so an unexpected error is logged instead of closing the app. The database has no
+  destructive fallback: every version needs its migration.
 - `data/sync/DriveSyncEngine.kt` — full reconcile (`syncAll`): collections → deletes → pull/reconcile → push pending. Works for both providers through `data/remote/CloudRemoteRouter.kt` (`DriveRestClient` / `DropboxRestClient` implement `DriveRemoteClient`).
 - Auth: `DriveAuthManager` (Google Play Services), `PkceOAuthManager` (Dropbox), `CloudTokenRouter`.
 - `data/sync/LivePresenceClient.kt` — live presence/ops WebSocket (mirrors Web `live-sync.service.ts`).
@@ -219,6 +228,11 @@ One Durable Object class `NoteRoom`, two uses:
   content. Gemini can't be opened with a question filled in, so the question is always copied too.
 - Android: text shared while a list waits for an answer goes straight to it (`AddManyInbox`, `MainActivity.handOverAnswer`:
   sharing usually opens a second Samlist window). Several lines shared to a list otherwise also open "Add many".
+- Speech (Android): `SpokenGroceries` splits things said in a row ("milk egg bacon") with the grocery word list; only when it knows at least two
+  of them. Descriptions, amounts and fixed names stay together. After speaking, "Say it again" replaces what was just said, "Say more" adds.
+  `SpokenGroceries` also knows each language's describing words ("vino rosso") and what people say around a list ("we need …", "… tack").
+  Test: `SpokenGroceriesTest` reads `app/src/test/resources/spoken-groceries.txt` (10 languages: every thing next to every other one, and whole
+  sentences). When speech is split wrongly, add it there first; a thing it doesn't know goes in `grocery-aisles.overrides.json`, which gives it an aisle too.
 - Photos are read on the device (`data/photo/PhotoTextReader.kt`, ML Kit with the model built in, ~14 MB of the APK). Its
   usage statistics are switched off in the manifest (`TransportBackendDiscovery` removed); keep it that way.
 
@@ -336,6 +350,12 @@ the relay instead, for any mix of Drive, Dropbox and no-cloud people.
   broke as soon as a folder held someone else's file. Old `sharedWith` data is still read and shown.
 
 ## Conventions / gotchas
+- Android libraries move together: newer AndroidX needs a newer `compileSdk` and Android Gradle plugin (`checkDebugAarMetadata` says which),
+  so a Dependabot pull request without them can't pass. `compileSdk` follows the libraries; raising `targetSdk` changes behaviour and is its own job.
+- `quietly { }` (`util/Quietly.kt`) for calls whose failure doesn't matter; `runCatching` only when the result is used.
+- Swiping a card (`rememberSwipeActions` in `HomeScreen.kt`) acts once the swipe has settled, never in `confirmValueChange`: Compose calls that
+  several times per swipe, so pinning undid itself. Check swipes on a phone or emulator after a Compose update; no test covers them.
+- The text fields stay on the older `BasicTextField` (value in, change out) on purpose: moving them means redoing typing, Enter and live edits.
 - Keep Web and Android behaviour in parity; features usually land in both in one commit.
 - Never put plaintext list content or OAuth tokens through the worker.
 - The relay goes live with a release or `publish.yml`, before the website — keep worker changes backward-compatible with clients already in the wild (old Web tabs, released APKs).

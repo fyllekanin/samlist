@@ -10,14 +10,11 @@
     <string name="action_close_search">Luk søgning</string>
     <string name="search_placeholder">Søg i noter, varer, personer…</string>
     <string name="action_sync_drive">Synkroniser med %1$s</string>
-    <string name="action_language">Sprog</string>
 
     <!-- Drive Status & Sync Sheet -->
     <string name="drive_status_syncing">Synkroniserer…</string>
     <string name="drive_status_issue">Synk-problem</string>
     <string name="drive_status_connected">Drive</string>
-    <string name="drive_status_connect">Forbind Drive</string>
-    <string name="drive_sheet_title">Google Drive-synkronisering</string>
     <string name="drive_connected_plain">Forbundet</string>
     <string name="drive_connected_as">Forbundet som %1$s</string>
     <string name="drive_last_synced">Sidst synkroniseret: %1$s</string>
@@ -29,8 +26,6 @@
     <!-- Language Sheet -->
     <string name="language_sheet_title">Appsprog</string>
     <string name="language_system">Følg telefonens sprog</string>
-    <string name="language_swedish">Svenska</string>
-    <string name="language_english">English</string>
 
     <!-- Note Types & Create Sheet -->
     <string name="note_type_checklist">Tjekliste</string>
@@ -48,9 +43,6 @@
     <string name="empty_checklist">Tom tjekliste</string>
     <string name="empty_list">Tom liste</string>
     <string name="empty_note">Tom note</string>
-    <string name="checklist_done_summary">%1$d/%2$d klaret</string>
-    <string name="checklist_more_and_done">+%1$d mere • %2$d/%3$d klaret</string>
-    <string name="more_items_count">+%1$d flere punkter</string>
     <string name="corrupted_preview">Ekstern fil kunne ikke læses rent. Åbn for at inspicere sikkert.</string>
     <string name="badge_shared_by">Delt af %1$s</string>
     <string name="badge_shared_with_one">Delt med %1$s</string>
@@ -140,8 +132,6 @@
     <string name="share_sheet_title">Del denne note</string>
     <string name="share_owned_by">Ejes af %1$s og delt med dig.</string>
     <string name="share_another_person">en anden person</string>
-    <string name="share_drive_not_connected">Forbind Google Drive fra startskærmen for at dele live med andre Google-konti. E-mails tilføjet her gemmes lokalt og deles automatisk, når du forbinder.</string>
-    <string name="share_email_placeholder">navn@example.com</string>
     <string name="action_share">Del</string>
     <string name="share_only_you">Kun du har adgang til denne note.</string>
     <string name="share_people_with_access">Personer med adgang</string>
@@ -215,7 +205,6 @@
 
     <!-- Smart Store Guards (Active Hours, Exclude, Specific Store) -->
     <string name="stores_active_hours_title">Aktive timer</string>
-    <string name="stores_active_hours_range">%1$s – %2$s</string>
     <string name="stores_active_hours_hint">Stille uden for disse tidspunkter (f.eks. tidlige vagter). Forbikørsel ignoreres automatisk (2 min ophold + hastighedstjek).</string>
     <string name="stores_excluded_badge">Udelukket (lydløs)</string>
     <string name="cd_exclude_store">Udeluk butik (f.eks. arbejdsplads)</string>
@@ -235,10 +224,8 @@
     <string name="aisle_other">Andet</string>
 
     <string name="grocery_group_by_aisle">Gruppér efter afdeling</string>
-    <string name="grocery_quick_add_toggle">Favoritter &amp; mangler</string>
     <string name="grocery_running_low_label">Ved at løbe tør?</string>
     <string name="grocery_favorites_label">Favoritter</string>
-    <string name="grocery_suggestions_label">Forslag</string>
     <string name="grocery_add_placeholder">Tilføj vare (f.eks. 2 liter mælk)…</string>
     <string name="cd_edit_item_details">Rediger mængde, mærke, afdeling &amp; gentagelse</string>
     <string name="grocery_item_sheet_title">Varedetaljer</string>
@@ -316,8 +303,6 @@
 
     <!-- Partner-friendly conveniences -->
     <string name="action_uncheck_all">Fjern alle afkrydsninger</string>
-    <string name="share_send_invite_btn">Send invitationslink (SMS / WhatsApp)</string>
-    <string name="share_invite_message">Jeg delte \"%1$s\" med dig i Samlist! Tryk her for at tilføje den: https://samlist.app/?import=1</string>
     <string name="update_available_banner">Ny version tilgængelig (%1$s)</string>
     <string name="update_download_action">Opdater</string>
 
@@ -364,8 +349,6 @@
     <string name="action_at_store_nudge">I butikken!</string>
     <string name="at_store_sms_message">Jeg er i butikken! Tilføj hvis du mangler noget på \"%1$s\" i Samlist 🛒</string>
     <string name="snackbar_nudge_sent">Gav besked til alle, der ser på denne liste!</string>
-    <string name="share_role_editor">Kan redigere</string>
-    <string name="share_role_viewer">Kun visning</string>
     <string name="menu_send_to_list">Send punkter til liste…</string>
     <string name="send_to_list_title">Send punkter til liste</string>
     <string name="send_to_list_subtitle">Ikke-afkrydsede punkter flettes pænt ind i den valgte liste.</string>
@@ -382,7 +365,6 @@
     <string name="snackbar_sorted_az">Sorteret alfabetisk</string>
     <string name="checklist_all_done_title">Alt klaret! 🎉</string>
     <string name="checklist_all_done_subtitle">Alle punkter på denne liste er krydset af.</string>
-    <string name="links_detected_label">Links</string>
     <string name="shortcut_new_checklist_short">Ny tjekliste</string>
     <string name="shortcut_new_checklist_long">Opret en ny tjekliste</string>
     <string name="shortcut_new_note_short">Ny note</string>
@@ -394,7 +376,6 @@
     <string name="action_close">Luk</string>
     <string name="filter_all_lists">Alle (%1$d)</string>
     <string name="filter_shared_only">Delt (%1$d)</string>
-    <string name="share_recent_recipients">Tidligere delt med</string>
     <string name="editor_view_only_banner">Kun visning – du kan læse denne liste, men kun redaktører kan foretage ændringer.</string>
     <string name="editor_archived_banner">Denne note er arkiveret.</string>
     <string name="editor_apply_raw_mode">Anvend &amp; afslut rå tilstand</string>
@@ -429,9 +410,6 @@
     <string name="share_link_create">Opret link</string>
     <string name="share_link_confirm_reset">Opret et nyt link? Det gamle link holder straks op med at virke for alle, der har det.</string>
     <string name="share_link_confirm_stop">Stop deling af dette link? Alle, der har åbnet det, beholder en skrivebeskyttet kopi, men får ikke flere opdateringer.</string>
-    <string name="share_invite_email_title">Eller inviter via e-mail</string>
-    <string name="share_invite_email_provider_note">Kun for folk, der også bruger %1$s. Send linket til alle andre.</string>
-    <string name="share_invite_email_not_connected">Forbind en sky for også at kunne invitere via e-mail.</string>
     <string name="join_shared_link_title">Åbn et delt link</string>
     <string name="join_shared_link_action">Åbn</string>
     <string name="share_link_invalid">Ugyldigt delingslink. Sørg for, at hele linket (inklusive #…) blev kopieret.</string>
@@ -479,6 +457,8 @@
     <string name="add_many_prompt">Lav en liste ud fra dette:\n\n%1$s\n\nSvar kun med listen: én ting pr. linje, med mængde hvis det betyder noget. Ingen overskrifter og ingen anden tekst.</string>
     <string name="add_many_other_ai">En anden app…</string>
     <string name="add_many_speak">Tal</string>
+    <string name="add_many_speak_again">Sig det igen</string>
+    <string name="add_many_speak_more">Sig mere</string>
     <string name="add_many_speak_hint">Sig ”og” mellem tingene: ”mælk og æg og brød”</string>
     <string name="add_many_photo">Foto</string>
     <string name="add_many_take_photo">Tag et foto</string>

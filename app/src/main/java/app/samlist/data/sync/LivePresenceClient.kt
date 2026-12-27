@@ -140,7 +140,7 @@ class LivePresenceClient(
         encodeDefaults = true
         explicitNulls = true
     }
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + app.samlist.data.repository.logFailures)
     private val clientId = UUID.randomUUID().toString()
 
     private val _peers = MutableStateFlow<List<LivePeer>>(emptyList())

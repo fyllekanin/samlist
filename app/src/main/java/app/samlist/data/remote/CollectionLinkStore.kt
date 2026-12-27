@@ -66,10 +66,12 @@ class CollectionLinkStore(context: Context) {
             ?.let { raw -> runCatching { json.decodeFromString<Map<String, Long>>(raw) }.getOrNull() }
             .orEmpty()
 
+    @Synchronized
     fun saveTombstones(map: Map<String, Long>) {
         prefs.edit().putString(KEY_TOMBSTONES, json.encodeToString(map)).apply()
     }
 
+    @Synchronized
     fun addTombstone(roomId: String) = saveTombstones(tombstones() + (roomId to System.currentTimeMillis()))
 
     fun base(roomId: String): CollectionLinkBase? = bases[roomId]

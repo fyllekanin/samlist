@@ -1,5 +1,6 @@
 package app.samlist
 
+import app.samlist.util.quietly
 import android.widget.Toast
 import app.samlist.ui.editor.AddManyInbox
 import app.samlist.ui.common.joinShareLinkWithFeedback
@@ -81,7 +82,7 @@ class MainActivity : AppCompatActivity() {
                         // Failed: again next round. syncNow includes the share links
                         cloudSyncDue = runCatching { app.noteRepository.syncNow().isFailure }.getOrDefault(true)
                     } else {
-                        runCatching { app.noteRepository.syncAllShareLinks() }
+                        quietly { app.noteRepository.syncAllShareLinks() }
                     }
                     delay(FOREGROUND_SHARE_SYNC_MS)
                 }

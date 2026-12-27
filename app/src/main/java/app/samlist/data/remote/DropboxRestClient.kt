@@ -1,5 +1,6 @@
 package app.samlist.data.remote
 
+import app.samlist.util.quietly
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -320,11 +321,11 @@ class DropboxRestClient(
         val meta = fetchEntry(accessToken, fileId) ?: return@withContext
         if (meta.tag == "folder" && !meta.sharingInfo?.sharedFolderId.isNullOrBlank()) {
             val body = buildJsonObject {
-                put("shared_folder_id", meta.sharingInfo!!.sharedFolderId!!)
+                put("shared_folder_id", meta.sharingInfo.sharedFolderId)
                 put("member", buildJsonObject { put(".tag", "email"); put("email", email) })
                 put("leave_a_copy", false)
             }.toString().toRequestBody(JSON_MEDIA)
-            runCatching {
+            quietly {
                 executeForString(
                     Request.Builder()
                         .url("$DBX_API/sharing/remove_folder_member")
@@ -338,7 +339,7 @@ class DropboxRestClient(
                 put("file", fileId)
                 put("member", buildJsonObject { put(".tag", "email"); put("email", email) })
             }.toString().toRequestBody(JSON_MEDIA)
-            runCatching {
+            quietly {
                 executeForString(
                     Request.Builder()
                         .url("$DBX_API/sharing/remove_file_member_2")
@@ -422,7 +423,7 @@ class DropboxRestClient(
             .build()
         httpClient.newCall(req).execute().use { res ->
             if (res.code == 409) return@withContext null // path/not_found
-            val text = res.body?.string().orEmpty()
+            val text = res.body.string().orEmpty()
             if (!res.isSuccessful) throw DriveApiException(res.code, "Dropbox HTTP ${res.code}: ${text.take(200)}")
             text
         }
@@ -493,7 +494,7 @@ class DropboxRestClient(
 
     private fun executeForString(request: Request): String {
         httpClient.newCall(request).execute().use { res ->
-            val text = res.body?.string().orEmpty()
+            val text = res.body.string().orEmpty()
             if (!res.isSuccessful) {
                 throw DriveApiException(res.code, "Dropbox HTTP ${res.code}: ${text.take(200)}")
             }

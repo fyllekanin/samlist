@@ -1143,7 +1143,7 @@
                 <button type="button" class="nx-row-move" [disabled]="last" (mousedown)="$event.preventDefault()" (click)="moveItem(note, item.id, 1)" [title]="i18n.t().moveDown">↓</button>
               }
               @if (note.canEdit !== false) {
-                <button type="button" class="nx-row-del" [title]="i18n.t().delete" (mousedown)="$event.preventDefault()" (click)="removeItem(note, item.id)">✕</button>
+                <button type="button" class="nx-row-del" [title]="i18n.t().delete" [attr.aria-label]="i18n.t().delete + ' ' + item.text" (mousedown)="$event.preventDefault()" (click)="removeItem(note, item.id)">✕</button>
               }
             </div>
           }
@@ -1218,7 +1218,7 @@
                   </button>
                   <span class="nx-inline-text done">{{ item.text }}</span>
                   @if (note.canEdit !== false) {
-                    <button type="button" class="nx-row-del" [title]="i18n.t().delete" (click)="removeItem(note, item.id)">✕</button>
+                    <button type="button" class="nx-row-del" [title]="i18n.t().delete" [attr.aria-label]="i18n.t().delete + ' ' + item.text" (click)="removeItem(note, item.id)">✕</button>
                   }
                 </div>
               }

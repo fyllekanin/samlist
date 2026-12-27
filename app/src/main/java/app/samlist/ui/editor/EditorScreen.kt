@@ -1,5 +1,6 @@
 package app.samlist.ui.editor
 
+import app.samlist.util.quietly
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.focus.FocusRequester
@@ -106,6 +107,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -179,6 +181,7 @@ fun EditorScreen(
     )
 
     val context = LocalContext.current
+    val resources = LocalResources.current
 
     LaunchedEffect(uiState.editorFeedback) {
         val fb = uiState.editorFeedback ?: return@LaunchedEffect
@@ -186,31 +189,31 @@ fun EditorScreen(
         when (fb) {
             is EditorFeedback.AlreadyOnList -> {
                 snackbarHostState.showSnackbar(
-                    message = context.getString(R.string.snackbar_already_on_list, fb.itemText),
+                    message = resources.getString(R.string.snackbar_already_on_list, fb.itemText),
                     duration = SnackbarDuration.Short
                 )
             }
             is EditorFeedback.UncheckedReadded -> {
                 snackbarHostState.showSnackbar(
-                    message = context.getString(R.string.snackbar_unchecked_readded, fb.itemText),
+                    message = resources.getString(R.string.snackbar_unchecked_readded, fb.itemText),
                     duration = SnackbarDuration.Short
                 )
             }
             is EditorFeedback.AddedMultiple -> {
                 snackbarHostState.showSnackbar(
-                    message = context.getString(R.string.snackbar_items_pasted, fb.count),
+                    message = resources.getString(R.string.snackbar_items_pasted, fb.count),
                     duration = SnackbarDuration.Short
                 )
             }
             is EditorFeedback.ItemRemoved -> {
                 val msg = if (fb.isClearedChecked) {
-                    context.getString(R.string.snackbar_checked_cleared, fb.count)
+                    resources.getString(R.string.snackbar_checked_cleared, fb.count)
                 } else {
-                    context.getString(R.string.snackbar_item_removed)
+                    resources.getString(R.string.snackbar_item_removed)
                 }
                 val result = snackbarHostState.showSnackbar(
                     message = msg,
-                    actionLabel = context.getString(R.string.action_undo),
+                    actionLabel = resources.getString(R.string.action_undo),
                     duration = SnackbarDuration.Short
                 )
                 if (result == SnackbarResult.ActionPerformed) {
@@ -219,25 +222,25 @@ fun EditorScreen(
             }
             is EditorFeedback.SentToList -> {
                 snackbarHostState.showSnackbar(
-                    message = context.getString(R.string.snackbar_sent_to_list, fb.count, fb.targetTitle),
+                    message = resources.getString(R.string.snackbar_sent_to_list, fb.count, fb.targetTitle),
                     duration = SnackbarDuration.Short
                 )
             }
             is EditorFeedback.SortedAlphabetically -> {
                 snackbarHostState.showSnackbar(
-                    message = context.getString(R.string.snackbar_sorted_az),
+                    message = resources.getString(R.string.snackbar_sorted_az),
                     duration = SnackbarDuration.Short
                 )
             }
             is EditorFeedback.NudgeSent -> {
                 snackbarHostState.showSnackbar(
-                    message = context.getString(R.string.snackbar_nudge_sent),
+                    message = resources.getString(R.string.snackbar_nudge_sent),
                     duration = SnackbarDuration.Short
                 )
             }
             is EditorFeedback.ArchiveToggled -> {
                 snackbarHostState.showSnackbar(
-                    message = context.getString(
+                    message = resources.getString(
                         if (fb.isArchived) R.string.snackbar_note_archived else R.string.snackbar_note_unarchived
                     ),
                     duration = SnackbarDuration.Short
@@ -531,7 +534,7 @@ fun EditorScreen(
                             },
                             onClick = {
                                 showMoreMenu = false
-                                val suffix = context.getString(R.string.duplicate_suffix)
+                                val suffix = resources.getString(R.string.duplicate_suffix)
                                 viewModel.duplicateNote(suffix, onOpenNote)
                             }
                         )
@@ -998,7 +1001,7 @@ fun EditorScreen(
                                     }
                                     SuggestionChip(
                                         onClick = {
-                                            runCatching {
+                                            quietly {
                                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                                             }
                                         },
@@ -1086,8 +1089,8 @@ fun EditorScreen(
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             val sentLive = viewModel.sendAtStoreNudge()
                             if (!sentLive) {
-                                val title = uiState.title.trim().ifBlank { context.getString(R.string.app_name) }
-                                val msg = context.getString(R.string.at_store_sms_message, title)
+                                val title = uiState.title.trim().ifBlank { resources.getString(R.string.app_name) }
+                                val msg = resources.getString(R.string.at_store_sms_message, title)
                                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
                                     putExtra(Intent.EXTRA_TEXT, msg)
@@ -1298,7 +1301,7 @@ fun EditorScreen(
             onSelectTarget = { target ->
                 showSendToListSheet = false
                 val targetTitle = target.title.ifBlank {
-                    context.getString(R.string.untitled_note, context.getString(target.type.labelRes()).lowercase())
+                    resources.getString(R.string.untitled_note, resources.getString(target.type.labelRes()).lowercase())
                 }
                 viewModel.sendItemsToNote(target.id, targetTitle)
             },
@@ -1311,8 +1314,8 @@ fun EditorScreen(
         scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
             val result = snackbarHostState.showSnackbar(
-                message = if (target != null) context.getString(R.string.moved_to, target) else context.getString(R.string.moved_out),
-                actionLabel = if (canUndo) context.getString(R.string.action_undo) else null,
+                message = if (target != null) resources.getString(R.string.moved_to, target) else resources.getString(R.string.moved_out),
+                actionLabel = if (canUndo) resources.getString(R.string.action_undo) else null,
                 duration = SnackbarDuration.Short
             )
             if (result == SnackbarResult.ActionPerformed) viewModel.requestMove(undoTo) {}
@@ -1324,8 +1327,8 @@ fun EditorScreen(
         val gone = listGone ?: return@LaunchedEffect
         val next = gone.nextNoteId
         if (next == null) {
-            val name = gone.title.ifBlank { context.getString(uiState.type.labelRes()) }
-            Toast.makeText(context, context.getString(R.string.taken_out, name, gone.collection), Toast.LENGTH_LONG).show()
+            val name = gone.title.ifBlank { resources.getString(uiState.type.labelRes()) }
+            Toast.makeText(context, resources.getString(R.string.taken_out, name, gone.collection), Toast.LENGTH_LONG).show()
         }
         onNavigateBack()
         if (next != null) onOpenNote(next)
@@ -1355,7 +1358,7 @@ fun EditorScreen(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
                 )
                 if (canMove) ListItem(
-                    headlineContent = { Text(stringResource(R.string.move_to_standalone)) },
+                    content = { Text(stringResource(R.string.move_to_standalone)) },
                     trailingContent = {
                         if (uiState.collectionId == null) {
                             Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -1368,7 +1371,7 @@ fun EditorScreen(
                 )
                 uiState.availableCollections.filter { if (canMove) viewModel.canMoveTo(it) else it.id == uiState.collectionId }.forEach { col ->
                     ListItem(
-                        headlineContent = { Text(col.title) },
+                        content = { Text(col.title) },
                         leadingContent = {
                             Icon(Icons.Default.CollectionsBookmark, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         },
@@ -1386,7 +1389,7 @@ fun EditorScreen(
                 if (!canMove) {
                     // Someone else's list: it can only be taken out of the collection, for everyone
                     ListItem(
-                        headlineContent = {
+                        content = {
                             Text(
                                 stringResource(
                                     R.string.remove_from_all,

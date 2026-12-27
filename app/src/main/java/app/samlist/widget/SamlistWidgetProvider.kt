@@ -15,6 +15,7 @@ import app.samlist.data.model.Note
 import app.samlist.data.model.NoteCategory
 import app.samlist.data.model.NoteType
 import app.samlist.data.reminder.NotificationHelper
+import app.samlist.util.quietly
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -58,7 +59,7 @@ class SamlistWidgetProvider : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(ComponentName(appContext, SamlistWidgetProvider::class.java))
             if (ids.isEmpty()) return
             CoroutineScope(Dispatchers.IO).launch {
-                runCatching { updateWidgetsInternal(appContext, manager, ids) }
+                quietly { updateWidgetsInternal(appContext, manager, ids) }
             }
         }
 
@@ -67,7 +68,7 @@ class SamlistWidgetProvider : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(appContext)
             val ids = manager.getAppWidgetIds(ComponentName(appContext, SamlistWidgetProvider::class.java))
             if (ids.isEmpty()) return
-            runCatching { updateWidgetsInternal(appContext, manager, ids) }
+            quietly { updateWidgetsInternal(appContext, manager, ids) }
         }
 
         private suspend fun updateWidgetsInternal(

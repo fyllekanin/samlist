@@ -12,6 +12,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.samlist.SamlistApplication
 import app.samlist.data.remote.DriveApiException
+import app.samlist.util.quietly
 import app.samlist.widget.SamlistWidgetProvider
 import java.util.concurrent.TimeUnit
 
@@ -24,7 +25,7 @@ class DriveSyncWorker(
         val app = applicationContext as? SamlistApplication ?: return Result.failure()
         if (!app.driveSyncGateway.isConnected) {
             // No cloud: only lists shared by link (a guest's joined lists) need refreshing
-            runCatching { app.noteRepository.syncAllShareLinks() }
+            quietly { app.noteRepository.syncAllShareLinks() }
             SamlistWidgetProvider.requestRefresh(applicationContext)
             return Result.success()
         }
@@ -32,7 +33,7 @@ class DriveSyncWorker(
         val result = app.driveSyncGateway.syncAll()
         if (result.isSuccess) {
             // Share links: device-synced records + relay snapshots (previously only on manual sync)
-            runCatching {
+            quietly {
                 app.noteRepository.syncShareLinkRecords()
                 app.noteRepository.syncAllShareLinks()
             }

@@ -10,14 +10,11 @@
     <string name="action_close_search">Suche schließen</string>
     <string name="search_placeholder">Notizen, Einträge, Personen suchen…</string>
     <string name="action_sync_drive">Mit %1$s synchronisieren</string>
-    <string name="action_language">Sprache</string>
 
     <!-- Drive Status & Sync Sheet -->
     <string name="drive_status_syncing">Synchronisiere…</string>
     <string name="drive_status_issue">Sync-Problem</string>
     <string name="drive_status_connected">Drive</string>
-    <string name="drive_status_connect">Drive verbinden</string>
-    <string name="drive_sheet_title">Google Drive-Synchronisierung</string>
     <string name="drive_connected_plain">Verbunden</string>
     <string name="drive_connected_as">Verbunden als %1$s</string>
     <string name="drive_last_synced">Zuletzt synchronisiert: %1$s</string>
@@ -29,8 +26,6 @@
     <!-- Language Sheet -->
     <string name="language_sheet_title">App-Sprache</string>
     <string name="language_system">Gerätesprache folgen</string>
-    <string name="language_swedish">Svenska</string>
-    <string name="language_english">English</string>
 
     <!-- Note Types & Create Sheet -->
     <string name="note_type_checklist">Checkliste</string>
@@ -48,9 +43,6 @@
     <string name="empty_checklist">Leere Checkliste</string>
     <string name="empty_list">Leere Liste</string>
     <string name="empty_note">Leere Notiz</string>
-    <string name="checklist_done_summary">%1$d/%2$d erledigt</string>
-    <string name="checklist_more_and_done">+%1$d weitere • %2$d/%3$d erledigt</string>
-    <string name="more_items_count">+%1$d weitere Einträge</string>
     <string name="corrupted_preview">Externe Datei konnte nicht sauber gelesen werden. Zum sicheren Prüfen öffnen.</string>
     <string name="badge_shared_by">Geteilt von %1$s</string>
     <string name="badge_shared_with_one">Geteilt mit %1$s</string>
@@ -140,8 +132,6 @@
     <string name="share_sheet_title">Diese Notiz teilen</string>
     <string name="share_owned_by">Gehört %1$s und wurde mit dir geteilt.</string>
     <string name="share_another_person">einer anderen Person</string>
-    <string name="share_drive_not_connected">Verbinde Google Drive auf dem Startbildschirm, um live mit anderen Google-Konten zu teilen. Hier eingetragene E-Mail-Adressen werden lokal gespeichert und nach dem Verbinden automatisch geteilt.</string>
-    <string name="share_email_placeholder">name@example.com</string>
     <string name="action_share">Teilen</string>
     <string name="share_only_you">Nur du hast Zugriff auf diese Notiz.</string>
     <string name="share_people_with_access">Personen mit Zugriff</string>
@@ -215,7 +205,6 @@
 
     <!-- Smart Store Guards (Active Hours, Exclude, Specific Store) -->
     <string name="stores_active_hours_title">Aktive Zeiten</string>
-    <string name="stores_active_hours_range">%1$s – %2$s</string>
     <string name="stores_active_hours_hint">Außerhalb dieser Zeiten stumm (z. B. Frühschicht um 5 Uhr). Vorbeifahren wird automatisch ignoriert (2 Min. Aufenthalt + Geschwindigkeitsprüfung).</string>
     <string name="stores_excluded_badge">Ausgeschlossen (stumm)</string>
     <string name="cd_exclude_store">Laden ausschließen (z. B. Arbeitsplatz)</string>
@@ -235,10 +224,8 @@
     <string name="aisle_other">Sonstiges</string>
 
     <string name="grocery_group_by_aisle">Nach Abteilung gruppieren</string>
-    <string name="grocery_quick_add_toggle">Favoriten &amp; Fällig</string>
     <string name="grocery_running_low_label">Wird knapp?</string>
     <string name="grocery_favorites_label">Favoriten</string>
-    <string name="grocery_suggestions_label">Vorschläge</string>
     <string name="grocery_add_placeholder">Artikel hinzufügen (z. B. 2 Liter Milch)…</string>
     <string name="cd_edit_item_details">Menge, Marke, Abteilung &amp; Wiederholung bearbeiten</string>
     <string name="grocery_item_sheet_title">Artikeldetails</string>
@@ -316,8 +303,6 @@
 
     <!-- Partner-friendly conveniences -->
     <string name="action_uncheck_all">Alle Haken entfernen</string>
-    <string name="share_send_invite_btn">Einladungslink senden (SMS / WhatsApp)</string>
-    <string name="share_invite_message">Ich habe \"%1$s\" in Samlist mit dir geteilt! Tippe hier zum Hinzufügen: https://samlist.app/?import=1</string>
     <string name="update_available_banner">Neue Version verfügbar (%1$s)</string>
     <string name="update_download_action">Aktualisieren</string>
 
@@ -364,8 +349,6 @@
     <string name="action_at_store_nudge">Bin im Laden!</string>
     <string name="at_store_sms_message">Ich bin im Laden! Trag schnell in \"%1$s\" in Samlist ein, falls du noch etwas brauchst 🛒</string>
     <string name="snackbar_nudge_sent">Alle, die diese Liste ansehen, wurden benachrichtigt!</string>
-    <string name="share_role_editor">Kann bearbeiten</string>
-    <string name="share_role_viewer">Nur ansehen</string>
     <string name="menu_send_to_list">Einträge an Liste senden…</string>
     <string name="send_to_list_title">Einträge an Liste senden</string>
     <string name="send_to_list_subtitle">Offene Einträge werden sauber in die ausgewählte Liste übernommen.</string>
@@ -382,7 +365,6 @@
     <string name="snackbar_sorted_az">Alphabetisch sortiert</string>
     <string name="checklist_all_done_title">Alles erledigt! 🎉</string>
     <string name="checklist_all_done_subtitle">Alle Einträge auf dieser Liste sind abgehakt.</string>
-    <string name="links_detected_label">Links</string>
     <string name="shortcut_new_checklist_short">Neue Checkliste</string>
     <string name="shortcut_new_checklist_long">Neue Checkliste erstellen</string>
     <string name="shortcut_new_note_short">Neue Notiz</string>
@@ -394,7 +376,6 @@
     <string name="action_close">Schließen</string>
     <string name="filter_all_lists">Alle (%1$d)</string>
     <string name="filter_shared_only">Geteilt (%1$d)</string>
-    <string name="share_recent_recipients">Zuvor geteilt mit</string>
     <string name="editor_view_only_banner">Nur ansehen — du kannst diese Liste lesen, aber nur Bearbeiter können Änderungen vornehmen.</string>
     <string name="editor_archived_banner">Diese Notiz ist archiviert.</string>
     <string name="editor_apply_raw_mode">Übernehmen &amp; Rohmodus beenden</string>
@@ -429,9 +410,6 @@
     <string name="share_link_create">Link erstellen</string>
     <string name="share_link_confirm_reset">Neuen Link erstellen? Der alte Link funktioniert sofort für niemanden mehr.</string>
     <string name="share_link_confirm_stop">Teilen per Link beenden? Wer ihn geöffnet hat, behält eine schreibgeschützte Kopie, bekommt aber keine Updates mehr.</string>
-    <string name="share_invite_email_title">Oder per E-Mail einladen</string>
-    <string name="share_invite_email_provider_note">Nur für Personen, die auch %1$s nutzen. Allen anderen schickst du den Link.</string>
-    <string name="share_invite_email_not_connected">Verbinde eine Cloud, um auch per E-Mail einzuladen.</string>
     <string name="join_shared_link_title">Geteilten Link öffnen</string>
     <string name="join_shared_link_action">Öffnen</string>
     <string name="share_link_invalid">Ungültiger Freigabelink. Prüfe, ob der ganze Link (inklusive #…) kopiert wurde.</string>
@@ -479,6 +457,8 @@
     <string name="add_many_prompt">Mach daraus eine Liste:\n\n%1$s\n\nAntworte nur mit der Liste: eine Sache pro Zeile, mit Menge, wenn sie wichtig ist. Keine Überschriften und kein weiterer Text.</string>
     <string name="add_many_other_ai">Andere App…</string>
     <string name="add_many_speak">Sprechen</string>
+    <string name="add_many_speak_again">Neu sprechen</string>
+    <string name="add_many_speak_more">Mehr sagen</string>
     <string name="add_many_speak_hint">Sag „und“ dazwischen: „Milch und Eier und Brot“</string>
     <string name="add_many_photo">Foto</string>
     <string name="add_many_take_photo">Foto aufnehmen</string>

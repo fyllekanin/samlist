@@ -97,7 +97,7 @@ class AppUpdateChecker(
                 .build()
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null
-                val body = response.body?.string().orEmpty()
+                val body = response.body.string().orEmpty()
                 val dto = json.decodeFromString<GitHubReleaseDto>(body)
                 dto.tag_name.trim().takeIf { it.isNotEmpty() }
             }

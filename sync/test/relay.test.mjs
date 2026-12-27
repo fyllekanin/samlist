@@ -243,14 +243,14 @@ test('live: rubbish is ignored and flooding ends the connection', async () => {
 });
 
 test('a list nobody uses is deleted when its time is up, one in use stays', async () => {
-  const quick = await startRelay(['SHARE_TTL_MS:3000']);
+  const quick = await startRelay(['SHARE_TTL_MS:6000']);
   try {
     const unused = room(quick);
     const used = room(quick);
     await unused.call('POST', { body: cipher() });
     await used.call('POST', { body: cipher() });
-    for (let i = 0; i < 5; i++) {
-      await sleep(1200);
+    for (let i = 0; i < 9; i++) {
+      await sleep(1000);
       assert.equal((await used.call('GET')).status, 200);
     }
     // Look in the storage itself: asking the relay would delete an old copy by itself

@@ -120,6 +120,7 @@ export interface Translations {
   cloudNoPermission: (provider: string) => string;
   cloudItemNotFound: (provider: string) => string;
   syncFailed: string;
+  browserStorageFull: string;
   syncNow: string;
   disconnect: string;
   newBtn: string;

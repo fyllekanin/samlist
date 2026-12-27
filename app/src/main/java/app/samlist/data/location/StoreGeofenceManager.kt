@@ -1,5 +1,6 @@
 package app.samlist.data.location
 
+import app.samlist.util.quietly
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.PendingIntent
@@ -77,7 +78,7 @@ class StoreGeofenceManager(
     @SuppressLint("MissingPermission")
     override suspend fun refreshGeofences() {
         val pendingIntent = buildGeofencePendingIntent(appContext)
-        runCatching { geofencingClient.removeGeofences(pendingIntent).await() }
+        quietly { geofencingClient.removeGeofences(pendingIntent).await() }
 
         if (!hasForegroundLocationPermission()) return
 
@@ -101,7 +102,7 @@ class StoreGeofenceManager(
             .addGeofences(geofences)
             .build()
 
-        runCatching { geofencingClient.addGeofences(request, pendingIntent).await() }
+        quietly { geofencingClient.addGeofences(request, pendingIntent).await() }
     }
 
     companion object {

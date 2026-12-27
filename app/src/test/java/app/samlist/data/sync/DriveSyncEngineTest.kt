@@ -60,7 +60,10 @@ class DriveSyncEngineTest {
 
         override suspend fun count(): Int = store.value.values.count { !it.isDeletedLocally }
 
+        var writes = 0
+
         override suspend fun upsert(note: NoteEntity) {
+            writes++
             store.value = store.value + (note.id to note)
         }
 
@@ -117,13 +120,18 @@ class DriveSyncEngineTest {
         val trashedIds = mutableListOf<String>()
         var trashError: Exception? = null
         var updateError: Exception? = null
+        var metadataError: Exception? = null
+        /** Files the listing doesn't have yet, as Google's can lag behind */
+        val unlisted = mutableSetOf<String>()
+        /** Something else that happens while a file is being downloaded */
+        var duringDownload: suspend () -> Unit = {}
         private var nextId = 1
 
         override suspend fun getAboutUser(accessToken: String): DriveUserDto =
             DriveUserDto(displayName = "Eric", emailAddress = "me@gmail.com")
 
         override suspend fun listSamlistFiles(accessToken: String): List<DriveFileDto> =
-            files.values.map { it.first }.filterNot { it.trashed }
+            files.values.map { it.first }.filterNot { it.trashed || it.id in unlisted }
 
         override suspend fun listSamlistCollections(accessToken: String): List<DriveFileDto> =
             folders.values.filterNot { it.trashed }
@@ -176,11 +184,16 @@ class DriveSyncEngineTest {
             files[fileId] = dto.copy(parents = listOfNotNull(addParentId)) to body
         }
 
-        override suspend fun getFileMetadata(accessToken: String, fileId: String): DriveFileDto? =
-            files[fileId]?.first
+        override suspend fun getFileMetadata(accessToken: String, fileId: String): DriveFileDto? {
+            metadataError?.let { throw it }
+            return files[fileId]?.first ?: folders[fileId]
+        }
 
-        override suspend fun downloadFileContent(accessToken: String, fileId: String): String =
-            files[fileId]?.second ?: error("Missing file $fileId")
+        override suspend fun downloadFileContent(accessToken: String, fileId: String): String {
+            val content = files[fileId]?.second ?: error("Missing file $fileId")
+            duringDownload()
+            return content
+        }
 
         override suspend fun createMarkdownFile(
             accessToken: String,
@@ -601,6 +614,54 @@ class DriveSyncEngineTest {
         assertEquals("col-b", noteDao.getNoteById("note-1")!!.collectionId)
         assertEquals(listOf(to.id), remote.files["f1"]!!.first.parents)
         assertTrue(remote.files["f1"]!!.second.contains("Tea"))
+    }
+
+    @Test
+    fun `a list missing from a listing stays until its file is known to be gone`() = runTest {
+        val dao = InMemoryNoteDao()
+        val remote = FakeDriveRemoteClient()
+        remote.files["f1"] = remoteFile("f1", "note-1", "md5-a") to "- [ ] Milk\n"
+        dao.upsert(syncedNote("note-1", "f1", "- [ ] Milk\n", "md5-a"))
+        val engine = DriveSyncEngine(dao, remote, FakeTokenProvider())
+
+        remote.unlisted += "f1"
+        engine.syncAll()
+        assertTrue("listing lags behind", dao.getNoteById("note-1") != null)
+        remote.metadataError = DriveApiException(503, "busy")
+        engine.syncAll()
+        assertTrue("cannot tell", dao.getNoteById("note-1") != null)
+
+        remote.metadataError = null
+        remote.files["f1"] = remote.files["f1"]!!.first.copy(trashed = true) to ""
+        engine.syncAll()
+        assertTrue("really deleted", dao.getNoteById("note-1") == null)
+    }
+
+    @Test
+    fun `an edit made while the cloud's version is on its way is kept`() = runTest {
+        val dao = InMemoryNoteDao()
+        val remote = FakeDriveRemoteClient()
+        remote.files["f1"] = remoteFile("f1", "note-1", "md5-b") to "- [ ] Milk\n- [ ] Rice\n"
+        dao.upsert(syncedNote("note-1", "f1", "- [ ] Milk\n", "md5-a"))
+        remote.duringDownload = {
+            dao.change("note-1") { it.copy(rawMarkdown = "- [ ] Milk\n- [ ] Tea\n", syncStatus = SyncStatus.PENDING_UPLOAD.name) }
+        }
+        DriveSyncEngine(dao, remote, FakeTokenProvider()).syncAll()
+        assertTrue(dao.getNoteById("note-1")!!.rawMarkdown.contains("Tea"))
+        assertTrue(remote.files["f1"]!!.second.contains("Rice"))
+    }
+
+    @Test
+    fun `a sync where nothing changed writes nothing`() = runTest {
+        val dao = InMemoryNoteDao()
+        val remote = FakeDriveRemoteClient()
+        remote.files["f1"] = remoteFile("f1", "note-1", "md5-a") to "- [ ] Milk\n"
+        dao.upsert(syncedNote("note-1", "f1", "- [ ] Milk\n", "md5-a"))
+        val engine = DriveSyncEngine(dao, remote, FakeTokenProvider())
+        engine.syncAll()
+        val writes = dao.writes
+        engine.syncAll()
+        assertEquals(writes, dao.writes)
     }
 
     @Test

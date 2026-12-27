@@ -10,14 +10,11 @@
     <string name="action_close_search">Stäng sökning</string>
     <string name="search_placeholder">Sök anteckningar, rader, personer…</string>
     <string name="action_sync_drive">Synka med %1$s</string>
-    <string name="action_language">Språk</string>
 
     <!-- Drive Status & Sync Sheet -->
     <string name="drive_status_syncing">Synkar…</string>
     <string name="drive_status_issue">Synkfel</string>
     <string name="drive_status_connected">Drive</string>
-    <string name="drive_status_connect">Anslut Drive</string>
-    <string name="drive_sheet_title">Google Drive-synk</string>
     <string name="drive_connected_plain">Ansluten</string>
     <string name="drive_connected_as">Ansluten som %1$s</string>
     <string name="drive_last_synced">Senast synkad: %1$s</string>
@@ -29,8 +26,6 @@
     <!-- Language Sheet -->
     <string name="language_sheet_title">Appspråk</string>
     <string name="language_system">Följ telefonens språk</string>
-    <string name="language_swedish">Svenska</string>
-    <string name="language_english">English</string>
 
     <!-- Note Types & Create Sheet -->
     <string name="note_type_checklist">Checklista</string>
@@ -48,9 +43,6 @@
     <string name="empty_checklist">Tom checklista</string>
     <string name="empty_list">Tom lista</string>
     <string name="empty_note">Tom anteckning</string>
-    <string name="checklist_done_summary">%1$d/%2$d klara</string>
-    <string name="checklist_more_and_done">+%1$d till • %2$d/%3$d klara</string>
-    <string name="more_items_count">+%1$d rader till</string>
     <string name="corrupted_preview">Filen kunde inte läsas ordentligt. Öppna för att granska säkert.</string>
     <string name="badge_shared_by">Delad av %1$s</string>
     <string name="badge_shared_with_one">Delad med %1$s</string>
@@ -140,8 +132,6 @@
     <string name="share_sheet_title">Dela anteckningen</string>
     <string name="share_owned_by">Ägs av %1$s och delas med dig.</string>
     <string name="share_another_person">en annan person</string>
-    <string name="share_drive_not_connected">Anslut Google Drive på startskärmen för att dela direkt med andra Google-konton. Adresser som läggs till här sparas lokalt och delas automatiskt när du ansluter.</string>
-    <string name="share_email_placeholder">person@example.com</string>
     <string name="action_share">Dela</string>
     <string name="share_only_you">Bara du har åtkomst till den här anteckningen.</string>
     <string name="share_people_with_access">Personer med åtkomst</string>
@@ -215,7 +205,6 @@
 
     <!-- Smart Store Guards (Active Hours, Exclude, Specific Store) -->
     <string name="stores_active_hours_title">Aktiva tider</string>
-    <string name="stores_active_hours_range">%1$s – %2$s</string>
     <string name="stores_active_hours_hint">Tyst utanför dessa tider (t.ex. jobb kl. 05). Att köra förbi ignoreras automatiskt (2 min uppehåll + hastighetskoll).</string>
     <string name="stores_excluded_badge">Exkluderad (tystad)</string>
     <string name="cd_exclude_store">Exkludera butik (t.ex. arbetsplats)</string>
@@ -235,10 +224,8 @@
     <string name="aisle_other">Övrigt</string>
 
     <string name="grocery_group_by_aisle">Gruppera per avdelning</string>
-    <string name="grocery_quick_add_toggle">Favoriter &amp; påfyllning</string>
     <string name="grocery_running_low_label">Börjar ta slut?</string>
     <string name="grocery_favorites_label">Favoriter</string>
-    <string name="grocery_suggestions_label">Förslag</string>
     <string name="grocery_add_placeholder">Lägg till vara (t.ex. 2 liter mjölk)…</string>
     <string name="cd_edit_item_details">Ändra mängd, märke, avdelning &amp; återkommande</string>
     <string name="grocery_item_sheet_title">Varudetaljer</string>
@@ -316,8 +303,6 @@
 
     <!-- Partner-friendly conveniences -->
     <string name="action_uncheck_all">Avmarkera alla</string>
-    <string name="share_send_invite_btn">Skicka inbjudningslänk (SMS / WhatsApp)</string>
-    <string name="share_invite_message">Jag delade \"%1$s\" med dig i Samlist! Tryck här för att lägga till den: https://samlist.app/?import=1</string>
     <string name="update_available_banner">Ny version finns (%1$s)</string>
     <string name="update_download_action">Uppdatera</string>
 
@@ -364,8 +349,6 @@
     <string name="action_at_store_nudge">Jag är i affären!</string>
     <string name="at_store_sms_message">Jag är i affären! Lägg till om du behöver något i \"%1$s\" i Samlist 🛒</string>
     <string name="snackbar_nudge_sent">Meddelade alla som tittar på listan!</string>
-    <string name="share_role_editor">Kan redigera</string>
-    <string name="share_role_viewer">Endast läsa</string>
     <string name="menu_send_to_list">Skicka rader till lista…</string>
     <string name="send_to_list_title">Skicka rader till lista</string>
     <string name="send_to_list_subtitle">Omarkerade rader läggs smidigt till i vald lista.</string>
@@ -382,7 +365,6 @@
     <string name="snackbar_sorted_az">Sorterad i bokstavsordning</string>
     <string name="checklist_all_done_title">Allt klart! 🎉</string>
     <string name="checklist_all_done_subtitle">Alla punkter på listan är avbockade.</string>
-    <string name="links_detected_label">Länkar</string>
     <string name="shortcut_new_checklist_short">Ny checklista</string>
     <string name="shortcut_new_checklist_long">Skapa en ny checklista</string>
     <string name="shortcut_new_note_short">Ny anteckning</string>
@@ -394,7 +376,6 @@
     <string name="action_close">Stäng</string>
     <string name="filter_all_lists">Alla (%1$d)</string>
     <string name="filter_shared_only">Delade (%1$d)</string>
-    <string name="share_recent_recipients">Tidigare delade med</string>
     <string name="editor_view_only_banner">Endast läsa — du kan se listan, men bara redigerare kan ändra den.</string>
     <string name="editor_archived_banner">Den här anteckningen är arkiverad.</string>
     <string name="editor_apply_raw_mode">Använd &amp; stäng råläge</string>
@@ -429,9 +410,6 @@
     <string name="share_link_create">Skapa länk</string>
     <string name="share_link_confirm_reset">Skapa en ny länk? Den gamla länken slutar fungera direkt för alla som har den.</string>
     <string name="share_link_confirm_stop">Sluta dela via länken? Alla som öppnat den behåller en skrivskyddad kopia men får inga fler uppdateringar.</string>
-    <string name="share_invite_email_title">Eller bjud in via e-post</string>
-    <string name="share_invite_email_provider_note">Bara för personer som också använder %1$s. Skicka länken till alla andra.</string>
-    <string name="share_invite_email_not_connected">Anslut ett moln för att även kunna bjuda in via e-post.</string>
     <string name="join_shared_link_title">Öppna en delad länk</string>
     <string name="join_shared_link_action">Öppna</string>
     <string name="share_link_invalid">Ogiltig delningslänk. Kontrollera att hela länken (inklusive #…) följde med.</string>
@@ -479,6 +457,8 @@
     <string name="add_many_prompt">Gör en lista av det här:\n\n%1$s\n\nSvara bara med listan: en sak per rad, med mängd om det spelar roll. Inga rubriker och ingen annan text.</string>
     <string name="add_many_other_ai">En annan app…</string>
     <string name="add_many_speak">Tala</string>
+    <string name="add_many_speak_again">Säg om</string>
+    <string name="add_many_speak_more">Säg mer</string>
     <string name="add_many_speak_hint">Säg ”och” mellan sakerna: ”mjölk och ägg och bröd”</string>
     <string name="add_many_photo">Foto</string>
     <string name="add_many_take_photo">Ta ett foto</string>

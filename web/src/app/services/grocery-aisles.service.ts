@@ -23,6 +23,11 @@ export class GroceryAislesService {
   /** Item key -> aisle the user picked. */
   readonly customAisles = signal<Record<string, GroceryAisle>>(readCustomAisles());
 
+  constructor() {
+    // Picked in another tab
+    window.addEventListener('storage', (e) => e.key === CUSTOM_AISLES_KEY && this.customAisles.set(readCustomAisles()));
+  }
+
   classify(itemText: string): GroceryAisle {
     const custom = this.customAisleFor(itemText);
     if (custom) return custom;

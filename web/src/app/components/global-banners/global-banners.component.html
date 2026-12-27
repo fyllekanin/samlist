@@ -17,6 +17,12 @@
     </div>
   </div>
 }
+@if (store.browserStorageFull()) {
+  <div class="nx-global-banner nx-banner-danger" data-testid="storage-full-banner">
+    <span>{{ i18n.t().browserStorageFull }}</span>
+    <button type="button" class="nx-pill-cta nx-pill-sm" (click)="openCloud.emit()">{{ i18n.t().connectCloud }}</button>
+  </div>
+}
 @if (store.syncError(); as err) {
   <div class="nx-global-banner nx-banner-danger">
     <span>{{ err }}</span>

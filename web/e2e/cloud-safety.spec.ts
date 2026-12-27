@@ -50,6 +50,28 @@ for (const [name, newCloud] of CLOUDS) {
       await expectItems(other.page, ['Mjölk']);
     });
 
+    test('only lists that changed are downloaded again', async ({ browser }) => {
+      const cloud = newCloud();
+      const o = await openAsCloudUser(browser, cloud);
+      for (const title of ['One', 'Två 🛒', 'Three']) await createChecklist(o.page, title, [`in ${title}`]);
+      await expect.poll(() => cloud.fileContaining('in Three')).toBeTruthy();
+
+      const other = await openAsCloudUser(browser, cloud);
+      await openList(other.page, 'One');
+      const downloads: string[] = [];
+      other.page.on('request', (r) => {
+        const linkRecords = r.headers()['dropbox-api-arg']?.includes('.samlist-');
+        if (r.method() !== 'OPTIONS' && !linkRecords && /alt=media|files\/download/.test(r.url())) downloads.push(r.url());
+      });
+      cloud.editElsewhere('/Samlist/Två 🛒.md', (c) => c.replace('in Två', 'changed elsewhere'));
+      await other.page.reload();
+      await openList(other.page, 'Två 🛒');
+      await expectItems(other.page, ['changed elsewhere 🛒']);
+      await openList(other.page, 'Three');
+      await expectItems(other.page, ['in Three']);
+      expect(downloads).toHaveLength(1);
+    });
+
     test('a new list never replaces an existing file with the same name', async ({ browser }) => {
       const cloud = newCloud();
       const o = await openAsCloudUser(browser, cloud);
@@ -551,4 +573,24 @@ test('Google Drive: when the hour is over, one tap reconnects and brings everyth
   await expect(o.page.getByTestId('reconnect-banner')).toHaveCount(0);
   expect([...drive.files().keys()].filter((p) => p.endsWith('.md'))).toEqual(['/Samlist/Trip/Packing.md']);
   await expectItems(o.page, ['Socks', 'Hat', 'Gloves']);
+});
+
+test('Google Drive: a list missing from a listing is only gone when its file is', async ({ browser }) => {
+  const cloud = new FakeDrive(olivia);
+  const o = await openAsCloudUser(browser, cloud);
+  await createChecklist(o.page, 'Brand new', ['Milk']);
+  await createChecklist(o.page, 'Old', ['Soap']);
+  await expect.poll(() => cloud.fileContaining('Soap')).toBeTruthy();
+  await expect.poll(() => cloud.fileContaining('Milk')).toBeTruthy();
+
+  cloud.unlisted.add('Brand new.md');
+  cloud.deleteElsewhere('/Samlist/Old.md');
+  await o.page.reload();
+  await expect(navNote(o.page, 'Old')).toHaveCount(0);
+  await openList(o.page, 'Brand new');
+  await expectItems(o.page, ['Milk']);
+
+  cloud.deleteElsewhere('/Samlist/Brand new.md');
+  await o.page.reload();
+  await expect(navNote(o.page, 'Brand new')).toHaveCount(0);
 });

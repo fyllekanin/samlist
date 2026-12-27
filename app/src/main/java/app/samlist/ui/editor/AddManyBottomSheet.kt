@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,7 +56,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -70,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -116,6 +119,7 @@ internal fun AddManyBottomSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val andWord = stringResource(R.string.add_many_and)
     var step by rememberSaveable { mutableStateOf(WRITE) }
@@ -124,6 +128,10 @@ internal fun AddManyBottomSheet(
     var flipped by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var photoPath by rememberSaveable { mutableStateOf<String?>(null) }
     var isReading by remember { mutableStateOf(false) }
+    // The text before and after what was said last. While it is untouched, it can be said again instead of added to
+    var beforeSpeech by rememberSaveable { mutableStateOf("") }
+    var afterSpeech by rememberSaveable { mutableStateOf<String?>(null) }
+    var isRedo by rememberSaveable { mutableStateOf(false) }
 
     fun choose(newText: String) {
         onTextChange(newText)
@@ -132,7 +140,7 @@ internal fun AddManyBottomSheet(
         if (AddManyParser.parse(newText, andWord).isNotEmpty()) step = CHOOSE
     }
 
-    fun append(more: String): String = if (text.isBlank()) more else text.trimEnd() + "\n" + more
+    fun append(more: String, to: String = text): String = if (to.isBlank()) more else to.trimEnd() + "\n" + more
 
     /** Pasted or shared text: the answer if an AI was asked, else more of the same */
     fun receive(incoming: String) {
@@ -187,20 +195,24 @@ internal fun AddManyBottomSheet(
         val said = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
         if (said.isNotBlank()) {
             hint = null
-            onTextChange(append(AddManyParser.spokenToLines(said, andWord)))
+            val before = if (isRedo) beforeSpeech else text
+            val after = append(AddManyParser.spokenToLines(said, andWord), to = before)
+            beforeSpeech = before
+            afterSpeech = after
+            onTextChange(after)
         }
     }
     val speechIntent = remember {
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, context.resources.configuration.locales[0]?.toLanguageTag() ?: Locale.getDefault().toLanguageTag())
-            .putExtra(RecognizerIntent.EXTRA_PROMPT, context.getString(R.string.add_many_speak_hint))
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, resources.configuration.locales[0]?.toLanguageTag() ?: Locale.getDefault().toLanguageTag())
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, resources.getString(R.string.add_many_speak_hint))
     }
     val canSpeak = remember { speechIntent.resolveActivity(context.packageManager) != null }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     ) {
         BackHandler(enabled = step != WRITE) { step = WRITE }
         Column(
@@ -256,7 +268,8 @@ internal fun AddManyBottomSheet(
                         isReading = isReading,
                         hint = hint,
                         onPaste = { receive(readClipboard(context)) },
-                        onSpeak = if (canSpeak) ({ launchSafely { speak.launch(speechIntent) } }) else null,
+                        onSpeak = if (canSpeak) ({ redo -> isRedo = redo; launchSafely { speak.launch(speechIntent) } }) else null,
+                        justSpoke = afterSpeech == text,
                         onTakePhoto = {
                             launchSafely {
                                 val file = File(context.cacheDir, "photos").apply { mkdirs() }.resolve("list.jpg")
@@ -293,7 +306,8 @@ private fun WriteStep(
     isReading: Boolean,
     hint: Int?,
     onPaste: () -> Unit,
-    onSpeak: (() -> Unit)?,
+    onSpeak: ((redo: Boolean) -> Unit)?,
+    justSpoke: Boolean,
     onTakePhoto: () -> Unit,
     onPickPhoto: () -> Unit,
     onAsk: () -> Unit,
@@ -334,9 +348,15 @@ private fun WriteStep(
         if (hint != null) {
             Text(stringResource(hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         }
+        if (onSpeak != null && justSpoke) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ToolButton(Icons.Default.Replay, R.string.add_many_speak_again, { onSpeak(true) }, Modifier.weight(1f))
+                ToolButton(Icons.Default.Mic, R.string.add_many_speak_more, { onSpeak(false) }, Modifier.weight(1f))
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!isWaiting) ToolButton(Icons.Default.ContentPaste, R.string.add_many_paste, onPaste, Modifier.weight(1f))
-            if (onSpeak != null) ToolButton(Icons.Default.Mic, R.string.add_many_speak, onSpeak, Modifier.weight(1f))
+            if (onSpeak != null && !justSpoke) ToolButton(Icons.Default.Mic, R.string.add_many_speak, { onSpeak(false) }, Modifier.weight(1f))
             Box(modifier = Modifier.weight(1f)) {
                 var showPhotoMenu by remember { mutableStateOf(false) }
                 ToolButton(Icons.Default.PhotoCamera, R.string.add_many_photo, { if (!isReading) showPhotoMenu = true }, Modifier.fillMaxWidth())

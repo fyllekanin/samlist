@@ -10,14 +10,11 @@
     <string name="action_close_search">Close search</string>
     <string name="search_placeholder">Search notes, items, people…</string>
     <string name="action_sync_drive">Sync with %1$s</string>
-    <string name="action_language">Language</string>
 
     <!-- Drive Status & Sync Sheet -->
     <string name="drive_status_syncing">Syncing…</string>
     <string name="drive_status_issue">Sync issue</string>
     <string name="drive_status_connected">Drive</string>
-    <string name="drive_status_connect">Connect Drive</string>
-    <string name="drive_sheet_title">Google Drive Sync</string>
     <string name="drive_connected_plain">Connected</string>
     <string name="drive_connected_as">Connected as %1$s</string>
     <string name="drive_last_synced">Last synced: %1$s</string>
@@ -29,8 +26,6 @@
     <!-- Language Sheet -->
     <string name="language_sheet_title">App language</string>
     <string name="language_system">Follow phone language</string>
-    <string name="language_swedish">Svenska</string>
-    <string name="language_english">English</string>
 
     <!-- Note Types & Create Sheet -->
     <string name="note_type_checklist">Checklist</string>
@@ -48,9 +43,6 @@
     <string name="empty_checklist">Empty checklist</string>
     <string name="empty_list">Empty list</string>
     <string name="empty_note">Empty note</string>
-    <string name="checklist_done_summary">%1$d/%2$d done</string>
-    <string name="checklist_more_and_done">+%1$d more • %2$d/%3$d done</string>
-    <string name="more_items_count">+%1$d more items</string>
     <string name="corrupted_preview">External file could not be parsed cleanly. Open to inspect safely.</string>
     <string name="badge_shared_by">Shared by %1$s</string>
     <string name="badge_shared_with_one">Shared with %1$s</string>
@@ -140,8 +132,6 @@
     <string name="share_sheet_title">Share this note</string>
     <string name="share_owned_by">Owned by %1$s and shared with you.</string>
     <string name="share_another_person">another person</string>
-    <string name="share_drive_not_connected">Connect Google Drive from the home screen to share live with other Google accounts. Emails added here are saved locally and will share automatically once connected.</string>
-    <string name="share_email_placeholder">person@example.com</string>
     <string name="action_share">Share</string>
     <string name="share_only_you">Only you have access to this note.</string>
     <string name="share_people_with_access">People with access</string>
@@ -215,7 +205,6 @@
 
     <!-- Smart Store Guards (Active Hours, Exclude, Specific Store) -->
     <string name="stores_active_hours_title">Active hours</string>
-    <string name="stores_active_hours_range">%1$s – %2$s</string>
     <string name="stores_active_hours_hint">Quiet outside these hours (e.g. 5 AM shifts). Driving past is automatically ignored (2 min dwell + speed check).</string>
     <string name="stores_excluded_badge">Excluded (muted)</string>
     <string name="cd_exclude_store">Exclude store (e.g. workplace)</string>
@@ -235,10 +224,8 @@
     <string name="aisle_other">Other</string>
 
     <string name="grocery_group_by_aisle">Group by aisle</string>
-    <string name="grocery_quick_add_toggle">Favorites &amp; Due</string>
     <string name="grocery_running_low_label">Running low?</string>
     <string name="grocery_favorites_label">Favorites</string>
-    <string name="grocery_suggestions_label">Suggestions</string>
     <string name="grocery_add_placeholder">Add item (e.g. 2 liter milk)…</string>
     <string name="cd_edit_item_details">Edit quantity, brand, aisle &amp; recurrence</string>
     <string name="grocery_item_sheet_title">Item details</string>
@@ -316,8 +303,6 @@
 
     <!-- Partner-friendly conveniences -->
     <string name="action_uncheck_all">Uncheck all</string>
-    <string name="share_send_invite_btn">Send invite link (SMS / WhatsApp)</string>
-    <string name="share_invite_message">I shared \"%1$s\" with you in Samlist! Tap here to add it: https://samlist.app/?import=1</string>
     <string name="update_available_banner">New version available (%1$s)</string>
     <string name="update_download_action">Update</string>
 
@@ -364,8 +349,6 @@
     <string name="action_at_store_nudge">At the store!</string>
     <string name="at_store_sms_message">I\'m at the store! Add anything you need to \"%1$s\" in Samlist 🛒</string>
     <string name="snackbar_nudge_sent">Notified everyone viewing this list!</string>
-    <string name="share_role_editor">Can edit</string>
-    <string name="share_role_viewer">View only</string>
     <string name="menu_send_to_list">Send items to list…</string>
     <string name="send_to_list_title">Send items to list</string>
     <string name="send_to_list_subtitle">Unchecked items will be merged cleanly into the chosen list.</string>
@@ -382,7 +365,6 @@
     <string name="snackbar_sorted_az">Sorted alphabetically</string>
     <string name="checklist_all_done_title">All done! 🎉</string>
     <string name="checklist_all_done_subtitle">Every item on this list is checked off.</string>
-    <string name="links_detected_label">Links</string>
     <string name="shortcut_new_checklist_short">New checklist</string>
     <string name="shortcut_new_checklist_long">Create a new checklist</string>
     <string name="shortcut_new_note_short">New note</string>
@@ -394,7 +376,6 @@
     <string name="action_close">Close</string>
     <string name="filter_all_lists">All (%1$d)</string>
     <string name="filter_shared_only">Shared (%1$d)</string>
-    <string name="share_recent_recipients">Previously shared with</string>
     <string name="editor_view_only_banner">View only — you can read this list, but only editors can make changes.</string>
     <string name="editor_archived_banner">This note is archived.</string>
     <string name="editor_apply_raw_mode">Apply &amp; exit raw mode</string>
@@ -429,9 +410,6 @@
     <string name="share_link_create">Create link</string>
     <string name="share_link_confirm_reset">Create a new link? The old link stops working immediately for everyone who has it.</string>
     <string name="share_link_confirm_stop">Stop sharing this link? Everyone who opened it keeps a read-only copy but gets no more updates.</string>
-    <string name="share_invite_email_title">Or invite by email</string>
-    <string name="share_invite_email_provider_note">Only for people who also use %1$s. For everyone else, send the link.</string>
-    <string name="share_invite_email_not_connected">Connect a cloud to also invite people by email.</string>
     <string name="join_shared_link_title">Open a shared link</string>
     <string name="join_shared_link_action">Open</string>
     <string name="share_link_invalid">Invalid share link. Make sure the full link (including #…) was copied.</string>
@@ -479,6 +457,8 @@
     <string name="add_many_prompt">Make a list from this:\n\n%1$s\n\nAnswer only with the list: one thing per line, with the amount if it matters. No headings and no other text.</string>
     <string name="add_many_other_ai">Another app…</string>
     <string name="add_many_speak">Speak</string>
+    <string name="add_many_speak_again">Say it again</string>
+    <string name="add_many_speak_more">Say more</string>
     <string name="add_many_speak_hint">Say “and” between things: “milk and eggs and bread”</string>
     <string name="add_many_photo">Photo</string>
     <string name="add_many_take_photo">Take a photo</string>

@@ -295,7 +295,8 @@ export class FakeDropbox implements FakeCloud {
       ...base,
       server_modified: e.serverModified,
       rev: e.rev,
-      content_hash: createHash('sha256').update(e.content).digest('hex'),
+      // As the real one (for files under 4 MB)
+      content_hash: createHash('sha256').update(createHash('sha256').update(e.content).digest()).digest('hex'),
       size: Buffer.byteLength(e.content),
     };
   }

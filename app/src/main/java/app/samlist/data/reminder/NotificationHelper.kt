@@ -1,6 +1,7 @@
 package app.samlist.data.reminder
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -97,11 +98,7 @@ object NotificationHelper {
             .setContentIntent(createOpenNotePendingIntent(context, note.id))
             .build()
 
-        NotificationManagerCompat.from(context).notify(
-            ("reminder_" + note.id).hashCode(),
-            notification
-        )
-        return true
+        return post(context, ("reminder_" + note.id).hashCode(), notification)
     }
 
     fun showStoreArrivalNotification(
@@ -134,11 +131,7 @@ object NotificationHelper {
             .setContentIntent(createOpenNotePendingIntent(context, note.id))
             .build()
 
-        NotificationManagerCompat.from(context).notify(
-            ("store_" + note.id).hashCode(),
-            notification
-        )
-        return true
+        return post(context, ("store_" + note.id).hashCode(), notification)
     }
 
     fun showSharedListChangedNotification(
@@ -189,11 +182,15 @@ object NotificationHelper {
             .setContentIntent(createOpenNotePendingIntent(context, note.id))
             .build()
 
-        NotificationManagerCompat.from(context).notify(
-            ("shared_update_" + note.id).hashCode(),
-            notification
-        )
-        return true
+        return post(context, ("shared_update_" + note.id).hashCode(), notification)
+    }
+
+    /** False when the person took the permission away just now. */
+    private fun post(context: Context, id: Int, notification: Notification): Boolean = try {
+        NotificationManagerCompat.from(context).notify(id, notification)
+        true
+    } catch (_: SecurityException) {
+        false
     }
 
     private fun buildNoteSummaryBody(context: Context, note: Note): String {

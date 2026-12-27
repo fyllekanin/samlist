@@ -111,7 +111,7 @@ class PkceOAuthManager(
         runCatching {
             val req = Request.Builder().url(tokenUrl).post(form).build()
             val body = httpClient.newCall(req).execute().use { res ->
-                val text = res.body?.string().orEmpty()
+                val text = res.body.string().orEmpty()
                 if (!res.isSuccessful) throw IllegalStateException("OAuth exchange failed (HTTP ${res.code}): ${text.take(140)}")
                 text
             }
@@ -157,7 +157,7 @@ class PkceOAuthManager(
             val req = Request.Builder().url(tokenEndpointFor(provider)).post(formBuilder.build()).build()
             val body = httpClient.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) return@withContext null
-                res.body?.string().orEmpty()
+                res.body.string().orEmpty()
             }
             val parsed = json.decodeFromString<PkceTokenResponseDto>(body)
             val nextToken = parsed.accessToken?.takeIf { it.isNotBlank() } ?: return@withContext null

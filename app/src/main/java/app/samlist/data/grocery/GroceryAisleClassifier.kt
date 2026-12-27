@@ -114,6 +114,31 @@ object GroceryAisleClassifier {
         return classifyWith(idx, itemName) ?: GroceryAisle.OTHER
     }
 
+    /** A name of several words exactly as in the word list. [phrase] is normalized, as in the functions below. */
+    fun isListed(phrase: String): Boolean = currentIndex()?.terms?.containsKey(phrase) == true
+
+    /** A name of several words that always belong together: "peanut butter", "paper towels" */
+    fun isFixedName(phrase: String): Boolean = currentIndex()?.contains.orEmpty().any { (_, patterns) ->
+        patterns.any { ' ' in it && phrase.startsWith(it) && phrase.count { c -> c == ' ' } == it.count { c -> c == ' ' } }
+    }
+
+    /** Of the word patterns, those that only tell how something is kept ("frozen", "tiefkühl…") */
+    private val FROZEN_STATES = listOf(
+        "fryst", "frozen", "tiefkühl", "tiefgekühlt", "surgel", "congelad", "diepvries", "bevroren", "frossen", "frosne", "frosset", "pakaste"
+    )
+
+    /** Three letters are too few to trust as the end of a word ("diesel" is not "sel"), but for these */
+    private val SHORT_ENDS = listOf("lök", "løk", "løg", "kål", "ost", "sap", "vin", "öl", "sås", "bär", "bær", "jam")
+
+    /** One word that names a thing by itself. Words such as "frozen" only say which aisle. */
+    fun isKnownWord(word: String): Boolean {
+        val idx = currentIndex() ?: return false
+        return word in idx.terms ||
+            idx.contains.any { (_, patterns) -> patterns.any { p -> word.contains(p) && FROZEN_STATES.none { p.startsWith(it) } } } ||
+            SHORT_ENDS.any { word.length > it.length + 1 && word.endsWith(it) } ||
+            matchWord(idx.terms, word, minSuffix = 4) != null
+    }
+
     /** The aisle for an item name, or null when nothing matched. */
     fun classifyWith(index: Index, itemName: String): GroceryAisle? {
         val name = normalize(itemName)
@@ -141,7 +166,7 @@ object GroceryAisleClassifier {
         return null
     }
 
-    private fun matchWord(terms: Map<String, GroceryAisle>, word: String): GroceryAisle? {
+    private fun matchWord(terms: Map<String, GroceryAisle>, word: String, minSuffix: Int = MIN_SUFFIX_LENGTH): GroceryAisle? {
         // The word minus an inflection ending: "tomater" -> "tomat", "äpplen" -> "äpple"
         for (ending in ENDINGS) {
             if (word.length - ending.length >= MIN_STEM_LENGTH && word.endsWith(ending)) {
@@ -150,7 +175,7 @@ object GroceryAisleClassifier {
         }
         // A compound ending in a known word (the last part names the thing): "korvbröd" -> "bröd"
         var i = MIN_COMPOUND_PREFIX
-        while (word.length - i >= MIN_SUFFIX_LENGTH) {
+        while (word.length - i >= minSuffix) {
             terms[word.substring(i)]?.let { return it }
             i++
         }

@@ -15,7 +15,7 @@ export default defineConfig({
   testDir: './e2e',
   timeout: 60_000,
   expect: { timeout: 15_000 },
-  // Three tests at a time, whichever file they are in: on a GitHub machine four took longer (494 s against 387). Every test has its own accounts, browser contexts and relay rooms, so they don't meet.
+  // Three tests at a time, whichever file they are in: on a GitHub machine four was no faster. Every test has its own accounts, browser contexts and relay rooms, so they don't meet.
   fullyParallel: true,
   workers: 3,
   retries: process.env.CI ? 1 : 0,

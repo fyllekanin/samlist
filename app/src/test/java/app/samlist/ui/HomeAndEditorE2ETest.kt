@@ -134,7 +134,8 @@ class HomeAndEditorE2ETest {
         return NoteRepository(
             noteDao = noteDao,
             driveSyncGateway = LocalOnlyDriveSyncGateway(),
-            collectionDao = colDao
+            collectionDao = colDao,
+            parsing = testDispatcher
         ) to noteDao
     }
 
@@ -336,6 +337,7 @@ class HomeAndEditorE2ETest {
             editorVm.undoLastItemsRemoval()
             runCurrent()
             assertEquals(3, editorVm.uiState.value.items.size)
+            assertEquals("back where it was", bananerId, editorVm.uiState.value.items[1].id)
 
             // Remove single item -> undo restores it
             val firstId = editorVm.uiState.value.items[0].id
@@ -345,6 +347,7 @@ class HomeAndEditorE2ETest {
             editorVm.undoLastItemsRemoval()
             runCurrent()
             assertEquals(3, editorVm.uiState.value.items.size)
+            assertEquals("back where it was", firstId, editorVm.uiState.value.items[0].id)
 
             // Sort A-Z
             editorVm.sortItemsAlphabetically()

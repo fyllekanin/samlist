@@ -102,6 +102,7 @@ export const TRANSLATIONS: Translations = {
   cloudNoPermission: (provider) => `Sinulla ei ole oikeutta muuttaa tätä kohdetta palvelussa ${provider}.`,
   cloudItemNotFound: (provider) => `Kohdetta ei löytynyt palvelusta ${provider} (se on ehkä poistettu).`,
   syncFailed: 'Synkronointi epäonnistui.',
+  browserStorageFull: 'Selain ei voi tallentaa enempää. Yhdistä pilvi, jotta listasi eivät katoa.',
   syncNow: 'Synkronoi',
   disconnect: 'Katkaise yhteys',
   newBtn: 'Uusi',

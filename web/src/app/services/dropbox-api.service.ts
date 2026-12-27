@@ -1,3 +1,4 @@
+import { dropboxContentHash } from '../utils/content-hash.util';
 import { Injectable } from '@angular/core';
 import { DriveUser, Note, NoteCollection, NoteColor, ShareDirection } from '../models/samlist.models';
 import { fileNameToTitle, titleToFileName } from '../utils/cloud-file-name.util';
@@ -78,9 +79,11 @@ export class DropboxApiService {
     }
   }
 
+  /** `known`: file id -> what this device has in it; a file that still is exactly that isn't downloaded again */
   async fetchAllData(
     token: string,
-    _currentUserEmail?: string
+    _currentUserEmail?: string,
+    known: ReadonlyMap<string, string> = new Map()
   ): Promise<{ collections: NoteCollection[]; notes: Note[]; unreadableFileIds: string[] }> {
     await this.ensureRootFolder(token);
     const entries = await this.listFolderRecursive(token, ROOT_PATH);
@@ -127,7 +130,9 @@ export class DropboxApiService {
       const batch = mdFiles.slice(i, i + batchSize);
       const loaded = await Promise.allSettled(
         batch.map(async (entry): Promise<Note> => {
-          const raw = await this.downloadFile(token, entry.id);
+          const mine = known.get(entry.id);
+          const unchanged = mine !== undefined && entry.content_hash === (await dropboxContentHash(mine));
+          const raw = unchanged ? mine : await this.downloadFile(token, entry.id);
           const parsed = parseMarkdown(raw);
           const lower = entry.path_lower ?? '';
           const parentDir = lower.substring(0, lower.lastIndexOf('/'));
@@ -161,6 +166,11 @@ export class DropboxApiService {
     }
 
     return { collections, notes, unreadableFileIds };
+  }
+
+  /** Dropbox listings are always up to date: a file that isn't in one is gone */
+  async isStillThere(_token: string, _fileId: string): Promise<boolean> {
+    return false;
   }
 
   async fetchSingleNote(

@@ -90,10 +90,8 @@ class NoteReminderReceiver : BroadcastReceiver() {
                 if ((entity.reminderAt ?: Long.MAX_VALUE) > System.currentTimeMillis() + 60_000L) return@launch
                 NotificationHelper.showTimeReminderNotification(context, note)
                 // Clear fired one-shot reminder timestamp only if it hasn't been rescheduled into the future
-                val latest = app.database.noteDao().getNoteById(noteId) ?: return@launch
-                val firedReminder = latest.reminderAt
-                if (firedReminder != null && firedReminder <= System.currentTimeMillis()) {
-                    app.database.noteDao().upsert(latest.copy(reminderAt = null))
+                app.database.noteDao().change(noteId) { note ->
+                    note.takeIf { (it.reminderAt ?: Long.MAX_VALUE) <= System.currentTimeMillis() }?.copy(reminderAt = null)
                 }
             } catch (_: Throwable) {
                 // Guard BroadcastReceiver process from unexpected errors

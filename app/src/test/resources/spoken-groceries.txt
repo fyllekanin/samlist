@@ -1,0 +1,240 @@
+# What people say to the mic, per language. Used by SpokenGroceriesTest.
+# "things": every one is said before and after every other one on the line, and must come out as itself.
+# "one thing": two of them that together are something else.
+# "=": what was said = the lines it should become. No "=": must stay whole.
+
+[en and]
+one thing: red wine vinegar, rice vinegar, rice noodles, egg noodles, corn chips, garlic bread, chocolate milk, corn bread, honey mustard, milk chocolate, ginger beer, chocolate chips, butter lettuce, rice milk
+things: milk, elk sausage, rotisserie chicken, lunch meat, coleslaw, sherbet, cream puffs, english muffins, clams, relish, molasses, granola bars, fruit snacks, club soda, dryer sheets, hair spray, arugula, sweet peas, bok choy, cantaloupe
+things: milk, swiss chard, okra, tilapia, bologna, pepperoni, gravy, marshmallows, cheerios, trail mix, beef jerky, tater tots, ranch dressing, ground turkey, orzo, tahini, tempeh, foil, lip balm, mouthwash
+things: milk, eggs, egg, bread, butter, cheese, bacon, ham, chicken, ground beef, salmon, tuna, shrimp, sausages, yogurt, greek yogurt, sour cream, cream cheese, ice cream, apples, bananas, oranges, lemons, limes, grapes, strawberries, blueberries, avocado, tomatoes, cherry tomatoes, cucumber, lettuce, spinach, broccoli, carrots, potatoes, sweet potatoes, onions, red onion, garlic, ginger, mushrooms, bell peppers, zucchini, corn, green beans, rice, pasta, spaghetti, noodles, flour, sugar, brown sugar, salt, black pepper, olive oil, vinegar, ketchup, mustard, mayo, mayonnaise, soy sauce, tomato sauce, peanut butter, jam, honey, cereal, oatmeal, granola, coffee, tea, orange juice, apple juice, water, sparkling water, beer, red wine, chips, potato chips, crackers, cookies, chocolate, candy, nuts, almonds, toilet paper, paper towels, napkins, dish soap, shampoo, conditioner, toothpaste, deodorant, diapers, trash bags, cat food, dog food, tortillas, bagels, hummus, tofu, coconut milk, chicken breast, frozen pizza, frozen peas, baking powder, cinnamon
+things: whole milk, almond milk, heavy cream, cottage cheese, mozzarella, cheddar, parmesan, turkey, pork chops, steak, ribs, cod, peaches, pears, plums, mango, pineapple, watermelon, raspberries, kiwi, celery, cauliflower, cabbage, kale, asparagus, eggplant, beets, radishes, basil, parsley, cilantro, lentils, chickpeas, black beans, quinoa, vegetable oil, maple syrup, popcorn, pretzels, ground coffee, green tea, lemonade, soda, white wine, vodka, bleach, sponges, laundry detergent, light bulbs, batteries, pita bread, croissants, muffins, pancake mix, hot sauce, salsa, pickles, olives, raisins, vanilla extract, yeast
+things: skim milk, string cheese, feta, prosciutto, meatballs, crab, scallops, nectarines, cherries, grapefruit, leeks, artichokes, fennel, thyme, rosemary, oregano, paprika, cumin, couscous, macaroni, lasagna, ravioli, soy milk, iced tea, tonic water, gin, whiskey, tissues, sunscreen, floss, razors, sandwich bags, dishwasher tablets, brownies, donuts, ice cubes, waffles, rice cakes, jello, gum
+milk egg bacon and mayo = milk|egg|bacon|mayo
+2 gallons of milk a dozen eggs and a loaf of bread = 2 gallons of milk|a dozen eggs|a loaf of bread
+3 avocados 2 limes cilantro and tortilla chips = 3 avocados|2 limes|cilantro|tortilla chips
+half a pound of ham sliced turkey swiss cheese = half a pound of ham|sliced turkey|swiss cheese
+500 g ground beef 1 onion 2 cans of tomatoes = 500 g ground beef|1 onion|2 cans of tomatoes
+I need milk eggs and bread = milk|eggs|bread
+we need to buy coffee and toilet paper = coffee|toilet paper
+please add bananas apples and oranges = bananas|apples|oranges
+milk eggs please = milk|eggs
+organic milk free range eggs whole wheat bread = organic milk|free range eggs|whole wheat bread
+chicken thighs chicken wings chicken soup = chicken thighs|chicken wings|chicken soup
+milk, eggs, bread = milk|eggs|bread
+Milk. Eggs. Bread. = Milk|Eggs|Bread
+pick up the kids
+call the plumber about the kitchen sink
+happy birthday mom
+a present for Lisa
+clean the coffee machine
+walk the dog
+milk
+Hey can you add milk
+Okay so we need eggs, butter and um cheese = eggs|butter|um cheese
+don't forget toothpaste and shampoo = toothpaste|shampoo
+2 lbs chicken breast 1 lb ground beef = 2 lbs chicken breast|1 lb ground beef
+6 pack of beer 2 bottles of red wine = 6 pack of beer|2 bottles of red wine
+1/2 gallon milk 1 dozen eggs = 1/2 gallon milk|1 dozen eggs
+milk 2% eggs bread = milk|2% eggs|bread
+2 batteries 500 g flour = 2 batteries|500 g flour
+Milk eggs Bread and Butter thank you = Milk|eggs|Bread|Butter
+buy coffee = coffee
+chicken noodle soup crackers ginger ale = chicken noodle soup|crackers|ginger ale
+fix the fence and mow the lawn = fix the fence|mow the lawn
+bananas greek yogurt spinach chicken thighs and brown rice = bananas|greek yogurt|spinach|chicken thighs|brown rice
+
+[sv och]
+things: mjölk, kassler, rökt makrill, matjessill, köttsoppa, risgrynsgröt, jordgubbssylt, lingonsylt, chokladbollar, mazariner, kolasås, hönökaka, vindruvsjuice, energidryck, havregrynsgröt, morotskaka, kebab, blandfärs, fruktkräm, topz
+things: mjölk, turkisk yoghurt, långfil, isterband, blodpudding, prinskorv, ärtsoppa, bearnaisesås, kaviar, wienerbröd, semlor, nyponsoppa, rostad lök, västerbottensost, hamburgare, ruccola, chorizo, tacobröd, frysta bär, munskölj
+things: mjölk, lättmjölk, ägg, bröd, smör, ost, bacon, skinka, kyckling, kycklingfilé, köttfärs, lax, torsk, räkor, korv, falukorv, köttbullar, yoghurt, naturell yoghurt, filmjölk, fil, grädde, vispgrädde, gräddfil, crème fraiche, keso, kvarg, glass, äpplen, bananer, apelsiner, citron, lime, vindruvor, jordgubbar, blåbär, avokado, tomater, körsbärstomater, krossade tomater, gurka, sallad, spenat, broccoli, morötter, potatis, sötpotatis, lök, gul lök, rödlök, vitlök, ingefära, svamp, champinjoner, paprika, röd paprika, majs, ärtor, bönor, linser, ris, pasta, spaghetti, makaroner, nudlar, vetemjöl, mjöl, socker, strösocker, salt, svartpeppar, olivolja, rapsolja, vinäger, ketchup, senap, majonnäs, sylt, lingonsylt, honung, havregryn, müsli, flingor, kaffe, te, juice, apelsinjuice, läsk, öl, vin, rött vin, chips, kex, choklad, godis, nötter, mandlar, toapapper, toalettpapper, hushållspapper, diskmedel, tvättmedel, schampo, balsam, tandkräm, tvål, blöjor, soppåsar, kattmat, hundmat, knäckebröd, tortillabröd, tacokrydda, havremjölk, kanel, bakpulver, jäst, vaniljsocker, basilika, persilja, dill, buljong
+things: mellanmjölk, kokosmjölk, färskost, mozzarella, fetaost, prästost, kalkon, fläskkarré, bacon, sej, fiskpinnar, päron, plommon, mango, ananas, vattenmelon, hallon, kiwi, clementiner, selleri, blomkål, vitkål, grönkål, sparris, aubergine, zucchini, rödbetor, rädisor, mynta, koriander, kikärtor, svarta bönor, quinoa, matolja, sirap, popcorn, ostbågar, bryggkaffe, grönt te, saft, cider, vitt vin, sköljmedel, disktrasor, glödlampor, batterier, pitabröd, kanelbullar, pannkakor, kaviar, leverpastej, oliver, russin, tacosås, tortillachips, plåster, bindor
+things: lättfil, halloumi, brieost, salami, leverkorv, krabba, sill, nektariner, körsbär, grapefrukt, purjolök, fänkål, timjan, rosmarin, oregano, spiskummin, couscous, lasagneplattor, sojamjölk, mineralvatten, whisky, näsdukar, solkräm, tandtråd, rakhyvlar, maskindiskmedel, munkar, våfflor, riskakor, tuggummi, lakrits, ljus, tändstickor, bakplåtspapper, margarin, messmör, surdegsbröd, frallor, skorpor, pepparkakor
+mjölk ägg bacon och majonnäs = mjölk|ägg|bacon|majonnäs
+två liter mjölk tio ägg och ett paket smör = två liter mjölk|tio ägg|ett paket smör
+ett halvt kilo köttfärs en burk krossade tomater = ett halvt kilo köttfärs|en burk krossade tomater
+1 kg potatis 2 gurkor 500 g köttfärs = 1 kg potatis|2 gurkor|500 g köttfärs
+rökt lax färsk dill citron och nypotatis = rökt lax|färsk dill|citron|nypotatis
+vi behöver mjölk ägg och bröd = mjölk|ägg|bröd
+jag behöver köpa kaffe och toapapper = kaffe|toapapper
+lägg till bananer äpplen och päron = bananer|äpplen|päron
+mjölk ägg tack = mjölk|ägg
+ekologisk mjölk frigående ägg riven ost = ekologisk mjölk|frigående ägg|riven ost
+laktosfri mjölk glutenfritt bröd = laktosfri mjölk|glutenfritt bröd
+en påse chips en flaska vin = en påse chips|en flaska vin
+ringa mormor
+hämta barnen på förskolan
+köp present till Kalle
+boka tid hos tandläkaren
+rensa kaffemaskinen
+mjölk
+glöm inte tandkräm och schampo = tandkräm|schampo
+köp mjölk = mjölk
+Mjölk. Ägg. Smör. = Mjölk|Ägg|Smör
+3 liter mjölk 2 paket smör 1 kg mjöl = 3 liter mjölk|2 paket smör|1 kg mjöl
+lite ost några äpplen mer kaffe = lite ost|några äpplen|mer kaffe
+2 batterier 500 g mjöl = 2 batterier|500 g mjöl
+Arla mjölk Zoegas kaffe = Arla mjölk|Zoegas kaffe
+klippa gräset och tvätta bilen = klippa gräset|tvätta bilen
+okej så vi behöver potatis lök och grädde = potatis|lök|grädde
+salt och peppar = salt|peppar
+pasta köttfärs krossade tomater gul lök och parmesan = pasta|köttfärs|krossade tomater|gul lök|parmesan
+
+[nb og]
+things: melk, fiskegrateng, leverpostei, brunost, kneipp, lefse, bacalao, reker, syltetøy, julebrus, sjampo, kjøttkaker, tomatsuppe, tortillachips, gulrotkake
+things: melk, tyttebærsyltetøy, fårikålkjøtt, pinnekjøtt, lapskaus, makrell, spekeskinke, geitost, taco, havrekjeks, vaniljesaus, rømmegrøt, kål, remulade, munnskyll
+things: melk, lettmelk, egg, brød, smør, ost, brunost, bacon, skinke, kylling, kyllingfilet, kjøttdeig, laks, torsk, reker, pølser, yoghurt, fløte, rømme, is, epler, bananer, appelsiner, sitron, lime, druer, jordbær, blåbær, avokado, tomater, agurk, salat, spinat, brokkoli, gulrøtter, poteter, løk, rødløk, hvitløk, ingefær, sopp, paprika, mais, erter, bønner, ris, pasta, spagetti, nudler, hvetemel, mel, sukker, salt, pepper, olivenolje, eddik, ketsjup, sennep, majones, syltetøy, honning, havregryn, müsli, kaffe, te, juice, appelsinjuice, brus, øl, vin, chips, kjeks, sjokolade, godteri, nøtter, dopapir, toalettpapir, tørkepapir, oppvaskmiddel, vaskemiddel, sjampo, tannkrem, såpe, bleier, kattemat, hundemat, knekkebrød, lefse, leverpostei, kanel, bakepulver, gjær
+things: kokosmelk, kremost, mozzarella, kalkun, svinekoteletter, fiskekaker, pærer, plommer, mango, ananas, vannmelon, bringebær, kiwi, klementiner, selleri, blomkål, kål, asparges, squash, rødbeter, persille, koriander, kikerter, linser, quinoa, rapsolje, sirup, popkorn, saft, rødvin, hvitvin, tøymykner, lyspærer, batterier, pitabrød, boller, makrell i tomat, kaviar, oliven, rosiner, plaster, pizza
+things: kulturmelk, hvitost, salami, krabbe, sild, nektariner, kirsebær, grapefrukt, purre, timian, rosmarin, oregano, karri, couscous, lasagneplater, solo, farris, whisky, servietter, solkrem, tanntråd, vafler, tyggegummi, lakris, fyrstikker, bakepapir, margarin, rundstykker, pepperkaker, sjokoladepålegg
+to liter melk ti egg og en pakke smør = to liter melk|ti egg|en pakke smør
+vi trenger melk egg og brød = melk|egg|brød
+røkt laks fersk dill og poteter = røkt laks|fersk dill|poteter
+hakkede tomater revet ost = hakkede tomater|revet ost
+500 g kjøttdeig 1 løk 2 paprika = 500 g kjøttdeig|1 løk|2 paprika
+ring mamma
+hente barna i barnehagen
+gave til Ola
+husk tannkrem og sjampo = tannkrem|sjampo
+1,5 liter melk 2 pakker smør = 1,5 liter melk|2 pakker smør
+kjøp melk = melk
+litt ost noen epler mer kaffe = litt ost|noen epler|mer kaffe
+klippe plenen og vaske bilen = klippe plenen|vaske bilen
+
+[da og]
+things: mælk, leverpostej, remoulade, rugbrød, hotdogs, frikadeller, tomatsuppe, gulerodskage, chokoladekiks, rejer, syltetøj, kakaomælk, flødeboller, hakkebøffer, opvasketabs
+things: mælk, medisterpølse, flæskesvær, koldskål, kammerjunkere, spegepølse, tarteletter, rødkål, æbleskiver, grovboller, makrelsalat, mundskyl, brun sovs, risengrød, havredrik
+things: mælk, letmælk, æg, brød, rugbrød, smør, ost, bacon, skinke, kylling, kyllingebryst, hakket oksekød, laks, torsk, rejer, pølser, yoghurt, fløde, piskefløde, creme fraiche, is, æbler, bananer, appelsiner, citron, lime, vindruer, jordbær, blåbær, avocado, tomater, agurk, salat, spinat, broccoli, gulerødder, kartofler, løg, rødløg, hvidløg, ingefær, champignoner, peberfrugt, majs, ærter, bønner, ris, pasta, spaghetti, nudler, hvedemel, mel, sukker, salt, peber, olivenolie, eddike, ketchup, sennep, remoulade, mayonnaise, marmelade, honning, havregryn, kaffe, te, juice, appelsinjuice, sodavand, øl, vin, chips, kiks, chokolade, slik, nødder, toiletpapir, køkkenrulle, opvaskemiddel, vaskemiddel, shampoo, tandpasta, sæbe, bleer, kattemad, hundemad, leverpostej, kanel, bagepulver, gær
+things: kokosmælk, flødeost, mozzarella, kalkun, svinekoteletter, fiskefrikadeller, pærer, blommer, mango, ananas, vandmelon, hindbær, kiwi, selleri, blomkål, hvidkål, asparges, squash, rødbeder, persille, koriander, kikærter, linser, quinoa, rapsolie, sirup, popcorn, saft, rødvin, hvidvin, skyllemiddel, elpærer, batterier, pitabrød, boller, makrel i tomat, oliven, rosiner, plaster, pizza, havregryn
+things: kærnemælk, skæreost, salami, krabbe, sild, nektariner, kirsebær, grapefrugt, porrer, timian, rosmarin, oregano, karry, couscous, lasagneplader, danskvand, whisky, servietter, solcreme, tandtråd, vafler, tyggegummi, lakrids, tændstikker, bagepapir, margarine, rundstykker, brunkager, pålægschokolade, skyr
+to liter mælk ti æg og en pakke smør = to liter mælk|ti æg|en pakke smør
+vi mangler mælk æg og rugbrød = mælk|æg|rugbrød
+røget laks frisk dild og kartofler = røget laks|frisk dild|kartofler
+hakkede tomater revet ost = hakkede tomater|revet ost
+500 g hakket oksekød 2 løg = 500 g hakket oksekød|2 løg
+ring til mormor
+hent børnene
+gave til Mette
+husk tandpasta og shampoo = tandpasta|shampoo
+1,5 liter mælk 2 pakker smør = 1,5 liter mælk|2 pakker smør
+køb mælk = mælk
+lidt ost nogle æbler mere kaffe = lidt ost|nogle æbler|mere kaffe
+slå græsset og vaske bilen = slå græsset|vaske bilen
+
+[fi ja]
+things: maito, maksalaatikko, karjalanpaisti, kalakeitto, mustikkapiirakka, korppu, glögi, hillo, nakit, kaurapuuro, lihapiirakka, suklaapatukka, wc-paperi, sinappi, voileipäkeksit
+things: maito, mustamakkara, hernekeitto, mämmi, salmiakki, lenkkimakkara, puuro, riisipiirakat, marmeladi, mansikkahillo, suolakurkut, rahkapulla, hiutaleet, tonnikala, suuvesi
+things: maito, kevytmaito, munat, kananmunat, leipä, ruisleipä, voi, juusto, pekoni, kinkku, kana, kanafilee, jauheliha, lohi, katkaravut, makkara, jogurtti, rahka, kerma, jäätelö, omenat, banaanit, appelsiinit, sitruuna, lime, viinirypäleet, mansikat, mustikat, avokado, tomaatit, kurkku, salaatti, pinaatti, parsakaali, porkkanat, perunat, sipuli, punasipuli, valkosipuli, inkivääri, sienet, herkkusienet, paprika, maissi, herneet, pavut, riisi, pasta, spagetti, nuudelit, jauhot, vehnäjauhot, sokeri, suola, pippuri, oliiviöljy, etikka, ketsuppi, sinappi, majoneesi, hillo, hunaja, kaurahiutaleet, kahvi, tee, mehu, appelsiinimehu, limsa, olut, viini, sipsit, keksit, suklaa, karkit, pähkinät, vessapaperi, talouspaperi, tiskiaine, pyykinpesuaine, shampoo, hammastahna, saippua, vaipat, kissanruoka, koiranruoka, näkkileipä, piimä, kaneli, leivinjauhe, hiiva
+things: kookosmaito, tuorejuusto, mozzarella, kalkkuna, kalapuikot, päärynät, luumut, mango, ananas, vesimeloni, vadelmat, kiivi, mandariinit, selleri, kukkakaali, kaali, parsa, kesäkurpitsa, punajuuret, retiisit, basilika, persilja, linssit, kikherneet, kvinoa, rypsiöljy, siirappi, popcorn, punaviini, valkoviini, siideri, huuhteluaine, paristot, lamput, sämpylät, pulla, lihapullat, oliivit, rusinat, laastari, pakastepizza
+things: viili, fetajuusto, salami, rapu, silli, nektariinit, kirsikat, greippi, purjo, timjami, rosmariini, oregano, curry, kuskus, lasagnelevyt, kivennäisvesi, viski, nenäliinat, aurinkorasva, hammaslanka, vohvelit, purukumi, lakritsi, tulitikut, leivinpaperi, margariini, karjalanpiirakat, piparkakut, muropaketti, murot
+kaksi litraa maitoa kymmenen munaa ja leipää = kaksi litraa maitoa|kymmenen munaa|leipää
+tarvitsemme maitoa munia ja leipää = maitoa|munia|leipää
+savustettu lohi tuore tilli perunat = savustettu lohi|tuore tilli|perunat
+500 g jauhelihaa 1 sipuli = 500 g jauhelihaa|1 sipuli
+juustoa kinkkua kurkkua tomaatteja = juustoa|kinkkua|kurkkua|tomaatteja
+soita äidille
+hae lapset
+muista hammastahna ja shampoo = hammastahna|shampoo
+2 litraa maitoa 10 munaa 1 kg jauhoja = 2 litraa maitoa|10 munaa|1 kg jauhoja
+osta maitoa = maitoa
+kahvia teetä sokeria kiitos = kahvia|teetä|sokeria
+leikkaa nurmikko ja pese auto = leikkaa nurmikko|pese auto
+
+[de und]
+things: Milch, Rouladen, Linsensuppe, Marzipan, Zwiebelkuchen, Kartoffelsalat, Erdbeermarmelade, Grünkern, Frikadellen, Eistee, Haarspray, Müllbeutel, Bockwurst, Dosentomaten, Mundwasser
+things: Milch, Maultaschen, Leberkäse, Schupfnudeln, Kräuterbutter, Pumpernickel, Radler, Apfelschorle, Gummibärchen, Kassler, Currywurst, Mundspülung, Alufolie, Lebkuchen, Remoulade, Müsliriegel, Puddingpulver, Mozzarella
+things: Milch, Eier, Brot, Butter, Käse, Speck, Schinken, Hähnchen, Hähnchenbrust, Hackfleisch, Lachs, Thunfisch, Garnelen, Würstchen, Joghurt, Quark, Sahne, saure Sahne, Schmand, Frischkäse, Eis, Äpfel, Bananen, Orangen, Zitronen, Trauben, Erdbeeren, Heidelbeeren, Avocado, Tomaten, Gurke, Salat, Spinat, Brokkoli, Karotten, Möhren, Kartoffeln, Süßkartoffeln, Zwiebeln, rote Zwiebeln, Knoblauch, Ingwer, Pilze, Champignons, Paprika, Zucchini, Mais, Erbsen, Bohnen, Linsen, Reis, Nudeln, Spaghetti, Mehl, Zucker, Salz, Pfeffer, Olivenöl, Essig, Ketchup, Senf, Mayonnaise, Marmelade, Honig, Haferflocken, Müsli, Kaffee, Tee, Orangensaft, Apfelsaft, Wasser, Mineralwasser, Bier, Wein, Chips, Kekse, Schokolade, Süßigkeiten, Nüsse, Mandeln, Toilettenpapier, Küchenrolle, Spülmittel, Waschmittel, Shampoo, Zahnpasta, Seife, Windeln, Müllbeutel, Katzenfutter, Hundefutter, Brötchen, Hafermilch, Zimt, Backpulver, Hefe
+things: Kokosmilch, Mozzarella, Feta, Gouda, Parmesan, Pute, Schnitzel, Fischstäbchen, Birnen, Pflaumen, Mango, Ananas, Wassermelone, Himbeeren, Kiwi, Mandarinen, Sellerie, Blumenkohl, Kohl, Spargel, Aubergine, Rote Bete, Radieschen, Basilikum, Petersilie, Schnittlauch, Kichererbsen, Quinoa, Rapsöl, Sirup, Popcorn, Salzstangen, Rotwein, Weißwein, Sekt, Cola, Limonade, Weichspüler, Glühbirnen, Batterien, Schwämme, Croissants, Toast, Pfannkuchen, Oliven, Rosinen, Vanillezucker, Pflaster, Tampons, Tiefkühlpizza
+things: Buttermilch, Bergkäse, Salami, Leberwurst, Krabben, Hering, Nektarinen, Kirschen, Grapefruit, Lauch, Fenchel, Thymian, Rosmarin, Oregano, Kümmel, Couscous, Lasagneplatten, Sojamilch, Sprudel, Whisky, Taschentücher, Sonnencreme, Zahnseide, Rasierer, Spülmaschinentabs, Berliner, Waffeln, Reiswaffeln, Kaugummi, Lakritz, Kerzen, Streichhölzer, Backpapier, Margarine, Brezeln, Lebkuchen, Knödel, Sauerkraut, Rosenkohl, Eisbergsalat
+zwei Liter Milch zehn Eier und ein Brot = zwei Liter Milch|zehn Eier|ein Brot
+wir brauchen Milch Eier und Brot = Milch|Eier|Brot
+geräucherter Lachs frischer Dill Kartoffeln = geräucherter Lachs|frischer Dill|Kartoffeln
+500 g Hackfleisch 2 Zwiebeln gehackte Tomaten = 500 g Hackfleisch|2 Zwiebeln|gehackte Tomaten
+eine Flasche Wein eine Tüte Chips = eine Flasche Wein|eine Tüte Chips
+Mama anrufen
+Geschenk für Anna
+Kinder abholen
+Vergiss nicht Zahnpasta und Shampoo = Zahnpasta|Shampoo
+1,5 Liter Milch 2 Packungen Butter = 1,5 Liter Milch|2 Packungen Butter
+Milch Eier Brot bitte = Milch|Eier|Brot
+etwas Käse ein paar Äpfel mehr Kaffee = etwas Käse|ein paar Äpfel|mehr Kaffee
+Rasen mähen und Auto waschen = Rasen mähen|Auto waschen
+Kaffeemaschine putzen
+
+[nl en]
+things: melk, tomatensoep, slavink, hagelslag, poffertjes, bitterballen, aardbeienjam, appeltaart, kroepoek, pindasaus, wc-papier, huzarensalade, chocomel, gehaktbal, roggebrood
+things: melk, rookworst, erwtensoep, hutspot, filet americain, ontbijtkoek, krentenbollen, appelmoes, satésaus, kipnuggets, rucola, kaassoufflé, mondwater, vanillevla, boerenkool
+things: melk, halfvolle melk, eieren, brood, boter, kaas, spek, ham, kip, kipfilet, gehakt, zalm, tonijn, garnalen, worst, yoghurt, kwark, slagroom, zure room, ijs, appels, bananen, sinaasappels, citroen, limoen, druiven, aardbeien, blauwe bessen, avocado, tomaten, komkommer, sla, spinazie, broccoli, wortels, aardappels, aardappelen, uien, rode ui, knoflook, gember, champignons, paprika, courgette, mais, erwten, bonen, linzen, rijst, pasta, spaghetti, noedels, bloem, suiker, zout, peper, olijfolie, azijn, ketchup, mosterd, mayonaise, jam, honing, havermout, muesli, koffie, thee, sinaasappelsap, appelsap, water, bier, wijn, chips, koekjes, chocolade, snoep, noten, toiletpapier, keukenrol, afwasmiddel, wasmiddel, shampoo, tandpasta, zeep, luiers, vuilniszakken, kattenvoer, hondenvoer, pindakaas, hagelslag, havermelk, kaneel, bakpoeder, gist
+things: kokosmelk, mozzarella, feta, geraspte kaas, kalkoen, karbonades, vissticks, peren, pruimen, mango, ananas, watermeloen, frambozen, kiwi, mandarijnen, selderij, bloemkool, kool, asperges, aubergine, bieten, radijsjes, basilicum, peterselie, kikkererwten, quinoa, zonnebloemolie, stroop, popcorn, rode wijn, witte wijn, cola, limonade, wasverzachter, batterijen, lampen, sponsjes, croissants, pannenkoeken, olijven, rozijnen, vanillesuiker, pleisters, crackers, stroopwafels, vla
+things: karnemelk, geitenkaas, salami, leverworst, krab, haring, nectarines, kersen, grapefruit, prei, venkel, tijm, rozemarijn, oregano, komijn, couscous, lasagnebladen, sojamelk, spa rood, whisky, zakdoekjes, zonnebrand, flosdraad, scheermesjes, vaatwastabletten, wafels, rijstwafels, kauwgom, drop, kaarsen, lucifers, bakpapier, margarine, beschuit, speculaas, zuurkool, spruitjes, andijvie, witlof, frikandellen
+twee liter melk tien eieren en een brood = twee liter melk|tien eieren|een brood
+we hebben melk eieren en brood nodig = melk|eieren|brood
+gerookte zalm verse dille aardappelen = gerookte zalm|verse dille|aardappelen
+500 g gehakt 2 uien = 500 g gehakt|2 uien
+mama bellen
+cadeau voor Lisa
+kinderen ophalen
+vergeet niet tandpasta en shampoo = tandpasta|shampoo
+1,5 liter melk 2 pakjes boter = 1,5 liter melk|2 pakjes boter
+melk eieren brood alsjeblieft = melk|eieren|brood
+wat kaas een paar appels meer koffie = wat kaas|een paar appels|meer koffie
+gras maaien en auto wassen = gras maaien|auto wassen
+
+[es y]
+one thing: té helado
+things: leche, longaniza, fuet, garbanzos, mermelada de fresa, sobaos, ensaladilla, pimientos, batidos, rape, lubina, dorada, lentejas, mazapán, laca
+things: leche, butifarra, morcilla, gazpacho, horchata, boquerones, membrillo, empanadillas, croquetas, tortilla de patatas, lombarda, sobrasada, enjuague bucal, papel de aluminio, colacao
+things: leche, leche entera, leche desnatada, huevos, pan, pan integral, mantequilla, queso, queso rallado, jamón, jamón serrano, pollo, pechuga de pollo, carne picada, salmón, atún, gambas, salchichas, yogur, yogur natural, nata, helado, manzanas, plátanos, naranjas, limones, uvas, fresas, arándanos, aguacate, tomates, tomates cherry, tomate frito, pepino, lechuga, espinacas, brócoli, zanahorias, patatas, cebollas, cebolla morada, ajo, jengibre, champiñones, pimiento rojo, calabacín, maíz, guisantes, judías verdes, lentejas, garbanzos, arroz, pasta, espaguetis, harina, azúcar, sal, pimienta, aceite de oliva, vinagre, ketchup, mostaza, mayonesa, mermelada, miel, cereales, avena, café, té, zumo de naranja, agua, agua con gas, cerveza, vino tinto, vino blanco, patatas fritas, galletas, chocolate, caramelos, nueces, almendras, papel higiénico, papel de cocina, lavavajillas, detergente, champú, pasta de dientes, jabón, pañales, bolsas de basura, comida para gatos, leche de coco, leche de avena, canela, levadura, perejil
+things: leche sin lactosa, queso fresco, mozzarella, pavo, chuletas de cerdo, lomo, merluza, bacalao, chorizo, peras, ciruelas, mango, piña, sandía, melón, frambuesas, kiwis, mandarinas, apio, coliflor, col, espárragos, berenjena, remolacha, rábanos, albahaca, cilantro, quinoa, aceite de girasol, palomitas, aceitunas, refrescos, coca cola, sidra, suavizante, pilas, bombillas, esponjas, cruasanes, tortitas, pasas, pan rallado, caldo de pollo, tiritas, compresas, pizza congelada, frutos secos
+things: leche condensada, queso manchego, salami, cangrejo, sardinas, mejillones, nectarinas, cerezas, pomelo, puerros, hinojo, tomillo, romero, orégano, comino, cuscús, lasaña, leche de soja, tónica, ginebra, pañuelos, crema solar, hilo dental, cuchillas de afeitar, gofres, tortitas de arroz, chicles, regaliz, velas, cerillas, margarina, magdalenas, turrón, churros, alcachofas, acelgas, pimentón, azafrán, natillas, flan
+dos litros de leche una docena de huevos y pan = dos litros de leche|una docena de huevos|pan
+necesitamos leche huevos y pan = leche|huevos|pan
+salmón ahumado patatas limón = salmón ahumado|patatas|limón
+500 g de carne picada 2 cebollas = 500 g de carne picada|2 cebollas
+una botella de vino tinto una bolsa de patatas = una botella de vino tinto|una bolsa de patatas
+llamar a mamá
+regalo para Ana
+recoger a los niños
+no olvides pasta de dientes y champú = pasta de dientes|champú
+2 litros de leche 12 huevos 1 kg de harina = 2 litros de leche|12 huevos|1 kg de harina
+leche huevos pan por favor = leche|huevos|pan
+compra café = café
+cortar el césped y lavar el coche = cortar el césped|lavar el coche
+
+[fr et]
+things: lait, boudin noir, choucroute, éclairs, confiture de fraises, blanquette, raclette, tapenade, haricots, truite, lentilles, pain d'épices, laque, saucisses, nougat
+things: lait, andouillette, rillettes, cassoulet, quenelles, macarons, crème de marrons, tarte aux pommes, moules, roquefort, bain de bouche, papier aluminium, saucisson, taboulé, ravioles
+things: lait, lait entier, lait écrémé, œufs, pain, pain complet, pain de mie, beurre, beurre doux, fromage, fromage râpé, fromage blanc, jambon, poulet, blanc de poulet, viande hachée, saumon, saumon fumé, thon, crevettes, saucisses, yaourt, yaourts nature, crème fraîche, glace, pommes, bananes, oranges, citrons, raisins, fraises, myrtilles, avocat, tomates, tomates cerises, concombre, salade, épinards, brocoli, carottes, pommes de terre, oignons, oignon rouge, ail, gingembre, champignons, poivron rouge, courgettes, maïs, petits pois, haricots verts, lentilles, pois chiches, riz, pâtes, spaghettis, farine, sucre, sel, poivre, huile d'olive, vinaigre, ketchup, moutarde, mayonnaise, confiture, miel, céréales, flocons d'avoine, café, thé, jus d'orange, jus de pomme, eau, eau gazeuse, bière, vin rouge, vin blanc, chips, biscuits, chocolat, chocolat noir, bonbons, noix, amandes, papier toilette, essuie-tout, liquide vaisselle, lessive, shampooing, dentifrice, savon, couches, sacs poubelle, nourriture pour chat, lait de coco, cannelle, levure, persil
+things: lait demi-écrémé, fromage de chèvre, mozzarella, gruyère, dinde, côtes de porc, steak haché, cabillaud, lardons, poires, prunes, mangue, ananas, pastèque, melon, framboises, kiwis, clémentines, céleri, chou-fleur, chou, asperges, aubergine, betteraves, radis, basilic, coriandre, quinoa, huile de tournesol, sirop d'érable, olives, limonade, cidre, champagne, adoucissant, piles, ampoules, éponges, croissants, brioche, crêpes, raisins secs, sucre vanillé, bouillon de poulet, pansements, pizza surgelée, compote de pommes
+things: lait concentré, comté, camembert, salami, crabe, sardines, moules, nectarines, cerises, pamplemousse, poireaux, fenouil, thym, romarin, origan, cumin, couscous, lasagnes, lait de soja, limonade, whisky, mouchoirs, crème solaire, fil dentaire, rasoirs, gaufres, galettes de riz, chewing-gum, réglisse, bougies, allumettes, papier cuisson, margarine, madeleines, baguette, artichauts, endives, paprika, compote, semoule
+deux litres de lait une douzaine d'œufs et du pain = deux litres de lait|une douzaine d'œufs|du pain
+il faut du lait des œufs et du pain = du lait|des œufs|du pain
+500 g de viande hachée 2 oignons = 500 g de viande hachée|2 oignons
+une bouteille de vin rouge un paquet de chips = une bouteille de vin rouge|un paquet de chips
+appeler maman
+cadeau pour Anna
+chercher les enfants à l'école
+n'oublie pas du dentifrice et du shampooing = du dentifrice|du shampooing
+2 litres de lait 12 œufs 1 kg de farine = 2 litres de lait|12 œufs|1 kg de farine
+lait œufs pain s'il te plaît = lait|œufs|pain
+achète du café = du café
+de l'eau du pain des pommes = de l'eau|du pain|des pommes
+tondre la pelouse et laver la voiture = tondre la pelouse|laver la voiture
+
+[it e]
+things: latte, cotechino, lenticchie, marmellata di fragole, nduja, orecchiette, minestrone, orata, branzino, amaretti, cantucci, supplì, lacca, wurstel, mortadella
+things: latte, bresaola, speck, taleggio, polenta, orzo, tiramisù, cannoli, arancini, collutorio, sugo di pomodoro, taralli, bottarga, piadina, stracchino
+things: latte, latte intero, latte scremato, uova, pane, pane integrale, burro, formaggio, parmigiano, mozzarella, prosciutto, prosciutto cotto, pollo, petto di pollo, carne macinata, salmone, tonno, gamberi, salsicce, yogurt, yogurt greco, panna, gelato, mele, banane, arance, limoni, uva, fragole, mirtilli, avocado, pomodori, pomodorini, cetriolo, insalata, spinaci, broccoli, carote, patate, cipolle, cipolla rossa, aglio, zenzero, funghi, peperoni, zucchine, mais, piselli, fagiolini, fagioli, lenticchie, ceci, riso, pasta, spaghetti, farina, zucchero, sale, pepe nero, olio di oliva, aceto, ketchup, senape, maionese, marmellata, miele, cereali, caffè, tè, succo d'arancia, acqua, acqua frizzante, birra, vino rosso, vino bianco, patatine, biscotti, cioccolato, cioccolato fondente, caramelle, noci, mandorle, carta igienica, carta da cucina, detersivo, shampoo, dentifricio, sapone, pannolini, sacchi della spazzatura, cibo per gatti, latte di cocco, cannella, lievito, basilico, prezzemolo
+things: latte senza lattosio, ricotta, mascarpone, tacchino, braciole di maiale, merluzzo, salame, pancetta, pere, prugne, mango, ananas, anguria, melone, lamponi, kiwi, mandarini, sedano, cavolfiore, cavolo, asparagi, melanzane, barbabietole, ravanelli, rosmarino, quinoa, olio di semi, sciroppo, olive, aranciata, coca cola, prosecco, ammorbidente, pile, lampadine, spugne, cornetti, fette biscottate, uvetta, pangrattato, brodo vegetale, cerotti, assorbenti, pizza surgelata, grissini, passata di pomodoro
+things: latte condensato, gorgonzola, pecorino, salame, granchio, sardine, cozze, nettarine, ciliegie, pompelmo, porri, finocchio, timo, rosmarino, origano, cumino, couscous, lasagne, latte di soia, acqua tonica, whisky, fazzoletti, crema solare, filo interdentale, rasoi, cialde, gallette di riso, gomme da masticare, liquirizia, candele, fiammiferi, carta forno, margarina, focaccia, panettone, carciofi, radicchio, rucola, gnocchi, tortellini
+due litri di latte una dozzina di uova e pane = due litri di latte|una dozzina di uova|pane
+abbiamo bisogno di latte uova e pane = latte|uova|pane
+500 g di carne macinata 2 cipolle = 500 g di carne macinata|2 cipolle
+una bottiglia di vino rosso un pacco di pasta = una bottiglia di vino rosso|un pacco di pasta
+chiamare la mamma
+regalo per Anna
+prendere i bambini a scuola
+non dimenticare dentifricio e shampoo = dentifricio|shampoo
+2 litri di latte 12 uova 1 kg di farina = 2 litri di latte|12 uova|1 kg di farina
+latte uova pane per favore = latte|uova|pane
+compra caffè = caffè
+tagliare l'erba e lavare la macchina = tagliare l'erba|lavare la macchina

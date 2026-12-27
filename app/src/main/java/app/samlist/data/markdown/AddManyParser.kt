@@ -1,5 +1,6 @@
 package app.samlist.data.markdown
 
+import app.samlist.data.grocery.SpokenGroceries
 import kotlin.math.abs
 import kotlin.math.tan
 
@@ -81,11 +82,14 @@ object AddManyParser {
 
     private fun unique(rows: List<AddManyRow>): List<AddManyRow> = rows.distinctBy { it.text.lowercase() }
 
-    /** Speech has no line breaks and seldom commas, so people say "and" between things. One per line. */
+    /** Speech has no line breaks and seldom commas: split at "and", and between groceries said in a row. One per line. */
     fun spokenToLines(spoken: String, andWord: String): String =
-        spoken.split(Regex("""[,;]\s+|\s+${Regex.escape(andWord)}\s+""", RegexOption.IGNORE_CASE))
+        SpokenGroceries.withoutFiller(spoken, andWord)
+            // A full stop after a word, not after a short form ("st.")
+            .split(Regex("""[,;]\s+|(?<=\p{L}{3})[.!?]\s+|\s+${Regex.escape(andWord)}\s+""", RegexOption.IGNORE_CASE))
             .map { it.trim().removeSuffix(".") }
             .filter { it.isNotEmpty() }
+            .flatMap { SpokenGroceries.split(it, andWord) }
             .joinToString("\n")
 
     private val AMOUNT_ONLY = Regex("""^(?:ca\.?\s*)?[\d½¼¾⅓⅔][\d½¼¾⅓⅔.,/\-– ]*\s*\p{L}{0,4}\.?$""")

@@ -10,14 +10,11 @@
     <string name="action_close_search">Sulje haku</string>
     <string name="search_placeholder">Hae muistiinpanoja, rivejä, henkilöitä…</string>
     <string name="action_sync_drive">Synkronoi: %1$s</string>
-    <string name="action_language">Kieli</string>
 
     <!-- Drive Status & Sync Sheet -->
     <string name="drive_status_syncing">Synkronoidaan…</string>
     <string name="drive_status_issue">Synkronointiongelma</string>
     <string name="drive_status_connected">Drive</string>
-    <string name="drive_status_connect">Yhdistä Drive</string>
-    <string name="drive_sheet_title">Google Drive -synkronointi</string>
     <string name="drive_connected_plain">Yhdistetty</string>
     <string name="drive_connected_as">Yhdistetty tilillä %1$s</string>
     <string name="drive_last_synced">Viimeksi synkronoitu: %1$s</string>
@@ -29,8 +26,6 @@
     <!-- Language Sheet -->
     <string name="language_sheet_title">Sovelluksen kieli</string>
     <string name="language_system">Seuraa puhelimen kieltä</string>
-    <string name="language_swedish">Svenska</string>
-    <string name="language_english">English</string>
 
     <!-- Note Types & Create Sheet -->
     <string name="note_type_checklist">Tarkistuslista</string>
@@ -48,9 +43,6 @@
     <string name="empty_checklist">Tyhjä tarkistuslista</string>
     <string name="empty_list">Tyhjä lista</string>
     <string name="empty_note">Tyhjä muistiinpano</string>
-    <string name="checklist_done_summary">%1$d/%2$d valmis</string>
-    <string name="checklist_more_and_done">+%1$d lisää • %2$d/%3$d valmis</string>
-    <string name="more_items_count">+%1$d riviä lisää</string>
     <string name="corrupted_preview">Ulkoista tiedostoa ei voitu lukea puhtaasti. Avaa tarkastaaksesi sen turvallisesti.</string>
     <string name="badge_shared_by">Jakanut %1$s</string>
     <string name="badge_shared_with_one">Jaettu: %1$s</string>
@@ -140,8 +132,6 @@
     <string name="share_sheet_title">Jaa tämä muistiinpano</string>
     <string name="share_owned_by">Omistaja on %1$s ja muistiinpano on jaettu sinulle.</string>
     <string name="share_another_person">toinen henkilö</string>
-    <string name="share_drive_not_connected">Yhdistä Google Drive aloitusnäytöstä jakaaksesi reaaliajassa muiden Google-tilien kanssa. Tähän lisätyt sähköpostit tallennetaan paikallisesti ja jaetaan automaattisesti, kun yhteys on muodostettu.</string>
-    <string name="share_email_placeholder">nimi@example.com</string>
     <string name="action_share">Jaa</string>
     <string name="share_only_you">Vain sinulla on pääsy tähän muistiinpanoon.</string>
     <string name="share_people_with_access">Henkilöt, joilla on pääsy</string>
@@ -215,7 +205,6 @@
 
     <!-- Smart Store Guards (Active Hours, Exclude, Specific Store) -->
     <string name="stores_active_hours_title">Aktiiviset tunnit</string>
-    <string name="stores_active_hours_range">%1$s – %2$s</string>
     <string name="stores_active_hours_hint">Hiljainen näiden tuntien ulkopuolella (esim. aamuvuorot klo 5). Ohiajo jätetään automaattisesti huomiotta (2 min viipymä + nopeustarkistus).</string>
     <string name="stores_excluded_badge">Ohitettu (mykistetty)</string>
     <string name="cd_exclude_store">Ohita kauppa (esim. työpaikka)</string>
@@ -235,10 +224,8 @@
     <string name="aisle_other">Muut</string>
 
     <string name="grocery_group_by_aisle">Ryhmittele osastoittain</string>
-    <string name="grocery_quick_add_toggle">Suosikit &amp; ajankohtaiset</string>
     <string name="grocery_running_low_label">Loppumassa?</string>
     <string name="grocery_favorites_label">Suosikit</string>
-    <string name="grocery_suggestions_label">Ehdotukset</string>
     <string name="grocery_add_placeholder">Lisää tuote (esim. 2 litraa maitoa)…</string>
     <string name="cd_edit_item_details">Muokkaa määrää, merkkiä, osastoa &amp; toistuvuutta</string>
     <string name="grocery_item_sheet_title">Tuotteen tiedot</string>
@@ -316,8 +303,6 @@
 
     <!-- Partner-friendly conveniences -->
     <string name="action_uncheck_all">Poista kaikki merkinnät</string>
-    <string name="share_send_invite_btn">Lähetä kutsulinkki (SMS / WhatsApp)</string>
-    <string name="share_invite_message">Jaoin listan \"%1$s\" sinulle Samlistissa! Lisää se napauttamalla tätä: https://samlist.app/?import=1</string>
     <string name="update_available_banner">Uusi versio saatavilla (%1$s)</string>
     <string name="update_download_action">Päivitä</string>
 
@@ -364,8 +349,6 @@
     <string name="action_at_store_nudge">Kaupassa!</string>
     <string name="at_store_sms_message">Olen kaupassa! Lisää tarvitsemasi listalle \"%1$s\" Samlistissa 🛒</string>
     <string name="snackbar_nudge_sent">Ilmoitettu kaikille tätä listaa katsoville!</string>
-    <string name="share_role_editor">Voi muokata</string>
-    <string name="share_role_viewer">Vain luku</string>
     <string name="menu_send_to_list">Lähetä rivit listalle…</string>
     <string name="send_to_list_title">Lähetä rivit listalle</string>
     <string name="send_to_list_subtitle">Merkitsemättömät rivit yhdistetään siististi valittuun listaan.</string>
@@ -382,7 +365,6 @@
     <string name="snackbar_sorted_az">Lajiteltu aakkosjärjestykseen</string>
     <string name="checklist_all_done_title">Kaikki valmista! 🎉</string>
     <string name="checklist_all_done_subtitle">Jokainen rivi tältä listalta on merkitty tehdyksi.</string>
-    <string name="links_detected_label">Linkit</string>
     <string name="shortcut_new_checklist_short">Uusi lista</string>
     <string name="shortcut_new_checklist_long">Luo uusi tarkistuslista</string>
     <string name="shortcut_new_note_short">Uusi muistiinpano</string>
@@ -394,7 +376,6 @@
     <string name="action_close">Sulje</string>
     <string name="filter_all_lists">Kaikki (%1$d)</string>
     <string name="filter_shared_only">Jaetut (%1$d)</string>
-    <string name="share_recent_recipients">Aiemmin jaettu</string>
     <string name="editor_view_only_banner">Vain luku — voit lukea tätä listaa, mutta vain muokkaajat voivat tehdä muutoksia.</string>
     <string name="editor_archived_banner">Tämä muistiinpano on arkistoitu.</string>
     <string name="editor_apply_raw_mode">Ota käyttöön &amp; poistu raakatilasta</string>
@@ -429,9 +410,6 @@
     <string name="share_link_create">Luo linkki</string>
     <string name="share_link_confirm_reset">Luodaanko uusi linkki? Vanha linkki lakkaa heti toimimasta kaikilta, joilla se on.</string>
     <string name="share_link_confirm_stop">Lopetetaanko linkin jakaminen? Avanneet säilyttävät vain luku -kopion, mutta eivät saa enää päivityksiä.</string>
-    <string name="share_invite_email_title">Tai kutsu sähköpostilla</string>
-    <string name="share_invite_email_provider_note">Vain henkilöille, jotka käyttävät myös palvelua %1$s. Lähetä muille linkki.</string>
-    <string name="share_invite_email_not_connected">Yhdistä pilvi, niin voit kutsua myös sähköpostilla.</string>
     <string name="join_shared_link_title">Avaa jaettu linkki</string>
     <string name="join_shared_link_action">Avaa</string>
     <string name="share_link_invalid">Virheellinen jakolinkki. Varmista, että koko linkki (myös #…) kopioitiin.</string>
@@ -479,6 +457,8 @@
     <string name="add_many_prompt">Tee tästä lista:\n\n%1$s\n\nVastaa vain listalla: yksi asia per rivi, määrä mukaan jos sillä on väliä. Ei otsikoita eikä muuta tekstiä.</string>
     <string name="add_many_other_ai">Muu sovellus…</string>
     <string name="add_many_speak">Puhu</string>
+    <string name="add_many_speak_again">Sano uudelleen</string>
+    <string name="add_many_speak_more">Sano lisää</string>
     <string name="add_many_speak_hint">Sano ”ja” asioiden väliin: ”maito ja munat ja leipä”</string>
     <string name="add_many_photo">Kuva</string>
     <string name="add_many_take_photo">Ota kuva</string>

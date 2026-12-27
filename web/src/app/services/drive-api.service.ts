@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { DriveUser, Note, NoteCollection, NoteColor, ShareDirection } from '../models/samlist.models';
+import { driveContentHash } from '../utils/content-hash.util';
 import { parseMarkdown } from '../utils/markdown.util';
 
 const DRIVE_BASE = 'https://www.googleapis.com/drive/v3';
@@ -9,7 +10,7 @@ const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const SAMLIST_ROOT_FOLDER_NAME = 'Samlist';
 const PICKER_MIME_TYPES = 'text/markdown,text/plain,application/vnd.google-apps.folder';
 const FILE_FIELDS =
-  'id,name,mimeType,modifiedTime,md5Checksum,ownedByMe,shared,trashed,parents,capabilities(canEdit),owners(displayName,emailAddress),permissions(id,emailAddress,displayName,role,type),properties';
+  'id,name,mimeType,modifiedTime,md5Checksum,sha256Checksum,ownedByMe,shared,trashed,parents,capabilities(canEdit),owners(displayName,emailAddress),permissions(id,emailAddress,displayName,role,type),properties';
 
 interface DrivePermissionDto {
   id?: string;
@@ -24,6 +25,7 @@ interface DriveFileDto {
   mimeType?: string;
   modifiedTime?: string;
   md5Checksum?: string;
+  sha256Checksum?: string;
   ownedByMe?: boolean;
   shared?: boolean;
   parents?: string[];
@@ -321,9 +323,11 @@ export class DriveApiService {
     return data.user ?? null;
   }
 
+  /** `known`: file id -> what this device has in it; a file that still is exactly that isn't downloaded again */
   async fetchAllData(
     token: string,
-    currentUserEmail?: string
+    currentUserEmail?: string,
+    known: ReadonlyMap<string, string> = new Map()
   ): Promise<{ collections: NoteCollection[]; notes: Note[]; unreadableFileIds: string[] }> {
     const colQuery = `mimeType = '${FOLDER_MIME}' and properties has { key='samlist_collection' and value='true' } and trashed = false`;
     const fileQuery = `properties has { key='samlist_app' and value='true' } and trashed = false`;
@@ -363,8 +367,11 @@ export class DriveApiService {
       const batch = fileDtos.slice(i, i + BATCH_SIZE);
       const results = await Promise.allSettled(
         batch.map(async (dto): Promise<Note> => {
-          const contentRes = await this.driveFetch(token, `${DRIVE_BASE}/files/${dto.id}?alt=media`);
-          const rawMarkdown = await contentRes.text();
+          const mine = known.get(dto.id);
+          const unchanged = mine !== undefined && dto.sha256Checksum === (await driveContentHash(mine));
+          const rawMarkdown = unchanged
+            ? mine
+            : await (await this.driveFetch(token, `${DRIVE_BASE}/files/${dto.id}?alt=media`)).text();
           const parsed = parseMarkdown(rawMarkdown);
           const share = this.extractShareInfo(dto, currentUserEmail);
           const parentColId =
@@ -409,6 +416,17 @@ export class DriveApiService {
     }
 
     return { collections, notes: Array.from(notesById.values()), unreadableFileIds };
+  }
+
+  /** For a file missing from a listing: Google's can lag behind a file made or changed moments ago */
+  async isStillThere(token: string, fileId: string): Promise<boolean> {
+    try {
+      const res = await this.driveFetch(token, `${DRIVE_BASE}/files/${fileId}?fields=trashed`);
+      return ((await res.json()) as { trashed?: boolean }).trashed !== true;
+    } catch (err) {
+      if (err instanceof DriveAuthExpiredError) throw err;
+      return isTemporaryCloudError(err); // can't tell: don't take it for deleted
+    }
   }
 
   async fetchSingleNote(

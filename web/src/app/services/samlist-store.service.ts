@@ -388,17 +388,27 @@ export class SamlistStoreService {
       }
     }
 
+    if (typeof window !== 'undefined') {
+      window.addEventListener('storage', (e) => {
+        // A cloud was connected or disconnected there: start over in the same state
+        if (e.key === STORAGE_DRIVE_SESSION && !e.oldValue !== !e.newValue) location.reload();
+        else this.followOtherTabs();
+      });
+      // A tab kept asleep in the background may have missed some
+      window.addEventListener('pageshow', (e) => e.persisted && this.followOtherTabs());
+      document.addEventListener('visibilitychange', () => !document.hidden && this.followOtherTabs());
+    }
+
     effect(() => {
       try {
         if (this.isDriveDataLoaded) {
           localStorage.setItem(STORAGE_DRIVE_CACHE_NOTES, JSON.stringify(this.notes()));
           localStorage.setItem(STORAGE_DRIVE_CACHE_COLLECTIONS, JSON.stringify(this.collections()));
         } else if (!this.accessToken()) {
-          localStorage.setItem(STORAGE_NOTES, JSON.stringify(this.notes()));
-          localStorage.setItem(STORAGE_COLLECTIONS, JSON.stringify(this.collections()));
+          this.saveInBrowser(this.notes(), this.collections());
         }
       } catch {
-        // Ignore storage quota / private browsing errors
+        // Only a copy of what is in the cloud: storage full or blocked doesn't lose anything
       }
     });
 
@@ -499,6 +509,71 @@ export class SamlistStoreService {
       }, 15_000);
       onCleanup(() => clearInterval(intervalId));
     });
+  }
+
+  /** Lists live only in this browser, and it refuses to keep them (storage full or blocked) */
+  readonly browserStorageFull = signal(false);
+  /** What this tab last wrote to (or read from) the browser's storage */
+  private storedNotes: { raw: string | null; list: Note[] } = { raw: null, list: this.notes() };
+  private storedCollections: { raw: string | null; list: NoteCollection[] } = { raw: null, list: this.collections() };
+
+  private saveInBrowser(notes: Note[], collections: NoteCollection[]): void {
+    try {
+      const rawNotes = JSON.stringify(notes);
+      localStorage.setItem(STORAGE_NOTES, rawNotes);
+      this.storedNotes = { raw: rawNotes, list: notes };
+      const rawCollections = JSON.stringify(collections);
+      localStorage.setItem(STORAGE_COLLECTIONS, rawCollections);
+      this.storedCollections = { raw: rawCollections, list: collections };
+      this.browserStorageFull.set(false);
+    } catch {
+      this.browserStorageFull.set(true);
+    }
+  }
+
+  /**
+   * Samlist open in several tabs shares one storage, and each tab writes everything it knows. So what another tab saved
+   * is taken over at once, or the next save here would erase it.
+   */
+  private followOtherTabs(): void {
+    const changed = <T>(now: T, saved: T) => JSON.stringify(now) !== JSON.stringify(saved);
+    const owned = this.shareLinks.loadOwnedLinks();
+    if (changed(this.ownedShareLinks(), owned)) this.ownedShareLinks.set(owned);
+    const joined = this.shareLinks.loadJoinedLinks();
+    if (changed(this.joinedShareLinks(), joined)) this.joinedShareLinks.set(joined);
+    const ownedCols = this.collectionLinks.loadOwned();
+    if (changed(this.ownedCollectionLinks(), ownedCols)) this.ownedCollectionLinks.set(ownedCols);
+    const joinedCols = this.collectionLinks.loadJoined();
+    if (changed(this.joinedCollectionLinks(), joinedCols)) this.joinedCollectionLinks.set(joinedCols);
+    this.shareLinks.reloadBases();
+
+    // Connected: every tab gets its lists from the cloud
+    if (this.isDriveDataLoaded || this.accessToken()) return;
+    if (localStorage.getItem(STORAGE_LOCAL_MODE) === '1') this.localMode.set(true);
+    const rawCollections = localStorage.getItem(STORAGE_COLLECTIONS);
+    if (rawCollections !== this.storedCollections.raw) {
+      const list = this.withUnsaved(this.loadInitialCollections(), this.collections(), this.storedCollections.list);
+      this.storedCollections = { raw: rawCollections, list };
+      this.collections.set(list);
+    }
+    const rawNotes = localStorage.getItem(STORAGE_NOTES);
+    if (rawNotes !== this.storedNotes.raw) {
+      const list = this.withUnsaved(this.loadInitialNotes(), this.notes(), this.storedNotes.list);
+      this.storedNotes = { raw: rawNotes, list };
+      this.notes.set(list);
+      this.remoteUpdateVersion.update((v) => v + 1);
+    }
+  }
+
+  /** The other tab's version, with what was changed here in the blink before it could be saved */
+  private withUnsaved<T extends { id: string }>(theirs: T[], mine: T[], saved: T[]): T[] {
+    const unsaved = new Map(mine.filter((x) => !saved.includes(x)).map((x) => [x.id, x]));
+    const list = theirs.map((x) => {
+      const here = unsaved.get(x.id);
+      unsaved.delete(x.id);
+      return here ?? x;
+    });
+    return [...unsaved.values(), ...list];
   }
 
   cloudApi(): DriveApiService | DropboxApiService {
@@ -853,9 +928,18 @@ export class SamlistStoreService {
   /** Everything in the cloud, minus what was deleted here and still waits to be deleted there */
   private async fetchCloudData(token: string, email: string | undefined) {
     const before = new Map(this.notes().map((n) => [n.id, n]));
-    const fetched = await this.cloudApi().fetchAllData(token, email);
+    const known = new Map<string, string>();
+    for (const n of before.values()) if (n.driveFileId && n.shareLinkRole !== 'joined') known.set(n.driveFileId, n.rawMarkdown);
+    const fetched = await this.cloudApi().fetchAllData(token, email, known);
     this.unreadableFileIds.clear();
     for (const id of fetched.unreadableFileIds) this.unreadableFileIds.add(id);
+    const listed = new Set([...fetched.notes.map((n) => n.driveFileId), ...fetched.unreadableFileIds]);
+    const missing = [...known.keys()].filter((id) => !listed.has(id) && !this.pendingTrash.has(id) && !this.trashedFileIds.has(id));
+    for (let i = 0; i < missing.length; i += 6) {
+      const batch = missing.slice(i, i + 6);
+      const there = await Promise.all(batch.map((id) => this.cloudApi().isStillThere(token, id)));
+      batch.forEach((id, j) => there[j] && this.unreadableFileIds.add(id));
+    }
     const remote = await this.pendingCloud.applyTo(token, fetched);
     const deletedHere = (id: string | null) => Boolean(id) && (this.pendingTrash.has(id!) || this.trashedFileIds.has(id!));
     return {

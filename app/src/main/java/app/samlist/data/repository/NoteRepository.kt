@@ -1,5 +1,6 @@
 package app.samlist.data.repository
 
+import app.samlist.util.quietly
 import app.samlist.data.grocery.GroceryAisle
 import app.samlist.data.grocery.GroceryItemFormatter
 import app.samlist.data.local.CollectionDao
@@ -42,6 +43,9 @@ import app.samlist.data.remote.ShareSyncBase
 import app.samlist.data.sync.NoteConflictMerger
 import app.samlist.data.sync.ShareContent
 import app.samlist.data.sync.ShareSnapshotMerger
+import android.util.Log
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,6 +56,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
@@ -75,9 +80,11 @@ class NoteRepository(
     private val onLocalChangeTriggerSync: () -> Unit = {},
     private val onNotesChanged: () -> Unit = {},
     /** Someone else's change arrived through a share link (previous → updated), e.g. for change notifications. */
-    private val onRemoteShareUpdate: (previous: NoteEntity, updated: NoteEntity) -> Unit = { _, _ -> }
+    private val onRemoteShareUpdate: (previous: NoteEntity, updated: NoteEntity) -> Unit = { _, _ -> },
+    /** Where lists are turned from Markdown into what screens show: never on the thread that draws */
+    private val parsing: CoroutineDispatcher = Dispatchers.Default
 ) {
-    private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + logFailures)
     private val widgetToggleMutex = Mutex()
     private val deletedCollectionChildren = mutableMapOf<String, List<String>>()
 
@@ -104,7 +111,7 @@ class NoteRepository(
 
     fun launchNonCancellable(block: suspend () -> Unit) {
         repoScope.launch {
-            runCatching { block() }
+            quietly { block() }
         }
     }
 
@@ -151,14 +158,16 @@ class NoteRepository(
 
     fun observeAllNotes(): Flow<List<Note>> {
         return noteDao.observeAllNotes().map { entities ->
-            entities.map { it.toDomain() }
-        }
+            parsed.of(entities)
+        }.flowOn(parsing)
     }
+
+    private val parsed = ParsedNotes()
 
     fun observeNotesInCollection(collectionId: String): Flow<List<Note>> {
         return noteDao.observeNotesInCollection(collectionId).map { entities ->
-            entities.map { it.toDomain() }
-        }
+            parsed.of(entities)
+        }.flowOn(parsing)
     }
 
     fun observeAllCollections(): Flow<List<NoteCollection>> {
@@ -328,14 +337,15 @@ class NoteRepository(
         val childNotes = noteDao.getAllNotesSnapshot().filter { it.collectionId == collectionId }
         deletedCollectionChildren[collectionId] = childNotes.map { it.id }
         var allChildMovesSucceeded = true
-        for (child in childNotes) {
-            noteDao.upsert(
-                child.copy(
+        for (old in childNotes) {
+            // Moving the ones before it took time: it may have been edited since
+            val child = noteDao.change(old.id) {
+                it.copy(
                     collectionId = null,
-                    isMovePending = !child.driveFileId.isNullOrBlank(),
-                    syncStatus = statusAfterEdit(child)
+                    isMovePending = !it.driveFileId.isNullOrBlank(),
+                    syncStatus = statusAfterEdit(it)
                 )
-            )
+            } ?: continue
             if (!child.driveFileId.isNullOrBlank() && driveSyncGateway.isConnected) {
                 val moveResult = driveSyncGateway.moveRemoteNoteToCollection(
                     driveFileId = child.driveFileId,
@@ -398,23 +408,22 @@ class NoteRepository(
 
     /** The cloud has the list in this collection now (unless it was moved again meanwhile) */
     private suspend fun moveConfirmed(noteId: String, collectionId: String?) {
-        noteDao.getNoteById(noteId)?.takeIf { it.isMovePending && it.collectionId == collectionId }
-            ?.let { noteDao.upsert(it.copy(isMovePending = false)) }
+        noteDao.change(noteId) { note ->
+            note.takeIf { it.isMovePending && it.collectionId == collectionId }?.copy(isMovePending = false)
+        }
     }
 
     suspend fun moveNoteToCollection(noteId: String, targetCollectionId: String?) {
-        val existing = noteDao.getNoteById(noteId) ?: return
-        val previousCollectionId = existing.collectionId
-        if (previousCollectionId == targetCollectionId) return
-
-        noteDao.upsert(
-            existing.copy(
+        var previousCollectionId: String? = null
+        val existing = noteDao.change(noteId) { note ->
+            previousCollectionId = note.collectionId
+            note.takeIf { it.collectionId != targetCollectionId }?.copy(
                 collectionId = targetCollectionId,
-                isMovePending = !existing.driveFileId.isNullOrBlank(),
-                syncStatus = statusAfterEdit(existing),
+                isMovePending = !note.driveFileId.isNullOrBlank(),
+                syncStatus = statusAfterEdit(note),
                 updatedAt = System.currentTimeMillis()
             )
-        )
+        } ?: return
         if (!existing.driveFileId.isNullOrBlank() && driveSyncGateway.isConnected) {
             val moved = driveSyncGateway.moveRemoteNoteToCollection(
                 driveFileId = existing.driveFileId,
@@ -500,7 +509,7 @@ class NoteRepository(
         }
         if (sharingChanged) {
             repoScope.launch {
-                runCatching { collectionLinks?.syncAll() }
+                quietly { collectionLinks?.syncAll() }
                 shareLinkClient?.flushRevokes()
             }
         }
@@ -705,7 +714,7 @@ class NoteRepository(
             updatedAt = now
         )
         noteDao.upsert(entity)
-        if (inLinkedCollection) collectionLinks?.scheduleSync()
+        if (inLinkedCollection) collectionLinks.scheduleSync()
         triggerBackgroundSyncIfConnected()
         return entity.toDomain()
     }
@@ -732,31 +741,32 @@ class NoteRepository(
             isArchived = archivedFlag,
             isPinned = existing.isPinned
         )
-        val reconciled = reconcileWithShareOverlay(noteId, existing, title, rawMarkdown)
-        val updated = if (reconciled.rawMarkdown == rawMarkdown && reconciled.title == title) {
-            existing.copy(
-                title = title,
-                type = type.name,
-                colorKey = color.key,
-                categoryKey = category.key,
-                rawMarkdown = rawMarkdown,
-                syncStatus = statusAfterEdit(existing),
-                updatedAt = System.currentTimeMillis()
-            )
-        } else {
-            // Share sync changed this list under the editor: keep both sides' edits
-            val merged = MarkdownNoteParser.parse(reconciled.rawMarkdown, fallbackType = type)
-            existing.copy(
-                title = reconciled.title,
-                type = merged.type.name,
-                colorKey = merged.color.key,
-                categoryKey = merged.category.key,
-                rawMarkdown = reconciled.rawMarkdown,
-                syncStatus = statusAfterEdit(existing),
-                updatedAt = System.currentTimeMillis()
-            )
-        }
-        noteDao.upsert(updated)
+        val updated = noteDao.change(noteId) { fresh ->
+            val reconciled = reconcileWithShareOverlay(noteId, fresh, title, rawMarkdown)
+            if (reconciled.rawMarkdown == rawMarkdown && reconciled.title == title) {
+                fresh.copy(
+                    title = title,
+                    type = type.name,
+                    colorKey = color.key,
+                    categoryKey = category.key,
+                    rawMarkdown = rawMarkdown,
+                    syncStatus = statusAfterEdit(fresh),
+                    updatedAt = System.currentTimeMillis()
+                )
+            } else {
+                // Share sync changed this list under the editor: keep both sides' edits
+                val merged = MarkdownNoteParser.parse(reconciled.rawMarkdown, fallbackType = type)
+                fresh.copy(
+                    title = reconciled.title,
+                    type = merged.type.name,
+                    colorKey = merged.color.key,
+                    categoryKey = merged.category.key,
+                    rawMarkdown = reconciled.rawMarkdown,
+                    syncStatus = statusAfterEdit(fresh),
+                    updatedAt = System.currentTimeMillis()
+                )
+            }
+        } ?: return
         if (updated.rawMarkdown != rawMarkdown || updated.title != title) _shareContentChanged.tryEmit(noteId)
         triggerBackgroundSyncIfConnected()
         pushShareLinkAsync(updated)
@@ -965,35 +975,34 @@ class NoteRepository(
     }
 
     suspend fun togglePin(noteId: String) {
-        val existing = noteDao.getNoteById(noteId) ?: return
-        val domain = existing.toDomain()
-        val nextPinned = !existing.isPinned
-        val raw = if (!domain.parsedContent.isCorrupted) {
-            MarkdownNoteParser.serialize(
-                type = domain.type,
-                plainText = domain.parsedContent.plainText,
-                items = domain.parsedContent.items,
-                color = domain.color,
-                category = domain.category,
-                isArchived = domain.isArchived,
-                isPinned = nextPinned
-            )
-        } else {
-            existing.rawMarkdown
-        }
-        val nextSyncStatus = if (domain.canEdit && driveSyncGateway.isConnected) {
-            statusAfterEdit(existing)
-        } else {
-            existing.syncStatus
-        }
-        noteDao.upsert(
+        val changed = noteDao.change(noteId) { existing ->
+            val domain = existing.toDomain()
+            val nextPinned = !existing.isPinned
+            val raw = if (!domain.parsedContent.isCorrupted) {
+                MarkdownNoteParser.serialize(
+                    type = domain.type,
+                    plainText = domain.parsedContent.plainText,
+                    items = domain.parsedContent.items,
+                    color = domain.color,
+                    category = domain.category,
+                    isArchived = domain.isArchived,
+                    isPinned = nextPinned
+                )
+            } else {
+                existing.rawMarkdown
+            }
+            val nextSyncStatus = if (domain.canEdit && driveSyncGateway.isConnected) {
+                statusAfterEdit(existing)
+            } else {
+                existing.syncStatus
+            }
             existing.copy(
                 isPinned = nextPinned,
                 rawMarkdown = raw,
                 syncStatus = nextSyncStatus
             )
-        )
-        if (domain.canEdit) {
+        } ?: return
+        if (changed.canEdit) {
             triggerBackgroundSyncIfConnected()
         }
         onNotesChanged()
@@ -1433,7 +1442,7 @@ class NoteRepository(
         client.getShareUrlForNote(noteId)?.let { return Result.success(it) }
         // Another of your devices may have shared this list since the last sync: reuse its link
         if (driveSyncGateway.isConnected) {
-            runCatching { syncShareLinkRecords() }
+            quietly { syncShareLinkRecords() }
             client.getShareUrlForNote(noteId)?.let { return Result.success(it) }
         }
         val existing = noteDao.getNoteById(noteId) ?: return Result.failure(IllegalStateException("List not found"))
@@ -1449,10 +1458,10 @@ class NoteRepository(
         )
         return res.map { (link, url) ->
             client.saveBase(noteId, ShareSyncBase(link.version, existing.title, ShareSnapshotMerger.withoutPersonalFlags(existing.rawMarkdown), link.roomId))
-            if (existing.shareDirection == ShareDirection.PERSONAL.name) {
-                noteDao.upsert(existing.copy(shareDirection = ShareDirection.SHARED_BY_ME.name))
-                onNotesChanged()
-            }
+            // As it is now: it may have been edited while the link was being made
+            noteDao.change(noteId) { now ->
+                now.takeIf { it.shareDirection == ShareDirection.PERSONAL.name }?.copy(shareDirection = ShareDirection.SHARED_BY_ME.name)
+            }?.let { onNotesChanged() }
             onShareLinksChanged()
             url
         }
@@ -1481,7 +1490,7 @@ class NoteRepository(
             }
             val deletedAt = recentlyDeletedAt[link.noteId]
             if (deletedAt != null && now - deletedAt < UNDO_DELETE_MS) continue
-            runCatching { revokeShareLink(link.noteId) }
+            quietly { revokeShareLink(link.noteId) }
             recentlyDeletedAt.remove(link.noteId)
         }
     }
@@ -1730,27 +1739,25 @@ class NoteRepository(
 
     /** Writes [target] over [local] unless the list changed meanwhile. Returns false on a lost race. */
     private suspend fun applyShareContent(local: NoteEntity, target: ShareContent, isOwner: Boolean): Boolean {
-        val fresh = noteDao.getNoteById(local.id) ?: return false
-        if (fresh.rawMarkdown != local.rawMarkdown || fresh.title != local.title) return false
-        val fallbackType = runCatching { NoteType.valueOf(fresh.type) }.getOrDefault(NoteType.TEXT)
+        val fallbackType = runCatching { NoteType.valueOf(local.type) }.getOrDefault(NoteType.TEXT)
         // Shared content + this device's own pinned/archived choice
-        val rawMarkdown = ShareSnapshotMerger.withPersonalFlagsFrom(target.rawMarkdown, fresh.rawMarkdown)
+        val rawMarkdown = ShareSnapshotMerger.withPersonalFlagsFrom(target.rawMarkdown, local.rawMarkdown)
         val parsed = MarkdownNoteParser.parse(rawMarkdown, fallbackType = fallbackType)
-        val updated = fresh.copy(
-            title = target.title,
-            type = parsed.type.name,
-            colorKey = parsed.color.key,
-            categoryKey = parsed.category.key,
-            rawMarkdown = rawMarkdown,
-            syncStatus = when {
-                !isOwner -> fresh.syncStatus
-                else -> statusAfterEdit(fresh)
-            },
-            updatedAt = System.currentTimeMillis()
-        )
-        noteDao.upsert(updated)
-        onRemoteShareUpdate(fresh, updated)
-        shareOverlays[local.id] = ShareContent(fresh.title, fresh.rawMarkdown) to ShareContent(target.title, rawMarkdown)
+        val updated = noteDao.change(local.id) { fresh ->
+            if (fresh.rawMarkdown != local.rawMarkdown || fresh.title != local.title) return@change null
+            // Together with the save, so an editor save right after it already knows
+            shareOverlays[local.id] = ShareContent(fresh.title, fresh.rawMarkdown) to ShareContent(target.title, rawMarkdown)
+            fresh.copy(
+                title = target.title,
+                type = parsed.type.name,
+                colorKey = parsed.color.key,
+                categoryKey = parsed.category.key,
+                rawMarkdown = rawMarkdown,
+                syncStatus = if (isOwner) statusAfterEdit(fresh) else fresh.syncStatus,
+                updatedAt = System.currentTimeMillis()
+            )
+        } ?: return false
+        onRemoteShareUpdate(local, updated)
         _shareContentChanged.tryEmit(local.id)
         if (isOwner) triggerBackgroundSyncIfConnected() else onNotesChanged()
         return true
@@ -1815,7 +1822,7 @@ class NoteRepository(
     suspend fun syncAllShareLinks() {
         val client = shareLinkClient ?: return
         // Shared collections first: they may bring new lists to sync
-        collectionLinks?.let { runCatching { it.syncAll() } }
+        collectionLinks?.let { quietly { it.syncAll() } }
         client.flushRevokes()
         pruneJoinedShareLinks()
         revokeOrphanedOwnedLinks()
@@ -1825,7 +1832,7 @@ class NoteRepository(
         val parallel = Semaphore(SHARE_SYNC_PARALLELISM)
         coroutineScope {
             for (id in ids) {
-                launch { parallel.withPermit { runCatching { syncShareNote(id) } } }
+                launch { parallel.withPermit { quietly { syncShareNote(id) } } }
             }
         }
     }
@@ -1996,6 +2003,18 @@ class NoteRepository(
         if (driveSyncGateway.isConnected) {
             onLocalChangeTriggerSync()
         }
+    }
+}
+
+/** Background work that fails unexpectedly (say, a full disk) is noted, never a crash */
+internal val logFailures = CoroutineExceptionHandler { _, err -> quietly { Log.w("Samlist", "Background work failed", err) } }
+
+/** Lists turned from Markdown into what screens show, once per change: every save makes the database send all of them again */
+private class ParsedNotes {
+    private val known = java.util.concurrent.ConcurrentHashMap<String, Pair<NoteEntity, Note>>()
+
+    fun of(entities: List<NoteEntity>): List<Note> = entities.map { entity ->
+        known[entity.id]?.takeIf { it.first == entity }?.second ?: entity.toDomain().also { known[entity.id] = entity to it }
     }
 }
 

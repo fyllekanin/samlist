@@ -502,7 +502,7 @@ internal fun SendToListBottomSheet(
             ) {
                 itemsIndexed(targets, key = { _, n -> n.id }) { _, target ->
                     ListItem(
-                        headlineContent = {
+                        content = {
                             Text(
                                 text = target.title.ifBlank {
                                     stringResource(

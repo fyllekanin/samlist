@@ -154,7 +154,8 @@ class EditorViewModel(
     private var activeDriveFileId: String? = null
     private var focusedItemIndex: Int? = null
     private var focusedPlainText: Boolean = false
-    private var lastRemovedItems: List<ListItem> = emptyList()
+    /** With where in the list they were */
+    private var lastRemovedItems: List<IndexedValue<ListItem>> = emptyList()
     private val livePresenceClient = livePresenceClientFactory()
     private var shareWatcher: ShareRoomWatcher? = null
     private var shareRefreshJob: Job? = null
@@ -869,7 +870,6 @@ class EditorViewModel(
             addListItem(heldDraft)
         }
         flushSave()
-        super.onCleared()
         livePresenceClient.close()
         closeShareWatcher()
     }
@@ -1034,10 +1034,14 @@ class EditorViewModel(
         val toRestore = lastRemovedItems
         if (toRestore.isEmpty()) return
         lastRemovedItems = emptyList()
+        var restored: List<ListItem> = emptyList()
         _uiState.update { state ->
             // Merge restored items into current items rather than clobbering concurrent partner edits
             val existingNorm = state.items.map { it.text.trim().lowercase() }.toSet()
-            val merged = state.items + toRestore.filter { it.text.trim().lowercase() !in existingNorm }
+            val merged = state.items.toMutableList()
+            toRestore.filter { it.value.text.trim().lowercase() !in existingNorm }
+                .forEach { (index, item) -> merged.add(index.coerceAtMost(merged.size), item) }
+            restored = merged
             val raw = MarkdownNoteParser.serialize(
                 type = state.type,
                 items = merged,
@@ -1048,9 +1052,8 @@ class EditorViewModel(
             )
             state.copy(items = merged, rawMarkdown = raw, editorFeedback = null)
         }
-        toRestore.forEach { item ->
-            emitLiveOpIfShared(LiveOp(op = "add", text = item.text, checked = item.isChecked))
-        }
+        // The whole list, so everyone gets them back in the same place
+        emitLiveOpIfShared(LiveOp(op = "replace_items", items = restored.map { LiveOpItem(it.text, it.isChecked) }))
         saveImmediately()
     }
 
@@ -1501,7 +1504,7 @@ class EditorViewModel(
             )
         }
         removedItem?.let { item ->
-            lastRemovedItems = listOf(item)
+            lastRemovedItems = listOf(IndexedValue(removedIndex, item))
             if (removedIndex >= 0) {
                 emitLiveOpIfShared(LiveOp(op = "delete", index = removedIndex, text = item.text))
             }
@@ -1511,11 +1514,11 @@ class EditorViewModel(
 
     fun clearCheckedItems() {
         if (!_uiState.value.canEdit) return
-        var cleared: List<ListItem> = emptyList()
+        var cleared: List<IndexedValue<ListItem>> = emptyList()
         _uiState.update { state ->
             val checkedItems = state.items.filter { it.isChecked }
             if (checkedItems.isEmpty()) return@update state
-            cleared = checkedItems
+            cleared = state.items.withIndex().filter { it.value.isChecked }
             val remaining = state.items.filterNot { it.isChecked }
             val raw = MarkdownNoteParser.serialize(
                 type = state.type,

@@ -102,6 +102,7 @@ export const TRANSLATIONS: Translations = {
   cloudNoPermission: (provider) => `Du har ikke tillatelse til å endre dette i ${provider}.`,
   cloudItemNotFound: (provider) => `Dette ble ikke funnet i ${provider} (kan ha blitt slettet).`,
   syncFailed: 'Synkronisering mislyktes.',
+  browserStorageFull: 'Nettleseren kan ikke lagre mer. Koble til en sky, så listene dine ikke går tapt.',
   syncNow: 'Synk',
   disconnect: 'Koble fra',
   newBtn: 'Ny',

@@ -86,7 +86,7 @@ class NearbyStoreFinder(
                     if (!response.isSuccessful) {
                         throw IOException("Overpass HTTP ${response.code}")
                     }
-                    val raw = response.body?.string().orEmpty()
+                    val raw = response.body.string().orEmpty()
                     val parsed = parseOverpassJson(raw, latitude, longitude, category)
                     return@withContext Result.success(parsed)
                 }
@@ -217,7 +217,7 @@ class NearbyStoreFinder(
             if (!response.isSuccessful) {
                 throw IOException("Nominatim HTTP ${response.code}")
             }
-            val raw = response.body?.string().orEmpty()
+            val raw = response.body.string().orEmpty()
             return parseNominatimJson(raw, latitude, longitude, category, radiusMeters)
         }
     }

@@ -1,5 +1,6 @@
 package app.samlist.ui.collection
 
+import app.samlist.util.quietly
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -207,7 +208,7 @@ class CollectionDetailViewModel(
         val manager = links ?: return
         linkBusy.value = true
         viewModelScope.launch {
-            runCatching { manager.stopSharing(collectionId) }
+            quietly { manager.stopSharing(collectionId) }
             linkBusy.value = false
         }
     }
@@ -216,7 +217,7 @@ class CollectionDetailViewModel(
     fun leaveLinkedCollection(onGone: () -> Unit) {
         val manager = links ?: return
         viewModelScope.launch {
-            runCatching { manager.leave(collectionId) }
+            quietly { manager.leave(collectionId) }
             if (repository.getCollection(collectionId) == null) onGone()
         }
     }

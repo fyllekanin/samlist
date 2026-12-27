@@ -209,6 +209,11 @@ export class ShareLinkService {
     this.persistBases();
   }
 
+  /** Another tab may have synced a list meanwhile */
+  reloadBases(): void {
+    this.bases = this.loadBases();
+  }
+
   private loadBases(): Record<string, ShareSyncBase> {
     try {
       const raw = localStorage.getItem(STORAGE_SYNC_BASES);

@@ -1,5 +1,6 @@
 package app.samlist.data.sync
 
+import app.samlist.util.quietly
 import app.samlist.data.local.CollectionDao
 import app.samlist.data.local.CollectionEntity
 import app.samlist.data.local.NoteDao
@@ -151,7 +152,7 @@ class DriveSyncEngine(
             // Remove local notes whose remote file was trashed/unshared (only if no unsynced local edits)
             for (local in activeLocal) {
                 val driveId = local.driveFileId ?: continue
-                if (driveId !in remoteById && local.syncStatus == SyncStatus.SYNCED.name) {
+                if (driveId !in remoteById && local.syncStatus == SyncStatus.SYNCED.name && isGone(token, driveId)) {
                     val fresh = noteDao.getNoteById(local.id)
                     if (fresh != null && fresh.syncStatus == SyncStatus.SYNCED.name) {
                         noteDao.deleteById(local.id)
@@ -187,8 +188,9 @@ class DriveSyncEngine(
                             removeParentId = null,
                             targetCollectionId = local.collectionId
                         )
-                        noteDao.getNoteById(local.id)?.takeIf { it.collectionId == local.collectionId }
-                            ?.let { noteDao.upsert(it.copy(isMovePending = false)) }
+                        noteDao.change(local.id) { note ->
+                            note.takeIf { it.collectionId == local.collectionId }?.copy(isMovePending = false)
+                        }
                     }
                     pushLocalEntity(
                         token = token,
@@ -201,10 +203,7 @@ class DriveSyncEngine(
                 if (err is DriveApiException) {
                     if (err.statusCode == 401) throw err
                     if (err.isPermissionDenied) {
-                        val fresh = noteDao.getNoteById(local.id)
-                        if (fresh != null) {
-                            noteDao.upsert(fresh.copy(canEdit = false, syncStatus = SyncStatus.SYNCED.name))
-                        }
+                        noteDao.change(local.id) { it.copy(canEdit = false, syncStatus = SyncStatus.SYNCED.name) }
                     }
                 }
             }
@@ -213,6 +212,24 @@ class DriveSyncEngine(
             tokenProvider.markSyncSucceeded(System.currentTimeMillis())
         }
     }
+
+    /**
+     * Whether a file or folder missing from a listing really is deleted (or no longer shared with you). Google's listings can
+     * lag behind something made or moved moments ago, so the file itself is asked; when that fails it stays for now.
+     */
+    private suspend fun isGone(token: String, fileId: String): Boolean {
+        val result = runCatching { remoteClient.getFileMetadata(token, fileId) }
+        val err = result.exceptionOrNull()
+        if (err is DriveApiException) {
+            if (err.statusCode == 401) throw err
+            return err.isPermissionDenied || err.statusCode == 404
+        }
+        return result.isSuccess && result.getOrNull()?.trashed != false
+    }
+
+    /** Saves [next], worked out from [seen], unless the list changed meanwhile: then the next sync looks at it again */
+    private suspend fun saveIfUntouched(seen: NoteEntity, next: NoteEntity): Boolean =
+        noteDao.change(seen.id) { now -> next.takeIf { now == seen } } != null
 
     /** Deletes a file (or leaves one shared with you). False when it didn't work and should be tried again. */
     private suspend fun deleteRemote(token: String, fileId: String, shareDirection: String, currentUserEmail: String?): Boolean {
@@ -342,7 +359,7 @@ class DriveSyncEngine(
         // Remove synced local collections that disappeared remotely
         for (local in activeLocal) {
             val folderId = local.driveFolderId ?: continue
-            if (folderId !in remoteById && local.syncStatus == SyncStatus.SYNCED.name) {
+            if (folderId !in remoteById && local.syncStatus == SyncStatus.SYNCED.name && isGone(token, folderId)) {
                 dao.deleteById(local.id)
             }
         }
@@ -382,7 +399,7 @@ class DriveSyncEngine(
                         !it.equals(skipShareEmail?.trim(), ignoreCase = true)
                 }
             for (email in localCollaborators) {
-                runCatching { remoteClient.shareFileWithEmail(token, created.id, email) }
+                quietly { remoteClient.shareFileWithEmail(token, created.id, email) }
             }
             val latest = dao.getById(local.id) ?: local
             val updated = latest.copy(
@@ -677,7 +694,8 @@ class DriveSyncEngine(
             remote.md5Checksum != freshLocal.driveMd5Checksum
 
         if (!remoteChecksumChanged) {
-            noteDao.upsert(
+            saveIfUntouched(
+                freshLocal,
                 freshLocal.copy(
                     title = if (!hasLocalUnsyncedEdits && remoteTitle.isNotBlank()) remoteTitle else freshLocal.title,
                     canEdit = remoteCanEdit,
@@ -701,7 +719,8 @@ class DriveSyncEngine(
             latestAfterDownload.syncStatus == SyncStatus.LOCAL_ONLY.name
 
         if (stillHasUnsynced && remoteContent.trim() != latestAfterDownload.rawMarkdown.trim()) {
-            noteDao.upsert(
+            saveIfUntouched(
+                latestAfterDownload,
                 latestAfterDownload.copy(
                     canEdit = remoteCanEdit,
                     driveFileId = remote.id,
@@ -723,7 +742,8 @@ class DriveSyncEngine(
             .takeIf { remoteCanEdit && !stillHasUnsynced }
         if (restored != null) {
             val both = MarkdownNoteParser.parse(restored.rawMarkdown, fallbackType = fallbackType)
-            noteDao.upsert(
+            saveIfUntouched(
+                latestAfterDownload,
                 latestAfterDownload.copy(
                     title = restored.title,
                     type = both.type.name,
@@ -762,7 +782,7 @@ class DriveSyncEngine(
             savedHereAt = null,
             updatedAt = remoteModifiedMs ?: System.currentTimeMillis()
         )
-        noteDao.upsert(updatedEntity)
+        if (!saveIfUntouched(latestAfterDownload, updatedEntity)) return
         if (remoteContent.trim() != latestAfterDownload.rawMarkdown.trim()) {
             onRemoteNoteUpdated(latestAfterDownload, updatedEntity)
         }
@@ -795,24 +815,21 @@ class DriveSyncEngine(
                             !it.equals(skipShareEmail?.trim(), ignoreCase = true)
                     }
                 for (email in localCollaborators) {
-                    runCatching { remoteClient.shareFileWithEmail(token, created.id, email) }
+                    quietly { remoteClient.shareFileWithEmail(token, created.id, email) }
                 }
             }
-            val latest = noteDao.getNoteById(local.id)
-            if (latest == null || latest.isDeletedLocally) {
-                runCatching { remoteClient.trashFile(token, created.id) }
-                return local
+            val updated = noteDao.change(local.id) { latest ->
+                val editedDuringUpload = latest.rawMarkdown != local.rawMarkdown || latest.title != local.title
+                latest.takeUnless { it.isDeletedLocally }?.copy(
+                    driveFileId = created.id,
+                    driveModifiedTime = parseIsoTimestamp(created.modifiedTime),
+                    driveMd5Checksum = created.md5Checksum,
+                    syncStatus = if (editedDuringUpload) SyncStatus.PENDING_UPLOAD.name else SyncStatus.SYNCED.name,
+                    conflictRemoteMarkdown = null
+                )
             }
-            val editedDuringUpload = latest.rawMarkdown != local.rawMarkdown || latest.title != local.title
-            val updated = latest.copy(
-                driveFileId = created.id,
-                driveModifiedTime = parseIsoTimestamp(created.modifiedTime),
-                driveMd5Checksum = created.md5Checksum,
-                syncStatus = if (editedDuringUpload) SyncStatus.PENDING_UPLOAD.name else SyncStatus.SYNCED.name,
-                conflictRemoteMarkdown = null
-            )
-            noteDao.upsert(updated)
-            return updated
+            if (updated == null) quietly { remoteClient.trashFile(token, created.id) } // deleted here during the upload
+            return updated ?: local
         }
 
         if (!forceOverwrite) {
@@ -820,14 +837,15 @@ class DriveSyncEngine(
             // Remote file was deleted/unshared/trashed while we had local unsynced edits
             if (latestRemote == null || latestRemote.trashed) {
                 return if (local.shareDirection == ShareDirection.SHARED_WITH_ME.name) {
-                    val detached = local.copy(
-                        driveFileId = null,
-                        driveMd5Checksum = null,
-                        shareDirection = ShareDirection.PERSONAL.name,
-                        sharedWithCsv = "",
-                        syncStatus = SyncStatus.PENDING_UPLOAD.name
-                    )
-                    noteDao.upsert(detached)
+                    val detached = noteDao.change(local.id) {
+                        it.copy(
+                            driveFileId = null,
+                            driveMd5Checksum = null,
+                            shareDirection = ShareDirection.PERSONAL.name,
+                            sharedWithCsv = "",
+                            syncStatus = SyncStatus.PENDING_UPLOAD.name
+                        )
+                    } ?: return local
                     pushLocalEntity(token, detached, parentFolderId = parentFolderId, forceOverwrite = true)
                 } else {
                     pushLocalEntity(
@@ -845,15 +863,14 @@ class DriveSyncEngine(
             ) {
                 val remoteContent = remoteClient.downloadFileContent(token, local.driveFileId)
                 if (remoteContent.trim() != local.rawMarkdown.trim()) {
-                    val fresh = noteDao.getNoteById(local.id) ?: local
-                    val conflicted = fresh.copy(
-                        driveModifiedTime = parseIsoTimestamp(latestRemote.modifiedTime),
-                        driveMd5Checksum = latestRemote.md5Checksum,
-                        syncStatus = SyncStatus.CONFLICT.name,
-                        conflictRemoteMarkdown = remoteContent
-                    )
-                    noteDao.upsert(conflicted)
-                    return conflicted
+                    return noteDao.change(local.id) {
+                        it.copy(
+                            driveModifiedTime = parseIsoTimestamp(latestRemote.modifiedTime),
+                            driveMd5Checksum = latestRemote.md5Checksum,
+                            syncStatus = SyncStatus.CONFLICT.name,
+                            conflictRemoteMarkdown = remoteContent
+                        )
+                    } ?: local
                 }
             }
         }
@@ -866,18 +883,16 @@ class DriveSyncEngine(
             // A refusal (changed on another device just now) leaves it waiting: the next sync compares the two
             expectedChecksum = local.driveMd5Checksum.takeIf { !forceOverwrite }
         )
-        val latest = noteDao.getNoteById(local.id)
-        if (latest == null || latest.isDeletedLocally) return local
-        val editedDuringUpload = latest.rawMarkdown != local.rawMarkdown || latest.title != local.title
-        val synced = latest.copy(
-            driveModifiedTime = parseIsoTimestamp(patched.modifiedTime),
-            driveMd5Checksum = patched.md5Checksum,
-            savedHereAt = parseIsoTimestamp(patched.modifiedTime),
-            syncStatus = if (editedDuringUpload) SyncStatus.PENDING_UPLOAD.name else SyncStatus.SYNCED.name,
-            conflictRemoteMarkdown = null
-        )
-        noteDao.upsert(synced)
-        return synced
+        return noteDao.change(local.id) { latest ->
+            val editedDuringUpload = latest.rawMarkdown != local.rawMarkdown || latest.title != local.title
+            latest.takeUnless { it.isDeletedLocally }?.copy(
+                driveModifiedTime = parseIsoTimestamp(patched.modifiedTime),
+                driveMd5Checksum = patched.md5Checksum,
+                savedHereAt = parseIsoTimestamp(patched.modifiedTime),
+                syncStatus = if (editedDuringUpload) SyncStatus.PENDING_UPLOAD.name else SyncStatus.SYNCED.name,
+                conflictRemoteMarkdown = null
+            )
+        } ?: local
     }
 
     private fun extractSharingInfo(

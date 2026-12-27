@@ -95,6 +95,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -134,6 +135,7 @@ fun CollectionDetailScreen(
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     ArchivedMessage(viewModel.justArchived, snackbarHostState, viewModel::archivedMessageShown) {
         // Back to the list you were in, as on the web
         viewModel.undoArchive(it, onOpenNote)
@@ -417,8 +419,8 @@ fun CollectionDetailScreen(
                                     scope.launch {
                                         snackbarHostState.currentSnackbarData?.dismiss()
                                         val result = snackbarHostState.showSnackbar(
-                                            message = context.getString(R.string.snackbar_note_deleted),
-                                            actionLabel = context.getString(R.string.action_undo),
+                                            message = resources.getString(R.string.snackbar_note_deleted),
+                                            actionLabel = resources.getString(R.string.action_undo),
                                             duration = SnackbarDuration.Short
                                         )
                                         if (result == SnackbarResult.ActionPerformed) {
@@ -442,7 +444,7 @@ fun CollectionDetailScreen(
 
     val showMoved = {
         scope.launch {
-            snackbarHostState.showSnackbar(context.getString(R.string.moved_to, collection?.title.orEmpty()))
+            snackbarHostState.showSnackbar(resources.getString(R.string.moved_to, collection?.title.orEmpty()))
         }
         Unit
     }
@@ -477,7 +479,7 @@ fun CollectionDetailScreen(
                 )
                 ListItem(
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    headlineContent = { Text(stringResource(R.string.note_type_checklist), style = MaterialTheme.typography.titleMedium) },
+                    content = { Text(stringResource(R.string.note_type_checklist), style = MaterialTheme.typography.titleMedium) },
                     supportingContent = { Text(stringResource(R.string.create_checklist_subtitle), style = MaterialTheme.typography.bodyMedium) },
                     leadingContent = { Icon(Icons.Default.Checklist, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                     modifier = Modifier.clickable {
@@ -487,7 +489,7 @@ fun CollectionDetailScreen(
                 )
                 ListItem(
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    headlineContent = { Text(stringResource(R.string.create_grocery_title), style = MaterialTheme.typography.titleMedium) },
+                    content = { Text(stringResource(R.string.create_grocery_title), style = MaterialTheme.typography.titleMedium) },
                     supportingContent = { Text(stringResource(R.string.create_grocery_subtitle), style = MaterialTheme.typography.bodyMedium) },
                     leadingContent = { Icon(Icons.Default.ShoppingCart, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                     modifier = Modifier.clickable {
@@ -497,7 +499,7 @@ fun CollectionDetailScreen(
                 )
                 ListItem(
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    headlineContent = { Text(stringResource(R.string.note_type_bullet), style = MaterialTheme.typography.titleMedium) },
+                    content = { Text(stringResource(R.string.note_type_bullet), style = MaterialTheme.typography.titleMedium) },
                     supportingContent = { Text(stringResource(R.string.create_bullet_subtitle), style = MaterialTheme.typography.bodyMedium) },
                     leadingContent = { Icon(Icons.AutoMirrored.Filled.FormatListBulleted, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                     modifier = Modifier.clickable {
@@ -507,7 +509,7 @@ fun CollectionDetailScreen(
                 )
                 ListItem(
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    headlineContent = { Text(stringResource(R.string.note_type_text), style = MaterialTheme.typography.titleMedium) },
+                    content = { Text(stringResource(R.string.note_type_text), style = MaterialTheme.typography.titleMedium) },
                     supportingContent = { Text(stringResource(R.string.create_text_subtitle), style = MaterialTheme.typography.bodyMedium) },
                     leadingContent = { Icon(Icons.AutoMirrored.Filled.Notes, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                     modifier = Modifier.clickable {

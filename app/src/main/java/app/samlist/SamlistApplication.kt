@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
 
 class SamlistApplication : Application() {
 
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + app.samlist.data.repository.logFailures)
 
     /** Shared OkHttpClient so all network/WebSocket callers reuse one Dispatcher + ConnectionPool. */
     val sharedHttpClient: OkHttpClient by lazy {

@@ -1,5 +1,6 @@
 package app.samlist.data.repository
 
+import app.samlist.util.quietly
 import app.samlist.data.local.CollectionDao
 import app.samlist.data.local.CollectionEntity
 import app.samlist.data.local.NoteDao
@@ -117,7 +118,7 @@ class CollectionLinkManager internal constructor(
     /** Shares a collection by link (or returns its link): every list in it is shared, and lists added later too. */
     suspend fun createLink(collectionId: String): Result<String> {
         // Another of your devices may have shared it already: reuse that link
-        if (gateway.isConnected) runCatching { syncRecords() }
+        if (gateway.isConnected) quietly { syncRecords() }
         val col = collectionDao.getById(collectionId) ?: return Result.failure(IllegalStateException("Collection not found"))
         when (val existing = linkFor(col)) {
             is Link.Owner -> return Result.success(CollectionLinks.buildUrl(existing.roomId, existing.key))
@@ -179,7 +180,7 @@ class CollectionLinkManager internal constructor(
             val link = links.firstOrNull { it.roomId == roomId && !it.direct } ?: continue // passed on by itself: stays
             val inside = base == null || roomId in base.rooms ||
                 (col != null && noteDao.getNoteById(link.noteId)?.collectionId == col.id)
-            if (inside) runCatching { repo.revokeShareLink(link.noteId) }
+            if (inside) quietly { repo.revokeShareLink(link.noteId) }
         }
     }
 
@@ -231,7 +232,7 @@ class CollectionLinkManager internal constructor(
         val knownCol = mine?.let { collectionFor(it.collectionId, it.folderId) }
             ?: already?.let { collectionFor(it.collectionId, it.folderId) }
         if (knownCol != null) {
-            if (already != null) scope.launch { runCatching { syncOne(roomId) } }
+            if (already != null) scope.launch { quietly { syncOne(roomId) } }
             return Result.success(knownCol.id)
         }
         return when (val res = client.fetchSnapshot(roomId, parsed.key)) {
@@ -352,13 +353,13 @@ class CollectionLinkManager internal constructor(
         syncJob?.cancel()
         syncJob = scope.launch {
             delay(800L)
-            runCatching { syncAll() }
+            quietly { syncAll() }
         }
     }
 
     suspend fun syncAll() {
         val rooms = store.owned.value.map { it.roomId } + store.joined.value.filter { !it.revoked }.map { it.roomId }
-        for (roomId in rooms) runCatching { syncOne(roomId) }
+        for (roomId in rooms) quietly { syncOne(roomId) }
         while (true) {
             val (room, gone) = dropped.poll() ?: break
             _takenOut.tryEmit(gone.copy(nextNoteId = noteWithRoom(replacements[room] ?: room)))
@@ -381,7 +382,7 @@ class CollectionLinkManager internal constructor(
         revokeSync ?: scope.async {
             delay(150L)
             synchronized(revokeSyncLock) { revokeSync = null }
-            runCatching { syncAll() }
+            quietly { syncAll() }
             Unit
         }.also { revokeSync = it }
     }
@@ -651,7 +652,7 @@ class CollectionLinkManager internal constructor(
                 val note = notes.firstOrNull { it.id == joinedHere.noteId }
                 if (note != null && note.collectionId != col.id && isNew && !isHeldBy(note.collectionId, entry.roomId)) {
                     repo.markDirect(note.id)
-                    noteDao.upsert(note.copy(collectionId = col.id))
+                    noteDao.change(note.id) { it.copy(collectionId = col.id) }
                     changed = true
                 }
                 if (note != null) continue
@@ -686,7 +687,7 @@ class CollectionLinkManager internal constructor(
             if (ShareLinkClient.isJoinedNoteId(note.id)) {
                 if (client.getJoinedLink(note.id)?.direct == true) {
                     // You also have the list through its own link: it stays, outside the collection
-                    noteDao.upsert(note.copy(collectionId = null))
+                    noteDao.change(note.id) { it.copy(collectionId = null) }
                     _takenOut.tryEmit(TakenOut(note.id, note.title, title, mine = false, nextNoteId = note.id))
                     scheduleSync() // it may be in another shared collection by now
                 } else {
@@ -754,7 +755,7 @@ class CollectionLinkManager internal constructor(
             val link = client.ownedLinks.value.values.firstOrNull { it.roomId == room && !it.direct } ?: continue
             val note = noteDao.getNoteById(link.noteId)?.takeIf { !it.isDeletedLocally } ?: continue
             if (note.collectionId != null && isShared(collectionDao.getById(note.collectionId))) continue
-            runCatching { repo.revokeShareLink(note.id) }
+            quietly { repo.revokeShareLink(note.id) }
         }
     }
 
@@ -786,7 +787,7 @@ class CollectionLinkManager internal constructor(
         recordsJob?.cancel()
         recordsJob = scope.launch {
             delay(1_500L)
-            runCatching { syncRecords() }
+            quietly { syncRecords() }
         }
     }
 

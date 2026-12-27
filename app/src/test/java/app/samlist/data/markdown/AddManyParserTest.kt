@@ -1,5 +1,6 @@
 package app.samlist.data.markdown
 
+import app.samlist.data.grocery.GroceryAisleClassifier
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -32,6 +33,46 @@ class AddManyParserTest {
     fun speechIsSplitAtAnd() {
         assertEquals("mjölk\nägg\n2 liter juice", AddManyParser.spokenToLines("mjölk och ägg Och 2 liter juice", "och"))
         assertEquals("sand\nbrandy", AddManyParser.spokenToLines("sand, brandy.", "and"))
+    }
+
+    /** Said without "and" or pauses the phone wrote down */
+    @Test
+    fun groceriesSaidInARowAreSplit() {
+        val list = listOf(File("../web/public/grocery/aisles.json"), File("web/public/grocery/aisles.json")).first { it.exists() }
+        GroceryAisleClassifier.useData(list.readText())
+        val wrong = listOf(
+            "and" to "milk egg bacon and mayo = milk|egg|bacon|mayo",
+            "and" to "Milk eggs bread butter = Milk|eggs|bread|butter",
+            "and" to "2 frozen pizzas 6 eggs a bottle of milk = 2 frozen pizzas|6 eggs|a bottle of milk",
+            "and" to "peanut butter orange juice ice cream olive oil = peanut butter|orange juice|ice cream|olive oil",
+            "and" to "chicken soup cream cheese toilet paper coffee = chicken soup|cream cheese|toilet paper|coffee",
+            "and" to "potato chips sweet potatoes red wine ground beef = potato chips|sweet potatoes|red wine|ground beef",
+            "and" to "eggs chips tomatoes juice = eggs|chips|tomatoes|juice",
+            "and" to "milk egg coffee = milk|egg|coffee",
+            "and" to "chicken breast rice milk 2 liters = chicken breast|rice milk 2 liters",
+            "and" to "milk eggs napkins = milk|eggs|napkins",
+            "and" to "birthday cake for Anna = birthday cake for Anna",
+            "and" to "call the dentist = call the dentist",
+            "and" to "clean the milk frother = clean the milk frother",
+            "och" to "mjölk ägg bacon och majonnäs = mjölk|ägg|bacon|majonnäs",
+            "och" to "2 liter mjölk krossade tomater rökt lax toapapper = 2 liter mjölk|krossade tomater|rökt lax|toapapper",
+            "och" to "ringa mormor = ringa mormor",
+            "och" to "ägg mjölk fil smör = ägg|mjölk|fil|smör",
+            "and" to "cherry tomatoes red onion black pepper = cherry tomatoes|red onion|black pepper",
+            "og" to "melk egg brød smør = melk|egg|brød|smør",
+            "og" to "mælk æg rugbrød = mælk|æg|rugbrød",
+            "ja" to "maito munat leipä = maito|munat|leipä",
+            "und" to "Milch Eier frisches Brot Butter = Milch|Eier|frisches Brot|Butter",
+            "en" to "melk eieren brood kaas = melk|eieren|brood|kaas",
+            "y" to "leche entera dos huevos pan integral aceite de oliva = leche entera|dos huevos|pan integral|aceite de oliva",
+            "et" to "lait œufs pain complet jus d'orange = lait|œufs|pain complet|jus d'orange",
+            "e" to "latte uova pane integrale olio di oliva = latte|uova|pane integrale|olio di oliva"
+        ).mapNotNull { (and, case) ->
+            val (said, expected) = case.split(" = ")
+            val got = AddManyParser.spokenToLines(said, and).replace("\n", "|")
+            if (got == expected) null else "$said\n   expected $expected\n   got      $got"
+        }
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
     }
 
     @Test

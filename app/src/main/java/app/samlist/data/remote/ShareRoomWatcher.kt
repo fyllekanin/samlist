@@ -1,5 +1,6 @@
 package app.samlist.data.remote
 
+import app.samlist.util.quietly
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -41,7 +42,7 @@ class ShareRoomWatcher(
     private val clientId: String,
     private val baseWsUrl: String = ShareLinkClient.SYNC_WS_BASE
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + app.samlist.data.repository.logFailures)
     private val json = Json { ignoreUnknownKeys = true }
 
     private val _events = MutableSharedFlow<ShareRoomEvent>(extraBufferCapacity = 8)
@@ -77,7 +78,7 @@ class ShareRoomWatcher(
     private fun stopSocket() {
         reconnectJob?.cancel()
         reconnectJob = null
-        socket?.let { runCatching { it.close(1000, "Leaving list") } }
+        socket?.let { quietly { it.close(1000, "Leaving list") } }
         socket = null
         _isConnected.value = false
     }

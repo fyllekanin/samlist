@@ -167,24 +167,28 @@ class ShareLinkClient(
     fun getShareUrlForNote(noteId: String): String? =
         _ownedLinks.value[noteId]?.let { buildShareLinkUrl(it.roomId, it.key) }
 
+    @Synchronized
     fun saveOwnedLink(link: OwnedShareLink) {
         val next = _ownedLinks.value + (link.noteId to link)
         _ownedLinks.value = next
         prefs.edit().putString(KEY_OWNED, json.encodeToString(next)).apply()
     }
 
+    @Synchronized
     fun removeOwnedLink(noteId: String) {
         val next = _ownedLinks.value - noteId
         _ownedLinks.value = next
         prefs.edit().putString(KEY_OWNED, json.encodeToString(next)).apply()
     }
 
+    @Synchronized
     fun saveJoinedLink(link: JoinedShareLink) {
         val next = _joinedLinks.value + (link.noteId to link)
         _joinedLinks.value = next
         prefs.edit().putString(KEY_JOINED, json.encodeToString(next)).apply()
     }
 
+    @Synchronized
     fun markJoinedRevoked(noteId: String) {
         val existing = _joinedLinks.value[noteId] ?: return
         // Not a user change: keep changedAt so a later revoke/leave tombstone still wins
@@ -192,6 +196,7 @@ class ShareLinkClient(
     }
 
     /** Replaces all records at once (applying the merged cloud record set). */
+    @Synchronized
     fun replaceLinks(owned: Map<String, OwnedShareLink>, joined: Map<String, JoinedShareLink>) {
         _ownedLinks.value = owned
         _joinedLinks.value = joined
@@ -207,14 +212,17 @@ class ShareLinkClient(
         return runCatching { json.decodeFromString<Map<String, Long>>(raw) }.getOrDefault(emptyMap())
     }
 
+    @Synchronized
     fun saveTombstones(map: Map<String, Long>) {
         prefs.edit().putString(KEY_TOMBSTONES, json.encodeToString(map)).apply()
     }
 
+    @Synchronized
     fun addTombstone(roomId: String) {
         saveTombstones(getTombstones() + (roomId to System.currentTimeMillis()))
     }
 
+    @Synchronized
     fun removeJoinedLink(noteId: String) {
         val next = _joinedLinks.value - noteId
         _joinedLinks.value = next
@@ -255,7 +263,7 @@ class ShareLinkClient(
                 .build()
 
             val respText = httpClient.newCall(req).execute().use { res ->
-                val text = res.body?.string().orEmpty()
+                val text = res.body.string().orEmpty()
                 if (!res.isSuccessful) {
                     throw IllegalStateException("Could not create share link (HTTP ${res.code}): ${text.take(120)}")
                 }
@@ -350,7 +358,7 @@ class ShareLinkClient(
                 .build()
             httpClient.newCall(req).execute().use { res ->
                 if (res.code == 404) return@withContext ShareFetchResult.Revoked
-                val text = res.body?.string().orEmpty()
+                val text = res.body.string().orEmpty()
                 if (!res.isSuccessful) {
                     return@withContext ShareFetchResult.Error("HTTP ${res.code}")
                 }
@@ -395,7 +403,7 @@ class ShareLinkClient(
 
             httpClient.newCall(req).execute().use { res ->
                 if (res.code == 404) return@withContext SharePushResult.Revoked
-                val text = res.body?.string().orEmpty()
+                val text = res.body.string().orEmpty()
                 if (res.code == 409) {
                     val current = runCatching { json.decodeFromString<ShareRoomWriteDto>(text).version }.getOrDefault(0)
                     return@withContext SharePushResult.Conflict(current)

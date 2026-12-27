@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,6 +86,7 @@ fun SavedStoresBottomSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val savedPlaces by repository.observeSavedPlaces().collectAsStateWithLifecycle(initialValue = emptyList())
     val alertPreferences = remember(context) {
@@ -138,7 +140,7 @@ fun SavedStoresBottomSheet(
         if (hasForegroundPerm) {
             pendingActionAfterPerm?.invoke()
         } else {
-            statusMessage = context.getString(R.string.stores_permission_needed)
+            statusMessage = resources.getString(R.string.stores_permission_needed)
         }
         pendingActionAfterPerm = null
     }
@@ -171,7 +173,7 @@ fun SavedStoresBottomSheet(
                 val loc = geofenceManager.getCurrentLocation()
                 if (loc == null) {
                     isSearching = false
-                    statusMessage = context.getString(R.string.stores_permission_needed)
+                    statusMessage = resources.getString(R.string.stores_permission_needed)
                     return@launch
                 }
                 val result = nearbyStoreFinder.findNearbyStores(
@@ -196,7 +198,7 @@ fun SavedStoresBottomSheet(
                         }
                         discoveredStores = filtered
                         if (filtered.isEmpty()) {
-                            statusMessage = context.getString(R.string.stores_none_found)
+                            statusMessage = resources.getString(R.string.stores_none_found)
                         }
                     },
                     onFailure = { err ->
@@ -212,7 +214,7 @@ fun SavedStoresBottomSheet(
             scope.launch {
                 val loc = geofenceManager.getCurrentLocation()
                 if (loc == null) {
-                    statusMessage = context.getString(R.string.stores_permission_needed)
+                    statusMessage = resources.getString(R.string.stores_permission_needed)
                 } else {
                     pendingSaveHereCoords = loc.latitude to loc.longitude
                 }
@@ -428,9 +430,9 @@ fun SavedStoresBottomSheet(
                                                 scope.launch {
                                                     val matching = repository.getActionableNotesForPlace(place)
                                                     if (matching.isEmpty()) {
-                                                        statusMessage = context.getString(
+                                                        statusMessage = resources.getString(
                                                             R.string.stores_test_no_lists,
-                                                            context.getString(place.category.labelRes())
+                                                            resources.getString(place.category.labelRes())
                                                         )
                                                     } else {
                                                         matching.take(2).forEach { note ->
@@ -440,7 +442,7 @@ fun SavedStoresBottomSheet(
                                                                 note = note
                                                             )
                                                         }
-                                                        statusMessage = context.getString(R.string.stores_test_sent)
+                                                        statusMessage = resources.getString(R.string.stores_test_sent)
                                                     }
                                                 }
                                             }
