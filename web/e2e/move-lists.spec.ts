@@ -1,4 +1,5 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, type Browser, type Page } from '@playwright/test';
+import { test } from './fixtures';
 import type { FakeCloud } from './fakes/fake-cloud';
 import { FakeDrive } from './fakes/fake-drive';
 import { FakeDropbox } from './fakes/fake-dropbox';

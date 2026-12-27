@@ -1,4 +1,5 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { test } from './fixtures';
 import { FakeDropbox } from './fakes/fake-dropbox';
 import { createChecklist, createList, createShareLink, expectItems, openAsCloudUser, openAsGuest } from './support';
 

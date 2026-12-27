@@ -1,6 +1,8 @@
 package app.samlist.ui.navigation
 
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -8,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
+import androidx.navigationevent.NavigationEvent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.navigation.compose.NavHost
@@ -81,7 +84,19 @@ fun SamlistNavHost(
 
     NavHost(
         navController = navController,
-        startDestination = ROUTE_HOME
+        startDestination = ROUTE_HOME,
+        // Swiping back: the screen follows the finger off to the side (the library's own effect shrinks it on the spot)
+        predictivePopEnterTransition = { EnterTransition.None },
+        predictivePopExitTransition = { swipeEdge ->
+            slideOutOfContainer(
+                towards = if (swipeEdge == NavigationEvent.EDGE_RIGHT) {
+                    AnimatedContentTransitionScope.SlideDirection.Left
+                } else {
+                    AnimatedContentTransitionScope.SlideDirection.Right
+                },
+                animationSpec = tween(TRANSITION_MS, easing = LinearEasing)
+            )
+        }
     ) {
         composable(
             route = ROUTE_HOME,

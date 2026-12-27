@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './fixtures';
 import type { FakeCloud } from './fakes/fake-cloud';
 import { FakeDrive } from './fakes/fake-drive';
 import { FakeDropbox } from './fakes/fake-dropbox';
@@ -56,6 +57,8 @@ for (const [name, newCloud] of CLOUDS) {
       for (const title of ['One', 'Två 🛒', 'Three']) await createChecklist(o.page, title, [`in ${title}`]);
       await expect.poll(() => cloud.fileContaining('in Three')).toBeTruthy();
 
+      // Still open, it would merge its own version back into an edit made this soon after
+      await o.context.close();
       const other = await openAsCloudUser(browser, cloud);
       await openList(other.page, 'One');
       const downloads: string[] = [];

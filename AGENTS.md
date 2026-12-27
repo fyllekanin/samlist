@@ -44,7 +44,8 @@ cd web  && npm run build && npm run e2e:site   # the finished site: addresses, s
   install it on several browser contexts to simulate one person's devices. `cloud-safety.spec.ts` runs every data-safety scenario on both:
   add new ones there, not for one cloud. Helpers in
   `e2e/support.ts`; select elements by `data-testid`. Three tests run at a time (`workers`; four was no faster on GitHub),
-  so a test may only touch accounts, contexts and rooms it made itself. Runs in CI (`.github/workflows/web-e2e.yml`) on changes to `web/` or `sync/`.
+  so a test may only touch accounts, contexts and rooms it made itself. Import `test` from `e2e/fixtures.ts`, not from Playwright:
+  it closes the windows a test opened, or they pile up until the machine runs out of memory. Runs in CI (`.github/workflows/web-e2e.yml`) on changes to `web/` or `sync/`.
 - `e2e/accessibility.spec.ts` checks the main screens with axe (light/dark, computer/phone); add new screens there. Tests tagged `@safari`
   also run in WebKit in CI (`E2E_SAFARI=1`). Without its system libraries, use the `mcr.microsoft.com/playwright` container of the same version.
 - **Finished site** (`web/e2e-site/`, `playwright.site.config.ts`): the production build served by Cloudflare's own tool on :8799.
@@ -182,6 +183,7 @@ cd web  && npm run build && npm run e2e:site   # the finished site: addresses, s
   the add field above the keyboard with `keepAddRowInView`. A list opened later never brings up the keyboard by itself.
 - A list archived from inside it: `NoteRepository.justArchived` makes the screen you land on show "Moved to archive · Undo"
   (`ui/common/ArchivedMessage.kt`).
+- Swiping back slides the screen off to the side (`predictivePop…Transition` in `SamlistNavHost.kt`); without those the library shrinks it on the spot.
 - `ExtendedFloatingActionButton`'s text isn't read by screen readers: give its icon the description.
 - Deep links (`MainActivity.captureIncomingIntent`): `app.samlist://oauth/...` (Dropbox OAuth), `https://samlist.app/s/...` and `app.samlist://s/...` (share links).
   `https://samlist.app/s/` is a verified App Link (`autoVerify`): `web/public/.well-known/assetlinks.json` must list the SHA-256 of every key that

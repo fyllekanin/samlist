@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './fixtures';
 import { createList, expectItems, openAsGuest } from './support';
 
 async function startLocal(page: Page): Promise<void> {
