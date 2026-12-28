@@ -999,6 +999,8 @@ export class SamlistStoreService {
         if (dirty || unreadable || changedMeanwhile) merged.unshift(mine);
         continue;
       }
+      // What was downloaded isn't used, so another change in it (a pin, say) would wait for the next look: do that soon
+      if (!dirty && changedMeanwhile && merged[at].driveMd5Checksum !== mine.driveMd5Checksum) this.links.checkCloudAgainSoon();
       const id = merged[at].id;
       // Where the list is: the cloud knows, unless it was moved here since (moves still waiting are in `remote` already).
       // An edit made here must not undo a move made on another device

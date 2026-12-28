@@ -292,6 +292,15 @@ export function sharedContent(c: ShareContent): ShareContent {
 export function mergeCloudCopies(base: ShareContent, local: ShareContent, remote: ShareContent): ShareContent | null {
   if (parseMarkdown(remote.rawMarkdown).type === 'text' || parseMarkdown(local.rawMarkdown).type === 'text') return null;
   const both = mergeShareSnapshots(sharedContent(base), sharedContent(local), sharedContent(remote));
-  const flags = (c: ShareContent) => withPersonalFlagsFrom(both.rawMarkdown, c.rawMarkdown);
-  return { title: both.title, rawMarkdown: flags(local) === flags(base) ? flags(remote) : flags(local) };
+  return { title: both.title, rawMarkdown: withOwnFlags(both.rawMarkdown, local.rawMarkdown, base.rawMarkdown, remote.rawMarkdown, true) };
+}
+
+/**
+ * `raw` with this person's own pin and archive choice. Their devices share it through the cloud's copy, so that decides,
+ * unless it was changed here (since `base`, the cloud's version before that) and isn't saved yet.
+ */
+export function withOwnFlags(raw: string, mine: string, base: string | null, cloud: string, unsaved: boolean): string {
+  const flags = (from: string) => withPersonalFlagsFrom(raw, from);
+  const changedHere = unsaved && (base === null || flags(mine) !== flags(base));
+  return flags(changedHere ? mine : cloud);
 }

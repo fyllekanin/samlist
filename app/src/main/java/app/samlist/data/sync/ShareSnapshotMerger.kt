@@ -41,8 +41,17 @@ object ShareSnapshotMerger {
         if (listOf(local, remote).any { MarkdownNoteParser.parse(it.rawMarkdown).type == NoteType.TEXT }) return null
         fun shared(c: ShareContent) = shared(c.title, c.rawMarkdown)
         val both = merge(shared(base), shared(local), shared(remote))
-        fun flags(c: ShareContent) = withPersonalFlagsFrom(both.rawMarkdown, c.rawMarkdown)
-        return both.copy(rawMarkdown = if (flags(local) == flags(base)) flags(remote) else flags(local))
+        return both.copy(rawMarkdown = withOwnFlags(both.rawMarkdown, local.rawMarkdown, base.rawMarkdown, remote.rawMarkdown, unsaved = true))
+    }
+
+    /**
+     * [raw] with this person's own pin and archive choice. Their devices share it through the cloud's copy, so that
+     * decides, unless it was changed here (since [base], the cloud's version before that) and isn't saved yet.
+     */
+    fun withOwnFlags(raw: String, mine: String, base: String?, cloud: String, unsaved: Boolean): String {
+        fun flags(from: String) = withPersonalFlagsFrom(raw, from)
+        val changedHere = unsaved && (base == null || flags(mine) != flags(base))
+        return flags(if (changedHere) mine else cloud)
     }
 
     fun merge(base: ShareContent, local: ShareContent, remote: ShareContent): ShareContent {

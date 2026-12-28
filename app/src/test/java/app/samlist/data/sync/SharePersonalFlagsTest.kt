@@ -1,6 +1,7 @@
 package app.samlist.data.sync
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -29,6 +30,17 @@ class SharePersonalFlagsTest {
             val localRaw = c["localRaw"]!!.jsonPrimitive.content
             assertEquals(label, c["stripped"]!!.jsonPrimitive.content, ShareSnapshotMerger.withoutPersonalFlags(raw))
             assertEquals(label, c["withLocalFlags"]!!.jsonPrimitive.content, ShareSnapshotMerger.withPersonalFlagsFrom(raw, localRaw))
+        }
+    }
+
+    @Test
+    fun `a pin is kept where it was made last`() {
+        val name = "own-flags.parity.cases.json"
+        val file = listOf(File("../web/scripts/$name"), File("web/scripts/$name")).first { it.exists() }
+        for (c in Json.parseToJsonElement(file.readText()).jsonArray.map { it.jsonObject }) {
+            fun text(key: String) = c.getValue(key).jsonPrimitive.contentOrNull
+            val result = ShareSnapshotMerger.withOwnFlags(text("raw")!!, text("mine")!!, text("base"), text("cloud")!!, text("unsaved") == "true")
+            assertEquals(text("name"), text("result"), result)
         }
     }
 }

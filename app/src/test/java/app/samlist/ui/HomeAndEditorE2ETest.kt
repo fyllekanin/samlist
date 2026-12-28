@@ -495,7 +495,9 @@ class HomeAndEditorE2ETest {
 
                 vm.moveItemUp(id("## Tent"))
                 assertEquals(listOf("Passport", "## Tent", "Socks", "## Clothes", "Socks", "Pegs", "Hat"), texts())
-                vm.moveItemUp(id("## Tent")) // already the first group
+                vm.moveItemUp(id("## Tent")) // above what was in no group, which is in it from now on
+                assertEquals(listOf("## Tent", "Socks", "Passport", "## Clothes", "Socks", "Pegs", "Hat"), texts())
+                vm.moveBefore(id("Passport"), id("## Tent"))
                 vm.moveItemDown(id("## Tent"))
                 assertEquals(listOf("Passport", "## Clothes", "Socks", "Pegs", "Hat", "## Tent", "Socks"), texts())
 

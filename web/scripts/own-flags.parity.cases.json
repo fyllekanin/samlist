@@ -1,0 +1,56 @@
+[
+  {
+    "name": "pinned here, not saved yet",
+    "raw": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] b\n",
+    "mine": "<!-- samlist:type=checklist pinned=true -->\n- [ ] a\n",
+    "base": "<!-- samlist:type=checklist -->\n- [ ] a\n",
+    "cloud": "<!-- samlist:type=checklist -->\n- [ ] a\n",
+    "unsaved": true,
+    "result": "<!-- samlist:type=checklist pinned=true -->\n- [ ] a\n- [ ] b\n"
+  },
+  {
+    "name": "unpinned here, not saved yet",
+    "raw": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] b\n",
+    "mine": "<!-- samlist:type=checklist -->\n- [ ] a\n",
+    "base": "<!-- samlist:type=checklist pinned=true -->\n- [ ] a\n",
+    "cloud": "<!-- samlist:type=checklist pinned=true -->\n- [ ] a\n",
+    "unsaved": true,
+    "result": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] b\n"
+  },
+  {
+    "name": "pinned on another device",
+    "raw": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] b\n",
+    "mine": "<!-- samlist:type=checklist -->\n- [ ] a\n",
+    "base": "<!-- samlist:type=checklist -->\n- [ ] a\n",
+    "cloud": "<!-- samlist:type=checklist pinned=true -->\n- [ ] a\n",
+    "unsaved": true,
+    "result": "<!-- samlist:type=checklist pinned=true -->\n- [ ] a\n- [ ] b\n"
+  },
+  {
+    "name": "pinned on another device, nothing changed here",
+    "raw": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] b\n",
+    "mine": "<!-- samlist:type=checklist -->\n- [ ] a\n",
+    "base": null,
+    "cloud": "<!-- samlist:type=checklist pinned=true -->\n- [ ] a\n",
+    "unsaved": false,
+    "result": "<!-- samlist:type=checklist pinned=true -->\n- [ ] a\n- [ ] b\n"
+  },
+  {
+    "name": "unpinned on another device, nothing changed here",
+    "raw": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] b\n",
+    "mine": "<!-- samlist:type=checklist pinned=true -->\n- [ ] a\n",
+    "base": null,
+    "cloud": "<!-- samlist:type=checklist -->\n- [ ] a\n",
+    "unsaved": false,
+    "result": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] b\n"
+  },
+  {
+    "name": "changed here, and what it started from isn't known",
+    "raw": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] b\n",
+    "mine": "<!-- samlist:type=checklist pinned=true -->\n- [ ] a\n",
+    "base": null,
+    "cloud": "<!-- samlist:type=checklist -->\n- [ ] a\n",
+    "unsaved": true,
+    "result": "<!-- samlist:type=checklist pinned=true -->\n- [ ] a\n- [ ] b\n"
+  }
+]

@@ -63,7 +63,7 @@ class ListGroupsTest {
         val groupUp = listOf("x", "## H", "c", "## G", "a", "b")
         assertEquals(groupUp, drop("## H", "x", "## H", "## G", "a", "b", "c"))
         assertEquals("inside the group above", groupUp, drop("## H", "x", "## G", "a", "## H", "b", "c"))
-        assertEquals("above what is in no group", groupUp, drop("## H", "## H", "x", "## G", "a", "b", "c"))
+        assertEquals("above what is in no group", listOf("## H", "c", "x", "## G", "a", "b"), drop("## H", "## H", "x", "## G", "a", "b", "c"))
         assertEquals("inside the group below", groupUp, drop("## G", "x", "a", "b", "## H", "## G", "c"))
         assertEquals("among its own items", names(before), drop("## G", "x", "a", "## G", "b", "## H", "c"))
     }

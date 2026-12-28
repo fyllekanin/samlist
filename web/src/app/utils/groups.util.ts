@@ -42,7 +42,8 @@ export function itemsInGroup(items: readonly ListItem[], groupId: string): ListI
   return start < 0 ? [] : items.slice(start + 1, endOfGroup(items, start));
 }
 
-/** Puts an item right before another one (null = last). A group takes everything in it along, and only fits between groups. */
+/** Puts an item right before another one (null = last). A group takes everything in it along and never
+ *  splits another one; put above items in no group, it takes those in, as everything below a heading belongs to it. */
 export function moveBefore(items: readonly ListItem[], id: string, beforeId: string | null): ListItem[] {
   const from = items.findIndex((i) => i.id === id);
   if (from < 0 || id === beforeId) return [...items];
@@ -52,7 +53,7 @@ export function moveBefore(items: readonly ListItem[], id: string, beforeId: str
   const rest = items.filter((i) => !moved.includes(i));
   let to = beforeId === null ? rest.length : rest.findIndex((i) => i.id === beforeId);
   if (to < 0) to = rest.length;
-  if (isGroup) while (to < rest.length && groupName(rest[to].text) === null) to++;
+  if (isGroup && rest.slice(0, to).some((i) => groupName(i.text) !== null)) while (to < rest.length && groupName(rest[to].text) === null) to++;
   return [...rest.slice(0, to), ...moved, ...rest.slice(to)];
 }
 

@@ -1,6 +1,7 @@
 // Runs the case files shared with Android, so the two implementations cannot drift apart:
 //  - share-merge.parity.cases.json          <-> Android ShareSnapshotMergerTest.kt
 //  - share-personal-flags.parity.cases.json <-> Android SharePersonalFlagsTest.kt
+//  - own-flags.parity.cases.json            <-> Android SharePersonalFlagsTest.kt
 //  - share-link-records.parity.cases.json   <-> Android ShareLinkRecordsTest.kt
 //  - grocery-aisles.parity.cases.json       <-> Android GroceryAisleClassifierTest.kt (with public/grocery/aisles.json)
 //  - grocery-names.parity.cases.json        <-> Android GroceryItemFormatterTest.kt
@@ -40,7 +41,7 @@ import { applyLiveItemOp } from './live-op.util';
 import { canMoveList, planMove, stopsLink } from './move-plan.util';
 import { dropDuplicateOwned, mergeRecordSets, parseRecordSet, serializeRecordSet } from './share-link-records.util';
 import { parseMarkdown, serializeMarkdown } from './markdown.util';
-import { mergeCloudCopies, mergeShareSnapshots, mergeWithoutBase, withPersonalFlagsFrom, withoutPersonalFlags } from './share-merge.util';
+import { mergeCloudCopies, mergeShareSnapshots, mergeWithoutBase, withOwnFlags, withPersonalFlagsFrom, withoutPersonalFlags } from './share-merge.util';
 import { keepRowIds, rememberCloudVersion } from './row-ids.util';
 import { hasVersion, shareVersionId, versionsUpTo, withVersions } from './share-versions.util';
 
@@ -113,6 +114,9 @@ describe('personal flags (shared with Android)', () => {
   it.each(cases('share-personal-flags.parity.cases.json').map((c) => [c.name, c]))('%s', (_name, c) => {
     expect(withoutPersonalFlags(c.raw)).toBe(c.stripped);
     expect(withPersonalFlagsFrom(c.raw, c.localRaw)).toBe(c.withLocalFlags);
+  });
+  it.each(cases('own-flags.parity.cases.json').map((c) => [c.name, c]))('%s', (_name, c) => {
+    expect(withOwnFlags(c.raw, c.mine, c.base, c.cloud, c.unsaved)).toBe(c.result);
   });
 });
 

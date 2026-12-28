@@ -112,6 +112,29 @@ for (const type of ['checklist', 'bullet'] as const) {
   });
 }
 
+test('a new group is put above items that were in none, and takes them in', async ({ browser }) => {
+  const box = anna();
+  const { page } = await openAsCloudUser(browser, box);
+  await createList(page, 'checklist', 'Packing');
+  await addItem(page, 'Belt');
+  await addItem(page, 'Charger');
+  await newGroup(page, 'Per');
+  await drag(page, 'Per', 'Belt', 'above');
+  await expect.poll(() => rows(page)).toEqual(['# Per', 'Belt', 'Charger']);
+  await expect.poll(() => box.fileContaining('Belt')).toMatch(/## Per\n- .*Belt\n- .*Charger/);
+
+  // The same with the arrow keys, for a group further down
+  await newGroup(page, 'Eva');
+  await expect.poll(() => rows(page)).toEqual(['# Per', 'Belt', 'Charger', '# Eva']);
+  await drag(page, 'Per', 'Eva', 'below');
+  await expect.poll(() => rows(page)).toEqual(['# Eva', '# Per', 'Belt', 'Charger']);
+  await drag(page, 'Belt', 'Eva', 'above');
+  await expect.poll(() => rows(page)).toEqual(['Belt', '# Eva', '# Per', 'Charger']);
+  await page.getByRole('button', { name: 'Drag to move: Eva', exact: true }).focus();
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(() => rows(page)).toEqual(['# Eva', 'Belt', '# Per', 'Charger']);
+});
+
 test('groups are not things to tick off, and reach the others', async ({ browser }) => {
   const { page } = await openAsCloudUser(browser, anna());
   await createList(page, 'checklist', 'Packing');

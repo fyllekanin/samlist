@@ -676,7 +676,6 @@ class DriveSyncEngine(
         val base = mine.cloudBase ?: return null
         val both = ShareSnapshotMerger.mergeCloudCopies(base, ShareContent(mine.title, mine.rawMarkdown), ShareContent(title, content)) ?: return null
         return mine.withContent(both).copy(
-            isPinned = MarkdownNoteParser.parse(both.rawMarkdown).isPinned,
             syncStatus = SyncStatus.PENDING_UPLOAD.name,
             cloudBaseTitle = title,
             cloudBaseMarkdown = content,
@@ -882,6 +881,7 @@ class DriveSyncEngine(
             rawMarkdown = content.rawMarkdown,
             colorKey = parsed.color.key,
             categoryKey = parsed.category.key,
+            isPinned = parsed.isPinned,
             updatedAt = System.currentTimeMillis()
         )
     }

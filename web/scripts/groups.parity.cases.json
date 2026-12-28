@@ -21,6 +21,9 @@
     { "name": "a group with what is in it", "items": ["x", "## G", "a", "b", "## H", "c"], "id": "## H", "before": "## G", "result": ["x", "## H", "c", "## G", "a", "b"] },
     { "name": "a group last", "items": ["## G", "a", "## H", "c"], "id": "## G", "before": null, "result": ["## H", "c", "## G", "a"] },
     { "name": "a group never splits another", "items": ["## G", "a", "## H", "b", "c"], "id": "## G", "before": "c", "result": ["## H", "b", "c", "## G", "a"] },
+    { "name": "a group above items in no group takes them in", "items": ["x", "y", "## G", "a"], "id": "## G", "before": "x", "result": ["## G", "a", "x", "y"] },
+    { "name": "an empty group between items in no group", "items": ["x", "y", "## G"], "id": "## G", "before": "y", "result": ["x", "## G", "y"] },
+    { "name": "the last group above items in no group", "items": ["x", "## G", "a", "## H", "b"], "id": "## H", "before": "x", "result": ["## H", "b", "x", "## G", "a"] },
     { "name": "a group onto itself", "items": ["## G", "a", "## H"], "id": "## G", "before": "a", "result": ["## G", "a", "## H"] },
     { "name": "next to something that is gone", "items": ["a", "b"], "id": "a", "before": "zz", "result": ["b", "a"] },
     { "name": "something that is gone", "items": ["a", "b"], "id": "zz", "before": "a", "result": ["a", "b"] }

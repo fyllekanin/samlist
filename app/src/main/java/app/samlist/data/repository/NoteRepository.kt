@@ -1668,9 +1668,12 @@ class NoteRepository(
         val id = ShareVersions.id(cloud)
         val known = ShareVersions.has(versions, id, since = null)
         val mine = noteDao.getNoteById(noteId) ?: return null
+        fun own(raw: String) = ShareSnapshotMerger.withOwnFlags(
+            raw, mine.rawMarkdown, mine.cloudBaseMarkdown, rawMarkdown, unsaved = mine.syncStatus != SyncStatus.SYNCED.name
+        )
         if (known) {
             unknownCopies.remove(noteId)
-            return CloudCopy.Keep(ShareContent(mine.title, mine.rawMarkdown))
+            return CloudCopy.Keep(ShareContent(mine.title, own(mine.rawMarkdown)))
         }
         val first = unknownCopies[noteId]?.takeIf { it.first == id }
         if (first == null) unknownCopies[noteId] = id to System.currentTimeMillis()
@@ -1685,7 +1688,7 @@ class NoteRepository(
         }
         unknownCopies.remove(noteId)
         val both = ShareSnapshotMerger.mergeWithoutBase(ShareSnapshotMerger.shared(mine.title, mine.rawMarkdown), cloud, localIsNewer = false)
-        val next = ShareContent(both.title, ShareSnapshotMerger.withPersonalFlagsFrom(both.rawMarkdown, rawMarkdown))
+        val next = ShareContent(both.title, own(both.rawMarkdown))
         if (next.title != mine.title || next.rawMarkdown != mine.rawMarkdown) {
             // An editor with the list open takes it over, instead of saving over it
             openListChanges.rewritten(noteId, ShareContent(mine.title, mine.rawMarkdown), next)

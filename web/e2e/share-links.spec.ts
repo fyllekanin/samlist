@@ -232,6 +232,29 @@ test('pinning and archiving stay personal', async ({ browser }) => {
   await expect(guest.page.getByTestId('pin-list')).toHaveClass(/active/);
 });
 
+test('a pin survives another of your devices that is behind', async ({ browser }) => {
+  const cloud = owner();
+  const laptop = await openAsCloudUser(browser, cloud);
+  await createChecklist(laptop.page, 'Pinned one', ['A']);
+  await createShareLink(laptop.page);
+  await expect.poll(() => cloud.files().get('/Samlist/.samlist-share-links.json') ?? '').toContain('"owned"');
+  const phone = await openAsCloudUser(browser, cloud);
+  await openList(phone.page, 'Pinned one');
+  await expect(phone.page.getByTestId('list-item')).toHaveCount(1);
+
+  // The phone misses an item and the pin, and hears of them from the cloud first
+  await phone.context.setOffline(true);
+  await addItem(laptop.page, 'B');
+  await laptop.page.getByTestId('pin-list').click();
+  await expect.poll(() => cloud.fileContaining('- [ ] B') ?? '').toContain('pinned=true');
+  await phone.context.route(/\/share\//, (route) => (route.request().method() === 'PUT' ? route.abort() : route.continue()));
+  await phone.context.setOffline(false);
+  await expectItems(phone.page, ['A', 'B']);
+  await expect(phone.page.getByTestId('pin-list')).toHaveClass(/active/);
+  await addItem(phone.page, 'C');
+  await expect.poll(() => cloud.fileContaining('- [ ] C') ?? '').toContain('pinned=true');
+});
+
 test('an already-open second device reuses the link instead of making another', async ({ browser }) => {
   const cloud = owner();
   const laptop = await openAsCloudUser(browser, cloud);

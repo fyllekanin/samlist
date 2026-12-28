@@ -223,7 +223,7 @@ One Durable Object class `NoteRoom`, two uses:
 
 - Rows are dragged by a handle; a tap on it shows arrows instead, and it takes the arrow keys (Web) and screen reader actions (Android), so nobody
   has to drag. Web `utils/drag-sort.directive.ts` (own code), Android `ui/editor/ListOrdering.kt` (library `sh.calvin.reorderable`). The list changes
-  once, when the row is let go. A group moves with everything in it.
+  once, when the row is let go. A group moves with everything in it, never into another one; put above items that are in no group, it takes those in.
 - **Own groups** (checklists and bullet lists; grocery lists have aisles) are heading lines in the file, `## Clothes`. In memory a group is an ordinary
   item whose text starts with `## `, so merging, live messages and older app versions need no changes (those save it as `- [ ] ## Clothes`, which is
   read back as a group). So whatever counts, previews or sends items must leave the headings out: Web `withoutGroups(items)`, Android `parsedContent.things`.
@@ -317,7 +317,8 @@ Goal: unify the Google Drive + Dropbox journey — a Drive user and a Dropbox us
 - **Personal flags**: `pinned` / `archived` (in the `.md` header) never travel through a share link — stripped from
   everything compared, merged or pushed, and each device's own values re-applied to incoming content
   (`withoutPersonalFlags` / `withPersonalFlagsFrom` on both platforms; cases in `web/scripts/share-personal-flags.parity.cases.json`).
-  Type, color and category are shared.
+  Type, color and category are shared. A person's own devices share pins through the cloud's copy: that decides, unless changed here and not saved yet
+  (`withOwnFlags`, cases `own-flags.parity.cases.json`), or a device that is behind unpins the list for the others.
 - **Deleted lists**: an owned link whose list was deleted (see "only gone if somebody deleted it") is revoked, after the undo window, so
   guests get "owner stopped sharing" rather than an ownerless live list. Before creating a link, both platforms re-read
   the records file, so a second device reuses an existing link instead of making a parallel room.

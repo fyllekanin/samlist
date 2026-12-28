@@ -50,7 +50,10 @@ object ListGroups {
         return itemsInGroup(items, group.id).map { it.id }.toSet()
     }
 
-    /** Puts an item right before another one (null = last). A group takes everything in it along, and only fits between groups. */
+    /**
+     * Puts an item right before another one (null = last). A group takes everything in it along and never splits another
+     * one; put above items in no group, it takes those in, as everything below a heading belongs to it.
+     */
     fun moveBefore(items: List<ListItem>, id: String, beforeId: String?): List<ListItem> {
         val from = items.indexOfFirst { it.id == id }
         if (from < 0 || id == beforeId) return items
@@ -61,7 +64,7 @@ object ListGroups {
         val rest = items.filterNot { it.id in movedIds }
         var to = if (beforeId == null) rest.size else rest.indexOfFirst { it.id == beforeId }
         if (to < 0) to = rest.size
-        if (isGroup) while (to < rest.size && !rest[to].isGroup) to++
+        if (isGroup && rest.take(to).any { it.isGroup }) while (to < rest.size && !rest[to].isGroup) to++
         return rest.take(to) + moved + rest.drop(to)
     }
 

@@ -1515,9 +1515,11 @@ class EditorViewModel(
         val groups = _uiState.value.items.filter { ListGroups.groupName(it.text) != null }
         val groupAt = groups.indexOfFirst { it.id == itemId }
         if (groupAt >= 0) {
-            // Past the group above or below
-            if (groupAt + direction !in groups.indices) return
-            return moveBefore(itemId, groups.getOrNull(if (direction < 0) groupAt - 1 else groupAt + 2)?.id)
+            // Past the group above or below; the first one goes above what is in no group
+            if (direction > 0 && groupAt == groups.lastIndex) return
+            val beforeId = if (direction < 0 && groupAt == 0) _uiState.value.items.first().id
+            else groups.getOrNull(if (direction < 0) groupAt - 1 else groupAt + 2)?.id
+            return moveBefore(itemId, beforeId)
         }
         var movedFrom = -1
         var movedTo = -1

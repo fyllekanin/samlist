@@ -59,8 +59,9 @@ export class DragSortDirective implements OnDestroy {
       if (!rows[at].isGroup) return list.map((r) => [r]);
       const groups: Row[][] = [];
       for (const r of list) {
-        if (r.isGroup) groups.push([r]);
-        else groups.at(-1)?.push(r); // rows above the first group stay there
+        // Rows above the first group are in none: each can be passed on its own
+        if (r.isGroup || !groups.at(-1)?.[0].isGroup) groups.push([r]);
+        else groups.at(-1)!.push(r);
       }
       return groups;
     };

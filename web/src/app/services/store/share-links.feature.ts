@@ -4,7 +4,7 @@ import { Note } from '../../models/samlist.models';
 import { parseMarkdown } from '../../utils/markdown.util';
 import { SHARE_LINK_RECORDS_FILE, ShareLinkRecordSet, dropDuplicateOwned, mergeRecordSets, parseRecordSet, serializeRecordSet } from '../../utils/share-link-records.util';
 import { GoneItems } from '../../utils/gone-items.util';
-import { ShareContent, mergeShareSnapshots, mergeWithoutBase, sameShareContent, sharedContent, withPersonalFlagsFrom, withoutPersonalFlags } from '../../utils/share-merge.util';
+import { ShareContent, mergeShareSnapshots, mergeWithoutBase, sameShareContent, sharedContent, withOwnFlags, withPersonalFlagsFrom, withoutPersonalFlags } from '../../utils/share-merge.util';
 import { JoinedShareLink, OwnedShareLink, buildShareLinkUrl, parseShareLinkUrl } from '../share-link.service';
 import type { SamlistStoreService } from '../samlist-store.service';
 import { UNDO_DELETE_MS } from './store-shared';
@@ -479,9 +479,11 @@ export class ShareLinksFeature {
     const known = hasVersion(versions, id, null);
     const mine = this.store.notes().find((n) => n.id === noteId);
     if (!mine) return null;
+    const own = (raw: string) =>
+      withOwnFlags(raw, mine.rawMarkdown, mine.cloudBase?.rawMarkdown ?? null, cloud.rawMarkdown, this.store.dirtyNoteIds.has(noteId));
     if (known) {
       this.unknownCopies.delete(noteId);
-      return { title: mine.title, rawMarkdown: mine.rawMarkdown };
+      return { title: mine.title, rawMarkdown: own(mine.rawMarkdown) };
     }
     const first = this.unknownCopies.get(noteId);
     if (first?.id !== id) this.unknownCopies.set(noteId, { id, at: Date.now() });
@@ -491,7 +493,7 @@ export class ShareLinksFeature {
     }
     this.unknownCopies.delete(noteId);
     const both = mergeWithoutBase(sharedContent(mine), sharedContent(cloud), false);
-    return { title: both.title, rawMarkdown: withPersonalFlagsFrom(both.rawMarkdown, cloud.rawMarkdown) };
+    return { title: both.title, rawMarkdown: own(both.rawMarkdown) };
   }
 
   private readonly againTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -551,6 +553,7 @@ export class ShareLinksFeature {
       type: parsed.type,
       color: parsed.color,
       category: parsed.category,
+      isPinned: Boolean(parsed.isPinned),
       updatedAt: Date.now(),
     };
   }

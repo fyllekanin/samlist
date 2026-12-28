@@ -1484,8 +1484,8 @@ export class WorkspacePageComponent {
     } else {
       const groups = note.parsed.items.filter((i) => groupName(i.text) !== null);
       const at = groups.indexOf(item);
-      if (direction < 0 ? at === 0 : at === groups.length - 1) return;
-      this.dropItem(note, { id: itemId, beforeId: groups[direction < 0 ? at - 1 : at + 2]?.id ?? null });
+      if (direction > 0 && at === groups.length - 1) return;
+      this.dropItem(note, { id: itemId, beforeId: at === 0 && direction < 0 ? note.parsed.items[0].id : (groups[at + (direction < 0 ? -1 : 2)]?.id ?? null) });
     }
     // The row may have been drawn anew: keep the keyboard on it
     this.focusSoon(`[data-sort-id="${itemId}"] [data-drag-handle]`);
