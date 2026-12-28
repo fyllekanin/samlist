@@ -113,8 +113,23 @@ function keyed(entries: Entry[]): Array<[string, Entry]> {
 }
 
 /**
+ * "Milk" -> "Milk 2 liters" is one item reworded; "Soap" -> "Eggs" is one removed and another added. Taking the second
+ * for the first lost items: two people who both removed the last item and added one each kept only one of the two.
+ */
+function looksReworded(from: string, to: string): boolean {
+  const a = from.slice(0, from.lastIndexOf('#'));
+  const b = to.slice(0, to.lastIndexOf('#'));
+  const shortest = Math.min(a.length, b.length);
+  let start = 0;
+  while (start < shortest && a[start] === b[start]) start++;
+  let end = 0;
+  while (end < shortest - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  return (start + end) * 3 > shortest * 2;
+}
+
+/**
  * Edits on one side: base entry -> its replacement. An edit is the classic diff "replace": exactly one base entry
- * disappeared and exactly one new entry appeared between the same two surviving neighbours.
+ * disappeared and exactly one new entry appeared between the same two surviving neighbours, and they look alike.
  */
 function findEdits(bList: Array<[string, Entry]>, sList: Array<[string, Entry]>): Map<string, string> {
   const bIndex = new Map(bList.map(([k], i) => [k, i]));
@@ -124,7 +139,7 @@ function findEdits(bList: Array<[string, Entry]>, sList: Array<[string, Entry]>)
   let added: string[] = [];
   const flush = (nextBase: number) => {
     const removed = bList.slice(prevBase + 1, nextBase).map(([k]) => k).filter((k) => !sKeys.has(k));
-    if (removed.length === 1 && added.length === 1) edits.set(removed[0], added[0]);
+    if (removed.length === 1 && added.length === 1 && looksReworded(removed[0], added[0])) edits.set(removed[0], added[0]);
     added = [];
   };
   for (const [key] of sList) {
@@ -268,4 +283,15 @@ export function withPersonalFlagsFrom(raw: string, localRaw: string): string {
 /** Share-link view of a list: its content without this device's personal flags. */
 export function sharedContent(c: ShareContent): ShareContent {
   return { title: c.title, rawMarkdown: withoutPersonalFlags(c.rawMarkdown) };
+}
+
+/**
+ * A list changed here and on another device since both had the cloud's version `base`: one list with both changes. Null
+ * for running text, where two versions of one line can't be put together: the person chooses.
+ */
+export function mergeCloudCopies(base: ShareContent, local: ShareContent, remote: ShareContent): ShareContent | null {
+  if (parseMarkdown(remote.rawMarkdown).type === 'text' || parseMarkdown(local.rawMarkdown).type === 'text') return null;
+  const both = mergeShareSnapshots(sharedContent(base), sharedContent(local), sharedContent(remote));
+  const flags = (c: ShareContent) => withPersonalFlagsFrom(both.rawMarkdown, c.rawMarkdown);
+  return { title: both.title, rawMarkdown: flags(local) === flags(base) ? flags(remote) : flags(local) };
 }

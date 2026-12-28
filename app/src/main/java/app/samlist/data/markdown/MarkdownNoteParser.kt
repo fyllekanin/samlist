@@ -49,16 +49,25 @@ object MarkdownNoteParser {
             NoteType.TEXT -> plainText.replace("\r\n", "\n").trimEnd()
             NoteType.BULLET_LIST -> items
                 .filter { it.text.isNotBlank() }
-                .joinToString("\n") { "- ${sanitizeSingleLine(it.text)}" }
+                .joinToString("\n") { itemLine(it.text, "- ") }
             NoteType.CHECKLIST -> items
                 .filter { it.text.isNotBlank() }
                 .joinToString("\n") { item ->
                     val mark = if (item.isChecked) "x" else " "
-                    "- [$mark] ${sanitizeSingleLine(item.text)}"
+                    itemLine(item.text, "- [$mark] ")
                 }
         }
         return if (body.isEmpty()) "$header\n" else "$header\n$body\n"
     }
+
+    /** A group is a heading line in the file, everything else a list line */
+    private fun itemLine(text: String, mark: String): String {
+        val line = sanitizeSingleLine(text)
+        return if (ListGroups.groupName(line) == null) mark + line else line
+    }
+
+    private fun groupItem(line: String): ListItem? =
+        ListGroups.groupName(line)?.let { ListItem(text = ListGroups.groupText(it)) }
 
     /** What the person wrote, without the hidden settings line: a search for "list" must not find `type=checklist` */
     fun withoutHeader(rawMarkdown: String): String = rawMarkdown.replace(HEADER_LINES_REGEX, "")
@@ -197,6 +206,7 @@ object MarkdownNoteParser {
 
         bodyLines.forEachIndexed { idx, line ->
             if (line.isBlank()) return@forEachIndexed
+            groupItem(line)?.let { items += it; return@forEachIndexed }
             val lineNumber = lineOffset + idx + 1
             val checkMatch = CHECKLIST_REGEX.matchEntire(line)
             if (checkMatch != null) {
@@ -204,7 +214,7 @@ object MarkdownNoteParser {
                 val isChecked = mark.equals("x", ignoreCase = true) || mark == "✓" || mark == "✔"
                 val text = checkMatch.groupValues[2].trim()
                 if (text.isNotEmpty()) {
-                    items += ListItem(text = text, isChecked = isChecked)
+                    items += groupItem(text) ?: ListItem(text = text, isChecked = isChecked)
                 }
             } else {
                 unexpectedLineCount++
@@ -253,6 +263,7 @@ object MarkdownNoteParser {
 
         bodyLines.forEachIndexed { idx, line ->
             if (line.isBlank()) return@forEachIndexed
+            groupItem(line)?.let { items += it; return@forEachIndexed }
             val lineNumber = lineOffset + idx + 1
             val checkMatch = if (explicitBullet) null else CHECKLIST_REGEX.matchEntire(line)
             val bulletMatch = BULLET_REGEX.matchEntire(line)

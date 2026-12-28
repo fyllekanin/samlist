@@ -46,6 +46,8 @@ cd web  && npm run build && npm run e2e:site   # the finished site: addresses, s
   `e2e/support.ts`; select elements by `data-testid`. Three tests run at a time (`workers`; four was no faster on GitHub),
   so a test may only touch accounts, contexts and rooms it made itself. Import `test` from `e2e/fixtures.ts`, not from Playwright:
   it closes the windows a test opened, or they pile up until the machine runs out of memory. Runs in CI (`.github/workflows/web-e2e.yml`) on changes to `web/` or `sync/`.
+- `e2e/storm.spec.ts`: four devices change one list at random over bad connections, and all must end with the same, right list. After touching anything
+  that syncs or merges, run more of them: `STORM_SEEDS=11,12,13,14,15,16 npx playwright test e2e/storm.spec.ts`.
 - `e2e/accessibility.spec.ts` checks the main screens with axe (light/dark, computer/phone); add new screens there. Tests tagged `@safari`
   also run in WebKit in CI (`E2E_SAFARI=1`). Without its system libraries, use the `mcr.microsoft.com/playwright` container of the same version.
 - **Finished site** (`web/e2e-site/`, `playwright.site.config.ts`): the production build served by Cloudflare's own tool on :8799.
@@ -122,6 +124,13 @@ cd web  && npm run build && npm run e2e:site   # the finished site: addresses, s
 - Two devices saving at the same moment: Drive can't refuse a save (and app versions up to 1.8.0 overwrite on Dropbox
   too), so `savedHereAt` remembers when this device saved, and what another device saved over within 3 s is merged
   back in (`restoreOverwritten` on both platforms).
+- **Changed on two devices at once**: a list with unsaved edits remembers the cloud version they started from (Web `cloudBase`, set in `notesSignal`;
+  Android `NoteEntity.cloudBase*`, set in `NoteDao.change`). When the file has changed meanwhile, checklists and bullet lists are merged from there
+  (`mergeCloudCopies` ⇄ `ShareSnapshotMerger.mergeCloudCopies`, cases `cloud-merge.parity.cases.json`). "Choose a version" is only left for running
+  text, and for edits whose start isn't known.
+- **Rows keep their id** when a list is read anew (Web `utils/row-ids.util.ts` ⇄ Android `data/markdown/RowIds.kt`, cases `row-ids.parity.cases.json`):
+  the file has no ids, and with new ones the field being typed in lost the keyboard whenever someone else changed the list.
+- Android: whatever a sync writes into an existing row goes through `DriveSyncEngine.rewrite` / `OpenListChanges`, or the open editor saves its old list over it.
 - Saving never moves a file. A move waits until the cloud has it (Web `pendingCloud`, Android `NoteEntity.isMovePending`);
   only then does this device decide where the list is, otherwise the cloud does.
 - A deleted list's cloud file goes when the undo time is over (Web 6 s, Android 15 s; `finishDelete`), or at the next
@@ -153,7 +162,7 @@ cd web  && npm run build && npm run e2e:site   # the finished site: addresses, s
   (workspace page), or two quick changes undo each other. The add fields bind `[value]`/`(input)`, not `ngModel`, which
   writes late and joins fast input together.
 - **On a phone** (tests: `e2e/phone.spec.ts`): an open list has the whole screen (no topbar), a collection's controls are behind one button, and
-  a row's arrows and aisle show only while that item is edited. Long names wrap; `slGrow` does it where `field-sizing` is missing.
+  a row's aisle shows only while that item is edited. Long names wrap; `slGrow` does it where `field-sizing` is missing.
 - An item's text is a `textarea` so long ones wrap; line breaks in it are turned into spaces (one item = one line in the file).
 - Search (both platforms) looks at `withoutHeader(rawMarkdown)`, or "list" would match `type=checklist` everywhere. It
   covers archived lists too.
@@ -209,6 +218,17 @@ One Durable Object class `NoteRoom`, two uses:
    - PUT broadcasts `snapshot_updated` to WebSocket clients on `/room/s_<roomId>`.
    - Schema changes to DO SQLite need explicit migrations (`ALTER TABLE` in `initSqlAndRestore`) — `CREATE TABLE IF NOT EXISTS` does not alter existing rooms, and **prod rooms already exist**.
 - Origin allow-list (`ALLOWED_ORIGINS`, `*.samlist.pages.dev`); Android sends no Origin.
+
+## Order and own groups
+
+- Rows are dragged by a handle; a tap on it shows arrows instead, and it takes the arrow keys (Web) and screen reader actions (Android), so nobody
+  has to drag. Web `utils/drag-sort.directive.ts` (own code), Android `ui/editor/ListOrdering.kt` (library `sh.calvin.reorderable`). The list changes
+  once, when the row is let go. A group moves with everything in it.
+- **Own groups** (checklists and bullet lists; grocery lists have aisles) are heading lines in the file, `## Clothes`. In memory a group is an ordinary
+  item whose text starts with `## `, so merging, live messages and older app versions need no changes (those save it as `- [ ] ## Clothes`, which is
+  read back as a group). So whatever counts, previews or sends items must leave the headings out: Web `withoutGroups(items)`, Android `parsedContent.things`.
+  Rules: Web `utils/groups.util.ts` ⇄ Android `data/markdown/ListGroups.kt` (cases: `web/scripts/groups.parity.cases.json`).
+  The same thing may be in two groups; only the group being added to counts as "already on the list". Tests: `e2e/groups.spec.ts`.
 
 ## Grocery aisles
 
@@ -272,10 +292,16 @@ Goal: unify the Google Drive + Dropbox journey — a Drive user and a Dropbox us
   → only remote changed: pull · only local changed: push · both: **3-way merge** → `PUT` with `baseVersion`; `409` → fetch + merge again.
   A base belongs to one link (`roomId`); a sync whose link was replaced or stopped while it was fetching ends without
   saving anything. No base → both sides are kept (`mergeWithoutBase`), then a base exists.
+- A device can edit a list before it hears that another device of the same person made a link for it. It looks for new links after saving
+  (`lookForNewLink`), and then merges from the latest cloud version the link knows (`startedFrom` on both platforms), or removed items come back.
 - **3-way merge**: Web `utils/share-merge.util.ts` ⇄ Android `data/sync/ShareSnapshotMerger.kt` (must stay identical). Items/lines matched by
   normalized text (+ occurrence index); deletions win; additions from both sides kept; scalars: local wins if it changed vs base. An item edited
-  on one side is paired with its original (one removed + one added between the same neighbours); edited on both sides →
-  one item, local text wins, and a checkbox change on the other side carries over to the edited item.
+  on one side is paired with its original (one removed + one added between the same neighbours, and the texts look alike: "Soap" → "Eggs" is
+  not an edit, or one of two new items is lost); edited on both sides → one item, local text wins, and a checkbox change on the other side carries over.
+- **What the merge starts from** moves on at every fetch, also when the push after it is refused or gets no answer (`unanswered`), or items others
+  removed meanwhile come back. What is remembered about a list's cloud file goes by file id on Web, where a list's own id changes at its first refresh.
+- **Added and removed before the link knew**: others got it live and tell the link later. `utils/gone-items.util.ts` ⇄ `data/sync/GoneItems.kt`
+  (cases `gone-items.parity.cases.json`) keeps it out for a minute.
 - **The link decides, the cloud's copy doesn't**: a linked list also reaches the owner's devices through their cloud, where the file
   can be older than the link or saved by a device that hasn't told the link yet. Taking it over brought removed items back for
   everyone. So each snapshot carries `versions` (numbered ids of the contents that led up to it; Web `utils/share-versions.util.ts` ⇄
@@ -283,6 +309,11 @@ Goal: unify the Google Drive + Dropbox journey — a Drive user and a Dropbox us
   linked list `withCloudCopy` (both platforms) ignores a cloud copy the link knows, waits up to 20 s for one it doesn't, and then only
   *adds* from it. No "choose a version" question for these lists. A file put back to an old version by hand is therefore overwritten.
   What a device has saved in the cloud is told to the link with its next push (`savedToCloud`).
+- **Who has it open**: everyone in the room `s_<roomId>` gets `peers` from the relay, guests too (Web `store.live.watchers`, Android `everyoneWatching`).
+  People without an account show as "Someone". Tests: `e2e/watching.spec.ts`.
+- **Who ticked it off**: `checkedBy` in the encrypted snapshot, never in the file. The device that tells the link about a tick adds its name (Web
+  `utils/check-marks.util.ts` ⇄ Android `data/sync/CheckMarks.kt`, cases `check-marks.parity.cases.json`). Kept in memory only, it comes with every
+  sync; versions up to 1.11.0 leave it out. Tests: `e2e/checked-by.spec.ts`.
 - **Personal flags**: `pinned` / `archived` (in the `.md` header) never travel through a share link — stripped from
   everything compared, merged or pushed, and each device's own values re-applied to incoming content
   (`withoutPersonalFlags` / `withPersonalFlagsFrom` on both platforms; cases in `web/scripts/share-personal-flags.parity.cases.json`).
@@ -295,7 +326,7 @@ Goal: unify the Google Drive + Dropbox journey — a Drive user and a Dropbox us
   `shareContentChanged` once the user pauses.
 - **Live updates**: Web `ShareLinkService.watchShareRoom`; Android `ShareRoomWatcher` (opened by `EditorViewModel` while a share-linked list is
   open, 15 s poll fallback while the socket is down); both reuse the PUT `clientId` so the relay doesn't echo our own saves.
-  Lists that are not open: Web re-syncs all share links every 30 s while the tab is visible and on tab focus; Android every
+  Lists that are not open: Web re-syncs all share links every 30 s while the tab is visible and on tab focus (and the cloud every 60 s); Android every
   30 s while the app is on screen (`MainActivity`), and via WorkManager (15 min) in the background.
 - **Link records across the user's devices**: `/Samlist/.samlist-share-links.json` in the connected cloud (Drive: tagged `samlist_sidecar`, never
   `samlist_app`; Dropbox: not `.md`, so never listed as a note). Keyed by roomId; owned lists are matched to local notes by `driveFileId`

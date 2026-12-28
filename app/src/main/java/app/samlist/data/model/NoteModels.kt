@@ -1,5 +1,6 @@
 package app.samlist.data.model
 
+import app.samlist.data.markdown.ListGroups
 import java.util.UUID
 
 enum class NoteType(val markdownTag: String, val displayName: String) {
@@ -84,6 +85,10 @@ data class ParsedNoteContent(
     val formatWarnings: List<String> = emptyList(),
     val isCorrupted: Boolean = false
 ) {
+    /** What is on the list, without the headings of its groups: for counting and previews */
+    val things: List<ListItem>
+        get() = ListGroups.withoutGroups(items)
+
     val hasWarnings: Boolean
         get() = formatWarnings.isNotEmpty() || isCorrupted
 }
@@ -127,8 +132,8 @@ data class Note(
 
     val hasActionableItems: Boolean
         get() = !isArchived && when (type) {
-            NoteType.CHECKLIST -> parsedContent.items.any { !it.isChecked }
-            NoteType.BULLET_LIST -> parsedContent.items.isNotEmpty()
+            NoteType.CHECKLIST -> parsedContent.things.any { !it.isChecked }
+            NoteType.BULLET_LIST -> parsedContent.things.isNotEmpty()
             NoteType.TEXT -> parsedContent.plainText.isNotBlank()
         }
 }

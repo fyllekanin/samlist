@@ -4,10 +4,11 @@ import { test } from './fixtures';
 import { addItem, createList, openAsGuest } from './support';
 
 /** Readable contrast, names for screen readers, reachable by keyboard: WCAG 2.2 A and AA as far as a machine can tell. */
-async function expectAccessible(page: Page, what: string): Promise<void> {
+async function expectAccessible(page: Page, what: string, part = 'html'): Promise<void> {
   // Colours fade in; measure them when they are done
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
   const { violations } = await new AxeBuilder({ page })
+    .include(part)
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
   const found = violations.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(' ')} (${n.any[0]?.message ?? n.none[0]?.message ?? n.all[0]?.message ?? ''})`).join('\n    ')}`);
@@ -51,7 +52,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await expectAccessible(page, 'a checklist with an amount');
 
       await page.getByTestId('list-settings').click();
-      await expectAccessible(page, "the list's menu");
+      await expectAccessible(page, "the list's menu", '[data-testid="list-menu"]'); // what it covers can't be tapped, by design
       await page.keyboard.press('Escape');
 
       await page.getByTestId('open-share').click();

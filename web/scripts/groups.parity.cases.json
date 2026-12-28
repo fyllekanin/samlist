@@ -1,0 +1,32 @@
+{
+  "about": "A person's own groups in lists: Web utils/groups.util.ts and Android data/markdown/ListGroups.kt. Items are named by their text, [x] = done.",
+  "parse": [
+    { "name": "groups in a checklist", "raw": "<!-- samlist:type=checklist -->\nPassport\n## Clothes\n- [ ] Socks\n- [x] Hat\n##  Tent \n- [ ] Pegs\n", "items": ["Passport", "## Clothes", "Socks", "[x] Hat", "## Tent", "Pegs"], "saved": "<!-- samlist:type=checklist -->\n- [ ] Passport\n## Clothes\n- [ ] Socks\n- [x] Hat\n## Tent\n- [ ] Pegs\n" },
+    { "name": "groups in a bullet list", "raw": "<!-- samlist:type=bullet -->\n- One\n## More\n- Two\n", "items": ["One", "## More", "Two"], "saved": "<!-- samlist:type=bullet -->\n- One\n## More\n- Two\n" },
+    { "name": "saved by an app version that doesn't know groups", "raw": "<!-- samlist:type=checklist -->\n- [ ] ## Clothes\n- [x] ## Tent\n- [ ] Pegs\n", "items": ["## Clothes", "## Tent", "Pegs"], "saved": "<!-- samlist:type=checklist -->\n## Clothes\n## Tent\n- [ ] Pegs\n" },
+    { "name": "not groups", "raw": "<!-- samlist:type=checklist -->\n- [ ] #1 priority\n- [ ] ##\n- [ ] ##tag\n- [ ] # One\n", "items": ["#1 priority", "##", "##tag", "# One"], "saved": "<!-- samlist:type=checklist -->\n- [ ] #1 priority\n- [ ] ##\n- [ ] ##tag\n- [ ] # One\n" }
+  ],
+  "add": [
+    { "name": "last in the group", "items": ["a", "## G", "b", "## H", "c"], "group": "## G", "at": 3 },
+    { "name": "an empty group", "items": ["## G", "## H"], "group": "## G", "at": 1 },
+    { "name": "the last group", "items": ["## G", "b"], "group": "## G", "at": 2 },
+    { "name": "no group chosen", "items": ["## G", "b"], "group": null, "at": 2 },
+    { "name": "a group that is gone", "items": ["## G", "b"], "group": "## X", "at": 2 }
+  ],
+  "move": [
+    { "name": "an item up", "items": ["a", "b", "c"], "id": "c", "before": "a", "result": ["c", "a", "b"] },
+    { "name": "an item last", "items": ["a", "b", "c"], "id": "a", "before": null, "result": ["b", "c", "a"] },
+    { "name": "into another group", "items": ["## G", "a", "## H", "b"], "id": "b", "before": "## H", "result": ["## G", "a", "b", "## H"] },
+    { "name": "above the first group", "items": ["## G", "a"], "id": "a", "before": "## G", "result": ["a", "## G"] },
+    { "name": "a group with what is in it", "items": ["x", "## G", "a", "b", "## H", "c"], "id": "## H", "before": "## G", "result": ["x", "## H", "c", "## G", "a", "b"] },
+    { "name": "a group last", "items": ["## G", "a", "## H", "c"], "id": "## G", "before": null, "result": ["## H", "c", "## G", "a"] },
+    { "name": "a group never splits another", "items": ["## G", "a", "## H", "b", "c"], "id": "## G", "before": "c", "result": ["## H", "b", "c", "## G", "a"] },
+    { "name": "a group onto itself", "items": ["## G", "a", "## H"], "id": "## G", "before": "a", "result": ["## G", "a", "## H"] },
+    { "name": "next to something that is gone", "items": ["a", "b"], "id": "a", "before": "zz", "result": ["b", "a"] },
+    { "name": "something that is gone", "items": ["a", "b"], "id": "zz", "before": "a", "result": ["a", "b"] }
+  ],
+  "sort": [
+    { "name": "without groups", "items": ["c", "[x] b", "a"], "result": ["a", "c", "[x] b"] },
+    { "name": "within each group", "items": ["d", "c", "## Z", "b", "[x] 0", "a", "## Y", "f", "e"], "result": ["c", "d", "## Z", "a", "b", "[x] 0", "## Y", "e", "f"] }
+  ]
+}

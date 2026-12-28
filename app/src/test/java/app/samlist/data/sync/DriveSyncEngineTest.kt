@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -546,6 +547,49 @@ class DriveSyncEngineTest {
         remote.trashError = null
         engine.syncAll()
         assertEquals(listOf(folder.id), remote.trashedIds)
+    }
+
+    private suspend fun NoteRepository.saveItems(vararg items: ListItem, fromEditor: Boolean = false) = saveStructuredNote(
+        noteId = "note-1", title = "Groceries", type = NoteType.CHECKLIST, color = NoteColor.DEFAULT,
+        category = NoteCategory.NONE, plainText = "", items = items.toList(), fromEditor = fromEditor
+    )
+
+    @Test
+    fun `changed here and on another device at the same time gives one list with both changes`() = runTest {
+        val dao = InMemoryNoteDao()
+        val remote = FakeDriveRemoteClient()
+        val header = "<!-- samlist:type=checklist -->\n"
+        remote.files["f1"] = remoteFile("f1", "note-1", "md5-1") to "$header- [ ] Milk\n- [ ] Ham\n"
+        val engine = DriveSyncEngine(dao, remote, FakeTokenProvider())
+        val repo = NoteRepository(dao, engine)
+        engine.syncAll()
+        repo.saveItems(ListItem(text = "Milk"), ListItem(text = "Ham"), ListItem(text = "Tea"))
+        repo.saveItems(ListItem(text = "Milk"), ListItem(text = "Tea"))
+        remote.files["f1"] = remoteFile("f1", "note-1", "md5-2") to "$header- [x] Milk\n- [ ] Ham\n- [ ] Rice\n"
+        engine.syncAll()
+        val after = dao.getNoteById("note-1")!!
+        assertNull(after.conflictRemoteMarkdown)
+        assertEquals(setOf("- [x] Milk", "- [ ] Tea", "- [ ] Rice"), after.rawMarkdown.lines().filter { it.startsWith("- [") }.toSet())
+        assertEquals(after.rawMarkdown.trim(), remote.files["f1"]!!.second.trim())
+        assertNull(after.cloudBaseMarkdown)
+    }
+
+    @Test
+    fun `a list open in the editor never saves over what a sync brought meanwhile`() = runTest {
+        val dao = InMemoryNoteDao()
+        val remote = FakeDriveRemoteClient()
+        val header = "<!-- samlist:type=checklist -->\n"
+        remote.files["f1"] = remoteFile("f1", "note-1", "md5-1") to "$header- [ ] Milk\n"
+        val changes = OpenListChanges()
+        val engine = DriveSyncEngine(dao, remote, FakeTokenProvider(), openListChanges = changes)
+        val repo = NoteRepository(dao, engine, openListChanges = changes)
+        engine.syncAll()
+        repo.shownInEditor(repo.getNote("note-1")!!)
+        remote.files["f1"] = remoteFile("f1", "note-1", "md5-2") to "$header- [ ] Milk\n- [ ] Rice\n"
+        engine.syncAll()
+        // The editor still shows the list without Rice
+        repo.saveItems(ListItem(text = "Milk", isChecked = true), fromEditor = true)
+        assertEquals("$header- [x] Milk\n- [ ] Rice", dao.getNoteById("note-1")!!.rawMarkdown.trim())
     }
 
     @Test

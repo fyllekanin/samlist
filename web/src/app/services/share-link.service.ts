@@ -1,5 +1,7 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { ENV } from '../config/env.generated';
+import { CheckMark, CheckMarks, readCheckMarks } from '../utils/check-marks.util';
+import type { LivePeer } from './live-sync.service';
 
 export interface ShareSnapshotPayload {
   title: string;
@@ -8,6 +10,8 @@ export interface ShareSnapshotPayload {
   updatedBy: string;
   /** Versions that led up to this one (`share-versions.util.ts`); absent from versions up to 1.10.0 */
   versions?: string[];
+  /** Who ticked what off; null or absent from versions up to 1.11.0 */
+  checkedBy?: CheckMarks | null;
 }
 
 export interface OwnedShareLink {
@@ -117,6 +121,8 @@ export function buildShareLinkUrl(roomId: string, key: string): string {
   return `${origin}/s/${roomId}#${key}`;
 }
 
+const STORAGE_DEVICE_ID = 'samlist_device_id_v1';
+
 @Injectable({ providedIn: 'root' })
 export class ShareLinkService {
   private readonly clientId =
@@ -125,8 +131,38 @@ export class ShareLinkService {
       : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
   private activeWs: WebSocket | null = null;
+
+  /** Who else has the open list on screen: everyone with the link, with or without an account */
+  readonly peers = signal<LivePeer[]>([]);
+
+  private isEditing = false;
   private activeRoomId: string | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
+
+  /** Who ticked what off, per list, as the link last said. Comes back with every sync, so it isn't stored here. */
+  readonly checkedBy = signal<Record<string, CheckMarks>>({});
+
+  setCheckedBy(noteId: string, marks: CheckMarks): void {
+    if (JSON.stringify(this.checkedBy()[noteId] ?? {}) !== JSON.stringify(marks)) {
+      this.checkedBy.update((all) => ({ ...all, [noteId]: marks }));
+    }
+  }
+
+  /** This browser, for telling your own ticks from others' without an account */
+  private readonly deviceId = (() => {
+    try {
+      const known = localStorage.getItem(STORAGE_DEVICE_ID);
+      if (known) return known;
+      localStorage.setItem(STORAGE_DEVICE_ID, this.clientId.slice(0, 8));
+    } catch {
+      // private mode: only this visit
+    }
+    return this.clientId.slice(0, 8);
+  })();
+
+  myMark(name: string): CheckMark {
+    return { name, by: this.deviceId };
+  }
 
   getClientId(): string {
     return this.clientId;
@@ -289,6 +325,7 @@ export class ShareLinkService {
       updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
       updatedBy: typeof parsed.updatedBy === 'string' ? parsed.updatedBy : 'Someone',
       versions: Array.isArray(parsed.versions) ? parsed.versions.filter((v) => typeof v === 'string') : [],
+      checkedBy: readCheckMarks(parsed.checkedBy),
     };
   }
 
@@ -469,6 +506,18 @@ export class ShareLinkService {
     reconnect();
   }
 
+  /** Tells the others who have this list open whether something is being written here */
+  setEditing(editing: boolean): void {
+    if (this.isEditing === editing) return;
+    this.isEditing = editing;
+    this.sendPresence();
+  }
+
+  private sendPresence(): void {
+    if (this.activeWs?.readyState !== WebSocket.OPEN) return;
+    this.activeWs.send(JSON.stringify({ type: 'presence', editing: this.isEditing }));
+  }
+
   watchShareRoom(
     roomId: string,
     displayName: string,
@@ -491,6 +540,7 @@ export class ShareLinkService {
 
     ws.onopen = () => {
       this.reconnectAttempts = 0;
+      if (this.isEditing) this.sendPresence();
       // Catch up on what was saved before this connection was listening (after a drop, or just while it was opening)
       this.watchCallbacks?.onSnapshotUpdated(0);
       this.pingTimer = setInterval(() => {
@@ -512,8 +562,11 @@ export class ShareLinkService {
           type?: string;
           version?: number;
           clientId?: string;
+          peers?: LivePeer[];
         };
-        if (msg.type === 'snapshot_updated' && msg.clientId !== this.clientId) {
+        if (msg.type === 'peers' && Array.isArray(msg.peers)) {
+          this.peers.set(msg.peers.map((p) => ({ id: p.id, name: p.name, editing: Boolean(p.editing), focusIndex: null, focusLine: null })));
+        } else if (msg.type === 'snapshot_updated' && msg.clientId !== this.clientId) {
           this.watchCallbacks?.onSnapshotUpdated(typeof msg.version === 'number' ? msg.version : 0);
         } else if (msg.type === 'revoked') {
           this.watchCallbacks?.onRevoked();
@@ -529,6 +582,7 @@ export class ShareLinkService {
         this.pingTimer = null;
       }
       if (this.activeWs !== ws) return; // closed on purpose (unwatch / switched list)
+      this.peers.set([]);
       if (event.code === 4001 || event.reason === 'Share link revoked') {
         this.activeWs = null;
         this.activeRoomId = null;
@@ -567,6 +621,8 @@ export class ShareLinkService {
     const ws = this.activeWs;
     this.activeWs = null;
     this.activeRoomId = null;
+    this.isEditing = false;
+    this.peers.set([]);
     if (ws) {
       try {
         ws.close(1000, 'Switching note');

@@ -54,5 +54,5 @@ interface NoteDao {
      */
     @Transaction
     suspend fun change(id: String, edit: (NoteEntity) -> NoteEntity?): NoteEntity? =
-        getNoteById(id)?.let { now -> edit(now)?.also { if (it != now) upsert(it) } }
+        getNoteById(id)?.let { now -> edit(now)?.rememberingCloudVersion(now)?.also { if (it != now) upsert(it) } }
 }

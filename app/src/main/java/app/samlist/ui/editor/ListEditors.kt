@@ -73,7 +73,10 @@ import app.samlist.R
 import app.samlist.data.grocery.GroceryAisleClassifier
 import app.samlist.data.grocery.GroceryItemFormatter
 import app.samlist.data.local.GroceryHistoryItem
+import app.samlist.data.markdown.ListGroups
+import app.samlist.data.markdown.RowIds
 import app.samlist.data.model.ListItem
+import app.samlist.data.sync.CheckMark
 import app.samlist.ui.common.icon
 import app.samlist.ui.common.labelRes
 
@@ -114,8 +117,8 @@ internal fun BulletListEditor(
     onAddMany: () -> Unit,
     addFocus: FocusRequester,
     onUpdateItem: (String, String) -> Unit,
-    onMoveUp: (String) -> Unit,
-    onMoveDown: (String) -> Unit,
+    orderActions: ListOrderActions,
+    addToGroupId: String? = null,
     onRemoveItem: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -125,7 +128,13 @@ internal fun BulletListEditor(
     val bulletScope = androidx.compose.runtime.rememberCoroutineScope()
     val q = filterQuery.trim()
     val visibleItems = remember(items, q) {
-        if (q.isEmpty()) items else items.filter { it.text.contains(q, ignoreCase = true) }
+        if (q.isEmpty()) items else ListGroups.withoutGroups(items).filter { it.text.contains(q, ignoreCase = true) }
+    }
+    val addingTo = items.firstOrNull { it.id == addToGroupId }?.let { ListGroups.groupName(it.text) }
+    val order = rememberListOrder(visibleItems, bulletListState, orderActions)
+    val addHere = { groupId: String ->
+        orderActions.addTo(groupId)
+        addFocus.requestFocus()
     }
 
     LazyColumn(
@@ -134,89 +143,83 @@ internal fun BulletListEditor(
         contentPadding = PaddingValues(bottom = 80.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        itemsIndexed(visibleItems, key = { _, item -> item.id }) { _, item ->
-            val index = items.indexOfFirst { it.id == item.id }
-            val focusedPeer = peerByIndex[index]
-            val rowModifier = if (focusedPeer != null) {
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f))
-                    .border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
-                        shape = RoundedCornerShape(10.dp)
-                    )
-                    .padding(end = 4.dp)
-            } else {
-                Modifier.fillMaxWidth()
-            }
-            Row(
-                modifier = rowModifier
-                    .animateItem(
-                        placementSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        )
-                    ),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "•",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 10.dp)
-                )
-                val bulletFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
-                BasicTextField(
-                    value = item.text,
-                    enabled = enabled,
-                    singleLine = false,
-                    maxLines = 6,
-                    // Enter (not a Done action) so the keyboard autocorrects the last word; Enter finishes editing
-                    keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
-                    keyboardActions = KeyboardActions(onDone = { bulletFocusManager.clearFocus() }),
-                    onValueChange = {
-                        if (it.contains("\n")) {
-                            onUpdateItem(item.id, it.replace("\n", " ").trimEnd())
-                            bulletFocusManager.clearFocus()
-                        } else {
-                            onUpdateItem(item.id, it)
-                        }
-                    },
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = MaterialTheme.colorScheme.onSurface
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { focus ->
-                            onFocusIndexChanged(index, focus.isFocused)
-                        }
-                        .padding(vertical = 10.dp, horizontal = 2.dp)
-                )
-                if (focusedPeer != null) {
-                    PeerRowBadge(name = focusedPeer)
+        itemsIndexed(order.shown, key = { _, item -> item.id }) { _, item ->
+            OrderedRow(item, order, orderActions, canMove = enabled && q.isEmpty() && items.size > 1) { tools ->
+                if (ListGroups.groupName(item.text) != null) {
+                    val inside = remember(items) { ListGroups.itemsInGroup(items, item.id).size }
+                    GroupRow(item, inside, enabled, orderActions, onAddHere = { addHere(item.id) }, tools = tools)
+                    return@OrderedRow
                 }
-                if (enabled && q.isEmpty() && items.size > 1) {
-                    ReorderButtons(
-                        canMoveUp = index > 0,
-                        canMoveDown = index < items.lastIndex,
-                        onMoveUp = { onMoveUp(item.id) },
-                        onMoveDown = { onMoveDown(item.id) }
-                    )
-                }
-                if (enabled) {
-                    IconButton(
-                        onClick = { onRemoveItem(item.id) },
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.cd_remove_item),
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                val index = items.indexOfFirst { it.id == item.id }
+                val focusedPeer = peerByIndex[index]
+                val rowModifier = if (focusedPeer != null) {
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f))
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(10.dp)
                         )
+                        .padding(end = 4.dp)
+                } else {
+                    Modifier.fillMaxWidth()
+                }
+                Row(
+                    modifier = rowModifier,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "•",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 10.dp)
+                    )
+                    val bulletFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
+                    BasicTextField(
+                        value = item.text,
+                        enabled = enabled,
+                        singleLine = false,
+                        maxLines = 6,
+                        // Enter (not a Done action) so the keyboard autocorrects the last word; Enter finishes editing
+                        keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
+                        keyboardActions = KeyboardActions(onDone = { bulletFocusManager.clearFocus() }),
+                        onValueChange = {
+                            if (it.contains("\n")) {
+                                onUpdateItem(item.id, it.replace("\n", " ").trimEnd())
+                                bulletFocusManager.clearFocus()
+                            } else {
+                                onUpdateItem(item.id, it)
+                            }
+                        },
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier
+                            .weight(1f)
+                            .onFocusChanged { focus ->
+                                onFocusIndexChanged(index, focus.isFocused)
+                            }
+                            .padding(vertical = 10.dp, horizontal = 2.dp)
+                    )
+                    if (focusedPeer != null) {
+                        PeerRowBadge(name = focusedPeer)
+                    }
+                    tools()
+                    if (enabled) {
+                        IconButton(
+                            onClick = { onRemoveItem(item.id) },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.cd_remove_item),
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -228,6 +231,7 @@ internal fun BulletListEditor(
                     peerDrafts.forEach { (peerName, draftText) ->
                         PeerDraftPreviewRow(peerName = peerName, draftText = draftText)
                     }
+                    if (addingTo != null) AddingToGroup(addingTo) { orderActions.addTo(null) }
                     AddListItemRow(
                         value = draft,
                         placeholder = stringResource(R.string.editor_add_bullet),
@@ -252,6 +256,13 @@ internal fun BulletListEditor(
                             bulletScope.launch { bulletListState.keepAddRowInView("add_bullet_row") }
                         }
                     )
+                    if (q.isEmpty()) {
+                        NewGroupRow {
+                            orderActions.addGroup(it)
+                            addFocus.requestFocus()
+                            bulletScope.launch { bulletListState.keepAddRowInView("add_bullet_row") }
+                        }
+                    }
                 }
             }
         }
@@ -281,8 +292,10 @@ internal fun ChecklistEditor(
     addFocus: FocusRequester,
     onUpdateItem: (String, String) -> Unit,
     onToggleItem: (String) -> Unit,
-    onMoveUp: (String) -> Unit,
-    onMoveDown: (String) -> Unit,
+    orderActions: ListOrderActions,
+    addToGroupId: String? = null,
+    checkedBy: Map<String, CheckMark> = emptyMap(),
+    myCheckMark: CheckMark = CheckMark(),
     onRemoveItem: (String) -> Unit,
     onUncheckAll: () -> Unit,
     onClearChecked: () -> Unit,
@@ -295,11 +308,19 @@ internal fun ChecklistEditor(
     val checklistScope = androidx.compose.runtime.rememberCoroutineScope()
     val q = filterQuery.trim()
     val filteredItems = remember(items, q) {
-        if (q.isEmpty()) items else items.filter { it.text.contains(q, ignoreCase = true) }
+        if (q.isEmpty()) items else ListGroups.withoutGroups(items).filter { it.text.contains(q, ignoreCase = true) }
     }
     val unchecked = filteredItems.filterNot { it.isChecked }
     val checked = filteredItems.filter { it.isChecked }
-    val allDoneCelebration = items.isNotEmpty() && items.none { !it.isChecked } && q.isEmpty()
+    val addingTo = items.firstOrNull { it.id == addToGroupId }?.let { ListGroups.groupName(it.text) }
+    val order = rememberListOrder(unchecked, checklistState, orderActions)
+    val addHere = { groupId: String ->
+        orderActions.addTo(groupId)
+        addFocus.requestFocus()
+    }
+    val things = remember(items) { ListGroups.withoutGroups(items) }
+    val whoDidIt = remember(things, checkedBy) { things.zip(RowIds.keys(things)).associate { (item, key) -> item.id to checkedBy[key] } }
+    val allDoneCelebration = things.isNotEmpty() && things.none { !it.isChecked } && q.isEmpty()
     val chevronRotation by animateFloatAsState(
         targetValue = if (checkedExpanded || q.isNotEmpty()) 0f else -90f,
         label = "checked_chevron"
@@ -343,7 +364,7 @@ internal fun ChecklistEditor(
         if (!isGroceryMode || !groupByAisle) {
             emptyList()
         } else {
-            unchecked.groupBy { item ->
+            ListGroups.withoutGroups(unchecked).groupBy { item ->
                 val norm = GroceryItemFormatter.normalizeName(item.text)
                 val customAisle = historyByNorm[norm]?.customAisle
                 GroceryAisleClassifier.classify(
@@ -534,14 +555,9 @@ internal fun ChecklistEditor(
                         onFocusChanged = { focused -> if (fullIndex >= 0) onFocusIndexChanged(fullIndex, focused) },
                         isGroceryMode = true,
                         isFavorite = hist?.isFavorite == true,
-                        showReorder = false,
-                        canMoveUp = false,
-                        canMoveDown = false,
                         onToggle = { onToggleItem(item.id) },
                         onUpdateText = { onUpdateItem(item.id, it) },
                         onEditDetails = { onEditGroceryItem(item.id) },
-                        onMoveUp = {},
-                        onMoveDown = {},
                         onRemove = { onRemoveItem(item.id) },
                         modifier = Modifier.animateItem(
                             placementSpec = spring(
@@ -553,33 +569,30 @@ internal fun ChecklistEditor(
                 }
             }
         } else {
-            itemsIndexed(unchecked, key = { _, item -> item.id }) { index, item ->
-                val norm = GroceryItemFormatter.normalizeName(item.text)
-                val hist = historyByNorm[norm]
-                val fullIndex = items.indexOfFirst { it.id == item.id }
-                ChecklistRow(
-                    item = item,
-                    enabled = enabled,
-                    focusedPeerName = peerByIndex[fullIndex],
-                    onFocusChanged = { focused -> if (fullIndex >= 0) onFocusIndexChanged(fullIndex, focused) },
-                    isGroceryMode = isGroceryMode,
-                    isFavorite = hist?.isFavorite == true,
-                    showReorder = enabled && q.isEmpty() && unchecked.size > 1,
-                    canMoveUp = index > 0,
-                    canMoveDown = index < unchecked.lastIndex,
-                    onToggle = { onToggleItem(item.id) },
-                    onUpdateText = { onUpdateItem(item.id, it) },
-                    onEditDetails = { onEditGroceryItem(item.id) },
-                    onMoveUp = { onMoveUp(item.id) },
-                    onMoveDown = { onMoveDown(item.id) },
-                    onRemove = { onRemoveItem(item.id) },
-                    modifier = Modifier.animateItem(
-                        placementSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        )
+            itemsIndexed(order.shown, key = { _, item -> item.id }) { _, item ->
+                OrderedRow(item, order, orderActions, canMove = enabled && q.isEmpty() && unchecked.size > 1) { tools ->
+                    if (ListGroups.groupName(item.text) != null) {
+                        val left = remember(items) { ListGroups.itemsInGroup(items, item.id).count { !it.isChecked } }
+                        GroupRow(item, left, enabled, orderActions, onAddHere = { addHere(item.id) }, tools = tools)
+                        return@OrderedRow
+                    }
+                    val norm = GroceryItemFormatter.normalizeName(item.text)
+                    val hist = historyByNorm[norm]
+                    val fullIndex = items.indexOfFirst { it.id == item.id }
+                    ChecklistRow(
+                        item = item,
+                        enabled = enabled,
+                        focusedPeerName = peerByIndex[fullIndex],
+                        onFocusChanged = { focused -> if (fullIndex >= 0) onFocusIndexChanged(fullIndex, focused) },
+                        isGroceryMode = isGroceryMode,
+                        isFavorite = hist?.isFavorite == true,
+                        onToggle = { onToggleItem(item.id) },
+                        onUpdateText = { onUpdateItem(item.id, it) },
+                        onEditDetails = { onEditGroceryItem(item.id) },
+                        onRemove = { onRemoveItem(item.id) },
+                        tools = tools
                     )
-                )
+                }
             }
         }
 
@@ -589,6 +602,7 @@ internal fun ChecklistEditor(
                     peerDrafts.forEach { (peerName, draftText) ->
                         PeerDraftPreviewRow(peerName = peerName, draftText = draftText)
                     }
+                    if (addingTo != null) AddingToGroup(addingTo) { orderActions.addTo(null) }
                     AddListItemRow(
                         value = draft,
                         placeholder = stringResource(
@@ -615,6 +629,13 @@ internal fun ChecklistEditor(
                             checklistScope.launch { checklistState.keepAddRowInView("add_checklist_row") }
                         }
                     )
+                    if (!isGroceryMode && q.isEmpty()) {
+                        NewGroupRow {
+                            orderActions.addGroup(it)
+                            addFocus.requestFocus()
+                            checklistScope.launch { checklistState.keepAddRowInView("add_checklist_row") }
+                        }
+                    }
                     if (autocompleteMatches.isNotEmpty()) {
                         Row(
                             modifier = Modifier
@@ -703,14 +724,10 @@ internal fun ChecklistEditor(
                             onFocusChanged = { focused -> if (fullIndex >= 0) onFocusIndexChanged(fullIndex, focused) },
                             isGroceryMode = isGroceryMode,
                             isFavorite = false,
-                            showReorder = false,
-                            canMoveUp = false,
-                            canMoveDown = false,
                             onToggle = { onToggleItem(item.id) },
                             onUpdateText = { onUpdateItem(item.id, it) },
                             onEditDetails = { onEditGroceryItem(item.id) },
-                            onMoveUp = {},
-                            onMoveDown = {},
+                            doneBy = whoDidIt[item.id]?.let { checkedByName(it, myCheckMark) },
                             onRemove = { onRemoveItem(item.id) },
                             modifier = Modifier.animateItem(
                                 placementSpec = spring(

@@ -65,12 +65,12 @@ for (const [lang, width] of [['sv', 375], ['de', 320], ['fi', 320]] as const) {
     await expect(page.locator('sl-workspace-topbar')).toHaveCount(0);
     await expectShownWhole(page, 'list-title');
     await expectShownWhole(page, 'item');
-    await expect(page.locator('.nx-row-move').first()).toBeHidden();
-    await page.getByTestId('list-item').last().locator('textarea').click();
-    await expect(page.locator('.nx-row-move').filter({ visible: true })).toHaveCount(2);
+    await expect(page.locator('.nx-row-move')).toHaveCount(0);
+    // Rows are dragged by their handle; a tap on it shows arrows instead
+    await page.getByTestId('list-item').last().getByTestId('drag-handle').click();
+    await expect(page.locator('.nx-row-move')).toHaveCount(2);
     await expectFits(page);
-    // The arrows work while the item is being edited, as they are only there then
-    await page.locator('.nx-row-move').filter({ visible: true }).first().click();
+    await page.getByTestId('move-up').click();
     await expect(page.getByTestId('list-item').first().locator('textarea')).toHaveValue(LONG_ITEM);
   });
 }

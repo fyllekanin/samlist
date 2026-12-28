@@ -45,7 +45,8 @@ export class DriveAuthExpiredError extends Error {
 export class DriveConflictError extends Error {
   constructor(
     public readonly remoteMarkdown: string,
-    public readonly remoteMd5Checksum: string | null
+    public readonly remoteMd5Checksum: string | null,
+    public readonly remoteTitle: string
   ) {
     super('Remote file changed on Google Drive.');
     this.name = 'DriveConflictError';
@@ -521,13 +522,15 @@ export class DriveApiService {
    */
   private async isGoneOrConflicting(token: string, note: Note, fileId: string, forceOverwrite: boolean): Promise<boolean> {
     try {
-      const checkRes = await this.driveFetch(token, `${DRIVE_BASE}/files/${fileId}?fields=md5Checksum,trashed`);
-      const remote = (await checkRes.json()) as { md5Checksum?: string; trashed?: boolean };
+      const checkRes = await this.driveFetch(token, `${DRIVE_BASE}/files/${fileId}?fields=name,md5Checksum,trashed`);
+      const remote = (await checkRes.json()) as { name?: string; md5Checksum?: string; trashed?: boolean };
       if (remote.trashed) return true;
       if (!forceOverwrite && note.driveMd5Checksum && remote.md5Checksum && remote.md5Checksum !== note.driveMd5Checksum) {
         const contentRes = await this.driveFetch(token, `${DRIVE_BASE}/files/${fileId}?alt=media`);
         const remoteMd = await contentRes.text();
-        if (remoteMd.trim() !== note.rawMarkdown.trim()) throw new DriveConflictError(remoteMd, remote.md5Checksum);
+        if (remoteMd.trim() !== note.rawMarkdown.trim()) {
+          throw new DriveConflictError(remoteMd, remote.md5Checksum, remote.name?.replace(/\.md$/i, '') ?? note.title);
+        }
       }
       return false;
     } catch (err) {

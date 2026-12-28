@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [NoteEntity::class, SavedPlaceEntity::class, GroceryHistoryEntity::class, CollectionEntity::class],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class SamlistDatabase : RoomDatabase() {
@@ -119,6 +119,13 @@ abstract class SamlistDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notes ADD COLUMN cloudBaseTitle TEXT")
+                db.execSQL("ALTER TABLE notes ADD COLUMN cloudBaseMarkdown TEXT")
+            }
+        }
+
         fun getInstance(context: Context): SamlistDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -126,7 +133,7 @@ abstract class SamlistDatabase : RoomDatabase() {
                     SamlistDatabase::class.java,
                     "samlist.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                     // No destructive fallback: a forgotten migration must fail in testing, not erase people's lists
                     .build()
                     .also { instance = it }

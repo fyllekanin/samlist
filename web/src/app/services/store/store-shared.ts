@@ -54,3 +54,4 @@ export const STORAGE_DELETED_LISTS = 'samlist_deleted_linked_lists_v1';
 /** New lists and collections whose upload has started, until the cloud's answer is in (id -> what was sent) */
 export const STORAGE_STARTED_UPLOADS = 'samlist_started_uploads_v1';
 export const SHARE_LINKS_REFRESH_MS = 30_000;
+export const CLOUD_REFRESH_MS = 60_000;

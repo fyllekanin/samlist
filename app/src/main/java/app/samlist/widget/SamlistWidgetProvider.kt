@@ -113,9 +113,9 @@ class SamlistWidgetProvider : AppWidgetProvider() {
                     val parsed = featured.parsedContent
                     when (featured.type) {
                         NoteType.CHECKLIST -> {
-                            val unchecked = parsed.items.filterNot { it.isChecked }
-                            val done = parsed.items.size - unchecked.size
-                            views.setTextViewText(R.id.widget_count, "$done/${parsed.items.size}")
+                            val unchecked = parsed.things.filterNot { it.isChecked }
+                            val done = parsed.things.size - unchecked.size
+                            views.setTextViewText(R.id.widget_count, "$done/${parsed.things.size}")
 
                             if (unchecked.isEmpty()) {
                                 views.setViewVisibility(R.id.widget_footer, View.VISIBLE)
@@ -155,20 +155,20 @@ class SamlistWidgetProvider : AppWidgetProvider() {
                             }
                         }
                         NoteType.BULLET_LIST -> {
-                            views.setTextViewText(R.id.widget_count, "${parsed.items.size}")
-                            val visibleCount = minOf(parsed.items.size, ITEM_VIEW_IDS.size)
+                            views.setTextViewText(R.id.widget_count, "${parsed.things.size}")
+                            val visibleCount = minOf(parsed.things.size, ITEM_VIEW_IDS.size)
                             for (i in 0 until visibleCount) {
                                 val viewId = ITEM_VIEW_IDS[i]
                                 views.setViewVisibility(viewId, View.VISIBLE)
-                                views.setTextViewText(viewId, "•  ${parsed.items[i].text}")
+                                views.setTextViewText(viewId, "•  ${parsed.things[i].text}")
                                 views.setOnClickPendingIntent(viewId, openPending)
                             }
-                            if (parsed.items.isEmpty()) {
+                            if (parsed.things.isEmpty()) {
                                 views.setViewVisibility(R.id.widget_footer, View.VISIBLE)
                                 views.setTextViewText(R.id.widget_footer, context.getString(R.string.widget_empty))
-                            } else if (parsed.items.size > ITEM_VIEW_IDS.size) {
+                            } else if (parsed.things.size > ITEM_VIEW_IDS.size) {
                                 views.setViewVisibility(R.id.widget_footer, View.VISIBLE)
-                                views.setTextViewText(R.id.widget_footer, "+${parsed.items.size - ITEM_VIEW_IDS.size}…")
+                                views.setTextViewText(R.id.widget_footer, "+${parsed.things.size - ITEM_VIEW_IDS.size}…")
                             } else {
                                 views.setViewVisibility(R.id.widget_footer, View.GONE)
                             }

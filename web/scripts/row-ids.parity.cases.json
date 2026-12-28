@@ -1,0 +1,16 @@
+{
+  "about": "Rows keep their identity when a list is read anew after someone else changed it: Web utils/row-ids.util.ts and Android data/markdown/RowIds.kt. 'kept' = for each new item the number of the old one it still is, or null.",
+  "cases": [
+    { "name": "nothing changed", "old": ["a", "b"], "new": ["a", "b"], "kept": [0, 1] },
+    { "name": "one added in between", "old": ["a", "b"], "new": ["a", "x", "b"], "kept": [0, null, 1] },
+    { "name": "one removed", "old": ["a", "b", "c"], "new": ["a", "c"], "kept": [0, 2] },
+    { "name": "one edited", "old": ["a", "b", "c"], "new": ["a", "b — 2", "c"], "kept": [0, 1, 2] },
+    { "name": "moved", "old": ["a", "b", "c"], "new": ["c", "a", "b"], "kept": [2, 0, 1] },
+    { "name": "other capitals and spaces", "old": ["Red  socks"], "new": ["red socks"], "kept": [0] },
+    { "name": "the same thing twice", "old": ["a", "a"], "new": ["a", "a", "a"], "kept": [0, 1, null] },
+    { "name": "two gone, one new: not a guess", "old": ["a", "b", "c", "d"], "new": ["a", "x", "d"], "kept": [0, null, 3] },
+    { "name": "edited, and one added at the end", "old": ["a", "b"], "new": ["x", "b", "c"], "kept": [0, 1, null] },
+    { "name": "groups", "old": ["## G", "a"], "new": ["## H", "a"], "kept": [0, 1] },
+    { "name": "empty", "old": [], "new": ["a"], "kept": [null] }
+  ]
+}

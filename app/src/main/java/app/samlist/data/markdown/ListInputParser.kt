@@ -49,11 +49,11 @@ object ListInputParser {
             NoteType.CHECKLIST -> {
                 val active = items.filterNot { it.isChecked }
                 val done = items.filter { it.isChecked }
-                active.forEach { sb.append("☐ ").append(it.text).append("\n") }
+                active.forEach { sb.append(ListGroups.groupName(it.text)?.let { name -> "\n$name:" } ?: "☐ ${it.text}").append("\n") }
                 done.forEach { sb.append("☑ ").append(it.text).append("\n") }
             }
             NoteType.BULLET_LIST -> {
-                items.forEach { sb.append("• ").append(it.text).append("\n") }
+                items.forEach { sb.append(ListGroups.groupName(it.text)?.let { name -> "\n$name:" } ?: "• ${it.text}").append("\n") }
             }
             NoteType.TEXT -> {
                 if (plainText.isNotBlank()) {

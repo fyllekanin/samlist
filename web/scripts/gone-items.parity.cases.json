@@ -1,0 +1,68 @@
+[
+  {
+    "name": "added and removed before anyone knew: stays gone",
+    "before": "- [ ] Milk\n- [ ] Tea\n",
+    "after": "- [ ] Milk\n",
+    "known": "- [ ] Milk\n",
+    "later": 1000,
+    "remote": "- [ ] Milk\n- [ ] Tea\n- [ ] Ham\n",
+    "common": "- [ ] Milk\n",
+    "local": "- [ ] Milk\n",
+    "result": "- [ ] Milk\n- [ ] Ham\n"
+  },
+  {
+    "name": "added and renamed before anyone knew: only the new name",
+    "before": "- [ ] Milk\n- [ ] Tea\n",
+    "after": "- [ ] Milk\n- [ ] Green tea\n",
+    "known": "- [ ] Milk\n",
+    "later": 1000,
+    "remote": "- [ ] Milk\n- [ ] Tea\n",
+    "common": "- [ ] Milk\n",
+    "local": "- [ ] Milk\n- [ ] Green tea\n",
+    "result": "- [ ] Milk\n"
+  },
+  {
+    "name": "removed after the link had it: the merge decides, not this",
+    "before": "- [ ] Milk\n- [ ] Tea\n",
+    "after": "- [ ] Milk\n",
+    "known": "- [ ] Milk\n- [ ] Tea\n",
+    "later": 1000,
+    "remote": "- [ ] Milk\n- [ ] Tea\n",
+    "common": "- [ ] Milk\n",
+    "local": "- [ ] Milk\n",
+    "result": "- [ ] Milk\n- [ ] Tea\n"
+  },
+  {
+    "name": "back on the list here: kept",
+    "before": "- [ ] Milk\n- [ ] Tea\n",
+    "after": "- [ ] Milk\n",
+    "known": "- [ ] Milk\n",
+    "later": 1000,
+    "remote": "- [ ] Milk\n- [ ] Tea\n",
+    "common": "- [ ] Milk\n",
+    "local": "- [ ] Milk\n- [ ] Tea\n",
+    "result": "- [ ] Milk\n- [ ] Tea\n"
+  },
+  {
+    "name": "a minute later the same thing can be added by anyone",
+    "before": "- [ ] Milk\n- [ ] Tea\n",
+    "after": "- [ ] Milk\n",
+    "known": "- [ ] Milk\n",
+    "later": 61000,
+    "remote": "- [ ] Milk\n- [ ] Tea\n",
+    "common": "- [ ] Milk\n",
+    "local": "- [ ] Milk\n",
+    "result": "- [ ] Milk\n- [ ] Tea\n"
+  },
+  {
+    "name": "capitals and spaces make no difference",
+    "before": "- [ ] Milk\n- [ ] Green  tea\n",
+    "after": "- [ ] Milk\n",
+    "known": "- [ ] Milk\n",
+    "later": 1000,
+    "remote": "- [ ] Milk\n- [x] green tea\n",
+    "common": "- [ ] Milk\n",
+    "local": "- [ ] Milk\n",
+    "result": "- [ ] Milk\n"
+  }
+]

@@ -16,6 +16,7 @@ import app.samlist.data.location.GeofenceSyncController
 import app.samlist.data.location.NearbyStoreFinder
 import app.samlist.data.location.NoOpGeofenceSyncController
 import app.samlist.data.location.StoreAlertPolicy
+import app.samlist.data.markdown.ListGroups
 import app.samlist.data.markdown.MarkdownNoteParser
 import app.samlist.data.model.DriveAccountState
 import app.samlist.data.model.ListItem
@@ -44,6 +45,8 @@ import app.samlist.data.sync.NoteConflictMerger
 import app.samlist.data.sync.OpenListChanges
 import app.samlist.data.sync.ShareContent
 import app.samlist.data.sync.CloudCopy
+import app.samlist.data.sync.CheckMark
+import app.samlist.data.sync.CheckMarks
 import app.samlist.data.sync.ShareSnapshotMerger
 import app.samlist.data.sync.ShareVersions
 import android.util.Log
@@ -52,6 +55,8 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -85,7 +90,9 @@ class NoteRepository(
     /** Someone else's change arrived through a share link (previous → updated), e.g. for change notifications. */
     private val onRemoteShareUpdate: (previous: NoteEntity, updated: NoteEntity) -> Unit = { _, _ -> },
     /** Where lists are turned from Markdown into what screens show: never on the thread that draws */
-    private val parsing: CoroutineDispatcher = Dispatchers.Default
+    private val parsing: CoroutineDispatcher = Dispatchers.Default,
+    /** The same one as the cloud sync has: what either writes into an open list, the editor's next save is merged with */
+    private val openListChanges: OpenListChanges = OpenListChanges()
 ) {
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + logFailures)
     private val widgetToggleMutex = Mutex()
@@ -746,7 +753,9 @@ class NoteRepository(
             isArchived = archivedFlag,
             isPinned = existing.isPinned
         )
+        var before = existing.rawMarkdown
         val updated = noteDao.change(noteId) { fresh ->
+            before = fresh.rawMarkdown
             val mine = ShareContent(title, rawMarkdown)
             val reconciled = if (fromEditor) openListChanges.merge(noteId, ShareContent(fresh.title, fresh.rawMarkdown), mine) else mine
             if (reconciled.rawMarkdown == rawMarkdown && reconciled.title == title) {
@@ -773,9 +782,16 @@ class NoteRepository(
                 )
             }
         } ?: return
-        if (updated.rawMarkdown != rawMarkdown || updated.title != title) _shareContentChanged.tryEmit(noteId)
+        changedHere(noteId, before, updated.rawMarkdown)
+        if (updated.rawMarkdown != rawMarkdown || updated.title != title) openListChanges.readAgain(noteId)
         triggerBackgroundSyncIfConnected()
         pushShareLinkAsync(updated)
+    }
+
+    private fun changedHere(noteId: String, before: String, after: String) {
+        val client = shareLinkClient ?: return
+        val roomId = liveRoom(client, noteId)?.takeIf { before != after } ?: return
+        client.goneItems.changed(roomId, before, after, client.getBase(noteId, roomId)?.rawMarkdown)
     }
 
     suspend fun saveRawMarkdown(
@@ -786,7 +802,7 @@ class NoteRepository(
         val existing = noteDao.getNoteById(noteId) ?: return
         if (isJoinedShareLinkRevoked(noteId)) return // read-only copy: the owner stopped sharing
         val reconciled = openListChanges.merge(noteId, ShareContent(existing.title, existing.rawMarkdown), ShareContent(title, rawMarkdown))
-        if (reconciled.rawMarkdown != rawMarkdown || reconciled.title != title) _shareContentChanged.tryEmit(noteId)
+        if (reconciled.rawMarkdown != rawMarkdown || reconciled.title != title) openListChanges.readAgain(noteId)
         saveRawMarkdownInternal(existing, reconciled.title, reconciled.rawMarkdown)
     }
 
@@ -813,6 +829,7 @@ class NoteRepository(
             updatedAt = System.currentTimeMillis()
         ) } ?: return
         if (!parsed.isCorrupted) {
+            changedHere(existing.id, existing.rawMarkdown, rawMarkdown)
             triggerBackgroundSyncIfConnected()
             pushShareLinkAsync(updated)
         }
@@ -1256,10 +1273,12 @@ class NoteRepository(
         val addedForHistory = mutableListOf<String>()
         var reUncheckedName: String? = null
         var duplicateName: String? = null
+        val inGroup = if (isGrocery) null else ListGroups.idsInGroupAddedTo(currentItems, null)?.toMutableSet()
         for (line in formattedLines) {
             val norm = normKey(line)
-            val checkedIdx = currentItems.indexOfFirst { it.isChecked && normKey(it.text) == norm }
-            val alreadyActive = currentItems.any { !it.isChecked && normKey(it.text) == norm }
+            val same = { it: ListItem -> (inGroup == null || it.id in inGroup) && normKey(it.text) == norm }
+            val checkedIdx = currentItems.indexOfFirst { it.isChecked && same(it) }
+            val alreadyActive = currentItems.any { !it.isChecked && same(it) }
             when {
                 checkedIdx >= 0 -> {
                     currentItems[checkedIdx] = currentItems[checkedIdx].copy(text = line, isChecked = false)
@@ -1267,7 +1286,9 @@ class NoteRepository(
                     reUncheckedName = line
                 }
                 !alreadyActive -> {
-                    currentItems += ListItem(text = line, isChecked = false)
+                    val item = ListItem(text = line, isChecked = false)
+                    currentItems += item
+                    inGroup?.add(item.id)
                     addedForHistory += line
                 }
                 else -> {
@@ -1359,7 +1380,7 @@ class NoteRepository(
             // Never fall back to positional index when itemText is known (prevents double-tap checking off the next item)
             items.indexOfFirst { !it.isChecked && it.text == itemText }.takeIf { it >= 0 } ?: return@withLock
         } else {
-            val uncheckedIndices = items.indices.filter { !items[it].isChecked }
+            val uncheckedIndices = items.indices.filter { !items[it].isChecked && ListGroups.groupName(items[it].text) == null }
             uncheckedIndices.getOrNull(uncheckedPosition) ?: return@withLock
         }
         val toggled = items[targetIdx].copy(isChecked = true)
@@ -1410,19 +1431,12 @@ class NoteRepository(
     private val shareSyncMutexes = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
     private val sharePushQueued: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
-    /**
-     * When share sync rewrites a list (old -> new) the open editor may still hold the old content.
-     * The next save of that list is 3-way merged against this overlay so the editor can't clobber it.
-     */
-    private val openListChanges = OpenListChanges()
-
     /** The editor has read this list and shows it as it is in [note]. */
     fun shownInEditor(note: Note) = openListChanges.shown(note.id, ShareContent(note.title, note.rawMarkdown))
 
-    private val _shareContentChanged = MutableSharedFlow<String>(extraBufferCapacity = 16)
 
     /** Emits a noteId whenever share sync changed that list's local content (editor should reload). */
-    val shareContentChanged: SharedFlow<String> = _shareContentChanged.asSharedFlow()
+    val shareContentChanged: SharedFlow<String> get() = openListChanges.listsToReadAgain
 
     fun getShareLinkUrl(noteId: String): String? = shareLinkClient?.getShareUrlForNote(noteId)
 
@@ -1439,6 +1453,12 @@ class NoteRepository(
     }
 
     fun createShareRoomWatcher(): ShareRoomWatcher? = shareLinkClient?.createRoomWatcher()
+
+    /** Who ticked what off in a list shared by link (`RowIds.keys` -> who) */
+    fun observeCheckedBy(noteId: String): Flow<Map<String, CheckMark>> =
+        shareLinkClient?.checkedBy?.map { it[noteId].orEmpty() }?.distinctUntilChanged() ?: flowOf(emptyMap())
+
+    fun myCheckMark(): CheckMark = CheckMark(myShareName(""), shareLinkClient?.clientId.orEmpty().take(8))
 
     internal fun myShareName(fallback: String): String =
         driveSyncGateway.accountState.value.displayName?.takeIf { it.isNotBlank() }
@@ -1669,7 +1689,7 @@ class NoteRepository(
         if (next.title != mine.title || next.rawMarkdown != mine.rawMarkdown) {
             // An editor with the list open takes it over, instead of saving over it
             openListChanges.rewritten(noteId, ShareContent(mine.title, mine.rawMarkdown), next)
-            _shareContentChanged.tryEmit(noteId)
+            openListChanges.readAgain(noteId)
         }
         return CloudCopy.Keep(next)
     }
@@ -1709,6 +1729,9 @@ class NoteRepository(
             val history = res.snapshot.versions.ifEmpty { client.getBase(noteId, roomId)?.versions.orEmpty() }
             val versions = ShareVersions.with(history, listOf(ShareVersions.id(remote)))
             client.linkVersions[noteId] = versions
+            val known = res.snapshot.checkedBy ?: client.checkedBy.value[noteId].orEmpty()
+            val marks = CheckMarks.of(remote.rawMarkdown, remote.rawMarkdown, known, me = null)
+            client.setCheckedBy(noteId, marks)
             val local = noteDao.getNoteById(noteId)?.takeIf { !it.isDeletedLocally }
             if (local == null) {
                 if (joined != null) {
@@ -1721,6 +1744,12 @@ class NoteRepository(
             }
 
             val localContent = ShareSnapshotMerger.shared(local.title, local.rawMarkdown)
+            client.unanswered[noteId]?.lastOrNull { ShareVersions.has(versions, ShareVersions.id(it), since = null) }?.let {
+                // It did arrive: what was in it is no longer new here, or what others remove from it would come back
+                val upTo = ShareVersions.upTo(versions, ShareVersions.id(it))
+                client.saveBase(noteId, ShareSyncBase(res.version, it.title, it.rawMarkdown, roomId, versions = upTo))
+                client.unanswered.remove(noteId)
+            }
             val base = client.getBase(noteId, roomId)
             // Another of your devices may find one of these in the cloud, so the link has to know them
             val untold = client.savedToCloud(noteId).filter { !ShareVersions.has(versions, it, since = null) }
@@ -1738,31 +1767,32 @@ class NoteRepository(
                 val upTo = ShareVersions.upTo(versions, localId)
                 client.saveBase(noteId, ShareSyncBase(base?.version ?: 0, localContent.title, localContent.rawMarkdown, roomId, upTo))
             }
-            val common = if (alreadyThere) localContent else base?.let { ShareSnapshotMerger.shared(it.title, it.rawMarkdown) }
+            // A link just heard of, and changes made here before that: they started from a version the link may have had
+            val starts = (if (base != null || alreadyThere) emptyList() else client.startsOf(noteId, local.cloudBase))
+                .filter { ShareVersions.id(it) !in client.savedToCloud(noteId) } // not what this device saved itself
+            val start = starts.lastOrNull { ShareVersions.has(versions, ShareVersions.id(it), since = null) }
+            if (start != starts.lastOrNull() && res.snapshot.versions.isNotEmpty()) {
+                // The device that made the link tells it what it saved in the cloud with its next change. Going by an older
+                // one, what came from there since would look added here
+                val firstSeen = client.waitingForStart.getOrPut(roomId) { System.currentTimeMillis() }
+                if (System.currentTimeMillis() - firstSeen < UNKNOWN_COPY_WAIT_MS) return changedLocally
+            }
+            val common = if (alreadyThere) localContent else base?.let { ShareSnapshotMerger.shared(it.title, it.rawMarkdown) } ?: start
+            val theirs = remote.copy(
+                rawMarkdown = client.goneItems.without(roomId, remote.rawMarkdown, common?.rawMarkdown, localContent.rawMarkdown)
+            )
             val target: ShareContent
-            var needsPush: Boolean
             if (common == null) {
                 // No common ancestor (another of your devices made the link): keep what either side has
-                target = ShareSnapshotMerger.mergeWithoutBase(localContent, remote, local.updatedAt > res.updatedAt)
-                needsPush = target != remote
+                target = ShareSnapshotMerger.mergeWithoutBase(localContent, theirs, local.updatedAt > res.updatedAt)
             } else {
-                val baseContent = common
-                when {
-                    localContent == baseContent -> {
-                        target = remote
-                        needsPush = false
-                    }
-                    remote == baseContent -> {
-                        target = localContent
-                        needsPush = true
-                    }
-                    else -> {
-                        target = ShareSnapshotMerger.merge(baseContent, localContent, remote)
-                        needsPush = target != remote
-                    }
+                target = when {
+                    localContent == common -> theirs
+                    theirs == common -> localContent
+                    else -> ShareSnapshotMerger.merge(common, localContent, theirs)
                 }
             }
-            if (untold.isNotEmpty()) needsPush = true
+            val needsPush = untold.isNotEmpty() || target != remote
             if (!local.canEdit && needsPush) {
                 // View-only copy: never push; accept remote
                 if (applyShareContent(local, remote, owned != null)) changedLocally = true
@@ -1779,8 +1809,12 @@ class NoteRepository(
                 client.saveBase(noteId, ShareSyncBase(res.version, target.title, target.rawMarkdown, roomId, versions = versions))
                 return changedLocally
             }
+            // From here on the list has what the link said. If this push is refused or lost, the next round has to start from
+            // that: with the older base, what someone removes meanwhile would look added here
+            client.saveBase(noteId, ShareSyncBase(res.version, remote.title, remote.rawMarkdown, roomId, versions = versions))
             val saved = client.savedToCloud(noteId)
             val pushedVersions = ShareVersions.with(versions, saved + localId + ShareVersions.id(target))
+            val checkedBy = CheckMarks.of(target.rawMarkdown, remote.rawMarkdown, marks, myCheckMark())
             val pushed = client.pushSnapshot(
                 roomId = roomId,
                 key = key,
@@ -1789,7 +1823,8 @@ class NoteRepository(
                     rawMarkdown = target.rawMarkdown,
                     updatedAt = System.currentTimeMillis(),
                     updatedBy = myShareName("Someone"),
-                    versions = pushedVersions
+                    versions = pushedVersions,
+                    checkedBy = checkedBy
                 ),
                 baseVersion = res.version
             )
@@ -1797,6 +1832,8 @@ class NoteRepository(
             when (pushed) {
                 is SharePushResult.Ok -> {
                     client.saveBase(noteId, ShareSyncBase(pushed.version, target.title, target.rawMarkdown, roomId, versions = pushedVersions))
+                    client.setCheckedBy(noteId, checkedBy)
+                    client.unanswered.remove(noteId)
                     client.forgetSavedToCloud(noteId, saved)
                     return changedLocally
                 }
@@ -1805,7 +1842,10 @@ class NoteRepository(
                     handleShareRevoked(noteId, isOwner = owned != null)
                     return changedLocally
                 }
-                is SharePushResult.Error -> return changedLocally // base untouched => retried on next sync
+                is SharePushResult.Error -> { // retried on next sync
+                    client.unanswered.merge(noteId, listOf(target)) { old, new -> (old + new).takeLast(5) }
+                    return changedLocally
+                }
             }
         }
         return changedLocally
@@ -1832,7 +1872,7 @@ class NoteRepository(
             )
         } ?: return false
         onRemoteShareUpdate(local, updated)
-        _shareContentChanged.tryEmit(local.id)
+        openListChanges.readAgain(local.id)
         if (isOwner) triggerBackgroundSyncIfConnected() else onNotesChanged()
         return true
     }
@@ -1851,7 +1891,7 @@ class NoteRepository(
         } else {
             client.markJoinedRevoked(noteId)
             noteDao.change(noteId) { it.copy(canEdit = false) }
-            _shareContentChanged.tryEmit(noteId)
+            openListChanges.readAgain(noteId)
             onNotesChanged()
             collectionLinks?.scheduleSync() // a shared collection it is in should not keep listing it
         }
@@ -2045,7 +2085,7 @@ class NoteRepository(
             )
         } != null
         if (saved) {
-            _shareContentChanged.tryEmit(noteId)
+            openListChanges.readAgain(noteId)
             triggerBackgroundSyncIfConnected()
         }
         return saved

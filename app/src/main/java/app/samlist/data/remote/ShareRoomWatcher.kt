@@ -1,5 +1,6 @@
 package app.samlist.data.remote
 
+import app.samlist.data.sync.LivePeer
 import app.samlist.util.quietly
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +17,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
@@ -51,6 +54,11 @@ class ShareRoomWatcher(
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
 
+    /** Who else has the list on screen: everyone with the link, with or without an account */
+    private val _peers = MutableStateFlow<List<LivePeer>>(emptyList())
+    val peers: StateFlow<List<LivePeer>> = _peers.asStateFlow()
+
+    @Volatile private var isEditing = false
     @Volatile private var socket: WebSocket? = null
     @Volatile private var roomId: String? = null
     @Volatile private var displayName: String = "Someone"
@@ -68,6 +76,17 @@ class ShareRoomWatcher(
         open()
     }
 
+    /** Tells the others who have this list open whether something is being written here */
+    fun setEditing(editing: Boolean) {
+        if (isEditing == editing) return
+        isEditing = editing
+        sendPresence()
+    }
+
+    private fun sendPresence() {
+        socket?.send("""{"type":"presence","editing":$isEditing}""")
+    }
+
     fun close() {
         closed = true
         stopSocket()
@@ -81,6 +100,7 @@ class ShareRoomWatcher(
         socket?.let { quietly { it.close(1000, "Leaving list") } }
         socket = null
         _isConnected.value = false
+        _peers.value = emptyList()
     }
 
     private fun open() {
@@ -95,12 +115,14 @@ class ShareRoomWatcher(
                 if (webSocket !== socket) return
                 _isConnected.value = true
                 reconnectDelayMs = INITIAL_RECONNECT_MS
+                if (isEditing) sendPresence()
                 // Catch up on what was saved before this connection was listening (after a drop, or while it was opening)
                 _events.tryEmit(ShareRoomEvent.SnapshotUpdated(version = 0, by = ""))
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 if (webSocket !== socket) return
+                parsePeers(text)?.let { _peers.value = it }
                 val event = parseEvent(text) ?: return
                 _events.tryEmit(event)
                 if (event is ShareRoomEvent.Revoked) {
@@ -130,6 +152,7 @@ class ShareRoomWatcher(
         if (webSocket !== socket) return
         socket = null
         _isConnected.value = false
+        _peers.value = emptyList()
         if (closed || roomId == null) return
         val wait = reconnectDelayMs
         reconnectDelayMs = (reconnectDelayMs * 2).coerceAtMost(MAX_RECONNECT_MS)
@@ -143,6 +166,18 @@ class ShareRoomWatcher(
         val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
         return parseEventObject(obj, clientId)
     }
+
+    internal fun parsePeers(text: String): List<LivePeer>? = runCatching {
+        val obj = json.parseToJsonElement(text).jsonObject
+        if (obj["type"]?.jsonPrimitive?.contentOrNull != "peers") return null
+        obj.getValue("peers").jsonArray.map { it.jsonObject }.map { peer ->
+            LivePeer(
+                id = peer["id"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                name = peer["name"]?.jsonPrimitive?.contentOrNull ?: "Someone",
+                isEditing = peer["editing"]?.jsonPrimitive?.booleanOrNull ?: false
+            )
+        }
+    }.getOrNull()
 
     companion object {
         private const val INITIAL_RECONNECT_MS = 3_000L

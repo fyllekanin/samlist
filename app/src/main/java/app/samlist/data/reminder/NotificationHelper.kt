@@ -196,7 +196,7 @@ object NotificationHelper {
     private fun buildNoteSummaryBody(context: Context, note: Note): String {
         return when (note.type) {
             NoteType.CHECKLIST -> {
-                val remaining = note.parsedContent.items.filterNot { it.isChecked }
+                val remaining = note.parsedContent.things.filterNot { it.isChecked }
                 if (remaining.isEmpty()) {
                     context.getString(R.string.notif_open_list_fallback)
                 } else {
@@ -206,7 +206,7 @@ object NotificationHelper {
             }
 
             NoteType.BULLET_LIST -> {
-                val items = note.parsedContent.items
+                val items = note.parsedContent.things
                 if (items.isEmpty()) {
                     context.getString(R.string.notif_open_list_fallback)
                 } else {

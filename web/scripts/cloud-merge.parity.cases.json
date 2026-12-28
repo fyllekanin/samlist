@@ -1,0 +1,8 @@
+[
+  { "name": "different items", "base": "- [ ] Milk\n- [ ] Ham", "local": "- [ ] Milk\n- [ ] Ham\n- [ ] Tea", "remote": "- [x] Milk\n- [ ] Ham", "result": "- [x] Milk\n- [ ] Ham\n- [ ] Tea" },
+  { "name": "removed on either", "base": "- [ ] A\n- [ ] B\n- [ ] C", "local": "- [ ] B\n- [ ] C", "remote": "- [ ] A\n- [ ] B", "result": "- [ ] B" },
+  { "name": "ticked here, edited there", "base": "- [ ] Milk", "local": "- [x] Milk", "remote": "- [ ] Milk — 2", "result": "- [x] Milk — 2" },
+  { "name": "pinned on the other device", "remoteFlags": " pinned=true", "base": "- [ ] A", "local": "- [ ] A\n- [ ] B", "remote": "- [ ] A", "result": "- [ ] A\n- [ ] B", "resultFlags": " pinned=true" },
+  { "name": "unpinned here", "baseFlags": " pinned=true", "remoteFlags": " pinned=true", "base": "- [ ] A", "local": "- [ ] A", "remote": "- [ ] A\n- [ ] B", "result": "- [ ] A\n- [ ] B" },
+  { "name": "running text: the person chooses", "type": "text", "base": "One", "local": "One two", "remote": "One three", "result": null }
+]

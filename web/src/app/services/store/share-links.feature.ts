@@ -1,7 +1,9 @@
+import { checkMarks } from '../../utils/check-marks.util';
 import { hasVersion, shareVersionId, versionsUpTo, withVersions } from '../../utils/share-versions.util';
 import { Note } from '../../models/samlist.models';
 import { parseMarkdown } from '../../utils/markdown.util';
 import { SHARE_LINK_RECORDS_FILE, ShareLinkRecordSet, dropDuplicateOwned, mergeRecordSets, parseRecordSet, serializeRecordSet } from '../../utils/share-link-records.util';
+import { GoneItems } from '../../utils/gone-items.util';
 import { ShareContent, mergeShareSnapshots, mergeWithoutBase, sameShareContent, sharedContent, withPersonalFlagsFrom, withoutPersonalFlags } from '../../utils/share-merge.util';
 import { JoinedShareLink, OwnedShareLink, buildShareLinkUrl, parseShareLinkUrl } from '../share-link.service';
 import type { SamlistStoreService } from '../samlist-store.service';
@@ -390,14 +392,67 @@ export class ShareLinksFeature {
     return next;
   }
 
-  /** Versions this device put in the person's cloud that the link hasn't heard of yet (list id -> version ids) */
+  /** What is remembered about a list's file goes by the file: a list made here gets another id at the first refresh */
+  private fileOf(noteId: string): string {
+    return this.store.notes().find((n) => n.id === noteId)?.driveFileId ?? noteId;
+  }
+
+  /** Versions this device put in the person's cloud that the link hasn't heard of yet (file -> version ids) */
   private readonly savedToCloud = new Map<string, string[]>();
 
-  async noteSavedToCloud(note: Note): Promise<void> {
-    if (!this.store.ownedShareLinks()[note.id]) return;
-    const id = await shareVersionId(sharedContent(note));
-    this.savedToCloud.set(note.id, [...(this.savedToCloud.get(note.id) ?? []), id].slice(-20));
+  /**
+   * Versions from the cloud that this device's changes started from (oldest first), for a link it hears of later: the
+   * latest that link has had is what both sides have in common. Without one, removed items would come back.
+   */
+  private readonly startedFrom = new Map<string, ShareContent[]>();
+
+  private startsOf(note: Note): ShareContent[] {
+    const all = [...(this.startedFrom.get(note.driveFileId ?? note.id) ?? []), ...(note.cloudBase ? [sharedContent(note.cloudBase)] : [])];
+    return all.filter((c, i) => i === 0 || !sameShareContent(c, all[i - 1])).slice(-6);
   }
+
+  private lookedForLinkAt = 0;
+  private lookForLinkTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Another of your devices may have just shared the list being changed here: look now, and once more after the last change */
+  private lookForNewLink(): void {
+    const wait = this.lookedForLinkAt + 10_000 - Date.now();
+    if (wait > 0) {
+      this.lookForLinkTimer ??= setTimeout(() => {
+        this.lookForLinkTimer = null;
+        this.lookForNewLink();
+      }, wait);
+      return;
+    }
+    this.lookedForLinkAt = Date.now();
+    const known = () => Object.keys(this.store.ownedShareLinks()).length;
+    const before = known();
+    void this.syncShareLinkRecords().then(() => (known() > before ? this.syncAllShareLinks() : undefined));
+  }
+
+  async noteSavedToCloud(note: Note): Promise<void> {
+    const file = note.driveFileId ?? note.id;
+    if (note.cloudBase && !this.store.ownedShareLinks()[note.id]) {
+      // What this device saved itself is no use: no other device has started from it, as far as it knows
+      const start = await shareVersionId(sharedContent(note.cloudBase));
+      if (!this.savedToCloud.get(file)?.includes(start)) this.startedFrom.set(file, this.startsOf(note));
+    }
+    if (!this.store.ownedShareLinks()[note.id]) this.lookForNewLink();
+    // Also without a link: another device may have made one that this one hears of later
+    const id = await shareVersionId(sharedContent(note));
+    this.savedToCloud.set(file, [...(this.savedToCloud.get(file) ?? []), id].slice(-20));
+  }
+
+  private readonly goneItems = new GoneItems();
+
+  noteChangedHere(before: Note, after: Note): void {
+    const roomId = this.liveRoom(before.id);
+    if (!roomId || before.rawMarkdown === after.rawMarkdown) return;
+    this.goneItems.changed(roomId, before.rawMarkdown, after.rawMarkdown, this.store.shareLinks.getBase(before.id, roomId)?.rawMarkdown);
+  }
+
+  /** Pushes without an answer: they may have arrived all the same */
+  private readonly unanswered = new Map<string, ShareContent[]>();
 
   /** What the link last said, also while a sync is still working on it */
   private readonly linkVersions = new Map<string, string[]>();
@@ -439,12 +494,27 @@ export class ShareLinksFeature {
     return { title: both.title, rawMarkdown: withPersonalFlagsFrom(both.rawMarkdown, cloud.rawMarkdown) };
   }
 
+  private readonly againTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /** One at a time per list, however many syncs had to wait */
+  private syncAgainSoon(noteId: string, ms: number): void {
+    if (this.againTimers.has(noteId)) return;
+    const timer = setTimeout(() => {
+      this.againTimers.delete(noteId);
+      void this.syncShareNote(noteId);
+    }, ms);
+    this.againTimers.set(noteId, timer);
+  }
+
+  /** Links that don't know (yet) what this device started from, and since when */
+  private readonly waitingForStart = new Map<string, number>();
+
   /** Cloud copies the link hasn't heard of, and since when */
   private readonly unknownCopies = new Map<string, { id: string; at: number }>();
 
   private checkAgainTimer: ReturnType<typeof setTimeout> | null = null;
 
-  private checkCloudAgainSoon(): void {
+  checkCloudAgainSoon(): void {
     if (this.checkAgainTimer) return;
     this.checkAgainTimer = setTimeout(() => {
       this.checkAgainTimer = null;
@@ -515,6 +585,9 @@ export class ShareLinksFeature {
       const history = res.snapshot.versions?.length ? res.snapshot.versions : this.store.shareLinks.getBase(noteId, roomId)?.versions;
       const versions = withVersions(history ?? [], [await shareVersionId(remote)]);
       this.linkVersions.set(noteId, versions);
+      const known = res.snapshot.checkedBy ?? this.store.shareLinks.checkedBy()[noteId] ?? {};
+      const marks = checkMarks(remote.rawMarkdown, remote.rawMarkdown, known, null);
+      this.store.shareLinks.setCheckedBy(noteId, marks);
 
       const local = this.store.notes().find((n) => n.id === noteId);
       if (!local) {
@@ -527,12 +600,19 @@ export class ShareLinksFeature {
       }
       const localContent: ShareContent = sharedContent(local);
       // Another of your devices may find one of these in the cloud, so the link has to know them
-      const untold = (this.savedToCloud.get(noteId) ?? []).filter((id) => !hasVersion(versions, id, null));
+      const untold = (this.savedToCloud.get(this.fileOf(noteId)) ?? []).filter((id) => !hasVersion(versions, id, null));
       if (sameShareContent(localContent, remote) && untold.length === 0) {
         this.store.shareLinks.saveBase(noteId, { roomId, version: res.version, versions, ...remote });
         return;
       }
 
+      for (const sent of this.unanswered.get(noteId) ?? []) {
+        const id = await shareVersionId(sent);
+        if (!hasVersion(versions, id, null)) continue;
+        // It did arrive: what was in it is no longer new here, or what others remove from it would come back
+        this.store.shareLinks.saveBase(noteId, { roomId, version: res.version, versions: versionsUpTo(versions, id), ...sent });
+        this.unanswered.delete(noteId);
+      }
       const base = this.store.shareLinks.getBase(noteId, roomId);
       const since = base?.versions?.at(-1) ?? null;
       // What both sides have in common: the last version synced here, or what is here if the link has already been there
@@ -544,27 +624,46 @@ export class ShareLinksFeature {
         const upTo = versionsUpTo(versions, localId);
         this.store.shareLinks.saveBase(noteId, { roomId, version: base?.version ?? 0, versions: upTo, ...localContent });
       }
-      const common: ShareContent | null = alreadyThere ? localContent : base && sharedContent(base);
+      // A link just heard of, and changes made here before that: they started from a version the link may have had
+      let start: ShareContent | null = null;
+      let isNewest = true;
+      for (const s of base || alreadyThere ? [] : this.startsOf(local)) {
+        const id = await shareVersionId(s);
+        if (this.savedToCloud.get(this.fileOf(noteId))?.includes(id)) continue; // saved by this device itself
+        isNewest = hasVersion(versions, id, null);
+        if (isNewest) start = s;
+      }
+      if (!isNewest && res.snapshot.versions?.length) {
+        // The device that made the link tells it what it saved in the cloud with its next change. Going by an older one,
+        // what came from there since would look added here
+        const since = this.waitingForStart.get(roomId) ?? Date.now();
+        this.waitingForStart.set(roomId, since);
+        if (Date.now() - since < UNKNOWN_COPY_WAIT_MS) {
+          this.syncAgainSoon(noteId, 2000);
+          return;
+        }
+      }
+      const common: ShareContent | null = alreadyThere ? localContent : base ? sharedContent(base) : start;
+      const theirs: ShareContent = {
+        ...remote,
+        rawMarkdown: this.goneItems.without(roomId, remote.rawMarkdown, common?.rawMarkdown ?? null, localContent.rawMarkdown),
+      };
       let target: ShareContent;
       let needsPush: boolean;
       if (!common) {
         // No common ancestor (another of your devices made the link): keep what either side has
-        target = mergeWithoutBase(localContent, remote, local.updatedAt > res.updatedAt);
-        needsPush = !sameShareContent(target, remote);
+        target = mergeWithoutBase(localContent, theirs, local.updatedAt > res.updatedAt);
       } else {
         const baseContent = common;
         if (sameShareContent(localContent, baseContent)) {
-          target = remote;
-          needsPush = false;
-        } else if (sameShareContent(remote, baseContent)) {
+          target = theirs;
+        } else if (sameShareContent(theirs, baseContent)) {
           target = localContent;
-          needsPush = true;
         } else {
-          target = mergeShareSnapshots(baseContent, localContent, remote);
-          needsPush = !sameShareContent(target, remote);
+          target = mergeShareSnapshots(baseContent, localContent, theirs);
         }
       }
-      if (untold.length > 0) needsPush = true;
+      needsPush = untold.length > 0 || !sameShareContent(target, remote);
       if (local.canEdit === false && needsPush) {
         target = remote; // view-only copy: never push
         needsPush = false;
@@ -577,7 +676,7 @@ export class ShareLinksFeature {
           this.shareOnlyTimers.has(noteId) ||
           (this.store.editingNoteId() === noteId && Date.now() - this.store.lastLocalSaveAt < 1500);
         if (userBusy) {
-          setTimeout(() => void this.syncShareNote(noteId), 2000);
+          this.syncAgainSoon(noteId, 2000);
           return;
         }
         const current = this.store.notes().find((n) => n.id === noteId);
@@ -591,24 +690,32 @@ export class ShareLinksFeature {
         return;
       }
 
-      const saved = this.savedToCloud.get(noteId) ?? [];
+      // From here on the list has what the link said. If this push is refused or lost, the next round has to start from that:
+      // with the older base, what someone removes meanwhile would look added here
+      this.store.shareLinks.saveBase(noteId, { roomId, version: res.version, versions, ...remote });
+
+      const saved = this.savedToCloud.get(this.fileOf(noteId)) ?? [];
       const mine = [...saved, localId, await shareVersionId(target)];
       const pushedVersions = withVersions(versions, mine);
+      const checkedBy = checkMarks(target.rawMarkdown, remote.rawMarkdown, marks, this.store.shareLinks.myMark(this.myShareName('')));
       const pushed = await this.store.shareLinks.pushSnapshot(
         roomId,
         key,
-        { ...target, updatedAt: Date.now(), updatedBy: this.myShareName('Guest'), versions: pushedVersions },
+        { ...target, updatedAt: Date.now(), updatedBy: this.myShareName('Guest'), versions: pushedVersions, checkedBy },
         res.version
       );
       if (this.liveRoom(noteId) !== roomId) continue;
       if (pushed.status === 'ok') {
         this.store.shareLinks.saveBase(noteId, { roomId, version: pushed.version, versions: pushedVersions, ...target });
-        this.savedToCloud.set(noteId, (this.savedToCloud.get(noteId) ?? []).filter((id) => !saved.includes(id)));
+        this.store.shareLinks.setCheckedBy(noteId, checkedBy);
+        this.unanswered.delete(noteId);
+        this.savedToCloud.set(this.fileOf(noteId), (this.savedToCloud.get(this.fileOf(noteId)) ?? []).filter((id) => !saved.includes(id)));
         return;
       }
       if (pushed.status === 'conflict') continue; // someone saved in between: fetch + merge again
       if (pushed.status === 'revoked') await this.handleShareRevoked(noteId, Boolean(owned));
-      return; // error: base untouched => retried on next sync
+      else this.unanswered.set(noteId, [...(this.unanswered.get(noteId) ?? []), target].slice(-5));
+      return; // retried on next sync
     }
   }
 

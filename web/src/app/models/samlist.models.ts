@@ -52,6 +52,8 @@ export interface Note {
   /** When this device last saved the cloud file (the cloud's clock), while that is still the version it knows */
   savedHereAt?: number;
   conflictRemoteMarkdown?: string | null;
+  /** The cloud's version (the one with this checksum) that unsaved changes here started from, to merge with others' */
+  cloudBase?: { title: string; rawMarkdown: string; checksum: string } | null;
   shareLinkRoomId?: string | null;
   shareLinkRole?: 'owner' | 'joined' | null;
   shareLinkRevoked?: boolean;

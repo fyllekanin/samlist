@@ -58,18 +58,18 @@ object ChangeAlertDiff {
             return NoteChangeDiff(textChanged = changed)
         }
 
-        val oldByKey = oldParsed.items.associateBy { it.text.trim().lowercase() }
-        val newByKey = newParsed.items.associateBy { it.text.trim().lowercase() }
+        val oldByKey = oldParsed.things.associateBy { it.text.trim().lowercase() }
+        val newByKey = newParsed.things.associateBy { it.text.trim().lowercase() }
 
-        val added = newParsed.items
+        val added = newParsed.things
             .filter { it.text.trim().lowercase() !in oldByKey && it.text.isNotBlank() }
             .map { it.text.trim() }
 
-        val removed = oldParsed.items
+        val removed = oldParsed.things
             .filter { it.text.trim().lowercase() !in newByKey && it.text.isNotBlank() }
             .map { it.text.trim() }
 
-        val checked = newParsed.items
+        val checked = newParsed.things
             .filter { item ->
                 val prev = oldByKey[item.text.trim().lowercase()]
                 prev != null && !prev.isChecked && item.isChecked

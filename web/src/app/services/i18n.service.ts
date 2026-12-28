@@ -288,6 +288,14 @@ export interface Translations {
   importFromAndroidBannerBody: string;
   liveUpdatedBadge: string;
   liveUpdatedBy: (name: string) => string;
+  someone: string;
+  newGroup: string;
+  groupNamePlaceholder: string;
+  addToGroup: (name: string) => string;
+  removeGroup: string;
+  groupRemoved: string;
+  dragToMove: string;
+  checkedBy: (name: string) => string;
   peerViewing: (name: string) => string;
   peerEditing: (name: string) => string;
   peerEditingLine: (name: string, line: number) => string;

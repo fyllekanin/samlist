@@ -1,5 +1,6 @@
 import { Note } from '../../models/samlist.models';
 import { formatGroceryItem, parseExistingGroceryItem, parseQuickGroceryInput } from '../../utils/grocery.util';
+import { withoutGroups } from '../../utils/groups.util';
 import { formatShareableText, makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../../utils/markdown.util';
 import type { SamlistStoreService } from '../samlist-store.service';
 
@@ -109,9 +110,9 @@ export class NoteActionsFeature {
     if (!target || target.canEdit === false) return null;
     const rawLines =
       source.type === 'checklist'
-        ? source.parsed.items.filter((i) => !i.isChecked).map((i) => i.text)
+        ? withoutGroups(source.parsed.items).filter((i) => !i.isChecked).map((i) => i.text)
         : source.type === 'bullet'
-          ? source.parsed.items.map((i) => i.text)
+          ? withoutGroups(source.parsed.items).map((i) => i.text)
           : splitPastedLines(source.parsed.plainText);
     const cleanLines = rawLines.map((l) => l.trim()).filter(Boolean);
     if (cleanLines.length === 0) return null;

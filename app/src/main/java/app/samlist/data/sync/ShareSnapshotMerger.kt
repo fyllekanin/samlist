@@ -33,6 +33,18 @@ object ShareSnapshotMerger {
         return merge(ShareContent(older.title, empty), local, remote)
     }
 
+    /**
+     * A list changed here and on another device since both had the cloud's version [base]: one list with both changes.
+     * Null for running text, where two versions of one line can't be put together: the person chooses.
+     */
+    fun mergeCloudCopies(base: ShareContent, local: ShareContent, remote: ShareContent): ShareContent? {
+        if (listOf(local, remote).any { MarkdownNoteParser.parse(it.rawMarkdown).type == NoteType.TEXT }) return null
+        fun shared(c: ShareContent) = shared(c.title, c.rawMarkdown)
+        val both = merge(shared(base), shared(local), shared(remote))
+        fun flags(c: ShareContent) = withPersonalFlagsFrom(both.rawMarkdown, c.rawMarkdown)
+        return both.copy(rawMarkdown = if (flags(local) == flags(base)) flags(remote) else flags(local))
+    }
+
     fun merge(base: ShareContent, local: ShareContent, remote: ShareContent): ShareContent {
         val title = pick(base.title, local.title, remote.title)
         val b = MarkdownNoteParser.parse(base.rawMarkdown)
@@ -103,8 +115,23 @@ object ShareSnapshotMerger {
     }
 
     /**
+     * "Milk" -> "Milk 2 liters" is one item reworded; "Soap" -> "Eggs" is one removed and another added. Taking the
+     * second for the first lost items: two people who both removed the last item and added one each kept only one.
+     */
+    private fun looksReworded(from: String, to: String): Boolean {
+        val a = from.substringBeforeLast('#')
+        val b = to.substringBeforeLast('#')
+        val shortest = minOf(a.length, b.length)
+        var start = 0
+        while (start < shortest && a[start] == b[start]) start++
+        var end = 0
+        while (end < shortest - start && a[a.length - 1 - end] == b[b.length - 1 - end]) end++
+        return (start + end) * 3 > shortest * 2
+    }
+
+    /**
      * Edits on one side: base entry -> its replacement. An edit is the classic diff "replace": exactly one base entry
-     * disappeared and exactly one new entry appeared between the same two surviving neighbours.
+     * disappeared and exactly one new entry appeared between the same two surviving neighbours, and they look alike.
      */
     private fun findEdits(bList: List<Pair<String, Entry>>, sList: List<Pair<String, Entry>>): Map<String, String> {
         val bIndex = bList.mapIndexed { i, (k, _) -> k to i }.toMap()
@@ -114,7 +141,7 @@ object ShareSnapshotMerger {
         val added = ArrayList<String>()
         fun flush(nextBase: Int) {
             val removed = bList.subList(prevBase + 1, nextBase).map { it.first }.filter { it !in sKeys }
-            if (removed.size == 1 && added.size == 1) edits[removed[0]] = added[0]
+            if (removed.size == 1 && added.size == 1 && looksReworded(removed[0], added[0])) edits[removed[0]] = added[0]
             added.clear()
         }
         for ((key, _) in sList) {

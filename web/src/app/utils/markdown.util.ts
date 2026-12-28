@@ -8,6 +8,7 @@ import {
   NoteType,
   ParsedNoteContent,
 } from '../models/samlist.models';
+import { groupName, groupText } from './groups.util';
 
 const HEADER_REGEX = /^\s*<!--\s*samlist:(.+?)\s*-->\s*$/;
 const ATTR_REGEX = /([a-zA-Z_-]+)=([a-zA-Z0-9_-]+)/g;
@@ -53,16 +54,22 @@ export function serializeMarkdown(
   } else if (type === 'bullet') {
     body = (opts.items ?? [])
       .filter((i) => i.text.trim().length > 0)
-      .map((i) => `- ${i.text.replace(LINE_BREAKS, ' ').trim()}`)
+      .map((i) => itemLine(i.text, '- '))
       .join('\n');
   } else {
     body = (opts.items ?? [])
       .filter((i) => i.text.trim().length > 0)
-      .map((i) => `- [${i.isChecked ? 'x' : ' '}] ${i.text.replace(LINE_BREAKS, ' ').trim()}`)
+      .map((i) => itemLine(i.text, `- [${i.isChecked ? 'x' : ' '}] `))
       .join('\n');
   }
 
   return body.length === 0 ? `${header}\n` : `${header}\n${body}\n`;
+}
+
+/** A group is a heading line in the file, everything else a list line */
+function itemLine(text: string, mark: string): string {
+  const line = text.replace(LINE_BREAKS, ' ').trim();
+  return groupName(line) === null ? mark + line : line;
 }
 
 export function parseMarkdown(
@@ -129,15 +136,20 @@ export function parseMarkdown(
   }
 
   const items: ListItem[] = [];
+  const addGroup = (text: string): boolean => {
+    const name = groupName(text);
+    if (name !== null) items.push({ id: makeId(), text: groupText(name), isChecked: false });
+    return name !== null;
+  };
   if (resolvedType === 'checklist') {
     bodyLines.forEach((line, idx) => {
-      if (!line.trim()) return;
+      if (!line.trim() || addGroup(line)) return;
       const m = CHECKLIST_REGEX.exec(line);
       if (m) {
         const mark = m[1];
         const isChecked = mark === 'x' || mark === 'X' || mark === '✓' || mark === '✔';
         const text = m[2].trim();
-        if (text) items.push({ id: makeId(), text, isChecked });
+        if (text && !addGroup(text)) items.push({ id: makeId(), text, isChecked });
       } else {
         const bm = BULLET_REGEX.exec(line);
         const text = (bm ? bm[1] : line).trim();
@@ -147,7 +159,7 @@ export function parseMarkdown(
     });
   } else {
     bodyLines.forEach((line, idx) => {
-      if (!line.trim()) return;
+      if (!line.trim() || addGroup(line)) return;
       const bm = BULLET_REGEX.exec(line);
       const cm = explicitType === 'bullet' ? null : CHECKLIST_REGEX.exec(line);
       if (cm) {
@@ -197,6 +209,11 @@ export function splitPastedLines(raw: string): string[] {
     .filter((line) => line.length > 0);
 }
 
+function headingLine(text: string): string | null {
+  const name = groupName(text);
+  return name === null ? null : `\n${name}:`;
+}
+
 export function formatShareableText(note: Note): string {
   const parts: string[] = [];
   const title = note.title.trim();
@@ -206,12 +223,12 @@ export function formatShareableText(note: Note): string {
     const unchecked = note.parsed.items.filter((i) => !i.isChecked);
     const checked = note.parsed.items.filter((i) => i.isChecked);
     const lines = [
-      ...unchecked.map((i) => `☐ ${i.text}`),
+      ...unchecked.map((i) => headingLine(i.text) ?? `☐ ${i.text}`),
       ...checked.map((i) => `☑ ${i.text}`),
     ];
     if (lines.length > 0) parts.push(lines.join('\n'));
   } else if (note.type === 'bullet') {
-    const lines = note.parsed.items.map((i) => `• ${i.text}`);
+    const lines = note.parsed.items.map((i) => headingLine(i.text) ?? `• ${i.text}`);
     if (lines.length > 0) parts.push(lines.join('\n'));
   } else {
     const text = note.parsed.plainText.trim();

@@ -34,6 +34,10 @@ import {
   withAmount,
 } from '../../utils/grocery.util';
 import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../../utils/markdown.util';
+import { CheckMarks } from '../../utils/check-marks.util';
+import { itemKeys } from '../../utils/item-keys.util';
+import { DragSortDirective, DragSortDrop } from '../../utils/drag-sort.directive';
+import { addPosition, groupName, groupText, itemsInGroup, moveBefore, sortInGroups, withoutGroups } from '../../utils/groups.util';
 import { GrowDirective } from '../../utils/grow.directive';
 
 const DESKTOP_VIEW_KEY = 'samlist_desktop_view_v1';
@@ -65,7 +69,7 @@ const ADD_MANY_HINT_SEEN_KEY = 'samlist_add_many_hint_seen_v1';
 @Component({
   selector: 'sl-workspace-page',
   standalone: true,
-  imports: [FormsModule, GrowDirective, NgTemplateOutlet, RouterLink, CloudConnectModalComponent, WorkspaceTopbarComponent, GlobalBannersComponent, LandingComponent, MoveListsModalComponent, PickerModalComponent, AddManyModalComponent, AmountModalComponent],
+  imports: [FormsModule, DragSortDirective, GrowDirective, NgTemplateOutlet, RouterLink, CloudConnectModalComponent, WorkspaceTopbarComponent, GlobalBannersComponent, LandingComponent, MoveListsModalComponent, PickerModalComponent, AddManyModalComponent, AmountModalComponent],
   templateUrl: './workspace-page.component.html',
   styleUrl: './workspace-page.component.css',
 })
@@ -187,8 +191,10 @@ export class WorkspacePageComponent {
   readonly allTypes: NoteType[] = ['checklist', 'bullet', 'text'];
 
   readonly primaryPeer = computed(() => {
-    const peers = this.store.liveSync.peers();
-    return peers.find((p) => p.editing) ?? peers[0] ?? null;
+    const peers = this.store.live.watchers();
+    const first = peers.find((p) => p.editing) ?? peers[0];
+    if (!first) return null;
+    return peers.length > 1 ? { ...first, name: `${first.name} +${peers.length - 1}` } : first;
   });
 
   readonly peerDraftEntries = computed(() =>
@@ -854,9 +860,10 @@ export class WorkspacePageComponent {
     if (note.type === 'text') {
       return note.parsed.plainText.trim().split('\n')[0] || (this.i18n.t().emptyNote);
     }
-    const active = note.parsed.items.filter((i) => !i.isChecked).map((i) => i.text);
+    const all = this.itemsOf(note);
+    const active = all.filter((i) => !i.isChecked).map((i) => i.text);
     if (active.length === 0) {
-      return note.parsed.items.length > 0 ? this.i18n.t().allDoneTitle : (this.i18n.t().emptyList);
+      return all.length > 0 ? this.i18n.t().allDoneTitle : (this.i18n.t().emptyList);
     }
     return active.slice(0, 3).join(' · ');
   }
@@ -917,6 +924,9 @@ export class WorkspacePageComponent {
     this.showFind.set(false);
     this.findQuery.set('');
     this.editingRowId.set(null);
+    this.movingRowId.set(null);
+    this.addToGroupId.set(null);
+    this.namingGroup.set(false);
     const canvas = this.canvasScroll()?.nativeElement;
     if (canvas) canvas.scrollTop = 0;
   }
@@ -943,22 +953,46 @@ export class WorkspacePageComponent {
     else this.openNote(id);
   }
 
+  /** What is on the list, without the group headings */
+  itemsOf(note: Note): ListItem[] {
+    return withoutGroups(note.parsed.items);
+  }
+
+  private readonly checkedCache = new WeakMap<ListItem[], { marks: CheckMarks; keys: Map<string, string> }>();
+
+  /** Who ticked it off, in a list shared by link; null when nobody knows */
+  checkedBy(note: Note, item: ListItem): string | null {
+    const marks = note.shareLinkRoomId ? this.store.shareLinks.checkedBy()[note.id] : undefined;
+    if (!marks) return null;
+    let cached = this.checkedCache.get(note.parsed.items);
+    if (cached?.marks !== marks) {
+      const items = this.itemsOf(note);
+      const keys = itemKeys(items);
+      cached = { marks, keys: new Map(items.map((i, at) => [i.id, keys[at]])) };
+      this.checkedCache.set(note.parsed.items, cached);
+    }
+    const mark = marks[cached.keys.get(item.id) ?? ''];
+    if (!mark) return null;
+    const me = this.store.shareLinks.myMark(this.store.links.myShareName(''));
+    return mark.by === me.by || (mark.name && mark.name === me.name) ? this.i18n.t().you : mark.name || this.i18n.t().someone;
+  }
+
   doneCount(note: Note): number {
     return note.parsed.items.filter((i) => i.isChecked).length;
   }
 
   progressFor(note: Note): number {
-    const total = note.parsed.items.length;
+    const total = this.itemsOf(note).length;
     return total === 0 ? 0 : Math.round((this.doneCount(note) / total) * 100);
   }
 
   allDoneFor(note: Note): boolean {
-    return note.type === 'checklist' && note.parsed.items.length > 0 && note.parsed.items.every((i) => i.isChecked) && !this.findQuery().trim();
+    return note.type === 'checklist' && this.itemsOf(note).length > 0 && this.itemsOf(note).every((i) => i.isChecked) && !this.findQuery().trim();
   }
 
   filteredItems(note: Note): ListItem[] {
     const q = this.findQuery().trim().toLowerCase();
-    return q ? note.parsed.items.filter((i) => i.text.toLowerCase().includes(q)) : note.parsed.items;
+    return q ? this.itemsOf(note).filter((i) => i.text.toLowerCase().includes(q)) : note.parsed.items;
   }
 
   findMatchCount(note: Note): number {
@@ -979,7 +1013,7 @@ export class WorkspacePageComponent {
   }
 
   groupedUnchecked(note: Note): { aisle: GroceryAisle; list: ListItem[] }[] {
-    const active = this.uncheckedFor(note);
+    const active = withoutGroups(this.uncheckedFor(note));
     return GROCERY_AISLES.map((aisle) => ({
       aisle,
       list: active.filter((it) => this.groceryAisles.classify(it.text) === aisle),
@@ -1212,7 +1246,7 @@ export class WorkspacePageComponent {
 
   readonly isOnAddManyList = computed(() => {
     const note = this.store.notes().find((n) => n.id === this.addManyTo());
-    const keys = new Set(note?.parsed.items.filter((i) => !i.isChecked).map((i) => this.itemKey(note, i.text)));
+    const keys = new Set(note && this.itemsOf(note).filter((i) => !i.isChecked).map((i) => this.itemKey(note, i.text)));
     return (text: string) => Boolean(note) && keys.has(this.itemKey(note!, this.formatNewItem(note!, text)));
   });
 
@@ -1257,6 +1291,11 @@ export class WorkspacePageComponent {
     if (note.canEdit === false) return;
     const next = [...note.parsed.items];
     const normalizeKey = (t: string) => this.itemKey(note, t);
+    // Socks can be in two groups: only what is in the group being added to counts as there already
+    const chosen = next.some((it) => it.id === this.addToGroupId()) ? this.addToGroupId() : null;
+    const groupId = chosen ?? next.filter((it) => groupName(it.text) !== null).at(-1)?.id ?? null;
+    const inGroup = groupId === null || note.category === 'grocery' ? null : new Set(itemsInGroup(next, groupId).map((it) => it.id));
+    let isInserted = false;
 
     let addedCount = 0;
     let uncheckedName: string | null = null;
@@ -1265,8 +1304,8 @@ export class WorkspacePageComponent {
     for (const rawLine of lines) {
       const itemText = this.formatNewItem(note, rawLine);
       const key = normalizeKey(itemText);
-      const checkedIdx = next.findIndex((it) => it.isChecked && normalizeKey(it.text) === key);
-      const activeExists = next.some((it) => !it.isChecked && normalizeKey(it.text) === key);
+      const checkedIdx = next.findIndex((it) => it.isChecked && (!inGroup || inGroup.has(it.id)) && normalizeKey(it.text) === key);
+      const activeExists = next.some((it) => !it.isChecked && (!inGroup || inGroup.has(it.id)) && normalizeKey(it.text) === key);
 
       if (checkedIdx >= 0) {
         const prevText = next[checkedIdx].text;
@@ -1282,13 +1321,20 @@ export class WorkspacePageComponent {
       } else if (activeExists) {
         duplicateName = itemText;
       } else {
-        next.push({ id: makeId(), text: itemText, isChecked: false });
-        if (emitLive) this.store.live.sendLiveOp({ op: 'add', text: itemText, checked: false });
+        const item = { id: makeId(), text: itemText, isChecked: false };
+        const at = addPosition(next, chosen);
+        if (at < next.length) isInserted = true;
+        else if (emitLive) this.store.live.sendLiveOp({ op: 'add', text: itemText, checked: false });
+        next.splice(at, 0, item);
+        inGroup?.add(item.id);
         addedCount++;
       }
     }
 
     if (addedCount > 0) {
+      if (isInserted && emitLive) {
+        this.store.live.sendLiveOp({ op: 'replace_items', items: next.map((i) => ({ text: i.text, checked: i.isChecked })) });
+      }
       this.commitNote(note, { items: next }, true);
       const openOpts = showOpenAction && (note.id !== this.selectedNote()?.id || (this.isMobileViewport() && !this.mobileEditorOpen()))
         ? { actionLabel: this.i18n.t().open, onAction: () => this.openNote(note.id) }
@@ -1350,6 +1396,101 @@ export class WorkspacePageComponent {
     this.commitNote(note, { items: list }, true);
   }
 
+  // ---- Order and own groups ------------------------------------------------------------------
+
+  /** The row whose arrows show (tapped on its handle) */
+  readonly movingRowId = signal<string | null>(null);
+  /** The group new items go to; null = last in the list */
+  readonly addToGroupId = signal<string | null>(null);
+  readonly namingGroup = signal(false);
+
+  groupNameOf(item: ListItem): string | null {
+    return groupName(item.text);
+  }
+
+  canDrag(note: Note): boolean {
+    return note.canEdit !== false && !this.findQuery().trim() && this.uncheckedFor(note).length > 1;
+  }
+
+  /** A grocery list has its aisles */
+  canHaveGroups(note: Note): boolean {
+    return note.category !== 'grocery' && !this.findQuery().trim();
+  }
+
+  groupLeft(note: Note, groupId: string): number {
+    return itemsInGroup(note.parsed.items, groupId).filter((i) => !i.isChecked).length;
+  }
+
+  addingToGroup(note: Note): string | null {
+    const item = note.parsed.items.find((i) => i.id === this.addToGroupId());
+    return item ? groupName(item.text) : null;
+  }
+
+  startAddingTo(groupId: string): void {
+    this.addToGroupId.set(groupId);
+    this.focusSoon('[data-testid="add-item-input"]');
+  }
+
+  startNamingGroup(): void {
+    this.namingGroup.set(true);
+    this.focusSoon('[data-testid="new-group-name"]');
+  }
+
+  addGroup(note: Note, name: string): void {
+    if (!this.namingGroup()) return; // Enter, then the field loses focus
+    this.namingGroup.set(false);
+    note = this.current(note);
+    if (note.canEdit === false || !name.trim()) return;
+    const text = groupText(name);
+    this.addToGroupId.set(null); // what is added next goes last, so into this group
+    this.store.live.sendLiveOp({ op: 'add', text, checked: false });
+    this.commitNote(note, { items: [...note.parsed.items, { id: makeId(), text, isChecked: false }] }, true);
+    this.focusSoon('[data-testid="add-item-input"]');
+  }
+
+  renameGroup(note: Note, item: ListItem, name: string): void {
+    if (name.trim() && name.trim() !== groupName(item.text)) this.updateItemText(note, item.id, groupText(name));
+  }
+
+  private focusSoon(selector: string): void {
+    setTimeout(() => {
+      const fields = document.querySelectorAll<HTMLElement>(selector);
+      [...fields].find((el) => el.offsetParent !== null)?.focus();
+    }, 0);
+  }
+
+  dropItem(note: Note, drop: DragSortDrop): void {
+    note = this.current(note, drop.id);
+    if (note.canEdit === false) return;
+    const before = note.parsed.items;
+    const next = moveBefore(before, drop.id, drop.beforeId);
+    if (next.every((i, at) => i.id === before[at].id)) return;
+    const from = before.findIndex((i) => i.id === drop.id);
+    if (from < 0) return;
+    if (groupName(before[from].text) !== null) {
+      this.store.live.sendLiveOp({ op: 'replace_items', items: next.map((i) => ({ text: i.text, checked: i.isChecked })) });
+    } else {
+      this.store.live.sendLiveOp({ op: 'reorder', from, to: next.findIndex((i) => i.id === drop.id), text: before[from].text });
+    }
+    this.commitNote(note, { items: next }, true);
+  }
+
+  stepItem(note: Note, itemId: string, direction: -1 | 1): void {
+    note = this.current(note, itemId);
+    const item = note.parsed.items.find((i) => i.id === itemId);
+    if (!item) return;
+    if (groupName(item.text) === null) {
+      this.moveItem(note, itemId, direction);
+    } else {
+      const groups = note.parsed.items.filter((i) => groupName(i.text) !== null);
+      const at = groups.indexOf(item);
+      if (direction < 0 ? at === 0 : at === groups.length - 1) return;
+      this.dropItem(note, { id: itemId, beforeId: groups[direction < 0 ? at - 1 : at + 2]?.id ?? null });
+    }
+    // The row may have been drawn anew: keep the keyboard on it
+    this.focusSoon(`[data-sort-id="${itemId}"] [data-drag-handle]`);
+  }
+
   removeItem(note: Note, itemId: string): void {
     note = this.current(note, itemId);
     if (note.canEdit === false) return;
@@ -1363,7 +1504,7 @@ export class WorkspacePageComponent {
       this.store.live.sendLiveOp({ op: 'delete', index: idx, text: target.text });
     }
     this.commitNote(note, { items: next }, true);
-    this.showToast(this.i18n.t().itemRemoved, {
+    this.showToast(target && groupName(target.text) !== null ? this.i18n.t().groupRemoved : this.i18n.t().itemRemoved, {
       actionLabel: this.i18n.t().undo,
       onAction: () => this.undoRemoved(),
     });
@@ -1430,10 +1571,7 @@ export class WorkspacePageComponent {
     if (note.canEdit === false) return;
     const cmp = (a: ListItem, b: ListItem) =>
       a.text.trim().localeCompare(b.text.trim(), this.i18n.lang(), { sensitivity: 'base' });
-    const next = [
-      ...note.parsed.items.filter((i) => !i.isChecked).sort(cmp),
-      ...note.parsed.items.filter((i) => i.isChecked).sort(cmp),
-    ];
+    const next = sortInGroups(note.parsed.items, cmp);
     this.showDocSettings.set(false);
     this.groupByAisle.set(false);
     this.store.live.sendLiveOp({ op: 'replace_items', items: next.map((i) => ({ text: i.text, checked: i.isChecked })) });

@@ -165,6 +165,23 @@ button.nx-qty-add { display: none; background: transparent; color: var(--primary
   border-radius: 8px;
   flex-shrink: 0;
 }
+/* Who ticked it off, in a shared list */
+.nx-checked-by { flex: none; max-width: 35%; margin-left: auto; font-size: 0.78rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-sort { display: contents; }
+.nx-drag-handle { flex: none; width: 32px; height: 36px; border: none; border-radius: 8px; background: transparent; color: var(--text-muted); opacity: 0.6; cursor: grab; display: inline-flex; align-items: center; justify-content: center; touch-action: none; }
+.nx-drag-handle:hover, .nx-drag-handle:focus-visible { opacity: 1; background: var(--surface-variant); }
+.sl-sorting { user-select: none; }
+.sl-sorting > div { transition: transform 0.14s ease; }
+.sl-sorting > .sl-dragging { transition: none; position: relative; z-index: 5; box-shadow: 0 6px 18px rgb(0 0 0 / 0.2); cursor: grabbing; }
+.nx-group-row { display: flex; align-items: center; gap: 8px; min-height: 40px; margin-top: 10px; padding: 2px 10px; border-radius: 12px; border: 1px solid transparent; }
+.nx-group-row.sl-dragging { background: var(--surface); }
+.nx-group-row:focus-within { border-color: var(--primary); }
+.nx-group-name { font-weight: 700; color: var(--primary); }
+.nx-group-count { flex: none; font-size: 0.78rem; font-weight: 700; color: var(--text-muted); }
+button.nx-group-add, button.nx-group-add:hover { opacity: 1; font-size: 1.25rem; font-weight: 700; color: var(--primary); }
+.nx-group-add:hover { background: var(--primary-container); }
+.nx-new-group { align-self: flex-start; min-height: 40px; margin-top: 4px; padding: 2px 12px; font-size: 0.86rem; }
+.nx-add-group-chip { flex: none; max-width: 45%; min-height: 32px; padding: 2px 10px; border: none; border-radius: 999px; background: var(--primary-container); color: var(--on-primary-container); font: inherit; font-size: 0.8rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .nx-row-move:hover:not(:disabled) { opacity: 1; background: var(--surface-variant); }
 .nx-row-move:disabled { opacity: 0.25; cursor: default; }
 .nx-row-del:hover { opacity: 1; color: var(--danger); background: color-mix(in srgb, var(--danger-bg) 55%, transparent); }
@@ -313,13 +330,15 @@ button.nx-qty-add { display: none; background: transparent; color: var(--primary
 
 /* Phones: the width belongs to the text. What else can be done with an item shows on the one being edited */
 @media (max-width: 680px) {
-  .nx-item-row:not(:focus-within) .nx-row-move, .nx-item-row:not(:focus-within) .nx-row-tool { display: none; }
+  .nx-item-row:not(:focus-within) .nx-row-tool { display: none; }
   .nx-item-row { gap: 8px; padding-right: 4px; }
   .nx-banner { flex-wrap: wrap; justify-content: flex-end; }
   .nx-banner > span { flex: 1 0 100%; }
   .nx-item-row > .nx-check-circle { margin-right: 3px; }
   .nx-row-move { width: 30px; height: 40px; margin-right: -6px; }
   .nx-row-del { height: 40px; }
+  .nx-drag-handle { width: 28px; height: 40px; margin-right: -4px; }
+  .nx-group-row { padding-right: 4px; gap: 4px; }
   .nx-qty-add { margin-left: -8px; }
 }
 

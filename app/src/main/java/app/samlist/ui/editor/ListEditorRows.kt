@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -56,6 +58,7 @@ import app.samlist.R
 import app.samlist.data.grocery.GroceryItemDetails
 import app.samlist.data.grocery.GroceryItemFormatter
 import app.samlist.data.model.ListItem
+import app.samlist.data.sync.CheckMark
 
 // Rows used by the list editors: checklist row, add-item row, reorder buttons, live peer badges / drafts. Split out of EditorScreen.kt.
 
@@ -67,16 +70,15 @@ internal fun ChecklistRow(
     onFocusChanged: (Boolean) -> Unit = {},
     isGroceryMode: Boolean,
     isFavorite: Boolean,
-    showReorder: Boolean,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
     onToggle: () -> Unit,
     onUpdateText: (String) -> Unit,
     onEditDetails: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
     onRemove: () -> Unit,
-    modifier: Modifier = Modifier
+    /** Who ticked it off, in a shared list */
+    doneBy: String? = null,
+    modifier: Modifier = Modifier,
+    /** The handle to drag the row by */
+    tools: @Composable RowScope.() -> Unit = {}
 ) {
     var isEditingInline by remember { mutableStateOf(false) }
     val structured = remember(item.text, isGroceryMode, isEditingInline) {
@@ -274,14 +276,21 @@ internal fun ChecklistRow(
                 )
             }
         }
-        if (showReorder) {
-            ReorderButtons(
-                canMoveUp = canMoveUp,
-                canMoveDown = canMoveDown,
-                onMoveUp = onMoveUp,
-                onMoveDown = onMoveDown
+        if (doneBy != null) {
+            val label = stringResource(R.string.checked_by, doneBy)
+            Text(
+                text = doneBy,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .widthIn(max = 110.dp)
+                    .padding(horizontal = 6.dp)
+                    .semantics { contentDescription = label }
             )
         }
+        tools()
         if (enabled) {
             IconButton(
                 onClick = onRemove,
@@ -402,6 +411,12 @@ private fun AddManyHint(onSeen: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+internal fun checkedByName(mark: CheckMark, me: CheckMark): String = when {
+    mark.by == me.by || (mark.name.isNotEmpty() && mark.name == me.name) -> stringResource(R.string.you)
+    else -> mark.name.ifEmpty { stringResource(R.string.peer_someone) }
 }
 
 @Composable

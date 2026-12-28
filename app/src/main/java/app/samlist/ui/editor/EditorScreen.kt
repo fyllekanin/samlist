@@ -118,6 +118,7 @@ import app.samlist.ui.common.MoveListsDialog
 import app.samlist.data.grocery.GroceryItemFormatter
 import app.samlist.data.location.NearbyStoreFinder
 import app.samlist.data.location.StoreGeofenceManager
+import app.samlist.data.markdown.ListGroups
 import app.samlist.data.markdown.ListInputParser
 import app.samlist.data.model.ListItem
 import app.samlist.data.model.NoteType
@@ -166,6 +167,18 @@ fun EditorScreen(
     // A new list is ready to be named, and Enter goes on to its first item
     val titleFocus = remember { FocusRequester() }
     val contentFocus = remember { FocusRequester() }
+    val things = remember(uiState.items) { ListGroups.withoutGroups(uiState.items) }
+    val orderActions = remember(viewModel) {
+        ListOrderActions(
+            moveBefore = viewModel::moveBefore,
+            moveUp = viewModel::moveItemUp,
+            moveDown = viewModel::moveItemDown,
+            addGroup = viewModel::addGroup,
+            renameGroup = viewModel::renameGroup,
+            remove = viewModel::removeListItem,
+            addTo = { viewModel.addToGroup(it) }
+        )
+    }
     val isBlank = uiState.isLoaded && isEditable && !uiState.isRawMode && uiState.items.isEmpty() && uiState.plainText.isBlank()
     var opened by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(uiState.isLoaded) {
@@ -208,6 +221,8 @@ fun EditorScreen(
             is EditorFeedback.ItemRemoved -> {
                 val msg = if (fb.isClearedChecked) {
                     resources.getString(R.string.snackbar_checked_cleared, fb.count)
+                } else if (fb.isGroup) {
+                    resources.getString(R.string.group_removed)
                 } else {
                     resources.getString(R.string.snackbar_item_removed)
                 }
@@ -323,22 +338,22 @@ fun EditorScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (uiState.type == NoteType.CHECKLIST && !uiState.isRawMode && uiState.items.isNotEmpty()) {
-                                val doneCount = uiState.items.count { it.isChecked }
+                            if (uiState.type == NoteType.CHECKLIST && !uiState.isRawMode && things.isNotEmpty()) {
+                                val doneCount = things.count { it.isChecked }
                                 Surface(
                                     color = MaterialTheme.colorScheme.secondaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                     shape = RoundedCornerShape(999.dp)
                                 ) {
                                     Text(
-                                        text = "$doneCount/${uiState.items.size}",
+                                        text = "$doneCount/${things.size}",
                                         style = MaterialTheme.typography.labelSmall,
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
                                 }
                             }
                         }
-                        if (uiState.liveSyncActive) {
+                        if (uiState.liveSyncActive && isOnline) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -484,7 +499,7 @@ fun EditorScreen(
                                 if (!showFindBar) findQuery = ""
                             }
                         )
-                        if (uiState.canEdit && uiState.type != NoteType.TEXT && uiState.items.size >= 2) {
+                        if (uiState.canEdit && uiState.type != NoteType.TEXT && things.size >= 2) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.menu_sort_az)) },
                                 leadingIcon = {
@@ -741,13 +756,16 @@ fun EditorScreen(
                 val editingPeer = uiState.activePeers.firstOrNull { it.isEditing }
                 val displayPeer = editingPeer ?: uiState.activePeers.firstOrNull()
                 if (displayPeer != null) {
+                    val others = uiState.activePeers.size - 1
+                    val peerName = (if (displayPeer.name in NAMELESS_PEERS) stringResource(R.string.peer_someone) else displayPeer.name) +
+                        if (others > 0) " +$others" else ""
                     val peerLabel = when {
                         displayPeer.focusLine != null && uiState.type == NoteType.TEXT ->
-                            stringResource(R.string.editor_peer_editing_line, displayPeer.name, displayPeer.focusLine)
+                            stringResource(R.string.editor_peer_editing_line, peerName, displayPeer.focusLine)
                         displayPeer.isEditing ->
-                            stringResource(R.string.editor_peer_editing, displayPeer.name)
+                            stringResource(R.string.editor_peer_editing, peerName)
                         else ->
-                            stringResource(R.string.editor_peer_viewing, displayPeer.name)
+                            stringResource(R.string.editor_peer_viewing, peerName)
                     }
                     Surface(
                         color = if (displayPeer.isEditing) {
@@ -921,7 +939,7 @@ fun EditorScreen(
                     else if (uiState.type == NoteType.TEXT) {
                         Regex(Regex.escape(q), RegexOption.IGNORE_CASE).findAll(uiState.plainText).count()
                     } else {
-                        uiState.items.count { it.text.contains(q, ignoreCase = true) }
+                        things.count { it.text.contains(q, ignoreCase = true) }
                     }
                 }
                 Row(
@@ -1054,14 +1072,8 @@ fun EditorScreen(
                         onAddMany = { showAddMany = true },
                         addFocus = contentFocus,
                         onUpdateItem = viewModel::updateListItemText,
-                        onMoveUp = { id ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.moveItemUp(id)
-                        },
-                        onMoveDown = { id ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.moveItemDown(id)
-                        },
+                        orderActions = orderActions,
+                        addToGroupId = uiState.addToGroupId,
                         onRemoveItem = viewModel::removeListItem,
                         modifier = Modifier.weight(1f)
                     )
@@ -1116,14 +1128,10 @@ fun EditorScreen(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.toggleChecklistItem(id)
                         },
-                        onMoveUp = { id ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.moveItemUp(id)
-                        },
-                        onMoveDown = { id ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.moveItemDown(id)
-                        },
+                        orderActions = orderActions,
+                        addToGroupId = uiState.addToGroupId,
+                        checkedBy = uiState.checkedBy,
+                        myCheckMark = uiState.myCheckMark,
                         onRemoveItem = viewModel::removeListItem,
                         onUncheckAll = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

@@ -295,6 +295,15 @@
     <string name="editor_live_updated_from_drive">Päivitetty juuri nyt</string>
     <string name="editor_live_updated_by">Päivittänyt %1$s</string>
     <string name="editor_live_sync_active">Live</string>
+    <string name="you">Sinä</string>
+    <string name="peer_someone">Joku</string>
+    <string name="new_group">Uusi ryhmä</string>
+    <string name="group_name_placeholder">Ryhmän nimi</string>
+    <string name="add_to_group">Lisää ryhmään %1$s…</string>
+    <string name="remove_group">Poista ryhmä, säilytä kohteet</string>
+    <string name="group_removed">Ryhmä poistettu, kohteet säilytettiin</string>
+    <string name="drag_to_move">Siirrä vetämällä</string>
+    <string name="checked_by">Merkinnyt valmiiksi: %1$s</string>
     <string name="editor_peer_viewing">%1$s katsoo tätä listaa</string>
     <string name="editor_peer_editing">%1$s muokkaa…</string>
     <string name="editor_peer_editing_line">%1$s muokkaa riviä %2$d</string>

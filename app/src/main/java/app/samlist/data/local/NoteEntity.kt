@@ -9,6 +9,7 @@ import app.samlist.data.model.NoteColor
 import app.samlist.data.model.NoteType
 import app.samlist.data.model.ShareDirection
 import app.samlist.data.model.SyncStatus
+import app.samlist.data.sync.ShareContent
 
 @Entity(tableName = "notes")
 data class NoteEntity(
@@ -37,9 +38,23 @@ data class NoteEntity(
     val isMovePending: Boolean = false,
     /** When this device last saved the cloud file (the cloud's clock), while that is still the version it knows */
     val savedHereAt: Long? = null,
+    /** The cloud's version (the one with [driveMd5Checksum]) that unsaved changes here started from, to merge with others' */
+    val cloudBaseTitle: String? = null,
+    val cloudBaseMarkdown: String? = null,
     val createdAt: Long,
     val updatedAt: Long
 ) {
+    val cloudBase: ShareContent? get() = cloudBaseMarkdown?.let { ShareContent(cloudBaseTitle ?: title, it) }
+
+    /** For every write: the cloud's version is remembered at the first change made to it, and forgotten when it is no longer the one */
+    fun rememberingCloudVersion(before: NoteEntity): NoteEntity = when {
+        cloudBaseMarkdown != before.cloudBaseMarkdown || cloudBaseTitle != before.cloudBaseTitle -> this // just set
+        driveFileId.isNullOrBlank() || syncStatus == SyncStatus.SYNCED.name || driveMd5Checksum != before.driveMd5Checksum ->
+            if (cloudBaseMarkdown == null) this else copy(cloudBaseTitle = null, cloudBaseMarkdown = null)
+        before.syncStatus == SyncStatus.SYNCED.name -> copy(cloudBaseTitle = before.title, cloudBaseMarkdown = before.rawMarkdown)
+        else -> this
+    }
+
     fun toDomain(): Note {
         val storedType = runCatching { NoteType.valueOf(type) }.getOrDefault(NoteType.TEXT)
         val storedColor = NoteColor.fromKey(colorKey)

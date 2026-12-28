@@ -225,7 +225,7 @@ export class DropboxApiService {
         ) {
           const remoteMd = await this.downloadFile(token, existingMeta.id);
           if (remoteMd.trim() !== note.rawMarkdown.trim()) {
-            throw new DriveConflictError(remoteMd, existingMeta.content_hash);
+            throw new DriveConflictError(remoteMd, existingMeta.content_hash, fileNameToTitle((existingMeta.name ?? '').replace(/\.md$/i, '')) || note.title);
           }
         }
         const currentPath = existingMeta.path_display;

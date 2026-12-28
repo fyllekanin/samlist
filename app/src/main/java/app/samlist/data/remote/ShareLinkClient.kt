@@ -18,6 +18,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.security.SecureRandom
+import kotlinx.coroutines.flow.update
+import app.samlist.data.sync.CheckMark
+import app.samlist.data.sync.ShareContent
 import app.samlist.data.sync.ShareSnapshotMerger
 import app.samlist.data.sync.ShareVersions
 import java.util.UUID
@@ -32,7 +35,9 @@ data class ShareSnapshotPayload(
     val updatedAt: Long,
     val updatedBy: String,
     /** Versions that led up to this one (`ShareVersions`); empty from versions up to 1.10.0 */
-    val versions: List<String> = emptyList()
+    val versions: List<String> = emptyList(),
+    /** Who ticked what off (`CheckMarks`); null from versions up to 1.11.0 */
+    val checkedBy: Map<String, CheckMark>? = null
 )
 
 @Serializable
@@ -149,14 +154,43 @@ class ShareLinkClient(
         prefs.edit().putString(KEY_BASES, json.encodeToString(bases)).apply()
     }
 
+    /** Who ticked what off, per list, as the link last said. Comes back with every sync, so it isn't stored here. */
+    val checkedBy = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Map<String, CheckMark>>>(emptyMap())
+
+    fun setCheckedBy(noteId: String, marks: Map<String, CheckMark>) = checkedBy.update { it + (noteId to marks) }
+
+    val goneItems = app.samlist.data.sync.GoneItems()
+
+    /** Pushes without an answer: they may have arrived all the same */
+    val unanswered = java.util.concurrent.ConcurrentHashMap<String, List<ShareContent>>()
+
     /** What each link last said, also while a sync is still working on it */
     val linkVersions = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
 
     /** Versions this device put in the person's cloud that the link hasn't heard of yet (list id -> version ids) */
     private val savedToCloud = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
 
-    fun noteSavedToCloud(noteId: String, title: String, rawMarkdown: String) {
-        if (getOwnedLink(noteId) == null) return
+    /**
+     * Versions from the cloud that this device's changes started from (oldest first), for a link it hears of later: the
+     * latest that link has had is what both sides have in common. Without one, removed items would come back.
+     */
+    private val startedFrom = java.util.concurrent.ConcurrentHashMap<String, List<ShareContent>>()
+
+    /** Links that don't know (yet) what this device started from, and since when */
+    val waitingForStart = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    fun startsOf(noteId: String, cloudBase: ShareContent?): List<ShareContent> =
+        (startedFrom[noteId].orEmpty() + listOfNotNull(cloudBase?.let { ShareSnapshotMerger.shared(it.title, it.rawMarkdown) }))
+            .filterIndexed { i, c -> i == 0 || c != startedFrom[noteId]?.getOrNull(i - 1) }
+            .takeLast(6)
+
+    fun noteSavedToCloud(noteId: String, title: String, rawMarkdown: String, cloudBase: ShareContent? = null) {
+        if (cloudBase != null && getOwnedLink(noteId) == null) {
+            // What this device saved itself is no use: no other device has started from it, as far as it knows
+            val start = ShareVersions.id(ShareSnapshotMerger.shared(cloudBase.title, cloudBase.rawMarkdown))
+            if (start !in savedToCloud(noteId)) startedFrom[noteId] = startsOf(noteId, cloudBase)
+        }
+        // Also without a link: another device may have made one that this one hears of later
         val id = ShareVersions.id(ShareSnapshotMerger.shared(title, rawMarkdown))
         savedToCloud.merge(noteId, listOf(id)) { old, new -> (old + new).takeLast(20) }
     }

@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
 import { FakeDropbox } from './fakes/fake-dropbox';
-import { addItem, createChecklist, createList, expectItems, openAsCloudUser, openAsGuest, type Person } from './support';
+import { addItem, createChecklist, createList, expectItems, openAsCloudUser, openAsGuest, openList, type Person } from './support';
 
 const ownerCloud = () => new FakeDropbox({ displayName: 'Olivia Owner', email: 'olivia@example.test' });
 
@@ -73,7 +73,7 @@ test('opening a collection link brings every list in it, and edits flow both way
   await expect(g.page.getByTestId('share-leave')).toBeVisible();
   await g.page.keyboard.press('Escape');
 
-  await navNote(g.page, 'Packing').click();
+  await openList(g.page, 'Packing');
   await addItem(g.page, 'Stove');
   await sidebar(o.page).getByTestId('nav-note').filter({ hasText: 'Packing' }).click();
   await expectItems(o.page, ['Tent', 'Stove']);

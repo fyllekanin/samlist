@@ -1,0 +1,9 @@
+[
+  { "name": "ticked off here", "now": "- [x] Milk\n- [ ] Ham", "before": "- [ ] Milk\n- [ ] Ham", "marks": {}, "me": "Me", "result": { "milk#0": "Me" } },
+  { "name": "others keep theirs", "now": "- [x] Milk\n- [x] Ham", "before": "- [x] Milk\n- [ ] Ham", "marks": { "milk#0": "Anna" }, "me": "Me", "result": { "milk#0": "Anna", "ham#0": "Me" } },
+  { "name": "no longer done", "now": "- [ ] Milk\n- [x] Ham", "before": "- [x] Milk\n- [x] Ham", "marks": { "milk#0": "Anna", "ham#0": "Eva" }, "me": "Me", "result": { "ham#0": "Eva" } },
+  { "name": "done before anyone kept track", "now": "- [x] Milk", "before": "- [x] Milk", "marks": {}, "me": "Me", "result": {} },
+  { "name": "added as done", "now": "- [x] Milk", "before": "- [ ] Ham", "marks": {}, "me": "Me", "result": { "milk#0": "Me" } },
+  { "name": "only reading", "now": "- [x] Milk\n- [x] Ham", "before": "- [x] Milk", "marks": { "milk#0": "Anna" }, "me": null, "result": { "milk#0": "Anna" } },
+  { "name": "the same thing twice, in groups", "now": "## A\n- [x]  Red   Socks\n## B\n- [x] red socks", "before": "## A\n- [ ] Red Socks\n## B\n- [x] red socks", "marks": { "red socks#1": "Anna" }, "me": "Me", "result": { "red socks#0": "Me", "red socks#1": "Anna" } }
+]

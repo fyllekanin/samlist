@@ -10,7 +10,9 @@ import app.samlist.data.grocery.GroceryAisle
 import app.samlist.data.grocery.GroceryItemFormatter
 import app.samlist.data.local.GroceryHistoryItem
 import app.samlist.data.markdown.ListInputParser
+import app.samlist.data.markdown.ListGroups
 import app.samlist.data.markdown.MarkdownNoteParser
+import app.samlist.data.markdown.RowIds
 import app.samlist.data.model.ListItem
 import app.samlist.data.model.Note
 import app.samlist.data.model.NoteCategory
@@ -21,6 +23,7 @@ import app.samlist.data.model.SavedPlace
 import app.samlist.data.model.ShareDirection
 import app.samlist.data.model.SyncStatus
 import app.samlist.data.repository.NoteRepository
+import app.samlist.data.sync.CheckMark
 import app.samlist.data.sync.IncomingLiveOp
 import app.samlist.data.sync.LiveListOps
 import app.samlist.data.sync.LiveOp
@@ -32,7 +35,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 
 sealed interface ShareFeedback {
@@ -47,7 +52,7 @@ sealed interface EditorFeedback {
     data class AlreadyOnList(val itemText: String) : EditorFeedback
     data class UncheckedReadded(val itemText: String) : EditorFeedback
     data class AddedMultiple(val count: Int) : EditorFeedback
-    data class ItemRemoved(val count: Int, val isClearedChecked: Boolean) : EditorFeedback
+    data class ItemRemoved(val count: Int, val isClearedChecked: Boolean, val isGroup: Boolean = false) : EditorFeedback
     data class SentToList(val count: Int, val targetTitle: String) : EditorFeedback
     data object SortedAlphabetically : EditorFeedback
     data object NudgeSent : EditorFeedback
@@ -111,6 +116,11 @@ data class EditorUiState(
     val liveSyncActive: Boolean = false,
     val activePeers: List<LivePeer> = emptyList(),
     val peerDrafts: Map<String, String> = emptyMap(),
+    /** Who ticked what off in a list shared by link (`RowIds.keys` -> who) */
+    val checkedBy: Map<String, CheckMark> = emptyMap(),
+    val myCheckMark: CheckMark = CheckMark(),
+    /** New items go to this group; null = last in the list */
+    val addToGroupId: String? = null,
     val liveRowConflict: LiveRowConflict? = null,
     val liveWhisper: LiveActivityWhisper? = null,
     val remoteUpdateBannerVisible: Boolean = false,
@@ -161,6 +171,8 @@ class EditorViewModel(
     private var lastRemovedItems: List<IndexedValue<ListItem>> = emptyList()
     private val livePresenceClient = livePresenceClientFactory()
     private var shareWatcher: ShareRoomWatcher? = null
+    /** Others who have the list open through its link */
+    private val linkPeers = MutableStateFlow<List<LivePeer>>(emptyList())
     private var shareRefreshJob: Job? = null
     private var shareWatcherJob: Job? = null
 
@@ -183,6 +195,11 @@ class EditorViewModel(
         viewModelScope.launch {
             repository.shareContentChanged.collect { changedId ->
                 if (changedId == noteId) scheduleShareRefresh()
+            }
+        }
+        viewModelScope.launch {
+            repository.observeCheckedBy(noteId).collect { marks ->
+                _uiState.update { it.copy(checkedBy = marks, myCheckMark = repository.myCheckMark()) }
             }
         }
         viewModelScope.launch {
@@ -213,7 +230,7 @@ class EditorViewModel(
             }
         }
         viewModelScope.launch {
-            livePresenceClient.peers.collect { peers ->
+            combine(livePresenceClient.peers, linkPeers, ::everyoneWatching).collect { peers ->
                 val activeNames = peers.map { it.name }.toSet()
                 _uiState.update { state ->
                     state.copy(
@@ -266,6 +283,7 @@ class EditorViewModel(
             if (focusedItemIndex != itemIndex) return
             focusedItemIndex = null
         }
+        shareWatcher?.setEditing(focusedItemIndex != null)
         val state = _uiState.value
         val isShared = state.shareDirection != ShareDirection.PERSONAL || state.sharedWith.isNotEmpty()
         if (!repository.isDriveConnected || !isShared) return
@@ -279,6 +297,7 @@ class EditorViewModel(
     fun onPlainTextCursorLineChanged(lineNumber: Int?) {
         focusedPlainText = lineNumber != null
         if (lineNumber != null) focusedItemIndex = null
+        shareWatcher?.setEditing(lineNumber != null)
         val state = _uiState.value
         val isShared = state.shareDirection != ShareDirection.PERSONAL || state.sharedWith.isNotEmpty()
         if (!repository.isDriveConnected || !isShared) return
@@ -294,6 +313,7 @@ class EditorViewModel(
             focusedItemIndex = null
             focusedPlainText = false
         }
+        shareWatcher?.setEditing(focused || draftText.isNotBlank())
         val state = _uiState.value
         val isShared = state.shareDirection != ShareDirection.PERSONAL || state.sharedWith.isNotEmpty()
         if (!repository.isDriveConnected || !isShared) return
@@ -683,6 +703,7 @@ class EditorViewModel(
             shareWatcher = created
             shareWatcherJob = viewModelScope.launch {
                 launch { created.events.collect { syncShareLinkNow() } }
+                launch { created.peers.collect { linkPeers.value = it } }
                 // Fallback when the socket is down (offline, server restart): poll lightly
                 while (true) {
                     delay(SHARE_POLL_INTERVAL_MS)
@@ -721,6 +742,7 @@ class EditorViewModel(
         shareWatcher = null
         shareWatcherJob?.cancel()
         shareWatcherJob = null
+        linkPeers.value = emptyList()
     }
 
     /** Reload after share sync changed the list, but never under the user's fingers. */
@@ -850,7 +872,7 @@ class EditorViewModel(
                 category = note.category,
                 collectionId = note.collectionId,
                 plainText = note.parsedContent.plainText,
-                items = note.parsedContent.items,
+                items = RowIds.keep(it.items, note.parsedContent.items),
                 rawMarkdown = note.rawMarkdown,
                 isPinned = note.isPinned,
                 isArchived = note.isArchived,
@@ -1005,7 +1027,9 @@ class EditorViewModel(
             // Merge restored items into current items rather than clobbering concurrent partner edits
             val existingNorm = state.items.map { it.text.trim().lowercase() }.toSet()
             val merged = state.items.toMutableList()
-            toRestore.filter { it.value.text.trim().lowercase() !in existingNorm }
+            val hasGroups = state.items.any { ListGroups.groupName(it.text) != null } // the same thing can be in two groups
+            val existingIds = state.items.map { it.id }.toSet()
+            toRestore.filter { it.value.id !in existingIds && (hasGroups || it.value.text.trim().lowercase() !in existingNorm) }
                 .forEach { (index, item) -> merged.add(index.coerceAtMost(merged.size), item) }
             restored = merged
             val raw = MarkdownNoteParser.serialize(
@@ -1028,11 +1052,7 @@ class EditorViewModel(
         var sortedList: List<ListItem>? = null
         _uiState.update { state ->
             if (state.type == NoteType.TEXT || state.items.size < 2) return@update state
-            val unchecked = state.items.filterNot { it.isChecked }
-                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.text.trim() })
-            val checked = state.items.filter { it.isChecked }
-                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.text.trim() })
-            val combined = unchecked + checked
+            val combined = ListGroups.sortInGroups(state.items, compareBy(String.CASE_INSENSITIVE_ORDER) { it.text.trim() })
             sortedList = combined
             val raw = MarkdownNoteParser.serialize(
                 type = state.type,
@@ -1062,7 +1082,7 @@ class EditorViewModel(
 
     fun sendAtStoreNudge(): Boolean {
         val state = _uiState.value
-        val hasLivePeers = state.canEdit && state.activePeers.isNotEmpty() && livePresenceClient.isConnected.value
+        val hasLivePeers = state.canEdit && livePresenceClient.peers.value.isNotEmpty() && livePresenceClient.isConnected.value
         if (hasLivePeers) {
             emitLiveOpIfShared(LiveOp(op = "nudge", kind = "at_store"))
             _uiState.update { it.copy(editorFeedback = EditorFeedback.NudgeSent) }
@@ -1074,8 +1094,8 @@ class EditorViewModel(
     fun sendItemsToNote(targetNoteId: String, targetTitle: String) {
         val state = _uiState.value
         val lines = when (state.type) {
-            NoteType.CHECKLIST -> state.items.filterNot { it.isChecked }.map { it.text }
-            NoteType.BULLET_LIST -> state.items.map { it.text }
+            NoteType.CHECKLIST -> ListGroups.withoutGroups(state.items).filterNot { it.isChecked }.map { it.text }
+            NoteType.BULLET_LIST -> ListGroups.withoutGroups(state.items).map { it.text }
             NoteType.TEXT -> ListInputParser.splitPastedItems(state.plainText)
         }.filter { it.isNotBlank() }
         if (lines.isEmpty()) return
@@ -1165,11 +1185,13 @@ class EditorViewModel(
 
         _uiState.update { state ->
             val working = state.items.toMutableList()
+            val inGroup = if (state.isGroceryMode) null else ListGroups.idsInGroupAddedTo(working, state.addToGroupId)?.toMutableSet()
+            var isInserted = false
             for (formatted in formattedLines) {
                 if (isChecklist) {
                     val normTarget = normKey(formatted)
                     val activeDup = working.any {
-                        !it.isChecked && normKey(it.text) == normTarget
+                        !it.isChecked && (inGroup == null || it.id in inGroup) && normKey(it.text) == normTarget
                     }
                     if (activeDup) {
                         if (formattedLines.size == 1) {
@@ -1178,7 +1200,7 @@ class EditorViewModel(
                         continue
                     }
                     val checkedIdx = working.indexOfFirst {
-                        it.isChecked && normKey(it.text) == normTarget
+                        it.isChecked && (inGroup == null || it.id in inGroup) && normKey(it.text) == normTarget
                     }
                     if (checkedIdx >= 0) {
                         val oldText = working[checkedIdx].text
@@ -1196,13 +1218,17 @@ class EditorViewModel(
                         continue
                     }
                 }
-                working += ListItem(text = formatted, isChecked = false)
-                opsToEmit += LiveOp(op = "add", text = formatted, checked = false)
+                val item = ListItem(text = formatted, isChecked = false)
+                val at = ListGroups.addPosition(working, state.addToGroupId)
+                if (at < working.size) isInserted = true else opsToEmit += LiveOp(op = "add", text = formatted, checked = false)
+                working.add(at, item)
+                inGroup?.add(item.id)
                 addedForHistory += formatted
                 addedCount++
                 mutated = true
             }
 
+            if (isInserted) opsToEmit += LiveOp(op = "replace_items", items = working.map { LiveOpItem(it.text, it.isChecked) })
             if (formattedLines.size > 1 && addedCount > 0) {
                 feedback = EditorFeedback.AddedMultiple(addedCount)
             }
@@ -1436,8 +1462,63 @@ class EditorViewModel(
         moveItem(itemId, direction = +1)
     }
 
+    /** The group new items go to; null = last in the list */
+    fun addToGroup(groupId: String?) = _uiState.update { it.copy(addToGroupId = groupId) }
+
+    fun addGroup(name: String) {
+        if (name.isBlank()) return
+        val text = ListGroups.groupText(name)
+        // What is added next goes last, so into this group
+        changeItems { items -> items + ListItem(text = text) }
+        addToGroup(null)
+        emitLiveOpIfShared(LiveOp(op = "add", text = text, checked = false))
+        saveImmediately()
+    }
+
+    fun renameGroup(groupId: String, name: String) {
+        if (name.isNotBlank()) replaceItemText(groupId) { ListGroups.groupText(name) }
+    }
+
+    /** Dragged to a new place: right before another item, or last. A group takes what is in it along. */
+    fun moveBefore(itemId: String, beforeId: String?) {
+        val before = _uiState.value.items
+        val from = before.indexOfFirst { it.id == itemId }
+        if (from < 0) return
+        val after = changeItems { ListGroups.moveBefore(it, itemId, beforeId) }
+        if (after.map { it.id } == before.map { it.id }) return
+        if (ListGroups.groupName(before[from].text) != null) {
+            emitLiveOpIfShared(LiveOp(op = "replace_items", items = after.map { LiveOpItem(it.text, it.isChecked) }))
+        } else {
+            emitLiveOpIfShared(LiveOp(op = "reorder", from = from, to = after.indexOfFirst { it.id == itemId }, text = before[from].text))
+        }
+        saveImmediately()
+    }
+
+    private fun changeItems(change: (List<ListItem>) -> List<ListItem>): List<ListItem> {
+        if (!_uiState.value.canEdit) return _uiState.value.items
+        return _uiState.updateAndGet { state ->
+            val items = change(state.items)
+            val raw = MarkdownNoteParser.serialize(
+                type = state.type,
+                items = items,
+                color = state.color,
+                category = state.category,
+                isArchived = state.isArchived,
+                isPinned = state.isPinned
+            )
+            state.copy(items = items, rawMarkdown = raw)
+        }.items
+    }
+
     private fun moveItem(itemId: String, direction: Int) {
         if (!_uiState.value.canEdit) return
+        val groups = _uiState.value.items.filter { ListGroups.groupName(it.text) != null }
+        val groupAt = groups.indexOfFirst { it.id == itemId }
+        if (groupAt >= 0) {
+            // Past the group above or below
+            if (groupAt + direction !in groups.indices) return
+            return moveBefore(itemId, groups.getOrNull(if (direction < 0) groupAt - 1 else groupAt + 2)?.id)
+        }
         var movedFrom = -1
         var movedTo = -1
         var movedText = ""
@@ -1496,7 +1577,11 @@ class EditorViewModel(
             state.copy(
                 items = updatedItems,
                 rawMarkdown = raw,
-                editorFeedback = EditorFeedback.ItemRemoved(count = 1, isClearedChecked = false)
+                editorFeedback = EditorFeedback.ItemRemoved(
+                    count = 1,
+                    isClearedChecked = false,
+                    isGroup = removedItem?.let { ListGroups.groupName(it.text) } != null
+                )
             )
         }
         removedItem?.let { item ->
@@ -1972,3 +2057,12 @@ class EditorViewModel(
         }
     }
 }
+
+/** One device can be in both rooms (the link's and the cloud file's), under different ids */
+internal fun everyoneWatching(byFile: List<LivePeer>, byLink: List<LivePeer>): List<LivePeer> {
+    val names = byLink.map { it.name }.toSet()
+    return byLink + byFile.filter { it.name !in names }
+}
+
+/** What the apps and the relay call people who are not signed in: shown as "Someone" in the person's language */
+internal val NAMELESS_PEERS = setOf("Guest", "Partner", "Someone", "Owner")

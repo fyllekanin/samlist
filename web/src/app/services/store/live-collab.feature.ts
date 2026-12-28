@@ -1,10 +1,14 @@
+import { computed } from '@angular/core';
 import { NOTE_CATEGORIES, NOTE_COLORS, Note, NoteCategory, NoteColor, NoteType } from '../../models/samlist.models';
 import { applyLiveItemOp, liveOpTarget } from '../../utils/live-op.util';
 import { makeId, serializeMarkdown } from '../../utils/markdown.util';
 import { DriveAuthExpiredError } from '../drive-api.service';
-import { IncomingLiveOp, LiveOp } from '../live-sync.service';
+import { IncomingLiveOp, LiveOp, LivePeer } from '../live-sync.service';
 import { LiveWhisper } from './store-shared';
 import type { SamlistStoreService } from '../samlist-store.service';
+
+/** What the apps and the relay call people who are not signed in */
+const NAMELESS = new Set(['Guest', 'Partner', 'Someone', 'Owner']);
 
 /**
  * Live collaboration on the open list: sending local edits / presence over the live room, applying incoming
@@ -14,6 +18,16 @@ import type { SamlistStoreService } from '../samlist-store.service';
  */
 export class LiveCollabFeature {
   constructor(private readonly store: SamlistStoreService) {}
+
+  /** Everyone else who has the open list on screen: through its link, or through the cloud file (own devices, email shares) */
+  readonly watchers = computed<LivePeer[]>(() => {
+    const byLink = this.store.shareLinks.peers();
+    const names = new Set(byLink.map((p) => p.name));
+    // One device can be in both rooms, under different ids
+    const all = [...byLink, ...this.store.liveSync.peers().filter((p) => !names.has(p.name))];
+    const someone = this.store.i18n.t().someone;
+    return all.map((p) => (NAMELESS.has(p.name) ? { ...p, name: someone } : p));
+  });
 
   private localFocusIndex: number | null = null;
 
@@ -61,6 +75,7 @@ export class LiveCollabFeature {
   setLiveDraftActivity(draftText: string, focused: boolean): void {
     const note = this.store.editingNote();
     if (!note || note.canEdit === false) return;
+    this.store.shareLinks.setEditing(focused || draftText.trim().length > 0);
     const isShared = note.shareDirection !== 'personal' || note.sharedWith.length > 0;
     if (!this.store.accessToken() || !isShared) return;
 
@@ -78,6 +93,7 @@ export class LiveCollabFeature {
     this.localFocusPlainText = focusLine !== null;
     const note = this.store.editingNote();
     if (!note || note.canEdit === false) return;
+    this.store.shareLinks.setEditing(focusIndex !== null || focusLine !== null);
     const isShared = note.shareDirection !== 'personal' || note.sharedWith.length > 0;
     if (this.store.accessToken() && isShared) {
       this.store.liveSync.setPresence(focusIndex !== null || focusLine !== null, focusIndex, focusLine);

@@ -470,6 +470,52 @@ class HomeAndEditorE2ETest {
     }
 
     @Test
+    fun `Own groups - added to, moved between, renamed and removed`() = runTest {
+        val (repo, _) = newRepo()
+        for (type in listOf(NoteType.CHECKLIST, NoteType.BULLET_LIST)) {
+            val list = repo.createNote(type = type, title = "Packing")
+            val vm = EditorViewModel(list.id, repo)
+            try {
+                runCurrent()
+                fun texts() = vm.uiState.value.items.map { it.text }
+                fun id(text: String) = vm.uiState.value.items.first { it.text == text }.id
+                vm.addListItem("Passport")
+                vm.addGroup("Clothes")
+                vm.addListItem("Socks")
+                vm.addGroup(" Tent ")
+                vm.addListItem("Pegs")
+                vm.addListItem("Socks") // the same thing in another group is fine
+                assertEquals(listOf("Passport", "## Clothes", "Socks", "## Tent", "Pegs", "Socks"), texts())
+
+                vm.addToGroup(id("## Clothes"))
+                vm.addListItem("Hat")
+                vm.addToGroup(null)
+                vm.moveBefore(id("Pegs"), id("Hat"))
+                assertEquals(listOf("Passport", "## Clothes", "Socks", "Pegs", "Hat", "## Tent", "Socks"), texts())
+
+                vm.moveItemUp(id("## Tent"))
+                assertEquals(listOf("Passport", "## Tent", "Socks", "## Clothes", "Socks", "Pegs", "Hat"), texts())
+                vm.moveItemUp(id("## Tent")) // already the first group
+                vm.moveItemDown(id("## Tent"))
+                assertEquals(listOf("Passport", "## Clothes", "Socks", "Pegs", "Hat", "## Tent", "Socks"), texts())
+
+                vm.renameGroup(id("## Tent"), "Shelter")
+                vm.removeListItem(id("## Clothes"))
+                assertEquals(EditorFeedback.ItemRemoved(1, isClearedChecked = false, isGroup = true), vm.uiState.value.editorFeedback)
+                assertEquals(listOf("Passport", "Socks", "Pegs", "Hat", "## Shelter", "Socks"), texts())
+                vm.undoLastItemsRemoval()
+                vm.removeListItem(vm.uiState.value.items.last().id)
+                vm.undoLastItemsRemoval()
+                assertEquals(listOf("Passport", "## Clothes", "Socks", "Pegs", "Hat", "## Shelter", "Socks"), texts())
+                runCurrent()
+                assertEquals(texts(), repo.getNote(list.id)!!.parsedContent.items.map { it.text })
+            } finally {
+                vm.viewModelScope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun `Add many skips what is waiting on a grocery list and brings back what was done`() = runTest {
         val (repo, _) = newRepo()
         val note = repo.createNote(type = NoteType.CHECKLIST, title = "Veckohandling")

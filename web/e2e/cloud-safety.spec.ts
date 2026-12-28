@@ -3,7 +3,7 @@ import { test } from './fixtures';
 import type { FakeCloud } from './fakes/fake-cloud';
 import { FakeDrive } from './fakes/fake-drive';
 import { FakeDropbox } from './fakes/fake-dropbox';
-import { addItem, createChecklist, createShareLink, expectItems, openAsCloudUser, openAsGuest, openList } from './support';
+import { addItem, createChecklist, createList, createShareLink, expectItems, itemTexts, openAsCloudUser, openAsGuest, openList } from './support';
 
 /** Nothing a user made may disappear, move or come back on its own, whatever the names, the network or the timing. */
 
@@ -432,25 +432,43 @@ for (const [name, newCloud] of CLOUDS) {
       await expectItems(o.page, ['Milk', 'Bread']);
     });
 
-    test('edits on both sides end in a question, with neither version lost', async ({ browser }) => {
+    test('a list changed here and on another device becomes one list with both changes', async ({ browser }) => {
       const cloud = newCloud();
       const o = await openAsCloudUser(browser, cloud);
-      await createChecklist(o.page, 'Groceries', ['Milk']);
-      await expect.poll(() => cloud.fileContaining('Milk')).toBeTruthy();
+      await createChecklist(o.page, 'Groceries', ['Milk', 'Ham']);
+      await expect.poll(() => cloud.fileContaining('Ham')).toBeTruthy();
       await o.page.waitForTimeout(1500);
-      cloud.editElsewhere('/Samlist/Groceries.md', (c) => `${c.trimEnd()}\n- [ ] Eggs\n`);
+      cloud.editElsewhere('/Samlist/Groceries.md', (c) => `${c.replace('- [ ] Ham\n', '').replace('- [ ] Ham', '').trimEnd()}\n- [ ] Eggs\n`);
       await addItem(o.page, 'Bread');
-      await o.page.waitForTimeout(2000);
-      await expectItems(o.page, ['Milk', 'Bread']);
-      expect(cloud.fileContaining('Eggs')).toBeTruthy();
-      await addItem(o.page, 'Butter');
-      await o.page.waitForTimeout(2000);
-      expect(cloud.fileContaining('Eggs')).toBeTruthy();
+      const both = async () => (await itemTexts(o.page)).sort();
+      await expect.poll(both).toEqual(['Bread', 'Eggs', 'Milk']);
+      const file = () => (cloud.fileContaining('Milk') ?? '').split('\n').filter((l) => l.startsWith('- [')).sort();
+      await expect.poll(file).toEqual(['- [ ] Bread', '- [ ] Eggs', '- [ ] Milk']);
       await o.page.reload();
-      await o.page.waitForTimeout(2000);
       await openList(o.page, 'Groceries');
-      await expectItems(o.page, ['Milk', 'Bread', 'Butter']);
-      expect(cloud.fileContaining('Eggs')).toBeTruthy();
+      await expect.poll(both).toEqual(['Bread', 'Eggs', 'Milk']);
+    });
+
+    test('text changed on both sides ends in a question, with neither version lost', async ({ browser }) => {
+      const cloud = newCloud();
+      const o = await openAsCloudUser(browser, cloud);
+      await createList(o.page, 'text', 'Letter');
+      const text = o.page.locator('.nx-doc-textarea');
+      await text.fill('Dear Anna');
+      await expect.poll(() => cloud.fileContaining('Dear Anna')).toBeTruthy();
+      await o.page.waitForTimeout(1500);
+      cloud.editElsewhere('/Samlist/Letter.md', (c) => c.replace('Dear Anna', 'Dear Eva'));
+      await text.fill('Dear Anna and Bo');
+      await expect(o.page.locator('.nx-banner-danger')).toBeVisible();
+      expect(cloud.fileContaining('Dear Eva')).toBeTruthy();
+      await text.fill('Dear Anna and Bo!');
+      await o.page.waitForTimeout(2000);
+      expect(cloud.fileContaining('Dear Eva')).toBeTruthy();
+      await o.page.reload();
+      await openList(o.page, 'Letter');
+      await expect(text).toHaveValue('Dear Anna and Bo!');
+      await expect(o.page.locator('.nx-banner-danger')).toBeVisible();
+      expect(cloud.fileContaining('Dear Eva')).toBeTruthy();
     });
 
     test('two devices that come back online at the same moment: neither edit is lost', async ({ browser }) => {
@@ -472,12 +490,11 @@ for (const [name, newCloud] of CLOUDS) {
           const store = (window as any).ng.getComponent(document.querySelector('sl-workspace-topbar')).store;
           await store.refreshDrive();
           const n = store.notes()[0];
-          // The device that saves second sees that the file changed, and asks what to keep
-          return n.rawMarkdown + (n.conflictRemoteMarkdown ?? '');
+          return n.conflictRemoteMarkdown ? 'has to choose' : n.rawMarkdown;
         });
       const complete = async () => {
         const all = [await texts(o.page), await texts(second.page)];
-        return all.some((t) => t.includes('Tea') && t.includes('Rice'));
+        return all.every((t) => t.includes('Tea') && t.includes('Rice'));
       };
       await expect.poll(complete, { timeout: 20_000 }).toBe(true);
     });

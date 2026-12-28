@@ -197,14 +197,14 @@
                   <path d="M16 3l5 5-4 4 1 5-3 3-4-4-5 5-1-1 5-5-4-4 3-3 5 1 4-4z"/>
                 </svg>
               }
-              @if (note.type === 'checklist' && note.parsed.items.length > 0) {
-                <span class="nx-nav-count">{{ doneCount(note) }}/{{ note.parsed.items.length }}</span>
+              @if (note.type === 'checklist' && itemsOf(note).length > 0) {
+                <span class="nx-nav-count">{{ doneCount(note) }}/{{ itemsOf(note).length }}</span>
               }
             </div>
 
             <div class="nx-nav-preview">{{ compactPreview(note) }}</div>
 
-            @if (note.type === 'checklist' && note.parsed.items.length > 0) {
+            @if (note.type === 'checklist' && itemsOf(note).length > 0) {
               <div class="nx-progress-bar nx-progress-thin">
                 <div class="nx-progress-fill" [style.width.%]="progressFor(note)"></div>
               </div>
@@ -382,8 +382,8 @@
                     <div class="nx-col-child">
                       <span class="nx-color-dot" [style.background]="colorAccent(child.color)"></span>
                       <span class="nx-inline-text">{{ child.title || i18n.t().types[child.type] }}</span>
-                      @if (child.type === 'checklist' && child.parsed.items.length > 0) {
-                        <span class="nx-nav-count">{{ doneCount(child) }}/{{ child.parsed.items.length }}</span>
+                      @if (child.type === 'checklist' && itemsOf(child).length > 0) {
+                        <span class="nx-nav-count">{{ doneCount(child) }}/{{ itemsOf(child).length }}</span>
                       }
                     </div>
                   } @empty {
@@ -433,7 +433,7 @@
                 </div>
                 @if (note.type === 'checklist') {
                   <div class="nx-board-items">
-                    @for (item of note.parsed.items.slice(0, 6); track item.id) {
+                    @for (item of itemsOf(note).slice(0, 6); track item.id) {
                       <div class="nx-inline-row" (click)="$event.stopPropagation(); toggleItemInline(note, item.id)">
                         <span class="nx-check-circle" [class.checked]="item.isChecked">
                           @if (item.isChecked) {
@@ -451,7 +451,7 @@
                       <div class="nx-progress-fill" [style.width.%]="progressFor(note)"></div>
                     </div>
                     <div class="nx-nav-meta-row">
-                      <span class="nx-nav-count">{{ doneCount(note) }}/{{ note.parsed.items.length }}</span>
+                      <span class="nx-nav-count">{{ doneCount(note) }}/{{ itemsOf(note).length }}</span>
                       @if (isSharedNote(note)) {
                         <button
                           type="button"
@@ -470,7 +470,7 @@
                   </div>
                 } @else if (note.type === 'bullet') {
                   <div class="nx-board-snippet">
-                    @for (item of note.parsed.items.slice(0, 5); track item.id) {
+                    @for (item of itemsOf(note).slice(0, 5); track item.id) {
                       <div class="nx-bullet-preview"><span class="nx-bdot"></span>{{ item.text }}</div>
                     }
                   </div>
@@ -749,7 +749,7 @@
           <span class="nx-type-tag" data-testid="offline-in-list">{{ i18n.t().offlineLabel }}</span>
         }
         @if (primaryPeer(); as peer) {
-          <span class="nx-peer-pill">
+          <span class="nx-peer-pill" data-testid="watching">
             <span class="nx-live-dot"></span>
             @if (peer.focusLine !== null && note.type === 'text') {
               {{ i18n.t().peerEditingLine(peer.name, peer.focusLine) }}
@@ -888,7 +888,7 @@
                 @if (otherActiveNotes(note.id).length > 0) {
                   <button type="button" class="nx-menu-row" data-testid="send-items" (click)="openPicker('send', note)">{{ i18n.t().sendToList }}</button>
                 }
-                @if (note.type !== 'text' && note.parsed.items.length >= 2) {
+                @if (note.type !== 'text' && itemsOf(note).length >= 2) {
                   <button type="button" class="nx-menu-row" (click)="sortAZ(note)">{{ i18n.t().sortAZ }}</button>
                 }
               }
@@ -1100,34 +1100,57 @@
             }
           }
         } @else {
-          @for (item of uncheckedFor(note); track item.id; let idx = $index; let last = $last) {
-            <div class="nx-item-row" data-testid="list-item" [attr.data-checked]="item.isChecked" [class.nx-row-peer]="peerOnItem(note, item.id) !== null">
-              @if (note.type === 'checklist') {
-                <button
-                  type="button"
-                  role="checkbox"
-                  [attr.aria-checked]="item.isChecked"
-                  [attr.aria-label]="item.text"
-                  class="nx-check-circle"
-                  [disabled]="note.canEdit === false"
-                  (click)="toggleItemInline(note, item.id)"
-                ></button>
+          <div class="nx-sort" (slDragSort)="dropItem(note, $event)">
+            @for (item of uncheckedFor(note); track item.id) {
+              @if (groupNameOf(item); as group) {
+                <div class="nx-group-row" data-testid="list-group" data-sort-group [attr.data-sort-id]="item.id">
+                  <textarea
+                    #groupField
+                    rows="1"
+                    enterkeyhint="done"
+                    class="nx-item-input nx-group-name"
+                    [slGrow]="group"
+                    [attr.aria-label]="i18n.t().groupNamePlaceholder"
+                    [readOnly]="note.canEdit === false"
+                    [value]="group"
+                    (keydown.enter)="$event.stopPropagation(); $event.preventDefault(); groupField.blur()"
+                    (keydown.escape)="$event.stopPropagation(); groupField.value = group; groupField.blur()"
+                    (blur)="renameGroup(note, item, groupField.value); groupField.value = groupNameOf(item) ?? group"
+                  ></textarea>
+                  <span class="nx-group-count">{{ groupLeft(note, item.id) }}</span>
+                  @if (note.canEdit !== false) {
+                    <button type="button" class="nx-row-del nx-group-add" data-testid="add-to-group" [title]="i18n.t().addToGroup(group)" [attr.aria-label]="i18n.t().addToGroup(group)" (mousedown)="$event.preventDefault()" (click)="startAddingTo(item.id)">+</button>
+                    <ng-container [ngTemplateOutlet]="dragHandle" [ngTemplateOutletContext]="{ $implicit: note, item }" />
+                    <button type="button" class="nx-row-del" data-testid="remove-group" [title]="i18n.t().removeGroup" [attr.aria-label]="i18n.t().removeGroup + ': ' + group" (mousedown)="$event.preventDefault()" (click)="removeItem(note, item.id)">✕</button>
+                  }
+                </div>
               } @else {
-                <span class="nx-bdot nx-bdot-lg"></span>
+                <div class="nx-item-row" data-testid="list-item" [attr.data-sort-id]="item.id" [attr.data-checked]="item.isChecked" [class.nx-row-peer]="peerOnItem(note, item.id) !== null">
+                  @if (note.type === 'checklist') {
+                    <button
+                      type="button"
+                      role="checkbox"
+                      [attr.aria-checked]="item.isChecked"
+                      [attr.aria-label]="item.text"
+                      class="nx-check-circle"
+                      [disabled]="note.canEdit === false"
+                      (click)="toggleItemInline(note, item.id)"
+                    ></button>
+                  } @else {
+                    <span class="nx-bdot nx-bdot-lg"></span>
+                  }
+                  <ng-container [ngTemplateOutlet]="itemText" [ngTemplateOutletContext]="{ $implicit: note, item }" />
+                  @if (peerOnItem(note, item.id); as peerName) {
+                    <span class="nx-avatar-mini">{{ peerName[0].toUpperCase() }}</span>
+                  }
+                  <ng-container [ngTemplateOutlet]="dragHandle" [ngTemplateOutletContext]="{ $implicit: note, item }" />
+                  @if (note.canEdit !== false) {
+                    <button type="button" class="nx-row-del" [title]="i18n.t().delete" [attr.aria-label]="i18n.t().delete + ' ' + item.text" (mousedown)="$event.preventDefault()" (click)="removeItem(note, item.id)">✕</button>
+                  }
+                </div>
               }
-              <ng-container [ngTemplateOutlet]="itemText" [ngTemplateOutletContext]="{ $implicit: note, item }" />
-              @if (peerOnItem(note, item.id); as peerName) {
-                <span class="nx-avatar-mini">{{ peerName[0].toUpperCase() }}</span>
-              }
-              @if (note.canEdit !== false && !findQuery().trim() && uncheckedFor(note).length > 1) {
-                <button type="button" class="nx-row-move" [disabled]="idx === 0" (mousedown)="$event.preventDefault()" (click)="moveItem(note, item.id, -1)" [title]="i18n.t().moveUp">↑</button>
-                <button type="button" class="nx-row-move" [disabled]="last" (mousedown)="$event.preventDefault()" (click)="moveItem(note, item.id, 1)" [title]="i18n.t().moveDown">↓</button>
-              }
-              @if (note.canEdit !== false) {
-                <button type="button" class="nx-row-del" [title]="i18n.t().delete" [attr.aria-label]="i18n.t().delete + ' ' + item.text" (mousedown)="$event.preventDefault()" (click)="removeItem(note, item.id)">✕</button>
-              }
-            </div>
-          }
+            }
+          </div>
         }
 
         @for (entry of peerDraftEntries(); track entry.key) {
@@ -1143,6 +1166,9 @@
                the item just added nor gets lost -->
           <form class="nx-add-row" (ngSubmit)="addEditorItem(note); addField.value = ''">
             <span class="nx-add-plus">+</span>
+            @if (addingToGroup(note); as group) {
+              <button type="button" class="nx-add-group-chip" data-testid="adding-to-group" [attr.aria-label]="i18n.t().addToGroup(group) + ' ✕'" (mousedown)="$event.preventDefault()" (click)="addToGroupId.set(null)">{{ group }} ✕</button>
+            }
             <input
               #addField
               name="editorDraft"
@@ -1160,6 +1186,25 @@
               <button type="button" class="nx-text-btn nx-add-many" data-testid="open-add-many" (click)="openAddMany(note.id)">{{ i18n.t().addMany }}</button>
             }
           </form>
+          @if (canHaveGroups(note)) {
+            @if (namingGroup()) {
+              <form class="nx-add-row" (ngSubmit)="addGroup(note, newGroupField.value)">
+                <input
+                  #newGroupField
+                  name="newGroup"
+                  data-testid="new-group-name"
+                  autocomplete="off"
+                  [placeholder]="i18n.t().groupNamePlaceholder"
+                  [attr.aria-label]="i18n.t().groupNamePlaceholder"
+                  (keydown.escape)="$event.stopPropagation(); namingGroup.set(false)"
+                  (blur)="newGroupField.value.trim() ? addGroup(note, newGroupField.value) : namingGroup.set(false)"
+                />
+                <button type="submit" class="nx-pill-cta nx-pill-sm" (mousedown)="$event.preventDefault()">{{ i18n.t().add }}</button>
+              </form>
+            } @else {
+              <button type="button" class="nx-text-btn nx-new-group" data-testid="new-group" (click)="startNamingGroup()">+ {{ i18n.t().newGroup }}</button>
+            }
+          }
           @if (!addManyHintSeen()) {
             <div class="nx-add-hint" data-testid="add-many-hint">
               <span>{{ i18n.t().addManyHint(i18n.t().addMany) }}</span>
@@ -1204,6 +1249,9 @@
                   @if (itemDetails(note, item.text).quantity; as qty) {
                     <span class="nx-qty-badge">{{ qty }}</span>
                   }
+                  @if (checkedBy(note, item); as name) {
+                    <span class="nx-checked-by" data-testid="checked-by" [title]="i18n.t().checkedBy(name)">{{ name }}</span>
+                  }
                   @if (note.canEdit !== false) {
                     <button type="button" class="nx-row-del" [title]="i18n.t().delete" [attr.aria-label]="i18n.t().delete + ' ' + item.text" (click)="removeItem(note, item.id)">✕</button>
                   }
@@ -1219,6 +1267,31 @@
 </ng-template>
 
 <!-- An item's name, and its amount as a button of its own: nobody has to know how the two are written in the file -->
+<!-- Drag it with a finger or the mouse; a tap (or the arrow keys) moves one step at a time instead -->
+<ng-template #dragHandle let-note let-item="item">
+  @if (canDrag(note)) {
+    <button
+      type="button"
+      class="nx-drag-handle"
+      data-testid="drag-handle"
+      data-drag-handle
+      [title]="i18n.t().dragToMove"
+      [attr.aria-label]="i18n.t().dragToMove + ': ' + (groupNameOf(item) ?? item.text)"
+      [attr.aria-expanded]="movingRowId() === item.id"
+      (mousedown)="$event.preventDefault()"
+      (click)="movingRowId.set(movingRowId() === item.id ? null : item.id)"
+      (keydown.arrowup)="$event.preventDefault(); stepItem(note, item.id, -1)"
+      (keydown.arrowdown)="$event.preventDefault(); stepItem(note, item.id, 1)"
+    >
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg>
+    </button>
+    @if (movingRowId() === item.id) {
+      <button type="button" class="nx-row-move" data-testid="move-up" (mousedown)="$event.preventDefault()" (click)="stepItem(note, item.id, -1)" [title]="i18n.t().moveUp" [attr.aria-label]="i18n.t().moveUp">↑</button>
+      <button type="button" class="nx-row-move" data-testid="move-down" (mousedown)="$event.preventDefault()" (click)="stepItem(note, item.id, 1)" [title]="i18n.t().moveDown" [attr.aria-label]="i18n.t().moveDown">↓</button>
+    }
+  }
+</ng-template>
+
 <ng-template #itemText let-note let-item="item">
   @let details = itemDetails(note, item.text);
   <div class="nx-item-main">

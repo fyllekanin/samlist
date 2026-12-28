@@ -16,6 +16,7 @@ import { formatGroceryItem, parseExistingGroceryItem, parseQuickGroceryInput } f
 import { formatShareableText, makeId, parseMarkdown, serializeMarkdown, splitPastedLines, withoutHeader } from '../utils/markdown.util';
 import { beginPkceRedirect, consumePkceRedirectCallback, refreshPkceToken } from '../utils/oauth-pkce.util';
 import { DriveApiService, DriveAuthExpiredError, DriveConflictError } from './drive-api.service';
+import { notesSignal } from '../utils/row-ids.util';
 import { StartedUpload, dropboxContentHash } from '../utils/content-hash.util';
 import { DropboxApiService } from './dropbox-api.service';
 import { I18nService } from './i18n.service';
@@ -30,7 +31,7 @@ import {
 import {
   ShareContent,
   mergeShareSnapshots,
-  mergeWithoutBase,
+  mergeCloudCopies, mergeWithoutBase,
   sameShareContent,
   sharedContent,
   withPersonalFlagsFrom,
@@ -43,7 +44,7 @@ import {
   parseRecordSet,
   serializeRecordSet,
 } from '../utils/share-link-records.util';
-import { STORAGE_NOTES, STORAGE_LOCAL_MODE, STORAGE_COLLECTIONS, STORAGE_DRIVE_CACHE_NOTES, STORAGE_DRIVE_CACHE_COLLECTIONS, STORAGE_DIRTY_NOTES, STORAGE_PENDING_TRASH, STORAGE_DRIVE_SESSION, STORAGE_LAST_EMAIL, STORAGE_RECENT_SHARE_EMAILS, STORAGE_CLIENT_ID, STORAGE_API_KEY, STORAGE_DROPBOX_APP_KEY, STORAGE_DELETED_LISTS, STORAGE_STARTED_UPLOADS, UNDO_DELETE_MS, PersistedDriveSession, LiveRowConflict, LiveWhisper, SHARE_LINKS_REFRESH_MS } from './store/store-shared';
+import { STORAGE_NOTES, STORAGE_LOCAL_MODE, STORAGE_COLLECTIONS, STORAGE_DRIVE_CACHE_NOTES, STORAGE_DRIVE_CACHE_COLLECTIONS, STORAGE_DIRTY_NOTES, STORAGE_PENDING_TRASH, STORAGE_DRIVE_SESSION, STORAGE_LAST_EMAIL, STORAGE_RECENT_SHARE_EMAILS, STORAGE_CLIENT_ID, STORAGE_API_KEY, STORAGE_DROPBOX_APP_KEY, STORAGE_DELETED_LISTS, STORAGE_STARTED_UPLOADS, UNDO_DELETE_MS, PersistedDriveSession, LiveRowConflict, LiveWhisper, CLOUD_REFRESH_MS, SHARE_LINKS_REFRESH_MS } from './store/store-shared';
 import { CollectionLinksFeature } from './store/collection-links.feature';
 import type { JoinedCollectionLinkRecord, OwnedCollectionLinkRecord } from '../utils/collection-links.util';
 import { ShareLinksFeature } from './store/share-links.feature';
@@ -92,7 +93,7 @@ export class SamlistStoreService {
 
   readonly tab = signal<HomeTab>('all');
   readonly search = signal('');
-  readonly notes = signal<Note[]>(this.loadInitialNotes());
+  readonly notes = notesSignal(this.loadInitialNotes(), (id) => this.dirtyNoteIds.has(id));
   readonly collections = signal<NoteCollection[]>(this.loadInitialCollections());
 
   readonly accessToken = signal<string | null>(null);
@@ -497,6 +498,12 @@ export class SamlistStoreService {
         }
         void this.links.syncAllShareLinks();
       }, SHARE_LINKS_REFRESH_MS);
+
+      // And the cloud, for what your other devices changed: a page left open would only see it when you come back to it
+      setInterval(() => {
+        if (document.hidden || this.syncing() || this.pendingDriveSaveTimers.size > 0) return;
+        void this.refreshDrive(true);
+      }, CLOUD_REFRESH_MS);
     }
 
     // Lightweight single-file fallback poll every 15s when WebSocket is disconnected
@@ -1027,7 +1034,8 @@ export class SamlistStoreService {
     if (sameShareContent(both, sharedContent(theirs))) return;
     const rawMarkdown = withPersonalFlagsFrom(both.rawMarkdown, theirs.rawMarkdown);
     const parsed = parseMarkdown(rawMarkdown, theirs.type);
-    merged[at] = { ...theirs, title: both.title, rawMarkdown, parsed, type: parsed.type, updatedAt: Date.now() };
+    const cloudBase = theirs.driveMd5Checksum ? { title: theirs.title, rawMarkdown: theirs.rawMarkdown, checksum: theirs.driveMd5Checksum } : null;
+    merged[at] = { ...theirs, title: both.title, rawMarkdown, parsed, type: parsed.type, updatedAt: Date.now(), cloudBase };
     this.markDirty(theirs.id);
     setTimeout(() => void this.flushAllDirtyNotes());
   }
@@ -1161,11 +1169,12 @@ export class SamlistStoreService {
     }
   }
 
-  async refreshDrive(): Promise<void> {
+  /** `quiet`: nobody asked for it, so a connection that fails for a moment isn't worth a message */
+  async refreshDrive(quiet = false): Promise<void> {
     const token = this.accessToken();
     if (!token || !this.isOnline()) return;
     this.syncing.set(true);
-    this.syncError.set(null);
+    if (!quiet) this.syncError.set(null);
     try {
       // Flush any offline-created collections before pulling remote collections
       const unsyncedCols = this.collections().filter((c) => !c.driveFolderId);
@@ -1213,7 +1222,7 @@ export class SamlistStoreService {
       this.remoteUpdateVersion.update((v) => v + 1);
       void this.links.syncShareLinkRecords().then(() => this.links.syncAllShareLinks());
     } catch (err) {
-      this.handleDriveError(err, 'Sync failed.');
+      if (!quiet || err instanceof DriveAuthExpiredError) this.handleDriveError(err, 'Sync failed.');
     } finally {
       this.syncing.set(false);
     }
@@ -1398,6 +1407,7 @@ export class SamlistStoreService {
     const current = this.notes().find((n) => n.id === updated.id);
     if (updated.canEdit === false || current?.canEdit === false || current?.shareLinkRevoked) return;
     if (this.joinedShareLinks().some((j) => j.noteId === updated.id && j.revoked)) return;
+    if (current) this.links.noteChangedHere(current, updated);
     this.lastLocalSaveAt = Date.now();
     this.noteRevisions.set(updated.id, (this.noteRevisions.get(updated.id) ?? 0) + 1);
     this.notes.update((prev) =>
@@ -1704,6 +1714,7 @@ export class SamlistStoreService {
                     driveFileId: saved.id,
                     driveMd5Checksum: saved.md5Checksum,
                     conflictRemoteMarkdown: null,
+                    cloudBase: { title: mergedToSave.title, rawMarkdown: mergedToSave.rawMarkdown, checksum: saved.md5Checksum! },
                     savedHereAt: saved.savedAt,
                   }
                 : n
@@ -1734,6 +1745,10 @@ export class SamlistStoreService {
       const id = idNow();
       if (err instanceof DriveConflictError) {
         const mine = this.notes().find((n) => n.id === id);
+        if (mine && err.remoteMd5Checksum && err.remoteMd5Checksum !== sentChecksum && mine.driveMd5Checksum === err.remoteMd5Checksum) {
+          // A refresh has taken that version in while this save was on its way
+          return this.pushSingleNoteToDriveInternal(token, mine, notifyLive, forceOverwrite);
+        }
         // Shared by link: no need to ask which one to keep
         const keep =
           mine && err.remoteMd5Checksum && err.remoteMd5Checksum !== sentChecksum
@@ -1743,6 +1758,20 @@ export class SamlistStoreService {
         if (keep === 'wait') {
           this.markDirty(id); // tried again at the next refresh, which is soon
           return;
+        }
+        // Someone is changing this file: perhaps another device shares the list by a link that isn't known here yet
+        this.links.checkCloudAgainSoon();
+        const checksum = err.remoteMd5Checksum;
+        const base = now?.cloudBase;
+        if (!keep && now && checksum && checksum !== sentChecksum && base && base.checksum === sentChecksum) {
+          const theirs = { title: err.remoteTitle, rawMarkdown: err.remoteMarkdown };
+          const both = mergeCloudCopies(base, now, theirs);
+          if (both) {
+            const next = { ...this.links.withContent(now, both), driveMd5Checksum: checksum, cloudBase: { ...theirs, checksum } };
+            this.notes.update((prev) => prev.map((n) => (n.id === now.id ? next : n)));
+            this.remoteUpdateVersion.update((v) => v + 1);
+            return this.pushSingleNoteToDriveInternal(token, next, notifyLive, forceOverwrite);
+          }
         }
         if (keep && now) {
           const next = { ...this.links.withContent(now, keep), driveMd5Checksum: err.remoteMd5Checksum };

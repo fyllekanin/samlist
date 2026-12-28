@@ -135,7 +135,9 @@ class SamlistApplication : Application() {
             dropbox = app.samlist.data.remote.DropboxRestClient(httpClient = cloudHttp),
             activeProvider = { cloudTokenRouter.activeProvider.value }
         )
+        val openListChanges = app.samlist.data.sync.OpenListChanges()
         driveSyncGateway = DriveSyncEngine(
+            openListChanges = openListChanges,
             noteDao = database.noteDao(),
             remoteClient = remoteRouter,
             tokenProvider = cloudTokenRouter,
@@ -146,7 +148,7 @@ class SamlistApplication : Application() {
             onRemoteNoteUpdated = ::notifyIfWatched,
             canUndoDelete = { ::noteRepository.isInitialized && noteRepository.isDeletePending(it) },
             isSharedByLink = { shareLinkClient.getOwnedLink(it) != null },
-            onSavingToCloud = { shareLinkClient.noteSavedToCloud(it.id, it.title, it.rawMarkdown) },
+            onSavingToCloud = { shareLinkClient.noteSavedToCloud(it.id, it.title, it.rawMarkdown, it.cloudBase) },
             withCloudCopy = { id, title, raw -> if (::noteRepository.isInitialized) noteRepository.withCloudCopy(id, title, raw) else null },
             startedUploads = StartedUploads(getSharedPreferences("samlist_started_uploads", MODE_PRIVATE))
         )
@@ -172,7 +174,8 @@ class SamlistApplication : Application() {
             onNotesChanged = {
                 SamlistWidgetProvider.requestRefresh(this)
             },
-            onRemoteShareUpdate = ::notifyIfWatched
+            onRemoteShareUpdate = ::notifyIfWatched,
+            openListChanges = openListChanges
         )
 
         appScope.launch {

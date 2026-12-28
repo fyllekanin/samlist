@@ -10,12 +10,18 @@
 //  - add-many.parity.cases.json              <-> Android AddManyParserTest.kt
 //  - live-ops.parity.cases.json              <-> Android LiveListOpsTest.kt
 //  - share-versions.parity.cases.json        <-> Android ShareVersionsTest.kt
+//  - check-marks.parity.cases.json          <-> Android CheckMarksTest.kt
+//  - gone-items.parity.cases.json           <-> Android GoneItemsTest.kt
+//  - row-ids.parity.cases.json              <-> Android RowIdsTest.kt
+//  - cloud-merge.parity.cases.json          <-> Android CloudMergeTest.kt
+//  - groups.parity.cases.json               <-> Android ListGroupsTest.kt
 //  - amounts.parity.cases.json              <-> Android AmountsTest.kt
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseAddMany } from './add-many.util';
 import { stepAmount, unitChoices, withUnit } from './amount.util';
+import { checkMarks, readCheckMarks } from './check-marks.util';
 import {
   linkOfFile, linkOnItsWay,
   mergeCollectionRecordSets,
@@ -27,11 +33,15 @@ import {
 } from './collection-links.util';
 import { fileNameToTitle, titleToFileName } from './cloud-file-name.util';
 import { buildGroceryAisleIndex, classifyWithIndex } from './grocery-aisles.util';
+import { GoneItems } from './gone-items.util';
+import { addPosition, moveBefore, sortInGroups } from './groups.util';
 import { normalizeGroceryName, parsePlainItem, parseQuickGroceryInput, withAmount } from './grocery.util';
 import { applyLiveItemOp } from './live-op.util';
 import { canMoveList, planMove, stopsLink } from './move-plan.util';
 import { dropDuplicateOwned, mergeRecordSets, parseRecordSet, serializeRecordSet } from './share-link-records.util';
-import { mergeShareSnapshots, mergeWithoutBase, withPersonalFlagsFrom, withoutPersonalFlags } from './share-merge.util';
+import { parseMarkdown, serializeMarkdown } from './markdown.util';
+import { mergeCloudCopies, mergeShareSnapshots, mergeWithoutBase, withPersonalFlagsFrom, withoutPersonalFlags } from './share-merge.util';
+import { keepRowIds, rememberCloudVersion } from './row-ids.util';
 import { hasVersion, shareVersionId, versionsUpTo, withVersions } from './share-versions.util';
 
 const web = resolve(__dirname, '../../..');
@@ -181,5 +191,70 @@ describe('collection links (shared with Android)', () => {
   it.each((file.recordMerge as any[]).map((c) => [c.name, c] as [string, any]))('records: %s', (_name, c: any) => {
     const merged = mergeCollectionRecordSets(parseCollectionRecordSet(JSON.stringify(c.a)), parseCollectionRecordSet(JSON.stringify(c.b)), c.now);
     expect(serializeCollectionRecordSet(merged)).toBe(serializeCollectionRecordSet(parseCollectionRecordSet(JSON.stringify(c.expected))));
+  });
+});
+
+describe('own groups in a list (shared with Android)', () => {
+  const all = JSON.parse(readFileSync(resolve(web, 'scripts/groups.parity.cases.json'), 'utf8'));
+  const items = (texts: string[]) => texts.map((t) => ({ id: t, text: t.replace(/^\[x] /, ''), isChecked: t.startsWith('[x] ') }));
+  const names = (list: { text: string; isChecked: boolean }[]) => list.map((i) => (i.isChecked ? `[x] ${i.text}` : i.text));
+  it.each<any>(all.parse)('file: $name', (c) => {
+    const parsed = parseMarkdown(c.raw);
+    expect(names(parsed.items)).toEqual(c.items);
+    expect(serializeMarkdown(parsed.type, { items: parsed.items })).toBe(c.saved);
+  });
+  it.each<any>(all.add)('add: $name', (c) => expect(addPosition(items(c.items), c.group)).toBe(c.at));
+  it.each<any>(all.move)('move: $name', (c) => expect(names(moveBefore(items(c.items), c.id, c.before))).toEqual(c.result));
+  it.each<any>(all.sort)('sort: $name', (c) =>
+    expect(names(sortInGroups(items(c.items), (a, b) => (a.text < b.text ? -1 : a.text > b.text ? 1 : 0)))).toEqual(c.result));
+});
+
+describe('who ticked it off (shared with Android)', () => {
+  const header = '<!-- samlist:type=checklist -->\n';
+  const marks = (names: Record<string, string>) => Object.fromEntries(Object.entries(names).map(([k, name]) => [k, { name, by: 'x' }]));
+  it.each(cases('check-marks.parity.cases.json').map((c) => [c.name, c]))('%s', (_name, c) => {
+    expect(checkMarks(header + c.now, header + c.before, marks(c.marks), c.me && { name: c.me, by: 'x' })).toEqual(marks(c.result));
+  });
+  it('reads only what makes sense', () => {
+    expect(readCheckMarks(undefined)).toBeNull();
+    expect(readCheckMarks([])).toBeNull();
+    expect(readCheckMarks({ a: { name: 'Anna', by: '1' }, b: 'Eva', c: null, d: { name: 1, by: '2' } })).toEqual({ a: { name: 'Anna', by: '1' } });
+  });
+});
+
+describe('added and removed before anyone knew (shared with Android)', () => {
+  const header = '<!-- samlist:type=checklist -->\n';
+  it.each(cases('gone-items.parity.cases.json').map((c) => [c.name, c]))('%s', (_name, c) => {
+    const gone = new GoneItems();
+    gone.changed('room', header + c.before, header + c.after, header + c.known, 0);
+    expect(gone.without('room', header + c.remote, header + c.common, header + c.local, c.later)).toBe(header + c.result);
+  });
+});
+
+describe('rows keep their identity (shared with Android)', () => {
+  const all = JSON.parse(readFileSync(resolve(web, 'scripts/row-ids.parity.cases.json'), 'utf8'));
+  it.each<any>(all.cases)('$name', (c) => {
+    const old = c.old.map((text: string, i: number) => ({ id: `${i}`, text, isChecked: false }));
+    const kept = keepRowIds(old, c.new.map((text: string) => ({ id: 'new', text, isChecked: false })));
+    expect(kept.map((i) => i.text)).toEqual(c.new);
+    expect(kept.map((i) => (i.id === 'new' ? null : Number(i.id)))).toEqual(c.kept);
+  });
+});
+
+describe('one list changed on two devices (shared with Android)', () => {
+  it.each(cases('cloud-merge.parity.cases.json').map((c) => [c.name, c]))('%s', (_name, c) => {
+    const list = (items: string, flags = '') => ({ title: 'L', rawMarkdown: `<!-- samlist:type=${c.type ?? 'checklist'}${flags} -->\n${items}` });
+    const both = mergeCloudCopies(list(c.base, c.baseFlags), list(c.local, c.localFlags), list(c.remote, c.remoteFlags));
+    expect(both && { ...both, rawMarkdown: both.rawMarkdown.trimEnd() }).toEqual(c.result && list(c.result, c.resultFlags));
+  });
+
+  it('remembers what the cloud had at the first change only', () => {
+    const note = (rawMarkdown: string, more = {}) => ({ id: 'n', title: 'L', rawMarkdown, driveMd5Checksum: 'x', ...more }) as any;
+    const [first] = rememberCloudVersion([note('a')], [note('b')], () => false);
+    expect(first.cloudBase).toEqual({ title: 'L', rawMarkdown: 'a', checksum: 'x' });
+    const [second] = rememberCloudVersion([first], [{ ...first, rawMarkdown: 'c' }], () => true);
+    expect(second.cloudBase?.rawMarkdown).toBe('a');
+    // Changed by an older version of the app already: not known what it started from
+    expect(rememberCloudVersion([note('b')], [note('c')], () => true)[0].cloudBase).toBeUndefined();
   });
 });

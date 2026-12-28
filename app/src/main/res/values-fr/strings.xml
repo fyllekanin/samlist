@@ -295,6 +295,15 @@
     <string name="editor_live_updated_from_drive">Mis à jour à l\'instant</string>
     <string name="editor_live_updated_by">Mis à jour par %1$s</string>
     <string name="editor_live_sync_active">En direct</string>
+    <string name="you">Vous</string>
+    <string name="peer_someone">Quelqu’un</string>
+    <string name="new_group">Nouveau groupe</string>
+    <string name="group_name_placeholder">Nom du groupe</string>
+    <string name="add_to_group">Ajouter à %1$s…</string>
+    <string name="remove_group">Supprimer le groupe, garder les éléments</string>
+    <string name="group_removed">Groupe supprimé, éléments conservés</string>
+    <string name="drag_to_move">Glisser pour déplacer</string>
+    <string name="checked_by">Coché par %1$s</string>
     <string name="editor_peer_viewing">%1$s consulte cette liste</string>
     <string name="editor_peer_editing">%1$s modifie la liste…</string>
     <string name="editor_peer_editing_line">%1$s modifie la ligne %2$d</string>

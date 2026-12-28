@@ -1962,7 +1962,7 @@ private fun NoteCard(
         else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
     }
 
-    val checklistItems = if (note.type == NoteType.CHECKLIST) note.parsedContent.items else emptyList()
+    val checklistItems = if (note.type == NoteType.CHECKLIST) note.parsedContent.things else emptyList()
     val doneCount = checklistItems.count { it.isChecked }
     val checklistProgress by animateFloatAsState(
         targetValue = if (checklistItems.isEmpty()) 0f else doneCount.toFloat() / checklistItems.size.toFloat(),
@@ -2341,18 +2341,18 @@ private fun NotePreviewContent(note: Note) {
 
     val previewText = when (note.type) {
         NoteType.CHECKLIST -> {
-            val active = parsed.items.filterNot { it.isChecked }.map { it.text }
+            val active = parsed.things.filterNot { it.isChecked }.map { it.text }
             when {
                 active.isNotEmpty() -> active.take(3).joinToString(" · ")
-                parsed.items.isNotEmpty() -> stringResource(R.string.checklist_all_done_title)
+                parsed.things.isNotEmpty() -> stringResource(R.string.checklist_all_done_title)
                 else -> stringResource(R.string.empty_checklist)
             }
         }
         NoteType.BULLET_LIST -> {
-            if (parsed.items.isEmpty()) {
+            if (parsed.things.isEmpty()) {
                 stringResource(R.string.empty_list)
             } else {
-                parsed.items.take(3).joinToString(" · ") { it.text }
+                parsed.things.take(3).joinToString(" · ") { it.text }
             }
         }
         NoteType.TEXT -> {

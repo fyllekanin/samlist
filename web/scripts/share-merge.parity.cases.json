@@ -250,7 +250,7 @@
     },
     "local": {
       "title": "T",
-      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [x] b\u2028c\n"
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [x] b c\n"
     },
     "remote": {
       "title": "T",
@@ -259,6 +259,63 @@
     "expected": {
       "title": "T",
       "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] a\n- [ ] d\n- [x] b c\n"
+    }
+  },
+  {
+    "name": "both removed the last item and added one each: both new items stay",
+    "base": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] soap\n"
+    },
+    "local": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] eggs\n"
+    },
+    "remote": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] coffee\n"
+    },
+    "expected": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] coffee\n- [ ] eggs\n"
+    }
+  },
+  {
+    "name": "a new item in the place of a removed one doesn't get the tick of the removed one",
+    "base": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] soap\n"
+    },
+    "local": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] eggs\n"
+    },
+    "remote": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [x] soap\n"
+    },
+    "expected": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] eggs\n"
+    }
+  },
+  {
+    "name": "a typo put right here, an amount added there: one item",
+    "base": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] bred\n"
+    },
+    "local": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] bread\n"
+    },
+    "remote": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] bred 2\n"
+    },
+    "expected": {
+      "title": "T",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] bread\n"
     }
   }
 ]
