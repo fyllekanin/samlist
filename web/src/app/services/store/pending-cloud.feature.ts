@@ -40,6 +40,10 @@ export class PendingCloudFeature {
     if (cloudId && this.ids[kind].delete(cloudId)) this.persist();
   }
 
+  has(kind: Kind, cloudId: string): boolean {
+    return this.ids[kind].has(cloudId);
+  }
+
   clear(): void {
     for (const set of Object.values(this.ids)) set.clear();
     this.persist();
@@ -77,8 +81,8 @@ export class PendingCloudFeature {
     let { collections, notes } = remote;
     const deleting = new Set(this.ids.collectionDeletes);
     for (const folderId of deleting) {
-      const col = collections.find((c) => c.driveFolderId === folderId);
-      if (!col) {
+      const col = collections.find((c) => c.driveFolderId === folderId || c.extraFolderIds?.includes(folderId));
+      if (!col || col.isOthersFolder) {
         this.done('collectionDeletes', folderId);
         continue;
       }
@@ -89,8 +93,10 @@ export class PendingCloudFeature {
         }
         // A list that couldn't be read may be in there too: keep the folder until everything is known
         if (remote.unreadableFileIds.length > 0) throw new TypeError('Not everything could be read');
-        await this.store.cloudApi().trashItem(token, folderId);
-        this.store.trashedFileIds.add(folderId); // a slower refresh may still bring it
+        for (const id of new Set([...(col.extraFolderIds ?? []), col.driveFolderId ?? folderId])) {
+          await this.store.cloudApi().trashItem(token, id);
+          this.store.trashedFileIds.add(id); // a slower refresh may still bring it
+        }
       });
       collections = collections.filter((c) => c !== col);
       notes = notes.map((n) => (n.collectionId === col.id ? { ...n, collectionId: null } : n));

@@ -1,6 +1,7 @@
 package app.samlist.data.remote
 
 import android.content.Context
+import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,8 +22,9 @@ data class CollectionLinkBase(
  * This device's collection links (owned / joined), sync bases and tombstones (Web: `samlist_*_collection_link*`
  * localStorage keys). The records travel between the user's devices in [CollectionLinks.RECORDS_FILE_NAME].
  */
-class CollectionLinkStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+class CollectionLinkStore(private val prefs: SharedPreferences) {
+    constructor(context: Context) : this(context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))
+
     private val json = Json { ignoreUnknownKeys = true }
 
     private val initial = CollectionLinks.parseRecords(prefs.getString(KEY_RECORDS, null))

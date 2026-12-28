@@ -50,7 +50,7 @@ for (const [name, newCloud] of CLOUDS) {
       const back = await o.context.newPage();
       await back.goto('/');
       await expect.poll(() => [...cloud.files().keys()]).toEqual(['/Samlist/Food.md']);
-      expect(cloud.fileContaining('Milk')).toBeTruthy();
+      await expect.poll(() => cloud.fileContaining('Milk')).toBeTruthy();
       await expect(back.getByTestId('nav-note')).toHaveCount(1);
       await openList(back, 'Food');
       await expectItems(back, ['Milk']);

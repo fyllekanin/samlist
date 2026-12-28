@@ -1549,7 +1549,12 @@ export class SamlistStoreService {
 
   /** As createNoteFile, for a collection */
   private async createCollectionFolder(token: string, col: NoteCollection): Promise<string> {
-    const left = await this.findStartedUpload(token, col.id, col.title, null);
+    let left = await this.findStartedUpload(token, col.id, col.title, null);
+    if (!left && col.id.startsWith('clink_') && this.activeProvider() === 'google_drive') {
+      // Another of your devices may have opened the same collection link and made its folder already
+      left = await this.cloudApi().findStarted(token, col.id, { title: col.title, hash: null }, new Set());
+      if (left && this.pendingCloud.has('collectionDeletes', left.id)) left = null;
+    }
     const id = await this.cloudApi().saveCollection(token, left ? { ...col, driveFolderId: left.id } : col);
     this.changeStartedUploads((all) => delete all[col.id]);
     return id;
@@ -2005,12 +2010,14 @@ export class SamlistStoreService {
   }
 
   /** Drops a collection without asking (e.g. after leaving a shared one that had nothing of yours in it) */
-  removeCollectionQuietly(col: NoteCollection): void {
+  async removeCollectionQuietly(col: NoteCollection): Promise<void> {
+    const latest = this.collections().find((c) => c.id === col.id) ?? col;
     this.collections.update((prev) => prev.filter((c) => c.id !== col.id));
-    const token = this.accessToken();
-    if (token && col.driveFolderId && col.shareDirection !== 'shared_with_me') {
-      void this.cloudApi().trashItem(token, col.driveFolderId).catch(() => {});
-    }
+    const folderId = latest.driveFolderId ?? (await this.inFlightColCreates.get(col.id)?.catch(() => null));
+    if (!folderId || latest.isOthersFolder) return;
+    // The folder in your own cloud goes too, or the collection is back at the next refresh
+    this.pendingCloud.add('collectionDeletes', folderId);
+    await this.refreshDrive();
   }
 
   async updateCollectionColor(col: NoteCollection, color: NoteColor): Promise<void> {

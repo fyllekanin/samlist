@@ -43,7 +43,8 @@ cd web  && npm run build && npm run e2e:site   # the finished site: addresses, s
   `fake-drive.ts`, shared interface `fake-cloud.ts`, incl. `failNext` for errors halfway): one `FakeDropbox` / `FakeDrive` = one account,
   install it on several browser contexts to simulate one person's devices. `cloud-safety.spec.ts` runs every data-safety scenario on both:
   add new ones there, not for one cloud. Helpers in
-  `e2e/support.ts`; select elements by `data-testid`. Three tests run at a time (`workers`; four was no faster on GitHub),
+  `e2e/support.ts`; select elements by `data-testid`. Three tests run at a time (`workers`; four was no faster on GitHub, nor is a prebuilt site
+  instead of `ng serve`), on two machines with half the tests each. A test that only passed the second time is named on the run's page: look into it,
   so a test may only touch accounts, contexts and rooms it made itself. Import `test` from `e2e/fixtures.ts`, not from Playwright:
   it closes the windows a test opened, or they pile up until the machine runs out of memory. Runs in CI (`.github/workflows/web-e2e.yml`) on changes to `web/` or `sync/`.
 - `e2e/storm.spec.ts`: four devices change one list at random over bad connections, and all must end with the same, right list. After touching anything
@@ -187,7 +188,8 @@ cd web  && npm run build && npm run e2e:site   # the finished site: addresses, s
   Change an existing row with `noteDao.change(id) { … }`, never by saving a copy read before a network call: that undoes what was
   written meanwhile. Unchanged rows aren't written, and screens get the same `Note` instance back for lists that didn't change.
 - Background scopes carry `logFailures`, so an unexpected error is logged instead of closing the app. The database has no
-  destructive fallback: every version needs its migration.
+  destructive fallback: every version needs its migration, in `MIGRATIONS`. Commit the new file in `app/schemas/`; `SamlistDatabaseTest` checks
+  that an old database ends up the same.
 - `data/sync/DriveSyncEngine.kt` — full reconcile (`syncAll`): collections → deletes → pull/reconcile → push pending. Works for both providers through `data/remote/CloudRemoteRouter.kt` (`DriveRestClient` / `DropboxRestClient` implement `DriveRemoteClient`).
 - Auth: `DriveAuthManager` (Google Play Services), `PkceOAuthManager` (Dropbox), `CloudTokenRouter`.
 - **Live messages** (both platforms) only make changes show up sooner; the sync right after decides. They name the item (`text`, or `was` for an
@@ -390,6 +392,13 @@ the relay instead, for any mix of Drive, Dropbox and no-cloud people.
   the base until it is out for everyone. Two devices that gave one list two links settle it at once (`settleDoubleLink`).
 - One list, one link: after waiting 2 minutes for the other device's record, the link in the index is adopted (`adoptLink`, without an owner token
   until the record comes). A new list goes into the index once its file is in the cloud and its link in the records file, in that order.
+- **Two folders for one collection**: two devices of a guest can each make a folder for a collection they joined. On Drive both carry its id, so they
+  count as one (Web `joinFolders` / `extraFolderIds`, Android `extras` in `syncCollectionsInternal`) and are deleted together; when only one was known,
+  lists in the other could drop out of the collection for everyone.
+- Leaving (or removing a stopped one) also deletes the folder in the person's own cloud, or it is back at the next refresh; never somebody else's
+  folder (`isOthersFolder`). A sync under way asks again after every wait whether you are still a member (`isMember`), or it undoes the leave.
+- Android tests: `SharedCollectionsTest` runs several phones, each with its own storage, against a pretend relay and clouds (`Fakes.kt`; give every
+  account its own id prefix). Add shared-collection scenarios there as well as in `web/e2e/collection-links.spec.ts`.
 - Races like these mostly show on slow machines (CI): to reproduce, run E2E shards pinned to one core each (`taskset -c`).
 - Deleting a collection you share asks first and says the sharing ends, also when swiped on Android (undo can't bring
   the sharing back); swiping a joined one offers to leave it.

@@ -70,6 +70,10 @@ export interface NoteCollection {
   ownerName: string | null;
   sharedWith: string[];
   driveFolderId: string | null;
+  /** Folders your other devices made for this same collection */
+  extraFolderIds?: string[];
+  /** The folder is somebody else's (shared by email in older versions), so not ours to delete */
+  isOthersFolder?: boolean;
   updatedAt: number;
 }
 

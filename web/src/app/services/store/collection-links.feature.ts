@@ -499,7 +499,7 @@ export class CollectionLinksFeature {
       this.store.links.leaveJoinedShareLink(note.id);
     }
     const left = this.store.notes().filter((n) => n.collectionId === col.id);
-    if (left.length === 0) this.store.removeCollectionQuietly(col);
+    if (left.length === 0) void this.store.removeCollectionQuietly(col);
     else this.store.collections.update((prev) => prev.map((c) => (c.id === col.id ? { ...c, shareDirection: 'personal', ownerName: null } : c)));
   }
 
@@ -601,6 +601,11 @@ export class CollectionLinksFeature {
     return run;
   }
 
+  /** Asked again after every wait: you may leave or stop sharing while a sync is under way, and it must not undo that */
+  private isMember(roomId: string): boolean {
+    return [...this.store.ownedCollectionLinks(), ...this.store.joinedCollectionLinks().filter((r) => !r.revoked)].some((r) => r.roomId === roomId);
+  }
+
   private async syncOne(roomId: string): Promise<void> {
     for (let attempt = 0; attempt < 4; attempt++) {
       const owned = this.store.ownedCollectionLinks().find((r) => r.roomId === roomId);
@@ -631,6 +636,7 @@ export class CollectionLinksFeature {
         // account that isn't connected now gets a folder in this one
         const elsewhere = rec.folderId && !this.inCloudRecords(roomId) && this.cloudRecords.account === this.store.accountKey();
         if (this.store.accessToken() && !gone && !(elsewhere && Date.now() - rec.changedAt > WAIT_FOR_FILE_MS) && rec.folderId) return;
+        if (!this.isMember(roomId)) return;
         // Joined on another of your devices: bring the collection here
         col = this.attachOrCreateCollection(roomId, res.snapshot.title, remote);
       }
@@ -667,6 +673,7 @@ export class CollectionLinksFeature {
         }
         if (pushed.status !== 'ok') return; // retried on the next sync
       }
+      if (!this.isMember(roomId)) return;
       await this.applyManifest(col, roomId, merged, title, Boolean(owned), present);
       return;
     }
@@ -861,6 +868,7 @@ export class CollectionLinksFeature {
       return (rec && this.collectionFor(rec)?.id) ?? col.id;
     };
     const base = this.bases()[roomId];
+    if (!this.isMember(roomId)) return;
     for (const entry of manifest.lists) {
       if (entry.replaces) this.replacements.set(entry.replaces, entry.roomId);
       const notes = this.store.notes();
@@ -887,6 +895,11 @@ export class CollectionLinksFeature {
       const tomb = this.store.shareLinks.loadTombstones()[entry.roomId];
       if (tomb !== undefined && !this.bases()[roomId]) continue;
       const joined = await this.store.links.joinShareLink(entry.roomId, entry.key, { collectionId: colId(), quiet: true });
+      if (!this.isMember(roomId)) {
+        const late = joined && this.store.notes().find((n) => n.shareLinkRoomId === entry.roomId && n.shareLinkRole === 'joined');
+        if (late) this.store.links.leaveJoinedShareLink(late.id);
+        return;
+      }
       if (!joined && (await this.store.shareLinks.fetchSnapshot(entry.roomId, entry.key)).status === 'revoked') {
         this.deadRooms.add(entry.roomId);
         this.scheduleSync();

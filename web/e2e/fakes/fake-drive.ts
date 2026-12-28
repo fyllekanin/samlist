@@ -110,6 +110,19 @@ export class FakeDrive implements FakeCloud {
     this.entries.set(e.id, e);
   }
 
+  /** As when two of your devices opened the same collection link at once: a second folder for it, with `file` in it */
+  addFolderTwin(name: string, file: string): void {
+    const folder = [...this.entries.values()].find((e) => e.mimeType === FOLDER && e.name === name && !this.isTrashed(e));
+    if (!folder) throw new Error(`No folder ${name} in Drive`);
+    const twin = { ...folder, id: `0${randomUUID().replace(/-/g, '')}` };
+    this.entries.set(twin.id, twin);
+    this.at(file).parent = twin.id;
+  }
+
+  folders(name: string): number {
+    return [...this.entries.values()].filter((e) => e.mimeType === FOLDER && e.name === name && !this.isTrashed(e)).length;
+  }
+
   private at(path: string): Entry {
     const e = [...this.entries.values()].find((x) => !this.isTrashed(x) && this.pathOf(x) === path);
     if (!e) throw new Error(`No ${path} in Drive`);

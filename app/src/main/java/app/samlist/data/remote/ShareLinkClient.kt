@@ -1,6 +1,7 @@
 package app.samlist.data.remote
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -124,10 +125,12 @@ private data class ShareRoomWriteDto(
  * Wire-compatible with Web's `ShareLinkService` and `sync.samlist.app/share/:roomId`.
  */
 class ShareLinkClient(
-    context: Context,
+    private val prefs: SharedPreferences,
     private val httpClient: OkHttpClient
 ) {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    constructor(context: Context, httpClient: OkHttpClient) :
+        this(context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE), httpClient)
+
     private val json = Json { ignoreUnknownKeys = true }
     /** Persistent per-install id; sent with PUTs and used by [ShareRoomWatcher] so our own saves are not echoed back. */
     val clientId: String = prefs.getString(KEY_CLIENT_ID, null)

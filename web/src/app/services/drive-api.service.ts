@@ -122,6 +122,16 @@ type TwinInfo = { id: string; mimeType?: string; createdTime?: string; propertie
 const TWIN_FIELDS = 'id,mimeType,createdTime,properties';
 const TWIN_MS = 10 * 60_000;
 
+/** Two of your devices can each make a folder for a collection they joined: together they are one, by the same folder everywhere */
+function joinFolders(all: NoteCollection[]): NoteCollection[] {
+  const own = all.filter((c) => !c.isOthersFolder).sort((a, b) => (a.driveFolderId! < b.driveFolderId! ? -1 : 1));
+  return all.flatMap((c) => {
+    const same = c.isOthersFolder ? [c] : own.filter((o) => o.id === c.id);
+    if (same[0] !== c) return [];
+    return same.length > 1 ? [{ ...c, extraFolderIds: same.slice(1).map((o) => o.driveFolderId!) }] : [c];
+  });
+}
+
 @Injectable({ providedIn: 'root' })
 export class DriveApiService {
   private cachedRootFolderId: string | null = null;
@@ -356,6 +366,7 @@ export class DriveApiService {
         ownerName: share.ownerName,
         sharedWith: share.sharedWith,
         driveFolderId: dto.id,
+        isOthersFolder: share.shareDirection === 'shared_with_me' || undefined,
         updatedAt: dto.modifiedTime ? Date.parse(dto.modifiedTime) : Date.now(),
       };
     });
@@ -420,7 +431,7 @@ export class DriveApiService {
       }
     }
 
-    return { collections, notes: Array.from(notesById.values()), unreadableFileIds };
+    return { collections: joinFolders(collections), notes: Array.from(notesById.values()), unreadableFileIds };
   }
 
   /** For a file missing from a listing: Google's can lag behind a file made or changed moments ago */

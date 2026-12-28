@@ -443,6 +443,10 @@ class CollectionLinkManager internal constructor(
 
     suspend fun syncOne(roomId: String) = syncMutex.withLock { syncOneLocked(roomId) }
 
+    /** Asked again after every wait: you may leave or stop sharing while a sync is under way, and it must not undo that */
+    private fun isMember(roomId: String): Boolean =
+        store.owned.value.any { it.roomId == roomId } || store.joined.value.any { it.roomId == roomId && !it.revoked }
+
     private suspend fun syncOneLocked(roomId: String) {
         repeat(4) {
             val owned = store.owned.value.firstOrNull { it.roomId == roomId }
@@ -477,6 +481,7 @@ class CollectionLinkManager internal constructor(
                     repo.triggerSync() // its folder is there: fetch it
                     return
                 }
+                if (!isMember(roomId)) return
                 // Joined on another of your devices: bring the collection here
                 col = attachOrCreateCollection(roomId, res.snapshot.title, remote)
             }
@@ -512,6 +517,7 @@ class CollectionLinkManager internal constructor(
                     is SharePushResult.Error -> return // retried on the next sync
                 }
             }
+            if (!isMember(roomId)) return
             applyManifest(col, roomId, merged, title, isOwner, present)
             return
         }
@@ -759,6 +765,10 @@ class CollectionLinkManager internal constructor(
             // isn't here was added (or moved here from another shared collection) since, whatever happened before
             if (base == null && entry.roomId in client.getTombstones()) continue
             val joined = repo.joinShareRoom(entry.roomId, entry.key, collectionId = col.id)
+            if (!isMember(roomId)) {
+                joined.getOrNull()?.let { repo.leaveJoinedShareLink(it) }
+                return
+            }
             if ((joined.exceptionOrNull() as? ShareJoinException)?.reason == ShareJoinException.Reason.GONE) {
                 deadRooms.add(entry.roomId)
                 scheduleSync()

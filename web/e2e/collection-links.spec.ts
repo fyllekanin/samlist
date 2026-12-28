@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
+import { FakeDrive } from './fakes/fake-drive';
 import { FakeDropbox } from './fakes/fake-dropbox';
 import { addItem, createChecklist, createList, expectItems, openAsCloudUser, openAsGuest, openList, type Person } from './support';
 
@@ -421,4 +422,59 @@ test('opening the link of a collection that is still empty shows the collection,
     await openCollection(g.page, 'Trip');
     await expect(navNote(g.page, 'Packing')).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 20000 });
+});
+
+for (const Cloud of [FakeDrive, FakeDropbox]) {
+  for (const how of ['left', 'stopped']) {
+    test(`a shared collection that was ${how} doesn't come back from your own cloud (${Cloud.name})`, async ({ browser }) => {
+      const o = await openAsCloudUser(browser, ownerCloud());
+      await createCollection(o.page, 'Trip');
+      await createChecklist(o.page, 'Packing', ['Tent']);
+      const url = await shareCollection(o.page);
+      const g = await openAsCloudUser(browser, new Cloud({ displayName: 'Gus Guest', email: 'gus@example.test' }));
+      await g.page.goto(url);
+      await expect(navNote(g.page, 'Packing')).toBeVisible();
+      await expect(async () => {
+        await syncNow(g.page);
+        await openCollection(g.page, 'Trip');
+      }).toPass();
+
+      if (how === 'stopped') {
+        await sidebar(o.page).getByTestId('collection-delete').click();
+        await sidebar(g.page).getByTestId('collection-stopped-remove').click();
+      } else await sidebar(g.page).getByTestId('collection-leave').click();
+      await expect(navCollection(g.page, 'Trip')).toHaveCount(0);
+      for (let i = 0; i < 2; i++) {
+        await g.page.waitForTimeout(1500); // what the cloud still has would be back by now
+        await expect(navCollection(g.page, 'Trip')).toHaveCount(0);
+        await syncNow(g.page);
+      }
+    });
+  }
+}
+
+test('a collection two of your devices made a folder for is one collection, and goes as one', async ({ browser }) => {
+  const cloud = new FakeDrive({ displayName: 'Olivia Owner', email: 'olivia@example.test' });
+  const o = await openAsCloudUser(browser, cloud);
+  await createCollection(o.page, 'Trip');
+  await createChecklist(o.page, 'Packing', ['Tent']);
+  await createChecklist(o.page, 'Route', ['Oslo']);
+  await expect.poll(() => cloud.files().size).toBe(2);
+  const file = [...cloud.files().keys()].find((f) => f.endsWith('Trip/Route.md'))!;
+  cloud.addFolderTwin('Trip', file);
+  await syncNow(o.page);
+  await o.page.waitForTimeout(1500);
+  if (await sidebar(o.page).getByTestId('collection-back').isVisible()) await sidebar(o.page).getByTestId('collection-back').click();
+  await expect(navCollection(o.page, 'Trip')).toHaveCount(1);
+  await openCollection(o.page, 'Trip');
+  await expect(navNote(o.page, 'Packing')).toBeVisible();
+  await expect(navNote(o.page, 'Route')).toBeVisible();
+
+  await sidebar(o.page).getByTestId('collection-delete').click();
+  await expect.poll(() => cloud.folders('Trip')).toBe(0);
+  expect(cloud.files().size).toBe(2);
+  await syncNow(o.page);
+  await expect(navNote(o.page, 'Packing')).toBeVisible();
+  await expect(navNote(o.page, 'Route')).toBeVisible();
+  await expect(navCollection(o.page, 'Trip')).toHaveCount(0);
 });

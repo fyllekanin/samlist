@@ -102,13 +102,11 @@ class DriveSyncEngine(
             )
 
             // 1. Sync Collections (Drive folders) FIRST so parent folder IDs are ready for notes
-            if (collectionDao != null) {
-                syncCollectionsInternal(token, collectionDao, currentUserEmail)
-            }
+            val extraFolders = collectionDao?.let { syncCollectionsInternal(token, it, currentUserEmail) }.orEmpty()
 
             // Build lookup maps between Drive folder IDs and local collection IDs
             val collectionsSnapshot = collectionDao?.getAllSnapshot()?.filterNot { it.isDeletedLocally }.orEmpty()
-            val collectionIdByDriveFolderId = collectionsSnapshot
+            val collectionIdByDriveFolderId = extraFolders.filterValues { id -> collectionsSnapshot.any { it.id == id } } + collectionsSnapshot
                 .filter { !it.driveFolderId.isNullOrBlank() }
                 .associate { it.driveFolderId!! to it.id }
             val driveFolderIdByCollectionId = collectionsSnapshot
@@ -280,7 +278,11 @@ class DriveSyncEngine(
      * device just added) is moved out first. Throws when that fails, leaving the folder alone.
      */
     private suspend fun trashCollectionFolder(token: String, folderId: String) {
-        val inside = remoteClient.listSamlistFiles(token).filter { folderId in it.parents }
+        val folders = remoteClient.listSamlistCollections(token)
+        val id = folders.firstOrNull { it.id == folderId }?.collectionId
+        val extras = folders.filter { it.id != folderId && it.ownedByMe && id != null && it.collectionId == id }.map { it.id }
+        val all = extras + folderId
+        val inside = remoteClient.listSamlistFiles(token).filter { file -> file.parents.any { it in all } }
         if (inside.isNotEmpty()) {
             val rootId = remoteClient.getOrCreateSamlistRootFolder(token)
             for (file in inside) {
@@ -288,19 +290,22 @@ class DriveSyncEngine(
                     accessToken = token,
                     fileId = file.id,
                     addParentId = rootId,
-                    removeParentId = folderId,
+                    removeParentId = file.parents.first { it in all },
                     targetCollectionId = null
                 )
             }
         }
-        remoteClient.trashFile(token, folderId)
+        all.forEach { remoteClient.trashFile(token, it) }
     }
 
+    private val DriveFileDto.collectionId get() = properties[DriveRestClient.PROP_COLLECTION_ID_KEY]?.takeIf { it.isNotBlank() }
+
+    /** Returns the folders that only double another one of the same collection, with the collection they belong to */
     private suspend fun syncCollectionsInternal(
         token: String,
         dao: CollectionDao,
         currentUserEmail: String?
-    ) {
+    ): Map<String, String> {
         // Push locally deleted collections to Drive Trash (safely avoiding 403 deadlock on shared_with_me)
         for (entity in dao.getAllSnapshot().filter { it.isDeletedLocally }) {
             if (!entity.driveFolderId.isNullOrBlank()) {
@@ -329,9 +334,16 @@ class DriveSyncEngine(
             .associateBy { it.driveFolderId!! }
         val localByCollectionId = activeLocal.associateBy { it.id }
 
+        val deletedIds = deletedLocal.map { it.id }.toSet()
+        // Two of your devices can each make a folder for a collection they joined: together they are one, by the same folder everywhere
+        val extras = remoteFolders.filter { it.ownedByMe && it.collectionId != null }.groupBy { it.collectionId!! }
+            .flatMap { (id, same) -> same.sortedBy { it.id }.drop(1).map { it.id to id } }.toMap()
+
         for (folder in remoteFolders) {
-            if (folder.id in deletedFolderIds) continue // deleted here, still waiting to be deleted in the cloud
-            val propCollectionId = folder.properties[DriveRestClient.PROP_COLLECTION_ID_KEY]
+            if (folder.id in extras) continue
+            val propCollectionId = folder.collectionId
+            // Deleted here, still waiting to be deleted in the cloud
+            if (folder.id in deletedFolderIds || propCollectionId in deletedIds) continue
             val existing = localByFolderId[folder.id] ?: propCollectionId?.let { localByCollectionId[it] }
             val (direction, ownerName, collaborators) = extractSharingInfo(folder, currentUserEmail)
             val remoteModifiedMs = parseIsoTimestamp(folder.modifiedTime) ?: System.currentTimeMillis()
@@ -405,6 +417,7 @@ class DriveSyncEngine(
             val err = res.exceptionOrNull()
             if (err is DriveApiException && err.statusCode == 401) throw err
         }
+        return extras
     }
 
     private suspend fun pushCollectionEntity(

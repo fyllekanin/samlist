@@ -19,7 +19,8 @@ export default defineConfig({
   fullyParallel: true,
   workers: 3,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  // On GitHub a test that only passed the second time is named on the run's page: it may be a real bug that needs a slow machine
+  reporter: process.env.CI ? [['list'], ['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: 'http://localhost:4200',
     locale: 'en-US',
