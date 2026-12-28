@@ -1544,6 +1544,12 @@ export class SamlistStoreService {
     const file = left ? { ...note, driveFileId: left.id, driveMd5Checksum: left.md5Checksum } : note;
     const saved = await this.cloudApi().saveNote(token, file, folderId);
     this.changeStartedUploads((all) => delete all[note.id]);
+    // Moved during the upload (or since the earlier try): the file is in the folder it was in then
+    const now = this.notes().find((n) => n.id === note.id);
+    if (now && (left || now.collectionId !== note.collectionId)) {
+      this.pendingCloud.add('moves', saved.id);
+      setTimeout(() => void this.pendingCloud.flush(token)); // once the list knows its file
+    }
     return saved;
   }
 

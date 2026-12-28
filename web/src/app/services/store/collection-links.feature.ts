@@ -737,10 +737,11 @@ export class CollectionLinksFeature {
     const present = new Set<string>();
     const now = Date.now();
     // Taken out earlier and here now: put back in here (newer than the removal), or this device just hasn't caught up
-    const addedAt = (room: string): number => {
+    const addedAt = (room: string, noteId: string): number => {
       const removedAt = remote.removed[room];
       if (removedAt === undefined) return now;
-      return base && !base.rooms.includes(room) ? Math.max(now, removedAt + 1) : 1;
+      const putBack = this.store.moves.putInAt(noteId, rec.roomId) >= removedAt;
+      return putBack || (base && !base.rooms.includes(room)) ? Math.max(now, removedAt + 1) : 1;
     };
     // A list deleted moments ago may still be undone: it counts as present until the undo window is over
     const undoNote = this.store.deletedNoteUndo();
@@ -768,12 +769,13 @@ export class CollectionLinksFeature {
     const dead = new Set(this.deadRooms);
     const created: string[] = [];
     const removedDoubles = new Map<string, string>();
+    const formerLinks = new Set<string>();
     for (const note of inCollection) {
       if (note.shareLinkRole === 'joined') {
         const j = this.store.joinedShareLinks().find((l) => l.noteId === note.id);
         if (j) present.add(j.roomId);
         if (j?.revoked) dead.add(j.roomId);
-        if (j && !j.revoked) lists.push({ roomId: j.roomId, key: j.key, fileId: null, addedAt: addedAt(j.roomId) });
+        if (j && !j.revoked) lists.push({ roomId: j.roomId, key: j.key, fileId: null, addedAt: addedAt(j.roomId, note.id) });
         continue;
       }
       // By id, or by cloud file (a list whose id changed since its link was made)
@@ -793,6 +795,9 @@ export class CollectionLinksFeature {
           this.store.links.adoptLink(note, theirs);
           link = this.store.ownedShareLinks()[note.id];
           if (link) created.push(link.roomId);
+        } else if (this.isLeaving(note, rec.roomId, remote, now)) {
+          setTimeout(() => this.scheduleSync(), 3000);
+          continue;
         } else if (this.waitsForFile(note)) {
           setTimeout(() => this.scheduleSync(), 1500);
           continue;
@@ -807,13 +812,18 @@ export class CollectionLinksFeature {
         present.add(link.roomId);
         const replaces = this.store.moves.replacedRoom(note.id);
         const others = remote.lists.filter((e) => e.roomId !== link.roomId && e.roomId !== replaces);
+        // Links this same list had before and has no more: the list being here must not keep those in the index
+        for (const e of remote.lists) {
+          const sameList = e.roomId === replaces || (e.fileId !== null && e.fileId === note.driveFileId);
+          if (sameList && e.roomId !== link.roomId && e.roomId in this.store.shareLinks.loadTombstones()) formerLinks.add(e.roomId);
+        }
         if (linkOnItsWay({ ...remote, lists: others }, note.driveFileId, now)) this.settleDoubleLink();
         else if (note.driveFileId) await this.dropOlderDouble(note, link.roomId, remote, others, removedDoubles);
         lists.push({
           roomId: link.roomId,
           key: link.key,
           fileId: note.driveFileId ?? link.driveFileId ?? null,
-          addedAt: addedAt(link.roomId),
+          addedAt: addedAt(link.roomId, note.id),
           ...(replaces && replaces !== link.roomId ? { replaces } : removedDoubles.has(note.id) ? { replaces: removedDoubles.get(note.id)! } : {}),
         });
       }
@@ -832,8 +842,13 @@ export class CollectionLinksFeature {
     for (const roomId of base?.rooms ?? []) {
       if (!present.has(roomId) && !(roomId in remote.removed) && this.wasTakenOut(roomId, col.id, remote)) removed[roomId] = now;
     }
-    for (const roomId of removedDoubles.values()) removed[roomId] = now;
+    for (const roomId of [...removedDoubles.values(), ...formerLinks]) removed[roomId] = now;
     for (const e of remote.lists) if (dead.has(e.roomId)) removed[e.roomId] = Math.max(now, e.addedAt);
+    // Taken out here, but another of your devices had put it in with a link of its own
+    for (const e of remote.lists) {
+      const mine = e.fileId ? this.store.notes().find((n) => n.driveFileId === e.fileId && n.collectionId !== col.id) : undefined;
+      if (mine && e.addedAt <= this.store.moves.takenOutAt(mine.id, rec.roomId)) removed[e.roomId] = now;
+    }
     const manifest: CollectionManifest = {
       v: 1,
       color: col.color,
@@ -879,7 +894,9 @@ export class CollectionLinksFeature {
         // would take it out for everyone in that one
         if (withRoom.collectionId === colId() || base?.rooms.includes(entry.roomId)) continue;
         if (withRoom.shareLinkRole !== 'joined') {
-          if (!withRoom.collectionId) await this.store.moveNoteToCollection(withRoom, colId());
+          // Put in by somebody else. Your own devices name its file, and then your cloud knows best where it is: the
+          // index can be older than you taking it out again
+          if (!withRoom.collectionId && !entry.fileId) await this.store.moveNoteToCollection(withRoom, colId());
         } else if (!this.isHeldBy(withRoom.collectionId, entry.roomId)) {
           this.markDirect(entry.roomId);
           this.store.notes.update((prev) => prev.map((n) => (n.id === withRoom.id ? { ...n, collectionId: colId() } : n)));
@@ -922,6 +939,9 @@ export class CollectionLinksFeature {
         }
         this.store.links.leaveJoinedShareLink(note.id);
       } else {
+        // By another of your devices: your cloud knows where the list is, which may well be in here again
+        await this.store.links.syncShareLinkRecords().catch(() => {});
+        if (removedRoom in this.store.shareLinks.loadTombstones() || manifest.lists.some((e) => e.fileId && e.fileId === note.driveFileId)) continue;
         // Your list was taken out of the shared collection by someone else: it stays yours, outside the collection
         this.store.moves.notice.set({ message: this.store.i18n.t().takenOut(note.title, title) });
         await this.store.moveNoteToCollection(note, null);
@@ -980,6 +1000,14 @@ export class CollectionLinksFeature {
       if (!note || this.isShared(this.store.collections().find((c) => c.id === note.collectionId))) continue;
       await this.store.links.revokeShareLink(note.id, { quiet: true });
     }
+  }
+
+  /** Another of your devices just stopped this list's link here: wait to hear where the list goes, for a while */
+  private isLeaving(note: Note, collectionRoom: string, remote: CollectionManifest, now: number): boolean {
+    const room = this.store.moves.stoppedRoom(note.id);
+    if (!room || !(room in remote.removed || remote.lists.some((e) => e.roomId === room))) return false;
+    const stoppedAt = this.store.shareLinks.loadTombstones()[room] ?? 0;
+    return now - stoppedAt < DOUBLE_LINK_MS && this.store.moves.putInAt(note.id, collectionRoom) < stoppedAt;
   }
 
   /** The person has this list on their own too, not only through a collection (unless known to be otherwise) */

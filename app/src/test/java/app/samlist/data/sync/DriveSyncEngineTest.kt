@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -410,6 +411,25 @@ class DriveSyncEngineTest {
         assertEquals(listOf(to.id), remote.files["f1"]!!.first.parents)
         engine.syncAll()
         assertEquals("col-b", noteDao.getNoteById("note-1")!!.collectionId)
+    }
+
+    @Test
+    fun `a move still waiting is carried out also when the text is saved already`() = runTest {
+        val noteDao = InMemoryNoteDao()
+        val colDao = InMemoryCollectionDao()
+        val remote = FakeDriveRemoteClient()
+        val from = remote.createCollectionFolder("t", "col-a", "A", "default")
+        val to = remote.createCollectionFolder("t", "col-b", "B", "default")
+        remote.files["f1"] = remoteFile("f1", "note-1", "md5-a").copy(parents = listOf(from.id)) to "- [ ] Milk\n"
+        val engine = DriveSyncEngine(noteDao, remote, FakeTokenProvider(), colDao)
+        engine.syncAll()
+
+        // Moved without a connection, then the open list was saved on its own
+        noteDao.upsert(noteDao.getNoteById("note-1")!!.copy(collectionId = "col-b", isMovePending = true, syncStatus = SyncStatus.SYNCED.name))
+        engine.syncAll()
+
+        assertEquals(listOf(to.id), remote.files["f1"]!!.first.parents)
+        assertFalse(noteDao.getNoteById("note-1")!!.isMovePending)
     }
 
     @Test

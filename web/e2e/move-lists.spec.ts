@@ -410,6 +410,56 @@ for (const [name, create] of [
       await expectItems(g.page, ['Atlas', 'Novel']);
     });
 
+    test('two devices: what is written in a new list before its real copy came in is kept', async ({ browser }) => {
+      const { o, g, cloud } = await trip(browser);
+      const laptop = await secondDevice(browser, cloud, ['Trip/Packing']);
+      await expect(sidebar(laptop.page).getByTestId('nav-collection').locator('button')).toBeVisible(); // knows it is shared
+      await createChecklist(o.page, 'Books', ['Atlas']);
+      await moveOpenList(o.page, 'Trip');
+      await o.page.getByTestId('move-confirm').click();
+      await expectAll(g.page, ['Trip/Books', 'Trip/Packing']);
+
+      // The shared collection is faster than the cloud: the list comes as a shared one first
+      await laptop.page.evaluate(() =>
+        (window as any).ng.getComponent(document.querySelector('sl-workspace-topbar')).store.collectionLinks.syncAll()
+      );
+      await openList(laptop.page, 'Books');
+      expect(
+        await laptop.page.evaluate(() => (window as any).ng.getComponent(document.querySelector('sl-workspace-topbar')).store.editingNoteId())
+      ).toContain('slink_');
+      const relay = /:8787\/share\//;
+      await laptop.page.route(relay, (route) => route.abort());
+      await addItem(laptop.page, 'Novel');
+      await laptop.page.waitForTimeout(1200);
+      await expectAfterRefresh(laptop.page, ['Trip/Books', 'Trip/Packing']);
+      await expect
+        .poll(() => laptop.page.evaluate(() => (window as any).ng.getComponent(document.querySelector('sl-workspace-topbar')).store.joinedShareLinks().length))
+        .toBe(0);
+      await laptop.page.unroute(relay);
+
+      await expect.poll(async () => (await refresh(laptop.page), cloud.files().get('/Samlist/Trip/Books.md')), { timeout: 20000 }).toContain('Novel');
+      await openList(g.page, 'Books');
+      await expectItems(g.page, ['Atlas', 'Novel']);
+    });
+
+    test('a list moved while it is still being uploaded ends up in the right folder', async ({ browser }) => {
+      const { o, cloud } = await trip(browser);
+      let held = 0;
+      await o.page.route(/upload/, async (route) => {
+        if (route.request().method() === 'POST' && held++ === 0) await new Promise((r) => setTimeout(r, 4000));
+        await route.fallback();
+      });
+      await createChecklist(o.page, 'Books', ['Atlas']);
+      await expect.poll(() => held).toBeGreaterThan(0);
+      await moveOpenList(o.page, 'Trip');
+      await o.page.getByTestId('move-confirm').click();
+      expect([...cloud.files().keys()].filter((p) => p.includes('Books'))).toEqual([]); // not there yet
+      await expect
+        .poll(() => [...cloud.files().keys()].filter((p) => p.includes('Books')), { timeout: 20000 })
+        .toEqual(['/Samlist/Trip/Books.md']);
+      await expectAfterRefresh(o.page, ['Trip/Books', 'Trip/Packing']);
+    });
+
     test('two devices: a move made offline reaches the other one', async ({ browser }) => {
       const { o, g, cloud } = await trip(browser);
       const laptop = await secondDevice(browser, cloud, ['Trip/Packing']);

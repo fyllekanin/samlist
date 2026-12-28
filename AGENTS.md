@@ -132,7 +132,8 @@ cd web  && npm run build && npm run e2e:site   # the finished site: addresses, s
 - **Rows keep their id** when a list is read anew (Web `utils/row-ids.util.ts` ⇄ Android `data/markdown/RowIds.kt`, cases `row-ids.parity.cases.json`):
   the file has no ids, and with new ones the field being typed in lost the keyboard whenever someone else changed the list.
 - Android: whatever a sync writes into an existing row goes through `DriveSyncEngine.rewrite` / `OpenListChanges`, or the open editor saves its old list over it.
-- Saving never moves a file. A move waits until the cloud has it (Web `pendingCloud`, Android `NoteEntity.isMovePending`);
+- Saving never moves a file. A move waits until the cloud has it (Web `pendingCloud`, Android `NoteEntity.isMovePending`), also when the text is
+  saved already or the list was moved during its first upload;
   only then does this device decide where the list is, otherwise the cloud does.
 - A deleted list's cloud file goes when the undo time is over (Web 6 s, Android 15 s; `finishDelete`), or at the next
   start if the app was closed before that. Undo before then keeps the same file.
@@ -384,6 +385,12 @@ the relay instead, for any mix of Drive, Dropbox and no-cloud people.
 - Taking a list out of a shared collection always asks. The link choice (keep / stop) is only shown for a link the person
   made or passed on themselves: owned records carry `direct` once the link was copied or sent (`linkPassedOn`), and such
   a link is never stopped automatically.
+- **Your own lists: the cloud says where they are, not the index.** The index is often a few seconds behind your other device. It only moves your own
+  list in when somebody else put it there (entry without `fileId`), and only out when nobody's own device did it (link not among the tombstones).
+  A link stopped by your other device isn't replaced for 2 minutes (`isLeaving`, `stoppedRoom`), and a list you took out here is cleared from
+  the index also under the link another device of yours made for it (`takenOutAt`; `putInAt` for one you put back). Link records are written before the index is told.
+- On your second device a new list can come in as a shared one (`slink_`) before your cloud has been read. What was written in it and not sent goes
+  along when the real list takes its place (`takeOverUnsent`), and the copy stays until then (`notHereYet`).
 - Two devices of one person: a device that sees its own list in the index with a link it doesn't know yet waits for the
   other device's record instead of making a second link (`linkOnItsWay`); `dropDuplicateOwned` clears doubles, and
   `stopLeftBehind` stops collection-made links of lists that have just left.
@@ -397,7 +404,9 @@ the relay instead, for any mix of Drive, Dropbox and no-cloud people.
   lists in the other could drop out of the collection for everyone.
 - Leaving (or removing a stopped one) also deletes the folder in the person's own cloud, or it is back at the next refresh; never somebody else's
   folder (`isOthersFolder`). A sync under way asks again after every wait whether you are still a member (`isMember`), or it undoes the leave.
-- Android tests: `SharedCollectionsTest` runs several phones, each with its own storage, against a pretend relay and clouds (`Fakes.kt`; give every
+- `CollectionStormTest`: five phones of three people add, move and write at random, partly offline, and must end up the same. 12 storms run every time;
+  after touching anything here run more: `./gradlew testDebugUnitTest --tests '*CollectionStorm*' -Dstorms=400 -DfirstStorm=1000`.
+- Android tests: `SharedCollectionsTest` runs several phones, each with its own storage, against a pretend relay and clouds (`Phones.kt`, `Fakes.kt`; give every
   account its own id prefix). Add shared-collection scenarios there as well as in `web/e2e/collection-links.spec.ts`.
 - Races like these mostly show on slow machines (CI): to reproduce, run E2E shards pinned to one core each (`taskset -c`).
 - Deleting a collection you share asks first and says the sharing ends, also when swiped on Android (undo can't bring

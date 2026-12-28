@@ -2,7 +2,7 @@ import { computed, signal } from '@angular/core';
 import { Note, NoteCollection } from '../../models/samlist.models';
 import { MovingList, canMoveList, planMove, stopsLink } from '../../utils/move-plan.util';
 import type { SamlistStoreService } from '../samlist-store.service';
-import { STORAGE_REPLACED_LINKS } from './store-shared';
+import { STORAGE_REPLACED_LINKS, STORAGE_STOPPED_ELSEWHERE, STORAGE_PUT_IN_HERE, STORAGE_TAKEN_OUT_HERE } from './store-shared';
 
 /**
  * Moving lists into and out of collections. When that changes who can see a list, the person is asked first
@@ -79,6 +79,70 @@ export class MoveListsFeature {
     this.saveReplaced(Object.fromEntries(Object.entries(this.replaced()).filter(([, room]) => !rooms.has(room))));
   }
 
+  // Lists whose link was stopped by another of your devices or tabs, which most likely took the list out of its shared
+  // collection: that news and the move itself come a little later, and a new link would put the list back for everyone
+  private stoppedElsewhere(): Record<string, string> {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_STOPPED_ELSEWHERE) ?? '{}') as Record<string, string>;
+    } catch {
+      return {};
+    }
+  }
+
+  stoppedRoom(noteId: string): string | undefined {
+    return this.stoppedElsewhere()[noteId];
+  }
+
+  /** `null`: you moved the list here yourself, so where it is now is what counts */
+  saveStoppedRoom(noteId: string, roomId: string | null): void {
+    const { [noteId]: before, ...rest } = this.stoppedElsewhere();
+    if ((before ?? null) === roomId) return;
+    try {
+      localStorage.setItem(STORAGE_STOPPED_ELSEWHERE, JSON.stringify(roomId ? { ...rest, [noteId]: roomId } : rest));
+    } catch {
+      // ignore quota errors
+    }
+  }
+
+  private movedHere(key: string): Record<string, { room: string; at: number }> {
+    try {
+      return JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, { room: string; at: number }>;
+    } catch {
+      return {};
+    }
+  }
+
+  private movedAt(key: string, noteId: string, collectionRoom: string): number {
+    const moved = this.movedHere(key)[noteId];
+    return moved?.room === collectionRoom ? moved.at : 0;
+  }
+
+  /**
+   * When you took the list out of this shared collection here (0: not that we know). Another of your devices may have
+   * put it in the index with a link of its own before that: such an entry is not a list that was just added.
+   */
+  takenOutAt(noteId: string, collectionRoom: string): number {
+    return this.movedAt(STORAGE_TAKEN_OUT_HERE, noteId, collectionRoom);
+  }
+
+  /** When you put the list in this shared collection here (0: not that we know): what was said about it before is old news */
+  putInAt(noteId: string, collectionRoom: string): number {
+    return this.movedAt(STORAGE_PUT_IN_HERE, noteId, collectionRoom);
+  }
+
+  /** You moved the list, from and to these shared collections (null: not a shared one) */
+  private saveMovedHere(noteId: string, fromRoom: string | null, toRoom: string | null): void {
+    for (const [key, room] of [[STORAGE_TAKEN_OUT_HERE, fromRoom], [STORAGE_PUT_IN_HERE, toRoom]] as const) {
+      const { [noteId]: before, ...rest } = this.movedHere(key);
+      if (!before && !room) continue;
+      try {
+        localStorage.setItem(key, JSON.stringify(room ? { ...rest, [noteId]: { room, at: Date.now() } } : rest));
+      } catch {
+        // ignore quota errors
+      }
+    }
+  }
+
   /** Moves right away when nobody's access changes, else asks first */
   request(noteIds: string[], targetId: string | null): void {
     const notes = this.notesOf(noteIds).filter((n) => n.canEdit !== false && n.collectionId !== targetId && this.canMove(n));
@@ -127,14 +191,18 @@ export class MoveListsFeature {
       const from = this.collection(note.collectionId);
       const roomId = this.store.ownedShareLinks()[note.id]?.roomId;
       sharingChanged ||= list.fromShared;
+      let stopped: string | null = null;
       if (stopsLink(list, stopChosen)) {
         const link = this.store.links.detachShareLink(note.id);
+        stopped = link?.roomId ?? null;
         // Stopped further down, once the old collection has let go of it: its people then just see it leave
         if (link) {
           this.store.shareLinks.queueRevoke(link.roomId, link.ownerToken);
           if (toShared) this.saveReplacedRoom(note.id, link.roomId);
         }
       }
+      this.saveStoppedRoom(note.id, stopped); // for your other tabs
+      this.saveMovedHere(note.id, links.linkFor(from)?.record.roomId ?? null, links.linkFor(this.collection(targetId))?.record.roomId ?? null);
       if (roomId) links.forgetCreated(from, roomId);
     }
     // One at a time: Dropbox refuses several moves at once
@@ -142,6 +210,7 @@ export class MoveListsFeature {
       for (const note of this.notesOf([id])) await this.store.moveNoteToCollection(note, targetId);
     }
     if (!sharingChanged || !this.store.isOnline()) return; // offline: the next sync does the rest
+    await this.store.links.syncShareLinkRecords().catch(() => {}); // first, so your other devices can tell that it was you
     await links.syncAll().catch(() => {});
     await this.store.shareLinks.flushRevokes();
   }

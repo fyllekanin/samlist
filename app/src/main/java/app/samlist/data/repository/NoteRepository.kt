@@ -507,6 +507,9 @@ class NoteRepository(
             val from = note.collectionId?.let { collectionDao?.getById(it) }
             val room = shareLinkClient?.getOwnedLink(id)?.roomId
             if (list.fromShared) sharingChanged = true
+            shareLinkClient?.forgetStoppedRoom(id)
+            val target = targetId?.let { collectionDao?.getById(it) }
+            shareLinkClient?.saveMovedHere(id, collectionLinks?.linkFor(from)?.roomId, collectionLinks?.linkFor(target)?.roomId)
             if (MovePlan.stopsLink(list, stopLinks)) {
                 // Stopped further down, once the old collection has let go of it: its people then just see it leave
                 detachShareLink(id)?.let {
@@ -519,6 +522,7 @@ class NoteRepository(
         }
         if (sharingChanged) {
             repoScope.launch {
+                quietly { syncShareLinkRecords() } // first, so your other devices can tell that it was you
                 quietly { collectionLinks?.syncAll() }
                 shareLinkClient?.flushRevokes()
             }
@@ -739,7 +743,9 @@ class NoteRepository(
         items: List<ListItem>,
         isArchived: Boolean? = null,
         /** Starts from what the editor last read, which others may have changed since */
-        fromEditor: Boolean = false
+        fromEditor: Boolean = false,
+        /** What the change was made to: the list may have changed since */
+        startedFrom: ShareContent? = null
     ) {
         val existing = noteDao.getNoteById(noteId) ?: return
         if (isJoinedShareLinkRevoked(noteId)) return // read-only copy: the owner stopped sharing
@@ -757,7 +763,12 @@ class NoteRepository(
         val updated = noteDao.change(noteId) { fresh ->
             before = fresh.rawMarkdown
             val mine = ShareContent(title, rawMarkdown)
-            val reconciled = if (fromEditor) openListChanges.merge(noteId, ShareContent(fresh.title, fresh.rawMarkdown), mine) else mine
+            val now = ShareContent(fresh.title, fresh.rawMarkdown)
+            val reconciled = when {
+                fromEditor -> openListChanges.merge(noteId, now, mine)
+                startedFrom != null && startedFrom != now -> ShareSnapshotMerger.merge(startedFrom, mine, now)
+                else -> mine
+            }
             if (reconciled.rawMarkdown == rawMarkdown && reconciled.title == title) {
                 fresh.copy(
                     title = title,
@@ -1261,7 +1272,8 @@ class NoteRepository(
                 category = domain.category,
                 plainText = combined,
                 items = emptyList(),
-                isArchived = domain.isArchived
+                isArchived = domain.isArchived,
+                startedFrom = ShareContent(existing.title, existing.rawMarkdown)
             )
             return AppendItemsResult(addedCount = formattedLines.size)
         }
@@ -1305,7 +1317,8 @@ class NoteRepository(
                 category = domain.category,
                 plainText = "",
                 items = currentItems,
-                isArchived = domain.isArchived
+                isArchived = domain.isArchived,
+                startedFrom = ShareContent(existing.title, existing.rawMarkdown)
             )
             if (isGrocery) {
                 addedForHistory.forEach { recordGroceryItemAdded(it) }
@@ -1648,6 +1661,7 @@ class NoteRepository(
      * may be older, or saved by another of your devices that hasn't told the link yet. So one the link knows is
      * ignored. Any other is left alone for a moment ([CloudCopy.Wait]), as the link mostly hears of it within seconds.
      * After that it can only add to what is here: something missing from it may just not have reached it.
+     * When this phone is the one behind, its own version mustn't go to the cloud either: the link brings it up to date first.
      * Null when the cloud's copy is to be used as it is.
      */
     suspend fun withCloudCopy(noteId: String, title: String, rawMarkdown: String): CloudCopy? {
@@ -1656,7 +1670,8 @@ class NoteRepository(
         val cloud = ShareSnapshotMerger.shared(title, rawMarkdown)
         val before = noteDao.getNoteById(noteId) ?: return null
         if (ShareSnapshotMerger.shared(before.title, before.rawMarkdown) == cloud) return null
-        when (val res = client.fetchSnapshot(owned.roomId, owned.key)) {
+        val res = client.fetchSnapshot(owned.roomId, owned.key)
+        when (res) {
             is ShareFetchResult.Revoked -> return null
             is ShareFetchResult.Ok -> {
                 val now = ShareVersions.id(ShareSnapshotMerger.shared(res.snapshot.title, res.snapshot.rawMarkdown))
@@ -1673,17 +1688,18 @@ class NoteRepository(
         )
         if (known) {
             unknownCopies.remove(noteId)
+            val synced = client.getBase(noteId, owned.roomId)?.versions?.lastOrNull()
+            if (res is ShareFetchResult.Ok && synced != null && synced in versions && ShareVersions.has(versions, id, since = synced)) {
+                repoScope.launch { quietly { syncShareNote(noteId) } }
+                lookAtCloudAgainSoon()
+                return CloudCopy.Wait
+            }
             return CloudCopy.Keep(ShareContent(mine.title, own(mine.rawMarkdown)))
         }
         val first = unknownCopies[noteId]?.takeIf { it.first == id }
         if (first == null) unknownCopies[noteId] = id to System.currentTimeMillis()
         if (first == null || System.currentTimeMillis() - first.second < UNKNOWN_COPY_WAIT_MS) {
-            if (checkAgainJob?.isActive != true) {
-                checkAgainJob = repoScope.launch {
-                    delay(4_000L)
-                    triggerBackgroundSyncIfConnected()
-                }
-            }
+            lookAtCloudAgainSoon()
             return CloudCopy.Wait
         }
         unknownCopies.remove(noteId)
@@ -1700,6 +1716,14 @@ class NoteRepository(
     /** Cloud copies the link hasn't heard of (version id), and since when */
     private val unknownCopies = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
     private var checkAgainJob: kotlinx.coroutines.Job? = null
+
+    private fun lookAtCloudAgainSoon() {
+        if (checkAgainJob?.isActive == true) return
+        checkAgainJob = repoScope.launch {
+            delay(4_000L)
+            triggerBackgroundSyncIfConnected()
+        }
+    }
 
     /** The link a list is shared through right now */
     private fun liveRoom(client: ShareLinkClient, noteId: String): String? =
@@ -1888,7 +1912,10 @@ class NoteRepository(
         _shareLinksChanged.tryEmit(Unit)
         if (isOwner) {
             // Room expired (30-day TTL) or was revoked from another device
-            client.getOwnedLink(noteId)?.let { client.addTombstone(it.roomId) }
+            client.getOwnedLink(noteId)?.let {
+                client.addTombstone(it.roomId)
+                client.saveStoppedRoom(noteId, it.roomId)
+            }
             client.removeOwnedLink(noteId)
             onNotesChanged()
         } else {
@@ -1928,6 +1955,7 @@ class NoteRepository(
         val drop = client.joinedLinks.value.values.filter { it.roomId in roomIds }
         if (drop.isEmpty()) return
         for (j in drop) {
+            takeOverUnsent(client, j)
             client.removeJoinedLink(j.noteId)
             client.removeBase(j.noteId)
             openListChanges.forget(j.noteId)
@@ -2077,7 +2105,12 @@ class NoteRepository(
         val base = client.getBase(noteId, roomId)?.takeIf { it.roomId == roomId }
         val both = if (base != null) ShareSnapshotMerger.merge(ShareSnapshotMerger.shared(base.title, base.rawMarkdown), mine, theirs)
         else ShareSnapshotMerger.mergeWithoutBase(mine, theirs, localIsNewer = true)
-        if (both == mine) return true
+        return both == mine || saveMerged(note, both)
+    }
+
+    /** Saves what a list became, unless it was changed meanwhile */
+    private suspend fun saveMerged(note: NoteEntity, both: ShareContent): Boolean {
+        val noteId = note.id
         val next = ShareContent(both.title, ShareSnapshotMerger.withPersonalFlagsFrom(both.rawMarkdown, note.rawMarkdown))
         // An editor with the list open takes it over, instead of saving over it
         openListChanges.rewritten(noteId, ShareContent(note.title, note.rawMarkdown), next)
@@ -2092,6 +2125,26 @@ class NoteRepository(
             triggerBackgroundSyncIfConnected()
         }
         return saved
+    }
+
+    /**
+     * Your own list came in on this phone as a shared one first (the link was faster than your cloud), and that copy now
+     * makes way for the real one: what was written in it and not sent yet goes along.
+     */
+    private suspend fun takeOverUnsent(client: ShareLinkClient, joined: JoinedShareLink) {
+        val own = client.ownedLinks.value.values.firstOrNull { it.roomId == joined.roomId }?.noteId
+            ?.let { noteDao.getNoteById(it) }?.takeIf { !it.isDeletedLocally } ?: return
+        val copy = noteDao.getNoteById(joined.noteId) ?: return
+        val base = client.getBase(joined.noteId, joined.roomId) ?: return
+        val synced = ShareSnapshotMerger.shared(base.title, base.rawMarkdown)
+        val written = ShareSnapshotMerger.shared(copy.title, copy.rawMarkdown)
+        if (written == synced) return
+        val mine = ShareSnapshotMerger.shared(own.title, own.rawMarkdown)
+        // The link is ahead of your cloud, so an older version of the list says nothing new
+        val isOlder = mine == synced || ShareVersions.has(base.versions, ShareVersions.id(mine), since = null)
+        val both = if (isOlder) written else ShareSnapshotMerger.mergeWithoutBase(written, mine, localIsNewer = true)
+        client.saveBase(own.id, base)
+        if (both != mine) saveMerged(own, both)
     }
 
     private suspend fun applyShareLinkRecords(
@@ -2133,6 +2186,7 @@ class NoteRepository(
             if (tomb != null && tomb >= (l.changedAt.takeIf { it > 0 } ?: l.updatedAt)) {
                 // Stopped by another of your devices, which may not have had what it takes to stop it everywhere
                 client.queueRevoke(l.roomId, l.ownerToken)
+                client.saveStoppedRoom(id, l.roomId)
                 continue
             }
             if (notes.none { it.id == id }) nextOwned[id] = l
@@ -2140,7 +2194,10 @@ class NoteRepository(
 
         val prevJoined = client.joinedLinks.value
         val prevJoinedByRoom = prevJoined.values.associateBy { it.roomId }
-        val nextJoined = merged.joined.associate { rec ->
+        // Your own list that is only here as a shared one so far: that copy stays until the real one has come in from your
+        // cloud, or what is written in it meanwhile has nowhere to go
+        val notHereYet = merged.owned.map { it.roomId }.toSet() - nextOwned.values.map { it.roomId }.toSet()
+        val nextJoined = prevJoined.filterValues { it.roomId in notHereYet && !it.revoked } + merged.joined.associate { rec ->
             val existing = prevJoinedByRoom[rec.roomId]
             val noteId = existing?.noteId ?: "${ShareLinkClient.JOINED_NOTE_ID_PREFIX}${rec.roomId}"
             noteId to JoinedShareLink(
@@ -2159,6 +2216,7 @@ class NoteRepository(
         val droppedJoined = prevJoined.keys - nextJoined.keys
         client.replaceLinks(nextOwned, nextJoined)
         for (id in droppedJoined) {
+            takeOverUnsent(client, prevJoined.getValue(id))
             client.removeBase(id)
             noteDao.deleteById(id)
         }

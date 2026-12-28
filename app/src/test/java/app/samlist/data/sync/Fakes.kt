@@ -44,16 +44,24 @@ internal class InMemoryNoteDao : NoteDao {
 
     var writes = 0
 
-    override suspend fun upsert(note: NoteEntity) {
+    override suspend fun upsert(note: NoteEntity) = put(note)
+
+    @Synchronized
+    private fun put(note: NoteEntity) {
         writes++
         store.value = store.value + (note.id to note)
+    }
+
+    /** As in the database: nothing can save in between */
+    override suspend fun change(id: String, edit: (NoteEntity) -> NoteEntity?): NoteEntity? = synchronized(this) {
+        store.value[id]?.let { now -> edit(now)?.rememberingCloudVersion(now)?.also { if (it != now) put(it) } }
     }
 
     override suspend fun upsertAll(notes: List<NoteEntity>) {
         store.value = store.value + notes.associateBy { it.id }
     }
 
-    override suspend fun deleteById(id: String) {
+    override suspend fun deleteById(id: String) = synchronized(this) {
         store.value = store.value - id
     }
 }
@@ -69,10 +77,10 @@ internal class InMemoryCollectionDao : CollectionDao {
     override suspend fun getByDriveFolderId(driveFolderId: String): CollectionEntity? =
         store.value.values.firstOrNull { it.driveFolderId == driveFolderId }
     override suspend fun getAllSnapshot(): List<CollectionEntity> = store.value.values.toList()
-    override suspend fun upsert(collection: CollectionEntity) {
+    override suspend fun upsert(collection: CollectionEntity) = synchronized(this) {
         store.value = store.value + (collection.id to collection)
     }
-    override suspend fun deleteById(id: String) {
+    override suspend fun deleteById(id: String) = synchronized(this) {
         store.value = store.value - id
     }
 }
@@ -96,7 +104,10 @@ internal class FakeTokenProvider : DriveTokenProvider {
 }
 
 /** [account]: goes into every id, since two accounts never have the same one */
-internal class FakeDriveRemoteClient(private val account: String = "") : DriveRemoteClient {
+internal class FakeDriveRemoteClient(
+    private val account: String = "",
+    private val time: (String) -> String = { it }
+) : DriveRemoteClient {
     val files = linkedMapOf<String, Pair<DriveFileDto, String>>()
     val folders = linkedMapOf<String, DriveFileDto>()
     val sharedCalls = mutableListOf<Pair<String, String>>()
@@ -133,7 +144,7 @@ internal class FakeDriveRemoteClient(private val account: String = "") : DriveRe
             id = id,
             name = title,
             mimeType = DriveRestClient.FOLDER_MIME_TYPE,
-            modifiedTime = "2026-12-13T09:00:00Z",
+            modifiedTime = time("2026-12-13T09:00:00Z"),
             ownedByMe = true,
             properties = mapOf(
                 DriveRestClient.PROP_COLLECTION_KEY to DriveRestClient.PROP_APP_VALUE,
@@ -200,7 +211,7 @@ internal class FakeDriveRemoteClient(private val account: String = "") : DriveRe
         val dto = DriveFileDto(
             id = id,
             name = DriveRestClient.toMarkdownFilename(title),
-            modifiedTime = "2026-12-12T16:00:00Z",
+            modifiedTime = time("2026-12-12T16:00:00Z"),
             md5Checksum = "md5-${rawMarkdown.hashCode()}",
             ownedByMe = true,
             parents = listOfNotNull(parentFolderId),
@@ -222,7 +233,7 @@ internal class FakeDriveRemoteClient(private val account: String = "") : DriveRe
         val existing = files[fileId]?.first ?: error("Not found $fileId")
         val updated = existing.copy(
             name = DriveRestClient.toMarkdownFilename(title),
-            modifiedTime = "2026-12-12T16:05:00Z",
+            modifiedTime = time("2026-12-12T16:05:00Z"),
             md5Checksum = "md5-${rawMarkdown.hashCode()}"
         )
         files[fileId] = updated to rawMarkdown

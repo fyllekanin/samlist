@@ -18,6 +18,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.concurrent.ConcurrentHashMap
 import java.security.SecureRandom
 import kotlinx.coroutines.flow.update
 import app.samlist.data.sync.CheckMark
@@ -396,6 +397,53 @@ class ShareLinkClient(
         prefs.edit().putString(KEY_REPLACED, json.encodeToString(rooms.filterValues { it !in told })).apply()
     }
 
+    // Lists whose link was stopped by another of your devices, which most likely took the list out of its shared
+    // collection: that news and the move itself come a little later, and a new link would put the list back for everyone
+    private val stoppedElsewhere = ConcurrentHashMap<String, String>()
+
+    fun stoppedRoom(noteId: String): String? = stoppedElsewhere[noteId]
+
+    fun saveStoppedRoom(noteId: String, roomId: String) {
+        stoppedElsewhere[noteId] = roomId
+    }
+
+    @Serializable
+    private data class MovedHere(val room: String, val at: Long)
+
+    private fun movedHere(key: String): Map<String, MovedHere> =
+        prefs.getString(key, null)
+            ?.let { raw -> runCatching { json.decodeFromString<Map<String, MovedHere>>(raw) }.getOrNull() }
+            .orEmpty()
+
+    /**
+     * When you took the list out of this shared collection here (0: not that we know). Another of your devices may have
+     * put it in the index with a link of its own before that: such an entry is not a list that was just added.
+     */
+    fun takenOutAt(noteId: String, collectionRoom: String): Long =
+        movedHere(KEY_TAKEN_OUT_HERE)[noteId]?.takeIf { it.room == collectionRoom }?.at ?: 0L
+
+    /** When you put the list in this shared collection here (0: not that we know): what was said about it before is old news */
+    fun putInAt(noteId: String, collectionRoom: String): Long =
+        movedHere(KEY_PUT_IN_HERE)[noteId]?.takeIf { it.room == collectionRoom }?.at ?: 0L
+
+    /** You moved the list, from and to these shared collections (null: not a shared one) */
+    @Synchronized
+    fun saveMovedHere(noteId: String, fromRoom: String?, toRoom: String?) {
+        val now = System.currentTimeMillis()
+        val edit = prefs.edit()
+        for ((key, room) in listOf(KEY_TAKEN_OUT_HERE to fromRoom, KEY_PUT_IN_HERE to toRoom)) {
+            val before = movedHere(key)
+            if (room == null && noteId !in before) continue
+            edit.putString(key, json.encodeToString(if (room == null) before - noteId else before + (noteId to MovedHere(room, now))))
+        }
+        edit.apply()
+    }
+
+    /** You moved the list yourself, so where it is now is what counts */
+    fun forgetStoppedRoom(noteId: String) {
+        stoppedElsewhere.remove(noteId)
+    }
+
     suspend fun createShareRoom(
         noteId: String,
         payload: ShareSnapshotPayload,
@@ -497,6 +545,8 @@ class ShareLinkClient(
         private const val KEY_TOMBSTONES = "tombstones_v1"
         private const val KEY_PENDING_REVOKES = "pending_revokes_v1"
         private const val KEY_REPLACED = "replaced_links_v1"
+        private const val KEY_TAKEN_OUT_HERE = "taken_out_here_v1"
+        private const val KEY_PUT_IN_HERE = "put_in_here_v1"
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         private val LINK_REGEX = Regex("""/s/([A-Za-z0-9_-]{16,64})#([A-Za-z0-9_-]{32,128})""")
         private val cryptoJson = Json { ignoreUnknownKeys = true }

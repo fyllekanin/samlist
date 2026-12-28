@@ -178,24 +178,22 @@ class DriveSyncEngine(
                 if (!local.canEdit) continue
                 // Lists joined via share link sync only through the E2E relay, never into this user's cloud
                 if (ShareLinkClient.isJoinedNoteId(local.id)) continue
-                val needsPush = local.driveFileId == null ||
-                    local.syncStatus == SyncStatus.PENDING_UPLOAD.name ||
-                    local.syncStatus == SyncStatus.LOCAL_ONLY.name
-
-                if (!needsPush) continue
-                if (local.syncStatus == SyncStatus.CONFLICT.name || local.syncStatus == SyncStatus.FORMAT_ERROR.name) {
-                    continue
-                }
+                val needsPush = local.syncStatus != SyncStatus.CONFLICT.name && local.syncStatus != SyncStatus.FORMAT_ERROR.name &&
+                    (local.driveFileId == null || local.syncStatus == SyncStatus.PENDING_UPLOAD.name || local.syncStatus == SyncStatus.LOCAL_ONLY.name)
 
                 val parentFolderId = local.collectionId?.let { driveFolderIdByCollectionId[it] }
+                // Also when its text is saved already (an open list saves itself, or somebody else's edit came in): the
+                // move would never reach the cloud, and only this phone would show the list in its new place
+                val needsMove = local.isMovePending && !local.driveFileId.isNullOrBlank() &&
+                    (local.collectionId == null || parentFolderId != null)
+                if (!needsPush && !needsMove) continue
+
                 val pushResult = runCatching {
                     // Moved to another collection while offline: move the file too, or the next sync would move it back
-                    if (local.isMovePending && !local.driveFileId.isNullOrBlank() &&
-                        (local.collectionId == null || parentFolderId != null)
-                    ) {
+                    if (needsMove) {
                         remoteClient.moveFileParents(
                             accessToken = token,
-                            fileId = local.driveFileId,
+                            fileId = local.driveFileId.orEmpty(),
                             addParentId = parentFolderId ?: remoteClient.getOrCreateSamlistRootFolder(token),
                             removeParentId = null,
                             targetCollectionId = local.collectionId
@@ -204,7 +202,7 @@ class DriveSyncEngine(
                             note.takeIf { it.collectionId == local.collectionId }?.copy(isMovePending = false)
                         }
                     }
-                    pushLocalEntity(
+                    if (needsPush) pushLocalEntity(
                         token = token,
                         local = local,
                         parentFolderId = parentFolderId,
@@ -960,6 +958,7 @@ class DriveSyncEngine(
                     driveFileId = created.id,
                     driveModifiedTime = parseIsoTimestamp(created.modifiedTime),
                     driveMd5Checksum = created.md5Checksum,
+                    isMovePending = latest.collectionId != local.collectionId, // moved during the upload
                     syncStatus = if (editedDuringUpload) SyncStatus.PENDING_UPLOAD.name else SyncStatus.SYNCED.name,
                     conflictRemoteMarkdown = null
                 )
@@ -1071,7 +1070,8 @@ class DriveSyncEngine(
         for (note in all.filter { it.driveFileId.isNullOrBlank() && startedUploads.has(it.id) }) {
             val file = startedUploads.find(note.id, files, known) ?: continue
             noteDao.change(note.id) {
-                it.copy(driveFileId = file.id, driveMd5Checksum = file.md5Checksum, syncStatus = SyncStatus.PENDING_UPLOAD.name)
+                // Where it was put back then may not be where the list is now
+                it.copy(driveFileId = file.id, driveMd5Checksum = file.md5Checksum, isMovePending = true, syncStatus = SyncStatus.PENDING_UPLOAD.name)
             }
             known += file.id
             startedUploads.done(note.id)

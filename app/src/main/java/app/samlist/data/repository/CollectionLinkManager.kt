@@ -592,14 +592,16 @@ class CollectionLinkManager internal constructor(
         val lists = ArrayList<CollectionLinks.Entry>()
         val present = HashSet<String>()
         // Taken out earlier and here now: put back in here (newer than the removal), or this device just hasn't caught up
-        fun addedAt(room: String): Long {
+        fun addedAt(room: String, noteId: String): Long {
             val removedAt = remote.removed[room] ?: return now
-            return if (base != null && room !in base.rooms) maxOf(now, removedAt + 1) else 1L
+            val putBack = client.putInAt(noteId, roomId) >= removedAt
+            return if (putBack || (base != null && room !in base.rooms)) maxOf(now, removedAt + 1) else 1L
         }
         val created = ArrayList<String>()
         var linkOnItsWay = false
         var fileOnItsWay = false
         val removedDoubles = HashMap<String, String>()
+        val formerLinks = HashSet<CollectionLinks.Entry>()
         // Two of your devices shared the same list at the same moment, each with its own link: the others see it twice
         var doubleLink = false
         // Lists whose link was stopped: nobody can open them any more
@@ -617,7 +619,7 @@ class CollectionLinkManager internal constructor(
                 val j = client.getJoinedLink(note.id) ?: continue
                 present.add(j.roomId)
                 if (j.revoked) dead.add(j.roomId)
-                if (!j.revoked) lists.add(CollectionLinks.Entry(j.roomId, j.key, null, addedAt(j.roomId)))
+                if (!j.revoked) lists.add(CollectionLinks.Entry(j.roomId, j.key, null, addedAt(j.roomId, note.id)))
                 continue
             }
             var link = ownedLink
@@ -632,6 +634,9 @@ class CollectionLinkManager internal constructor(
                     repo.adoptLink(note, theirs)
                     link = client.getOwnedLink(note.id)
                     link?.let { created.add(it.roomId) }
+                } else if (isLeaving(note, roomId, remote, now)) {
+                    linkOnItsWay = true
+                    continue
                 } else if (waitsForFile(note)) {
                     fileOnItsWay = true
                     continue
@@ -646,6 +651,11 @@ class CollectionLinkManager internal constructor(
                 present.add(link.roomId)
                 val replaced = client.replacedRoom(note.id)
                 val others = remote.lists.filter { it.roomId != link.roomId && it.roomId != replaced }
+                // Links this same list had before and has no more: the list being here must not keep those in the index
+                remote.lists.filterTo(formerLinks) {
+                    (it.roomId == replaced || (it.fileId != null && it.fileId == note.driveFileId)) &&
+                        it.roomId != link.roomId && it.roomId in client.getTombstones()
+                }
                 if (CollectionLinks.linkOnItsWay(remote.copy(lists = others), note.driveFileId, now)) doubleLink = true
                 else if (dropOlderDouble(note, link.roomId, remote, others)) {
                     CollectionLinks.linkOfFile(remote.copy(lists = others), note.driveFileId)?.let { removedDoubles[note.id] = it.roomId }
@@ -655,7 +665,7 @@ class CollectionLinkManager internal constructor(
                         roomId = link.roomId,
                         key = link.key,
                         fileId = note.driveFileId ?: link.driveFileId,
-                        addedAt = addedAt(link.roomId),
+                        addedAt = addedAt(link.roomId, note.id),
                         replaces = replaced?.takeIf { it != link.roomId } ?: removedDoubles[note.id]
                     )
                 )
@@ -690,8 +700,13 @@ class CollectionLinkManager internal constructor(
         for (r in base?.rooms.orEmpty()) {
             if (r !in present && r !in remote.removed && wasTakenOut(r, col.id, remote)) removed[r] = now
         }
-        for (r in removedDoubles.values) removed[r] = now
+        for (r in removedDoubles.values + formerLinks.map { it.roomId }) removed[r] = now
         for (e in remote.lists) if (e.roomId in dead) removed[e.roomId] = maxOf(now, e.addedAt)
+        // Taken out here, but another of your devices had put it in with a link of its own
+        for (e in remote.lists) {
+            val mine = all.firstOrNull { e.fileId != null && it.driveFileId == e.fileId && it.collectionId != col.id } ?: continue
+            if (e.addedAt <= client.takenOutAt(mine.id, roomId)) removed[e.roomId] = now
+        }
         return CollectionLinks.Manifest(
             color = col.colorKey,
             folderId = if (isOwner) col.driveFolderId else null,
@@ -699,6 +714,14 @@ class CollectionLinkManager internal constructor(
             lists = lists,
             removed = removed
         ) to present
+    }
+
+    /** Another of your devices just stopped this list's link here: wait to hear where the list goes, for a while */
+    private fun isLeaving(note: NoteEntity, collectionRoom: String, remote: CollectionLinks.Manifest, now: Long): Boolean {
+        val room = client.stoppedRoom(note.id) ?: return false
+        if (room !in remote.removed && remote.lists.none { it.roomId == room }) return false
+        val stoppedAt = client.getTombstones()[room] ?: 0L
+        return now - stoppedAt < LINK_NEWS_MS && client.putInAt(note.id, collectionRoom) < stoppedAt
     }
 
     /**
@@ -753,7 +776,9 @@ class CollectionLinkManager internal constructor(
             // Your own list (its link is known here, the list may not be loaded yet)
             if (ownedHere != null) {
                 val note = notes.firstOrNull { it.id == ownedHere.noteId }
-                if (note != null && note.collectionId == null && isNew && !repo.isDeletePending(note.id)) {
+                // Put in by somebody else. Your own devices name its file, and then your cloud knows best where it is: the
+                // index can be older than you taking it out again
+                if (note != null && note.collectionId == null && isNew && entry.fileId == null && !repo.isDeletePending(note.id)) {
                     repo.moveNoteToCollection(note.id, col.id)
                     changed = true
                 }
@@ -778,7 +803,9 @@ class CollectionLinkManager internal constructor(
 
         for (removedRoom in manifest.removed.keys) {
             val note = noteDao.getAllNotesSnapshot().firstOrNull {
-                it.collectionId == col.id && !it.isDeletedLocally && repo.shareLinkRoomId(it.id) == removedRoom
+                // Also when its link has stopped already: that is often how it goes, and it would stay here for good
+                it.collectionId == col.id && !it.isDeletedLocally &&
+                    (client.getOwnedLink(it.id)?.roomId ?: client.getJoinedLink(it.id)?.roomId) == removedRoom
             } ?: continue
             changed = true
             if (ShareLinkClient.isJoinedNoteId(note.id)) {
@@ -792,6 +819,9 @@ class CollectionLinkManager internal constructor(
                     repo.leaveJoinedShareLink(note.id)
                 }
             } else {
+                // By another of your devices: your cloud knows where the list is, which may well be in here again
+                quietly { repo.syncShareLinkRecords() }
+                if (removedRoom in client.getTombstones() || manifest.lists.any { it.fileId != null && it.fileId == note.driveFileId }) continue
                 // Your list was taken out of the shared collection by someone else: it stays yours, outside it
                 repo.moveNoteToCollection(note.id, null)
                 _takenOut.tryEmit(TakenOut(note.id, note.title, title, mine = true, nextNoteId = note.id))
@@ -918,6 +948,9 @@ class CollectionLinkManager internal constructor(
 }
 
 private const val JUST_LEFT_MS = 10L * 60 * 1000
+
+/** How long to wait for the rest of the news when another of your devices stopped a list's link */
+private const val LINK_NEWS_MS = 2L * 60 * 1000
 
 /** A new list is only shared once its file is in the cloud (that is how your devices recognise it); at most this long */
 private const val WAIT_FOR_FILE_MS = 60_000L

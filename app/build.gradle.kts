@@ -94,6 +94,10 @@ android {
     }
 }
 
+tasks.withType<Test>().configureEach {
+    for (name in listOf("storms", "firstStorm")) providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
+}
+
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }

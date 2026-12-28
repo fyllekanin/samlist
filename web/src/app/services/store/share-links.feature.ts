@@ -462,6 +462,7 @@ export class ShareLinksFeature {
    * may be older, or saved by another of your devices that hasn't told the link yet. So one the link knows is ignored.
    * Any other is left alone for a moment ('wait'), as the link mostly hears of it within seconds. After that it can only
    * add to what is here: something missing from it may just not have reached it.
+   * When this device is the one behind, its own version mustn't go to the cloud either: the link brings it up to date first.
    * Returns what the list should be, or null when the cloud's copy is to be used as it is.
    */
   async withCloudCopy(noteId: string, cloud: ShareContent): Promise<ShareContent | 'wait' | null> {
@@ -483,6 +484,12 @@ export class ShareLinksFeature {
       withOwnFlags(raw, mine.rawMarkdown, mine.cloudBase?.rawMarkdown ?? null, cloud.rawMarkdown, this.store.dirtyNoteIds.has(noteId));
     if (known) {
       this.unknownCopies.delete(noteId);
+      const synced = this.store.shareLinks.getBase(noteId, owned.roomId)?.versions?.at(-1);
+      if (res.status === 'ok' && synced && versions.includes(synced) && hasVersion(versions, id, synced)) {
+        this.syncAgainSoon(noteId, 0);
+        this.checkCloudAgainSoon();
+        return 'wait';
+      }
       return { title: mine.title, rawMarkdown: own(mine.rawMarkdown) };
     }
     const first = this.unknownCopies.get(noteId);
@@ -755,7 +762,10 @@ export class ShareLinksFeature {
     }
     // Owner side: the room expired (30-day TTL) or was revoked from another device
     const gone = this.store.ownedShareLinks()[noteId];
-    if (gone) this.store.shareLinks.addTombstone(gone.roomId);
+    if (gone) {
+      this.store.shareLinks.addTombstone(gone.roomId);
+      this.store.moves.saveStoppedRoom(noteId, gone.roomId);
+    }
     this.scheduleShareRecordsSync();
     const nextMap = { ...this.store.ownedShareLinks() };
     delete nextMap[noteId];
@@ -834,9 +844,39 @@ export class ShareLinksFeature {
     this.scheduleShareRecordsSync();
   }
 
+  /**
+   * Your own list came in here as a shared one first (the link was faster than your cloud), and that copy now makes way
+   * for the real one: what was written in it and not sent yet goes along. Call before the copy goes; run the result after.
+   */
+  private takeOverUnsent(joined: JoinedShareLink[]): () => Promise<void> {
+    const copies = joined.flatMap((j) => {
+      const copy = this.store.notes().find((n) => n.id === j.noteId);
+      const base = this.store.shareLinks.getBase(j.noteId, j.roomId);
+      return copy && base && !sameShareContent(sharedContent(copy), sharedContent(base)) ? [{ roomId: j.roomId, copy, base }] : [];
+    });
+    return async () => {
+      for (const { roomId, copy, base } of copies) {
+        const own = () => this.store.notes().find((n) => n.id === Object.values(this.store.ownedShareLinks()).find((l) => l.roomId === roomId)?.noteId);
+        const id = own() && (await shareVersionId(sharedContent(own()!)));
+        const note = own();
+        if (!note || !id) continue;
+        const mine = sharedContent(note);
+        const written = sharedContent(copy);
+        // The link is ahead of your cloud, so an older version of the list says nothing new
+        const isOlder = sameShareContent(mine, sharedContent(base)) || hasVersion(base.versions ?? [], id, null);
+        const both = isOlder ? written : mergeWithoutBase(written, mine, true);
+        this.store.shareLinks.saveBase(note.id, base);
+        if (sameShareContent(both, mine)) continue;
+        this.store.saveNote(this.withContent(note, { title: both.title, rawMarkdown: withPersonalFlagsFrom(both.rawMarkdown, note.rawMarkdown) }), true);
+        this.store.remoteUpdateVersion.update((v) => v + 1);
+      }
+    };
+  }
+
   private removeJoinedTwins(roomIds: Set<string>): void {
     const drop = this.store.joinedShareLinks().filter((j) => roomIds.has(j.roomId));
     if (drop.length === 0) return;
+    const takeOver = this.takeOverUnsent(drop);
     const dropIds = new Set(drop.map((j) => j.noteId));
     for (const id of dropIds) this.store.shareLinks.removeBase(id);
     const nextJoined = this.store.joinedShareLinks().filter((j) => !roomIds.has(j.roomId));
@@ -847,6 +887,7 @@ export class ShareLinksFeature {
       this.store.editingNoteId.set(null);
       this.store.shareLinks.unwatchShareRoom();
     }
+    void takeOver();
   }
 
   // ---- Share-link records synced across this user's devices via their own cloud -------------
@@ -984,6 +1025,7 @@ export class ShareLinksFeature {
       if (tomb !== undefined && tomb >= (l.changedAt ?? l.updatedAt)) {
         // Stopped by another of your devices, which may not have had what it takes to stop it everywhere
         this.store.shareLinks.queueRevoke(l.roomId, l.ownerToken);
+        this.store.moves.saveStoppedRoom(id, l.roomId);
         continue;
       }
       if (!notes.some((n) => n.id === id)) nextOwned[id] = l;
@@ -991,6 +1033,11 @@ export class ShareLinksFeature {
 
     // Joined: noteId is always slink_<roomId>
     const prevJoined = new Map(this.store.joinedShareLinks().map((j) => [j.roomId, j]));
+    // Your own list that is only here as a shared one so far: that copy stays until the real one has come in from your
+    // cloud, or what is written in it meanwhile has nowhere to go
+    const ownedHere = new Set(Object.values(nextOwned).map((l) => l.roomId));
+    const notHereYet = new Set(merged.owned.map((r) => r.roomId).filter((r) => !ownedHere.has(r)));
+    const waiting = this.store.joinedShareLinks().filter((j) => notHereYet.has(j.roomId) && !j.revoked);
     const nextJoined: JoinedShareLink[] = merged.joined.map((rec) => {
       const existing = prevJoined.get(rec.roomId);
       return {
@@ -1004,6 +1051,7 @@ export class ShareLinksFeature {
         ...(rec.direct === undefined ? {} : { direct: rec.direct }),
       };
     });
+    nextJoined.push(...waiting.filter((j) => !nextJoined.some((n) => n.roomId === j.roomId)));
 
     const ownedChanged = JSON.stringify(prevOwned) !== JSON.stringify(nextOwned);
     const joinedChanged = JSON.stringify(this.store.joinedShareLinks()) !== JSON.stringify(nextJoined);
@@ -1012,6 +1060,7 @@ export class ShareLinksFeature {
     const droppedJoinedIds = new Set(
       this.store.joinedShareLinks().filter((j) => !nextJoined.some((n) => n.roomId === j.roomId)).map((j) => j.noteId)
     );
+    const takeOver = this.takeOverUnsent(this.store.joinedShareLinks().filter((j) => droppedJoinedIds.has(j.noteId)));
     for (const id of droppedJoinedIds) this.store.shareLinks.removeBase(id);
     for (const [id, l] of Object.entries(prevOwned)) {
       if (nextOwned[id]?.roomId !== l.roomId) this.store.shareLinks.removeBase(id);
@@ -1052,6 +1101,7 @@ export class ShareLinksFeature {
       this.store.editingNoteId.set(null);
     }
     this.store.remoteUpdateVersion.update((v) => v + 1);
+    void takeOver();
   }
 
   async syncAllShareLinks(): Promise<void> {

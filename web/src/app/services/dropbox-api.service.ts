@@ -321,12 +321,16 @@ export class DropboxApiService {
     _previousFolderId?: string | null,
     _targetCollectionId?: string | null
   ): Promise<void> {
-    const meta = await this.getMetadata(token, fileId);
-    if (!meta?.path_display) return;
     const targetDir = await this.folderPath(token, targetFolderId);
-    const toPath = `${targetDir}/${meta.name}`;
-    if (meta.path_lower === toPath.toLowerCase()) return;
-    const moved = await this.movePath(token, meta.path_display, toPath);
+    let moved: DbxEntry | null = null;
+    // Again when it was refused: the list may just have got its new name (a save that is under way), so its path is another
+    for (let attempt = 0; !moved && attempt < 3; attempt++) {
+      const meta = await this.getMetadata(token, fileId);
+      if (!meta?.path_display) return;
+      const toPath = `${targetDir}/${meta.name}`;
+      if (meta.path_lower === toPath.toLowerCase()) return;
+      moved = await this.movePath(token, meta.path_display, toPath);
+    }
     // Callers must know: deleting a collection moves its lists out first, then deletes the folder
     if (!moved) throw new Error('Dropbox could not move the list');
     if (moved.path_display) this.pathById.set(moved.id, moved.path_display);

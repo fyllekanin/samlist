@@ -1,134 +1,17 @@
 package app.samlist.data.repository
 
-import android.content.SharedPreferences
-import app.samlist.data.model.ListItem
-import app.samlist.data.model.NoteCategory
-import app.samlist.data.model.NoteColor
-import app.samlist.data.model.NoteType
-import app.samlist.data.remote.CollectionLinkStore
 import app.samlist.data.remote.CollectionLinks
-import app.samlist.data.remote.LocalOnlyDriveSyncGateway
 import app.samlist.data.remote.ShareLinkClient
-import app.samlist.data.sync.DriveSyncEngine
 import app.samlist.data.sync.FakeDriveRemoteClient
-import app.samlist.data.sync.FakeTokenProvider
-import app.samlist.data.sync.InMemoryCollectionDao
-import app.samlist.data.sync.InMemoryNoteDao
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.int
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.Interceptor
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
-import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.lang.reflect.Proxy
-import java.util.concurrent.ConcurrentHashMap
 
 /** Several people's phones with one shared collection, each with its own storage, talking to one pretend relay. */
 class SharedCollectionsTest {
-
-    /** The relay: rooms with a version, refusing a save that is based on an older one */
-    private class Relay : Interceptor {
-        private class Room(val iv: String, val ct: String, val version: Int)
-
-        private val rooms = ConcurrentHashMap<String, Room>()
-        @Volatile var offline = false
-        /** Something that happens while a room is being fetched, once */
-        @Volatile var duringFetch: Pair<String, suspend () -> Unit>? = null
-
-        override fun intercept(chain: Interceptor.Chain): Response {
-            if (offline) throw java.io.IOException("offline")
-            val req = chain.request()
-            val id = req.url.pathSegments.last()
-            duringFetch?.takeIf { it.first == id && req.method == "GET" }?.let { (_, act) ->
-                duringFetch = null
-                runBlocking { act() }
-            }
-            val sent = req.body?.takeIf { it.contentLength() > 0 }?.let { Json.parseToJsonElement(Buffer().also(it::writeTo).readUtf8()).jsonObject }
-            fun text(name: String) = sent!!.getValue(name).jsonPrimitive.content
-            fun answer(code: Int, json: String) = Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(code).message("")
-                .body(json.toResponseBody("application/json".toMediaType())).build()
-            return synchronized(this) {
-                val room = rooms[id]
-                when {
-                    req.method == "POST" -> {
-                        rooms[id] = Room(text("iv"), text("ct"), 1)
-                        answer(200, """{"version":1}""")
-                    }
-                    room == null -> answer(404, "{}")
-                    req.method == "GET" -> answer(200, """{"iv":"${room.iv}","ct":"${room.ct}","version":${room.version}}""")
-                    req.method == "DELETE" -> answer(200, "{}").also { rooms.remove(id) }
-                    sent!!["baseVersion"]?.jsonPrimitive?.int.let { it != null && it != room.version } ->
-                        answer(409, """{"version":${room.version}}""")
-                    else -> {
-                        rooms[id] = Room(text("iv"), text("ct"), room.version + 1)
-                        answer(200, """{"version":${room.version + 1}}""")
-                    }
-                }
-            }
-        }
-    }
-
-    /** One phone. Phones with the same [cloud] belong to the same person. */
-    private class Phone(relay: Relay, val cloud: FakeDriveRemoteClient? = null) {
-        val notes = InMemoryNoteDao()
-        val collections = InMemoryCollectionDao()
-        val links = CollectionLinkStore(preferences())
-        val client = ShareLinkClient(preferences(), OkHttpClient.Builder().addInterceptor(relay).build())
-        private lateinit var repository: NoteRepository
-        private val engine = cloud?.let {
-            DriveSyncEngine(
-                notes, it, FakeTokenProvider(), collections,
-                canUndoDelete = { id -> repository.isDeletePending(id) },
-                isSharedByLink = { id -> client.getOwnedLink(id) != null },
-                onSavingToCloud = { n -> client.noteSavedToCloud(n.id, n.title, n.rawMarkdown, n.cloudBase) },
-                withCloudCopy = { id, title, raw -> repository.withCloudCopy(id, title, raw) }
-            )
-        }
-        val repo = NoteRepository(
-            notes, engine ?: LocalOnlyDriveSyncGateway(), collectionDao = collections,
-            shareLinkClient = client, collectionLinkStore = links
-        ).also { repository = it }
-        val shared get() = repo.collectionLinks!!
-
-        /** What the app does while it is on screen */
-        suspend fun sync() {
-            engine?.syncAll()?.getOrThrow()
-            repo.syncShareLinkRecords()
-            shared.syncRecords()
-            shared.syncAll()
-            repo.syncAllShareLinks()
-            engine?.syncAll()?.getOrThrow()
-        }
-
-        suspend fun addList(title: String, collectionId: String?, vararg items: String): String {
-            val id = repo.createNote(NoteType.CHECKLIST, title, collectionId = collectionId).id
-            repo.saveStructuredNote(id, title, NoteType.CHECKLIST, NoteColor.DEFAULT, NoteCategory.NONE, "", items.map { ListItem(text = it) })
-            return id
-        }
-
-        /** Titles of the lists in the collection called [title]; null when there is no such collection */
-        suspend fun inside(title: String): List<String>? {
-            val col = collections.getAllSnapshot().filter { it.title == title && !it.isDeletedLocally }
-            assertTrue("$title is here ${col.size} times", col.size <= 1)
-            return col.firstOrNull()?.let { c -> live().filter { it.collectionId == c.id }.map { it.title }.sorted() }
-        }
-
-        suspend fun loose() = live().filter { it.collectionId == null }.map { it.title }.sorted()
-        suspend fun live() = notes.getAllNotesSnapshot().filterNot { it.isDeletedLocally }
-        suspend fun list(title: String) = live().single { it.title == title }
-        suspend fun colId(title: String) = collections.getAllSnapshot().single { it.title == title && !it.isDeletedLocally }.id
-    }
 
     private suspend fun syncAll(vararg phones: Phone, times: Int = 2) = repeat(times) { phones.forEach { it.sync() } }
 
@@ -319,29 +202,77 @@ class SharedCollectionsTest {
 
     private suspend fun relayText(phone: Phone, room: String, key: String): String =
         (phone.client.fetchSnapshot(room, key) as app.samlist.data.remote.ShareFetchResult.Ok).snapshot.rawMarkdown
-}
 
-/** The app's settings, in memory */
-private fun preferences(): SharedPreferences {
-    val values = ConcurrentHashMap<String, String>()
-    val loader = SharedPreferences::class.java.classLoader
-    fun <T> fake(type: Class<T>, answer: (String, Array<out Any?>) -> Any?): T =
-        type.cast(Proxy.newProxyInstance(loader, arrayOf(type)) { _, method, args -> answer(method.name, args.orEmpty()) })!!
-    lateinit var editor: SharedPreferences.Editor
-    editor = fake(SharedPreferences.Editor::class.java) { name, args ->
-        when (name) {
-            "putString" -> editor.also { (args[1] as String?)?.let { v -> values[args[0] as String] = v } ?: values.remove(args[0]) }
-            "remove" -> editor.also { values.remove(args[0]) }
-            "commit" -> true
-            "apply" -> null
-            else -> error("$name is not faked")
-        }
+    /** The owner with two phones that both know the shared "Trip" with "Packing", and a guest */
+    private suspend fun twoPhones(): Triple<Phone, Phone, Phone> {
+        val relay = Relay()
+        val cloud = FakeDriveRemoteClient("owner-")
+        val owner = Phone(relay, cloud)
+        val second = Phone(relay, cloud)
+        val guest = Phone(relay)
+        share(owner, guest)
+        syncAll(second, owner, second)
+        assertEquals(listOf("Packing"), second.inside("Trip"))
+        return Triple(owner, second, guest)
     }
-    return fake(SharedPreferences::class.java) { name, args ->
-        when (name) {
-            "getString" -> values[args[0]] ?: args[1]
-            "edit" -> editor
-            else -> error("$name is not faked")
-        }
+
+    @Test
+    fun `a list taken out on one phone without a connection isn't put back by the other`() = runBlocking {
+        val (owner, second, guest) = twoPhones()
+        owner.offline = true
+        owner.repo.moveNotes(listOf(owner.list("Packing").id), null, stopLinks = true)
+        owner.offline = false
+        // The news that the link stopped gets out before the move itself
+        owner.repo.syncShareLinkRecords()
+        owner.shared.syncAll()
+        second.sync()
+        repeat(2) { syncAll(owner, second, guest) }
+        for (p in listOf(owner, second, guest)) assertEquals(emptyList<String>(), p.inside("Trip"))
+        for (p in listOf(owner, second)) assertEquals(listOf("Packing"), p.loose())
+    }
+
+    @Test
+    fun `a list taken out and put back stays in, also for the other phone`() = runBlocking {
+        val (owner, second, guest) = twoPhones()
+        val id = owner.list("Packing").id
+        owner.repo.moveNotes(listOf(id), null, stopLinks = true)
+        owner.repo.syncShareLinkRecords()
+        owner.shared.syncAll()
+        // Back again: the cloud has it, the shared collection hasn't heard yet
+        owner.relayOffline = true
+        owner.repo.moveNotes(listOf(id), owner.colId("Trip"), stopLinks = true)
+        second.shared.syncAll()
+        owner.relayOffline = false
+        repeat(3) { syncAll(second, owner, guest) }
+        for (p in listOf(owner, second, guest)) assertEquals(listOf("Packing"), p.inside("Trip"))
+    }
+
+    @Test
+    fun `what is written in a new list on the second phone survives its real copy coming in`() = runBlocking {
+        val (owner, second, guest) = twoPhones()
+        owner.addList("Snacks", owner.colId("Trip"), "Chips")
+        owner.sync()
+        second.shared.syncAll() // the link is faster than the cloud: it comes as a shared list first
+        val copy = second.list("Snacks")
+        assertTrue(ShareLinkClient.isJoinedNoteId(copy.id))
+        second.relayOffline = true
+        second.repo.appendItemsToNote(copy.id, listOf("Nuts"))
+        second.sync()
+        second.relayOffline = false
+        assertFalse(ShareLinkClient.isJoinedNoteId(second.list("Snacks").id))
+        repeat(2) { syncAll(owner, second, guest) }
+        for (p in listOf(owner, second, guest)) for (item in listOf("Chips", "Nuts")) assertTrue(p.list("Snacks").rawMarkdown.contains(item))
+    }
+
+    @Test
+    fun `the shared copy of your own new list stays until the real one is here`() = runBlocking {
+        val (owner, second, _) = twoPhones()
+        owner.addList("Snacks", owner.colId("Trip"), "Chips")
+        owner.sync()
+        second.shared.syncAll()
+        second.relayOffline = true
+        second.repo.appendItemsToNote(second.list("Snacks").id, listOf("Nuts"))
+        second.repo.syncShareLinkRecords() // says it is your own; the cloud's lists haven't been read yet
+        assertTrue(second.list("Snacks").rawMarkdown.contains("Nuts"))
     }
 }
