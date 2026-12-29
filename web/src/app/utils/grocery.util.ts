@@ -58,6 +58,16 @@ export function withAmount(text: string, amount: string, isGrocery: boolean): st
   return formatGroceryItem(now.name, cleanAmount(amount), now.note);
 }
 
+/** The item with this amount and comment (empty = none) */
+export function withDetails(text: string, amount: string, note: string): string {
+  return formatGroceryItem(parseExistingGroceryItem(text).name, cleanAmount(amount), cleanNote(note));
+}
+
+/** It is written between ( ), on one line */
+export function cleanNote(note: string): string {
+  return note.replace(/[()\s]+/g, ' ').trim();
+}
+
 export function parseQuickGroceryInput(input: string, lang: string): GroceryItemDetails {
   const trimmed = input.trim();
   if (!trimmed) return { name: '' };

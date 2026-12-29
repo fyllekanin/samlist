@@ -8,7 +8,7 @@
     <string name="action_new">Ny</string>
     <string name="action_search">Søg</string>
     <string name="action_close_search">Luk søgning</string>
-    <string name="search_placeholder">Søg i noter, varer, personer…</string>
+    <string name="search_placeholder">Søg i lister, varer, personer…</string>
     <string name="action_sync_drive">Synkroniser med %1$s</string>
 
     <!-- Drive Status & Sync Sheet -->
@@ -31,12 +31,12 @@
     <string name="note_type_checklist">Tjekliste</string>
     <string name="note_type_bullet">Punktliste</string>
     <string name="note_type_text">Ren tekst</string>
-    <string name="create_sheet_title">Opret ny note</string>
+    <string name="create_sheet_title">Ny liste eller samling</string>
     <string name="create_checklist_subtitle">Afkryds indkøb, opgaver eller pakkelister</string>
     <string name="create_grocery_title">Indkøbsliste</string>
     <string name="create_grocery_subtitle">Sorteres efter afdeling i butikken</string>
     <string name="create_bullet_subtitle">Enkel liste med idéer, film eller huskesedler</string>
-    <string name="create_text_subtitle">Fri note gemt pænt som Markdown</string>
+    <string name="create_text_subtitle">Fri tekst til alt, der ikke er en liste</string>
     <string name="untitled_note">Uden titel (%1$s)</string>
 
     <!-- Note Card Preview & Badges -->
@@ -58,7 +58,7 @@
     <string name="swipe_pin">Fastgør</string>
     <string name="swipe_unpin">Frigør</string>
     <string name="swipe_delete">Slet</string>
-    <string name="snackbar_note_deleted">Note slettet</string>
+    <string name="snackbar_note_deleted">Liste slettet</string>
     <string name="snackbar_note_pinned">Fastgjort øverst</string>
     <string name="snackbar_note_unpinned">Frigjort</string>
     <string name="action_undo">Fortryd</string>
@@ -71,12 +71,12 @@
     <string name="time_days_ago">%1$d d siden</string>
 
     <!-- Empty States -->
-    <string name="empty_search_title">Ingen matchende noter</string>
+    <string name="empty_search_title">Ingen lister fundet</string>
     <string name="empty_search_body">Prøv et andet søgeord eller ryd søgningen.</string>
-    <string name="empty_shared_title">Ingen delte noter endnu</string>
-    <string name="empty_shared_body">Noter, der deles med dig eller af dig, vises lige her.</string>
-    <string name="empty_personal_title">Ingen personlige noter endnu</string>
-    <string name="empty_all_title">Ingen noter endnu</string>
+    <string name="empty_shared_title">Ingen delte lister endnu</string>
+    <string name="empty_shared_body">Lister, du deler, eller som deles med dig, vises her.</string>
+    <string name="empty_personal_title">Ingen personlige lister endnu</string>
+    <string name="empty_all_title">Ingen lister endnu</string>
     <string name="empty_create_body">Tryk på + Ny for at oprette en tjekliste, punktliste eller tekstnote.</string>
 
     <!-- Editor -->
@@ -84,12 +84,12 @@
     <string name="editor_raw_title">Rå .md</string>
     <string name="cd_pin">Fastgør</string>
     <string name="cd_unpin">Frigør</string>
-    <string name="cd_share_note">Del note</string>
+    <string name="cd_share_note">Del</string>
     <string name="cd_color_picker">Kortfarve</string>
-    <string name="cd_toggle_raw">Skift rå Markdown</string>
+    <string name="cd_toggle_raw">Vis som fil (.md)</string>
     <string name="cd_more_options">Flere valg</string>
     <string name="menu_convert_to">Konverter til %1$s</string>
-    <string name="menu_delete_note">Slet note</string>
+    <string name="menu_delete_note">Slet</string>
     <string name="editor_title_placeholder">Titel</string>
     <string name="editor_text_placeholder">Begynd at skrive…</string>
     <string name="editor_add_bullet">Tilføj punkt…</string>
@@ -114,7 +114,7 @@
 
     <!-- Conflicts & Manual Edit Banners -->
     <string name="conflict_banner_title">Synk-konflikt opdaget</string>
-    <string name="conflict_banner_body">Denne note blev redigeret både på denne enhed og i %1$s. Ingen ændringer gik tabt.</string>
+    <string name="conflict_banner_body">Listen blev redigeret både på denne enhed og i %1$s. Ingen ændringer gik tabt.</string>
     <string name="action_merge_both">Flet begge</string>
     <string name="action_compare">Sammenlign</string>
     <string name="conflict_dialog_title">Løs synk-konflikt</string>
@@ -129,11 +129,11 @@
     <string name="action_as_text">Som tekst</string>
 
     <!-- Share Bottom Sheet -->
-    <string name="share_sheet_title">Del denne note</string>
+    <string name="share_sheet_title">Del listen</string>
     <string name="share_owned_by">Ejes af %1$s og delt med dig.</string>
     <string name="share_another_person">en anden person</string>
     <string name="action_share">Del</string>
-    <string name="share_only_you">Kun du har adgang til denne note.</string>
+    <string name="share_only_you">Kun du kan se listen.</string>
     <string name="share_people_with_access">Personer med adgang</string>
     <string name="cd_remove_collaborator">Fjern samarbejdspartner</string>
     <string name="share_feedback_shared_drive">Delt med %1$s via Google Drive.</string>
@@ -239,7 +239,7 @@
     <string name="grocery_comment_placeholder">f.eks. Økologisk, Arla, ikke for modne</string>
     <string name="grocery_aisle_label">Butiksafdeling</string>
     <string name="grocery_favorite_toggle">Favoritvare</string>
-    <string name="grocery_favorite_subtitle">Fastgør til hurtig-tilføj på indkøbslister</string>
+    <string name="grocery_favorite_subtitle">Vises som hurtigvalg på indkøbslister</string>
     <string name="grocery_recurrence_label">Fast genopfyldning</string>
     <string name="grocery_recurrence_none">Fra</string>
     <string name="grocery_recurrence_weekly">Ugentligt</string>
@@ -288,7 +288,7 @@
     <!-- Background Location Prominent Disclosure (Google Play Policy) -->
     <string name="bg_location_disclosure_title">Baggrundsplacering til butiksbeskeder</string>
     <string name="bg_location_disclosure_body">Samlist bruger placeringsdata til at sende butiksbeskeder, når du går ind i en gemt butik, selv når appen er lukket eller ikke i brug.\n\nDin placering behandles 100 % lokalt på din enhed via Android-geofencing og sendes aldrig til nogen server eller deles med tredjeparter. Du kan slå dette fra når som helst i systemindstillingerne.</string>
-    <string name="bg_location_disclosure_accept">Fortsæt</string>
+    <string name="action_continue">Fortsæt</string>
     <string name="bg_location_disclosure_decline">Ikke nu</string>
 
     <!-- Live sync & real-time presence -->
@@ -370,8 +370,8 @@
     <string name="snackbar_note_archived">Flyttet til arkivet</string>
     <string name="snackbar_note_unarchived">Gendannet fra arkivet</string>
     <string name="home_archived_header">Arkiveret (%1$d)</string>
-    <string name="menu_find_in_note">Find i note</string>
-    <string name="find_in_note_placeholder">Find i denne note…</string>
+    <string name="menu_find_in_note">Søg i listen</string>
+    <string name="find_in_note_placeholder">Søg i listen…</string>
     <string name="find_matches_count">%1$d træf</string>
     <string name="menu_sort_az">Sortér A–Å</string>
     <string name="snackbar_sorted_az">Sorteret alfabetisk</string>
@@ -389,9 +389,9 @@
     <string name="filter_all_lists">Alle (%1$d)</string>
     <string name="filter_shared_only">Delt (%1$d)</string>
     <string name="editor_view_only_banner">Kun visning – du kan læse denne liste, men kun redaktører kan foretage ændringer.</string>
-    <string name="editor_archived_banner">Denne note er arkiveret.</string>
+    <string name="editor_archived_banner">Listen er arkiveret.</string>
     <string name="editor_apply_raw_mode">Anvend &amp; afslut rå tilstand</string>
-    <string name="confirm_delete_title">Slet denne note?</string>
+    <string name="confirm_delete_title">Slet “%1$s”?</string>
     <string name="confirm_delete_note_body">Listen fjernes fra Samlist. Hvis den er gemt i din sky, flyttes filen til papirkurven der.</string>
     <string name="confirm_delete_collection_title">Slet denne samling?</string>
     <string name="confirm_delete_collection_body">Samlingsmappen fjernes, og listerne indeni beholdes som selvstændige lister.</string>
@@ -478,4 +478,14 @@
     <string name="add_many_reading">Læser billedet…</string>
     <string name="add_many_no_text">Fandt ingen tekst i billedet. Prøv igen tættere på og med mere lys.</string>
     <string name="add_many_photo_failed">Billedet kan ikke læses. Prøv et andet.</string>
+    <string name="home_section_pinned">Fastgjort</string>
+    <string name="home_section_collections">Samlinger</string>
+    <string name="home_section_lists">Lister og noter</string>
+    <string name="confirm_type_change_loses_checks">Afkrydsede punkter mister deres flueben, når du skifter listetype. Fortsæt?</string>
+    <string name="confirm_leave_list">Forlad \"%1$s\"? Den fjernes fra din enhed, men bevares hos ejeren.</string>
+    <string name="leave_list">Forlad liste</string>
+    <string name="export_all">Gem en kopi af alle lister</string>
+    <string name="export_done">Kopien er gemt</string>
+    <string name="export_failed">Kopien kunne ikke gemmes.</string>
+    <string name="deleted_elsewhere">“%1$s” blev slettet på en anden enhed</string>
 </resources>

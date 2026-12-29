@@ -1,5 +1,5 @@
 <div class="modal-backdrop" (click)="close()">
-  <form class="modal-panel card-color-default panel" role="dialog" aria-modal="true" [attr.aria-label]="i18n.t().amount + ': ' + itemName()" data-testid="amount-dialog" (click)="$event.stopPropagation()" (submit)="$event.preventDefault(); saved.emit(amount())">
+  <form class="modal-panel card-color-default panel" role="dialog" aria-modal="true" [attr.aria-label]="i18n.t().amount + ': ' + itemName()" data-testid="amount-dialog" (click)="$event.stopPropagation()" (submit)="$event.preventDefault(); save()">
     <div class="modal-header modal-header-nowrap">
       <strong class="title">{{ itemName() }}</strong>
       <button type="button" class="btn btn-icon" [title]="i18n.t().close" [attr.aria-label]="i18n.t().close" (click)="close()">✕</button>
@@ -15,9 +15,27 @@
           <button type="button" class="unit" [class.on]="u.on" [attr.aria-pressed]="u.on" (click)="chooseUnit(u.choice)">{{ u.label }}</button>
         }
       </div>
+      @if (grocery()) {
+        <label class="field">
+          <span>{{ i18n.t().groceryComment }}</span>
+          <input class="input-field" data-testid="item-comment" autocomplete="off" enterkeyhint="done" [placeholder]="i18n.t().groceryCommentPlaceholder" [value]="comment()" (input)="comment.set($any($event.target).value)" />
+        </label>
+        <label class="favorite">
+          <input type="checkbox" data-testid="item-favorite" [checked]="favorite()" (change)="favorite.set($any($event.target).checked)" />
+          <span><strong>{{ i18n.t().groceryFavorite }}</strong><small>{{ i18n.t().groceryFavoriteHint }}</small></span>
+        </label>
+        <div class="field" role="group" [attr.aria-label]="i18n.t().groceryRepeat">
+          <span>{{ i18n.t().groceryRepeat }}</span>
+          <div class="units">
+            @for (r of repeats(); track r.days) {
+              <button type="button" class="unit" [attr.data-testid]="'repeat-' + (r.days ?? 'off')" [class.on]="everyDays() === r.days" [attr.aria-pressed]="everyDays() === r.days" (click)="everyDays.set(r.days)">{{ r.label }}</button>
+            }
+          </div>
+        </div>
+      }
       <div class="actions">
         @if (current()) {
-          <button type="button" class="btn btn-ghost" data-testid="amount-remove" (click)="saved.emit('')">{{ i18n.t().amountRemove }}</button>
+          <button type="button" class="btn btn-ghost" data-testid="amount-remove" (click)="save('')">{{ i18n.t().amountRemove }}</button>
         }
         <button type="submit" class="btn btn-primary save" data-testid="amount-save">{{ i18n.t().save }}</button>
       </div>

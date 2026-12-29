@@ -96,6 +96,9 @@ object GroceryItemFormatter {
         return format(now.name, Amounts.clean(amount), now.note)
     }
 
+    /** A comment is written between ( ), on one line */
+    fun cleanNote(note: String): String = note.replace(Regex("""[()\s]+"""), " ").trim()
+
     fun normalizeName(nameOrFormatted: String): String {
         val core = parseExisting(nameOrFormatted).name
         return core.trim().lowercase().replace(Regex("""\s+"""), " ")

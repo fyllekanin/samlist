@@ -47,6 +47,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -529,6 +532,32 @@ internal fun SendToListBottomSheet(
                         modifier = Modifier.clickable { onSelectTarget(target) }
                     )
                 }
+            }
+        }
+    }
+}
+
+/** What the list is for; a grocery list is sorted by aisle, and the others can remind you at the store */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CategoryBottomSheet(selected: NoteCategory, onSelect: (NoteCategory) -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
+            Text(
+                text = stringResource(R.string.reminder_category_label),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+            )
+            NoteCategory.entries.forEach { option ->
+                ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    content = { Text(stringResource(option.labelRes())) },
+                    leadingContent = { Icon(option.icon(), contentDescription = null) },
+                    trailingContent = {
+                        if (option == selected) Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    },
+                    modifier = Modifier.selectable(selected = option == selected, onClick = { onSelect(option) })
+                )
             }
         }
     }

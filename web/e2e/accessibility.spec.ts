@@ -65,6 +65,24 @@ for (const scheme of ['light', 'dark'] as const) {
       await expectAccessible(page, 'adding many');
       await page.keyboard.press('Escape');
 
+      await page.setViewportSize({ width: 1280, height: 850 });
+      await page.getByTestId('new-list').click();
+      await page.setViewportSize(viewport);
+      await expectAccessible(page, 'choosing what to make');
+      await page.keyboard.press('Escape');
+      await page.setViewportSize({ width: 1280, height: 850 });
+      await createList(page, 'grocery', 'Food');
+      for (const item of ['Milk', 'Bread']) await addItem(page, item);
+      await page.setViewportSize(viewport);
+      await page.getByTestId('list-item').first().locator('textarea').click();
+      await page.getByTestId('list-item').first().getByTestId('item-amount').click();
+      await page.getByTestId('item-favorite').check();
+      await expectAccessible(page, 'the details of an item');
+      await page.getByTestId('amount-save').click();
+      await page.getByTestId('list-item').first().getByRole('checkbox').first().click();
+      await expect(page.getByTestId('grocery-favorites')).toBeVisible();
+      await expectAccessible(page, 'a grocery list with a suggestion');
+
       await page.goto('/privacy');
       await page.locator('.legal-card h1').waitFor();
       await expectAccessible(page, 'privacy policy');

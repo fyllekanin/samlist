@@ -109,8 +109,10 @@ import app.samlist.data.model.NoteCategory
 import app.samlist.data.model.NoteColor
 import app.samlist.data.model.NoteType
 import app.samlist.data.model.ShareDirection
+import app.samlist.data.repository.NoteRepository
 import app.samlist.ui.common.ArchivedMessage
 import app.samlist.ui.common.DeleteCollectionDialog
+import app.samlist.ui.common.DeleteListDialog
 import app.samlist.ui.common.LeaveCollectionDialog
 import app.samlist.ui.common.MoveListsDialog
 import app.samlist.ui.common.PickListsSheet
@@ -144,6 +146,27 @@ fun CollectionDetailScreen(
     var showCreateNoteSheet by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
     var showColorSheet by remember { mutableStateOf(false) }
+    var deleteQuestion by remember { mutableStateOf<NoteRepository.DeleteQuestion?>(null) }
+    val deleteWithUndo = { noteId: String ->
+        viewModel.deleteNote(noteId) { deletedSnapshot ->
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                val result = snackbarHostState.showSnackbar(
+                    message = resources.getString(R.string.snackbar_note_deleted),
+                    actionLabel = resources.getString(R.string.action_undo),
+                    duration = SnackbarDuration.Short
+                )
+                if (result == SnackbarResult.ActionPerformed) viewModel.restoreNote(deletedSnapshot)
+            }
+        }
+    }
+    val askDelete = { noteId: String ->
+        scope.launch {
+            val question = viewModel.deleteQuestion(noteId)
+            if (question == null || question.effect == NoteRepository.DeleteEffect.ONLY_MINE) deleteWithUndo(noteId) else deleteQuestion = question
+        }
+        Unit
+    }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -415,19 +438,7 @@ fun CollectionDetailScreen(
                             },
                             onDelete = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                viewModel.deleteNote(note.id) { deletedSnapshot ->
-                                    scope.launch {
-                                        snackbarHostState.currentSnackbarData?.dismiss()
-                                        val result = snackbarHostState.showSnackbar(
-                                            message = resources.getString(R.string.snackbar_note_deleted),
-                                            actionLabel = resources.getString(R.string.action_undo),
-                                            duration = SnackbarDuration.Short
-                                        )
-                                        if (result == SnackbarResult.ActionPerformed) {
-                                            viewModel.restoreNote(deletedSnapshot)
-                                        }
-                                    }
-                                }
+                                askDelete(note.id)
                             },
                             modifier = Modifier.animateItem(
                                 placementSpec = spring(
@@ -447,6 +458,16 @@ fun CollectionDetailScreen(
             snackbarHostState.showSnackbar(resources.getString(R.string.moved_to, collection?.title.orEmpty()))
         }
         Unit
+    }
+    deleteQuestion?.let { question ->
+        DeleteListDialog(
+            question = question,
+            onConfirm = {
+                deleteQuestion = null
+                deleteWithUndo(question.noteId)
+            },
+            onDismiss = { deleteQuestion = null }
+        )
     }
     if (showPickLists) {
         val (lists, titles) = viewModel.otherLists.collectAsStateWithLifecycle().value

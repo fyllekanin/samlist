@@ -45,7 +45,7 @@ import {
   parseRecordSet,
   serializeRecordSet,
 } from '../utils/share-link-records.util';
-import { STORAGE_NOTES, STORAGE_LOCAL_MODE, STORAGE_COLLECTIONS, STORAGE_DRIVE_CACHE_NOTES, STORAGE_DRIVE_CACHE_COLLECTIONS, STORAGE_DIRTY_NOTES, STORAGE_PENDING_TRASH, STORAGE_DRIVE_SESSION, STORAGE_LAST_EMAIL, STORAGE_RECENT_SHARE_EMAILS, STORAGE_CLIENT_ID, STORAGE_API_KEY, STORAGE_DROPBOX_APP_KEY, STORAGE_DELETED_LISTS, STORAGE_STARTED_UPLOADS, UNDO_DELETE_MS, PersistedDriveSession, LiveRowConflict, LiveWhisper, CLOUD_REFRESH_MS, SHARE_LINKS_REFRESH_MS } from './store/store-shared';
+import { STORAGE_NOTES, STORAGE_LOCAL_MODE, STORAGE_COLLECTIONS, STORAGE_DRIVE_CACHE_NOTES, STORAGE_DRIVE_CACHE_COLLECTIONS, STORAGE_DIRTY_NOTES, STORAGE_PENDING_TRASH, STORAGE_DRIVE_SESSION, STORAGE_LAST_EMAIL, STORAGE_RECENT_SHARE_EMAILS, STORAGE_CLIENT_ID, STORAGE_DROPBOX_APP_KEY, STORAGE_DELETED_LISTS, STORAGE_STARTED_UPLOADS, UNDO_DELETE_MS, PersistedDriveSession, LiveRowConflict, LiveWhisper, CLOUD_REFRESH_MS, SHARE_LINKS_REFRESH_MS } from './store/store-shared';
 import { CollectionLinksFeature } from './store/collection-links.feature';
 import type { JoinedCollectionLinkRecord, OwnedCollectionLinkRecord } from '../utils/collection-links.util';
 import { ShareLinksFeature } from './store/share-links.feature';
@@ -105,9 +105,6 @@ export class SamlistStoreService {
   /** A share link opened in a phone's browser (often an app's built-in one, e.g. Messenger): offer the app instead */
   readonly openInAppLink = signal<string | null>(null);
   readonly isOnline = signal<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
-  readonly importFlowRequested = signal(
-    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('import') === '1'
-  );
   readonly remoteUpdateVersion = signal(0);
   readonly liveUpdatedNoteId = signal<string | null>(null);
   readonly liveUpdatedBy = signal<string | null>(null);
@@ -1232,49 +1229,6 @@ export class SamlistStoreService {
       void this.links.syncShareLinkRecords().then(() => this.links.syncAllShareLinks());
     } catch (err) {
       if (!quiet || err instanceof DriveAuthExpiredError) this.handleDriveError(err, 'Sync failed.');
-    } finally {
-      this.syncing.set(false);
-    }
-  }
-
-  async importSharedFromDrive(): Promise<void> {
-    this.syncError.set(null);
-    this.syncNotice.set(null);
-
-    if (!this.accessToken()) {
-      await this.connectDrive();
-    }
-    const token = this.accessToken();
-    if (!token) return;
-
-    let apiKey = ENV.googleApiKey.trim() || localStorage.getItem(STORAGE_API_KEY)?.trim() || '';
-    if (!apiKey) {
-      const entered = window.prompt(this.i18n.t().apiKeyPrompt);
-      if (!entered?.trim()) return;
-      apiKey = entered.trim();
-      localStorage.setItem(STORAGE_API_KEY, apiKey);
-    }
-
-    const clientId =
-      this.activeClientId || ENV.googleClientId.trim() || localStorage.getItem(STORAGE_CLIENT_ID)?.trim() || '';
-
-    try {
-      const picked = await this.drive.openSharedPicker(
-        token,
-        clientId,
-        apiKey,
-        this.i18n.t().importSharedPickerTitle
-      );
-      if (picked.length === 0) return;
-
-      this.syncing.set(true);
-      await Promise.all(picked.map((item) => this.drive.ensurePickedItemTagged(token, item)));
-      await this.refreshDrive();
-      this.tab.set('all');
-      this.importFlowRequested.set(false);
-      this.syncNotice.set(this.i18n.t().importSharedDone(picked.length));
-    } catch (err) {
-      this.handleDriveError(err, 'Google Picker failed.');
     } finally {
       this.syncing.set(false);
     }

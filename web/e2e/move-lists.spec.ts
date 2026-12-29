@@ -508,6 +508,7 @@ for (const [name, create] of [
       await openList(laptop.page, 'Packing');
       await openList(o.page, 'Packing');
       await o.page.getByTestId('list-settings').click();
+      o.page.once('dialog', (d) => expect(d.message()).toContain('It disappears from “Trip” for everyone else.'));
       await o.page.getByTestId('delete-list').click();
       await o.page.waitForTimeout(500);
       await o.page.getByRole('status').getByRole('button', { name: 'Undo' }).click();

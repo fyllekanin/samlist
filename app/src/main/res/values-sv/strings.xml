@@ -8,7 +8,7 @@
     <string name="action_new">Ny</string>
     <string name="action_search">Sök</string>
     <string name="action_close_search">Stäng sökning</string>
-    <string name="search_placeholder">Sök anteckningar, rader, personer…</string>
+    <string name="search_placeholder">Sök listor, varor, personer…</string>
     <string name="action_sync_drive">Synka med %1$s</string>
 
     <!-- Drive Status & Sync Sheet -->
@@ -31,12 +31,12 @@
     <string name="note_type_checklist">Checklista</string>
     <string name="note_type_bullet">Punktlista</string>
     <string name="note_type_text">Ren text</string>
-    <string name="create_sheet_title">Skapa ny anteckning</string>
+    <string name="create_sheet_title">Ny lista eller samling</string>
     <string name="create_checklist_subtitle">Bocka av matvaror, uppgifter eller packlistor</string>
     <string name="create_grocery_title">Inköpslista</string>
     <string name="create_grocery_subtitle">Sorteras efter avdelning i butiken</string>
     <string name="create_bullet_subtitle">Enkel lista med idéer, filmer eller påminnelser</string>
-    <string name="create_text_subtitle">Fri text som sparas snyggt som Markdown</string>
+    <string name="create_text_subtitle">Fri text, för allt som inte är en lista</string>
     <string name="untitled_note">Namnlös %1$s</string>
 
     <!-- Note Card Preview & Badges -->
@@ -58,7 +58,7 @@
     <string name="swipe_pin">Fäst</string>
     <string name="swipe_unpin">Lossa</string>
     <string name="swipe_delete">Ta bort</string>
-    <string name="snackbar_note_deleted">Anteckning borttagen</string>
+    <string name="snackbar_note_deleted">Lista borttagen</string>
     <string name="snackbar_note_pinned">Fäst längst upp</string>
     <string name="snackbar_note_unpinned">Lossad</string>
     <string name="action_undo">Ångra</string>
@@ -71,12 +71,12 @@
     <string name="time_days_ago">%1$d d sedan</string>
 
     <!-- Empty States -->
-    <string name="empty_search_title">Inga matchande anteckningar</string>
+    <string name="empty_search_title">Inga listor hittades</string>
     <string name="empty_search_body">Prova ett annat sökord eller rensa sökningen.</string>
-    <string name="empty_shared_title">Inga delade anteckningar än</string>
-    <string name="empty_shared_body">Anteckningar som delas med dig eller av dig hamnar här.</string>
-    <string name="empty_personal_title">Inga personliga anteckningar än</string>
-    <string name="empty_all_title">Inga anteckningar än</string>
+    <string name="empty_shared_title">Inga delade listor än</string>
+    <string name="empty_shared_body">Listor du delar, eller som delas med dig, hamnar här.</string>
+    <string name="empty_personal_title">Inga egna listor än</string>
+    <string name="empty_all_title">Inga listor än</string>
     <string name="empty_create_body">Tryck på + Ny för att skapa en checklista, punktlista eller text.</string>
 
     <!-- Editor -->
@@ -84,12 +84,12 @@
     <string name="editor_raw_title">Rå .md</string>
     <string name="cd_pin">Fäst</string>
     <string name="cd_unpin">Lossa</string>
-    <string name="cd_share_note">Dela anteckning</string>
+    <string name="cd_share_note">Dela</string>
     <string name="cd_color_picker">Färg på kort</string>
-    <string name="cd_toggle_raw">Växla rå Markdown</string>
+    <string name="cd_toggle_raw">Visa som fil (.md)</string>
     <string name="cd_more_options">Fler alternativ</string>
     <string name="menu_convert_to">Gör om till %1$s</string>
-    <string name="menu_delete_note">Ta bort anteckning</string>
+    <string name="menu_delete_note">Ta bort</string>
     <string name="editor_title_placeholder">Rubrik</string>
     <string name="editor_text_placeholder">Börja skriva…</string>
     <string name="editor_add_bullet">Lägg till punkt…</string>
@@ -114,7 +114,7 @@
 
     <!-- Conflicts & Manual Edit Banners -->
     <string name="conflict_banner_title">Synkkonflikt upptäckt</string>
-    <string name="conflict_banner_body">Anteckningen har ändrats både här och på %1$s. Inga ändringar har gått förlorade.</string>
+    <string name="conflict_banner_body">Listan har ändrats både här och på %1$s. Inga ändringar har gått förlorade.</string>
     <string name="action_merge_both">Slå ihop båda</string>
     <string name="action_compare">Jämför</string>
     <string name="conflict_dialog_title">Lös synkkonflikt</string>
@@ -129,11 +129,11 @@
     <string name="action_as_text">Som text</string>
 
     <!-- Share Bottom Sheet -->
-    <string name="share_sheet_title">Dela anteckningen</string>
+    <string name="share_sheet_title">Dela listan</string>
     <string name="share_owned_by">Ägs av %1$s och delas med dig.</string>
     <string name="share_another_person">en annan person</string>
     <string name="action_share">Dela</string>
-    <string name="share_only_you">Bara du har åtkomst till den här anteckningen.</string>
+    <string name="share_only_you">Bara du kan se listan.</string>
     <string name="share_people_with_access">Personer med åtkomst</string>
     <string name="cd_remove_collaborator">Ta bort person</string>
     <string name="share_feedback_shared_drive">Delad med %1$s via Google Drive.</string>
@@ -239,7 +239,7 @@
     <string name="grocery_comment_placeholder">t.ex. Ekologisk, Arla, mogen</string>
     <string name="grocery_aisle_label">Avdelning i butiken</string>
     <string name="grocery_favorite_toggle">Favoritvara</string>
-    <string name="grocery_favorite_subtitle">Visa som snabbval på inköpslistor</string>
+    <string name="grocery_favorite_subtitle">Visas som snabbval på inköpslistor</string>
     <string name="grocery_recurrence_label">Återkommande inköp</string>
     <string name="grocery_recurrence_none">Av</string>
     <string name="grocery_recurrence_weekly">Varje vecka</string>
@@ -288,7 +288,7 @@
     <!-- Background Location Prominent Disclosure (Google Play Policy) -->
     <string name="bg_location_disclosure_title">Platsdata i bakgrunden för butikspåminnelser</string>
     <string name="bg_location_disclosure_body">Samlist använder platsdata för att visa butikspåminnelser när du kommer till en taggad butik, även när appen är stängd eller inte används.\n\nDin plats behandlas 100 % lokalt på enheten via Androids geofencing och skickas aldrig till någon server eller tredje part. Du kan stänga av detta när som helst i systeminställningarna.</string>
-    <string name="bg_location_disclosure_accept">Fortsätt</string>
+    <string name="action_continue">Fortsätt</string>
     <string name="bg_location_disclosure_decline">Inte nu</string>
 
     <!-- Live sync & real-time presence -->
@@ -370,8 +370,8 @@
     <string name="snackbar_note_archived">Flyttad till arkivet</string>
     <string name="snackbar_note_unarchived">Återställd från arkivet</string>
     <string name="home_archived_header">Arkiverade (%1$d)</string>
-    <string name="menu_find_in_note">Sök i anteckning</string>
-    <string name="find_in_note_placeholder">Sök i anteckningen…</string>
+    <string name="menu_find_in_note">Sök i listan</string>
+    <string name="find_in_note_placeholder">Sök i listan…</string>
     <string name="find_matches_count">%1$d träffar</string>
     <string name="menu_sort_az">Sortera A–Ö</string>
     <string name="snackbar_sorted_az">Sorterad i bokstavsordning</string>
@@ -389,9 +389,9 @@
     <string name="filter_all_lists">Alla (%1$d)</string>
     <string name="filter_shared_only">Delade (%1$d)</string>
     <string name="editor_view_only_banner">Endast läsa — du kan se listan, men bara redigerare kan ändra den.</string>
-    <string name="editor_archived_banner">Den här anteckningen är arkiverad.</string>
+    <string name="editor_archived_banner">Listan är arkiverad.</string>
     <string name="editor_apply_raw_mode">Använd &amp; stäng råläge</string>
-    <string name="confirm_delete_title">Ta bort anteckningen?</string>
+    <string name="confirm_delete_title">Ta bort ”%1$s”?</string>
     <string name="confirm_delete_note_body">Listan tas bort från Samlist. Om den är sparad i ditt moln flyttas filen till papperskorgen där.</string>
     <string name="confirm_delete_collection_title">Ta bort samlingen?</string>
     <string name="confirm_delete_collection_body">Samlingsmappen tas bort, men alla listor inuti behålls som fristående listor.</string>
@@ -478,4 +478,14 @@
     <string name="add_many_reading">Läser av bilden…</string>
     <string name="add_many_no_text">Hittade ingen text i bilden. Försök igen närmare och med mer ljus.</string>
     <string name="add_many_photo_failed">Den här bilden går inte att läsa av. Prova en annan.</string>
+    <string name="home_section_pinned">Fästa</string>
+    <string name="home_section_collections">Samlingar</string>
+    <string name="home_section_lists">Listor &amp; anteckningar</string>
+    <string name="confirm_type_change_loses_checks">Avbockade rader tappar sin bockmarkering när du byter listtyp. Fortsätta?</string>
+    <string name="confirm_leave_list">Lämna \"%1$s\"? Listan tas bort från din enhet men finns kvar hos ägaren.</string>
+    <string name="leave_list">Lämna lista</string>
+    <string name="export_all">Spara en kopia av alla listor</string>
+    <string name="export_done">Kopian är sparad</string>
+    <string name="export_failed">Kopian kunde inte sparas.</string>
+    <string name="deleted_elsewhere">”%1$s” togs bort på en annan enhet</string>
 </resources>

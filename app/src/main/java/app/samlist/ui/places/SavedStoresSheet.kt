@@ -731,7 +731,7 @@ fun SavedStoresBottomSheet(
                         bgLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                     }
                 ) {
-                    Text(stringResource(R.string.bg_location_disclosure_accept))
+                    Text(stringResource(R.string.action_continue))
                 }
             },
             dismissButton = {

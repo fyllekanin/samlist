@@ -8,7 +8,7 @@
     <string name="action_new">New</string>
     <string name="action_search">Search</string>
     <string name="action_close_search">Close search</string>
-    <string name="search_placeholder">Search notes, items, people…</string>
+    <string name="search_placeholder">Search lists, items, people…</string>
     <string name="action_sync_drive">Sync with %1$s</string>
 
     <!-- Drive Status & Sync Sheet -->
@@ -31,12 +31,12 @@
     <string name="note_type_checklist">Checklist</string>
     <string name="note_type_bullet">Bullet list</string>
     <string name="note_type_text">Plain text</string>
-    <string name="create_sheet_title">Create new note</string>
+    <string name="create_sheet_title">New list or collection</string>
     <string name="create_checklist_subtitle">Check off groceries, tasks, or packing items</string>
     <string name="create_grocery_title">Grocery list</string>
     <string name="create_grocery_subtitle">Sorted by aisle in the store</string>
     <string name="create_bullet_subtitle">Simple list of ideas, movies, or reminders</string>
-    <string name="create_text_subtitle">Freeform note stored cleanly as Markdown</string>
+    <string name="create_text_subtitle">Free text, for anything that isn’t a list</string>
     <string name="untitled_note">Untitled %1$s</string>
 
     <!-- Note Card Preview & Badges -->
@@ -58,7 +58,7 @@
     <string name="swipe_pin">Pin</string>
     <string name="swipe_unpin">Unpin</string>
     <string name="swipe_delete">Delete</string>
-    <string name="snackbar_note_deleted">Note deleted</string>
+    <string name="snackbar_note_deleted">List deleted</string>
     <string name="snackbar_note_pinned">Pinned to top</string>
     <string name="snackbar_note_unpinned">Unpinned</string>
     <string name="action_undo">Undo</string>
@@ -71,12 +71,12 @@
     <string name="time_days_ago">%1$dd ago</string>
 
     <!-- Empty States -->
-    <string name="empty_search_title">No matching notes</string>
+    <string name="empty_search_title">No lists found</string>
     <string name="empty_search_body">Try another keyword or clear search.</string>
-    <string name="empty_shared_title">No shared notes yet</string>
-    <string name="empty_shared_body">Notes shared with you or by you will appear right here.</string>
-    <string name="empty_personal_title">No personal notes yet</string>
-    <string name="empty_all_title">No notes yet</string>
+    <string name="empty_shared_title">No shared lists yet</string>
+    <string name="empty_shared_body">Lists you share, or others share with you, appear here.</string>
+    <string name="empty_personal_title">No personal lists yet</string>
+    <string name="empty_all_title">No lists yet</string>
     <string name="empty_create_body">Tap + New to create a checklist, bullet list, or text note.</string>
 
     <!-- Editor -->
@@ -84,12 +84,12 @@
     <string name="editor_raw_title">Raw .md</string>
     <string name="cd_pin">Pin</string>
     <string name="cd_unpin">Unpin</string>
-    <string name="cd_share_note">Share note</string>
+    <string name="cd_share_note">Share</string>
     <string name="cd_color_picker">Card color</string>
-    <string name="cd_toggle_raw">Toggle raw Markdown</string>
+    <string name="cd_toggle_raw">Show as file (.md)</string>
     <string name="cd_more_options">More options</string>
     <string name="menu_convert_to">Convert to %1$s</string>
-    <string name="menu_delete_note">Delete note</string>
+    <string name="menu_delete_note">Delete</string>
     <string name="editor_title_placeholder">Title</string>
     <string name="editor_text_placeholder">Start writing…</string>
     <string name="editor_add_bullet">Add bullet item…</string>
@@ -114,7 +114,7 @@
 
     <!-- Conflicts & Manual Edit Banners -->
     <string name="conflict_banner_title">Sync conflict detected</string>
-    <string name="conflict_banner_body">This note was edited both on this device and in %1$s. Neither change was lost.</string>
+    <string name="conflict_banner_body">This list was edited both on this device and in %1$s. Neither change was lost.</string>
     <string name="action_merge_both">Merge Both</string>
     <string name="action_compare">Compare</string>
     <string name="conflict_dialog_title">Resolve sync conflict</string>
@@ -129,11 +129,11 @@
     <string name="action_as_text">As Text</string>
 
     <!-- Share Bottom Sheet -->
-    <string name="share_sheet_title">Share this note</string>
+    <string name="share_sheet_title">Share this list</string>
     <string name="share_owned_by">Owned by %1$s and shared with you.</string>
     <string name="share_another_person">another person</string>
     <string name="action_share">Share</string>
-    <string name="share_only_you">Only you have access to this note.</string>
+    <string name="share_only_you">Only you can see this list.</string>
     <string name="share_people_with_access">People with access</string>
     <string name="cd_remove_collaborator">Remove collaborator</string>
     <string name="share_feedback_shared_drive">Shared with %1$s via Google Drive.</string>
@@ -239,7 +239,7 @@
     <string name="grocery_comment_placeholder">e.g. Organic, Arla, not too ripe</string>
     <string name="grocery_aisle_label">Store aisle</string>
     <string name="grocery_favorite_toggle">Favorite item</string>
-    <string name="grocery_favorite_subtitle">Pin to quick-add strip on grocery lists</string>
+    <string name="grocery_favorite_subtitle">Shown as a quick pick on grocery lists</string>
     <string name="grocery_recurrence_label">Recurring restock</string>
     <string name="grocery_recurrence_none">Off</string>
     <string name="grocery_recurrence_weekly">Weekly</string>
@@ -288,7 +288,7 @@
     <!-- Background Location Prominent Disclosure (Google Play Policy) -->
     <string name="bg_location_disclosure_title">Background location for store alerts</string>
     <string name="bg_location_disclosure_body">Samlist accesses location data to trigger Store Arrival Alerts when you enter a tagged store, even when the app is closed or not in use.\n\nYour location is processed 100% on your device using Android geofencing and is never sent to any server or shared with third parties. You can disable this anytime in system settings.</string>
-    <string name="bg_location_disclosure_accept">Continue</string>
+    <string name="action_continue">Continue</string>
     <string name="bg_location_disclosure_decline">Not now</string>
 
     <!-- Live sync & real-time presence -->
@@ -370,8 +370,8 @@
     <string name="snackbar_note_archived">Moved to archive</string>
     <string name="snackbar_note_unarchived">Restored from archive</string>
     <string name="home_archived_header">Archived (%1$d)</string>
-    <string name="menu_find_in_note">Find in note</string>
-    <string name="find_in_note_placeholder">Find in this note…</string>
+    <string name="menu_find_in_note">Find in list</string>
+    <string name="find_in_note_placeholder">Find in list…</string>
     <string name="find_matches_count">%1$d matches</string>
     <string name="menu_sort_az">Sort A–Z</string>
     <string name="snackbar_sorted_az">Sorted alphabetically</string>
@@ -389,9 +389,9 @@
     <string name="filter_all_lists">All (%1$d)</string>
     <string name="filter_shared_only">Shared (%1$d)</string>
     <string name="editor_view_only_banner">View only — you can read this list, but only editors can make changes.</string>
-    <string name="editor_archived_banner">This note is archived.</string>
+    <string name="editor_archived_banner">This list is archived.</string>
     <string name="editor_apply_raw_mode">Apply &amp; exit raw mode</string>
-    <string name="confirm_delete_title">Delete this note?</string>
+    <string name="confirm_delete_title">Delete “%1$s”?</string>
     <string name="confirm_delete_note_body">The list is removed from Samlist. If it’s saved in your cloud, its file is moved to the trash there.</string>
     <string name="confirm_delete_collection_title">Delete this collection?</string>
     <string name="confirm_delete_collection_body">The collection folder will be removed, and any lists inside will be kept as standalone lists.</string>
@@ -478,4 +478,14 @@
     <string name="add_many_reading">Reading the picture…</string>
     <string name="add_many_no_text">No text found in the picture. Try again closer and with more light.</string>
     <string name="add_many_photo_failed">This picture can’t be read. Try another one.</string>
+    <string name="home_section_pinned">Pinned</string>
+    <string name="home_section_collections">Collections</string>
+    <string name="home_section_lists">Lists &amp; notes</string>
+    <string name="confirm_type_change_loses_checks">Checked items will lose their checkmarks when changing list type. Continue?</string>
+    <string name="confirm_leave_list">Leave \"%1$s\"? It will be removed from your device while staying intact for the owner.</string>
+    <string name="leave_list">Leave list</string>
+    <string name="export_all">Save a copy of all lists</string>
+    <string name="export_done">Copy saved</string>
+    <string name="export_failed">The copy could not be saved.</string>
+    <string name="deleted_elsewhere">“%1$s” was deleted on another device</string>
 </resources>

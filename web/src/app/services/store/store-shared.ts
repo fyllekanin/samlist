@@ -16,7 +16,6 @@ export const STORAGE_DRIVE_SESSION = 'samlist_drive_session_v1';
 export const STORAGE_LAST_EMAIL = 'samlist_last_email_v1';
 export const STORAGE_RECENT_SHARE_EMAILS = 'samlist_recent_share_emails_v1';
 export const STORAGE_CLIENT_ID = 'samlist_google_client_id';
-export const STORAGE_API_KEY = 'samlist_google_api_key';
 export const STORAGE_OWNED_COLLECTION_LINKS = 'samlist_owned_collection_links_v1';
 export const STORAGE_JOINED_COLLECTION_LINKS = 'samlist_joined_collection_links_v1';
 /** Links another of your devices (or tabs) stopped: noteId -> room */

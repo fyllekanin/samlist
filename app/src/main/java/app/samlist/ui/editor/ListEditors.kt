@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import app.samlist.R
 import app.samlist.data.grocery.GroceryAisleClassifier
 import app.samlist.data.grocery.GroceryItemFormatter
+import app.samlist.data.grocery.GrocerySuggestions
 import app.samlist.data.local.GroceryHistoryItem
 import app.samlist.data.markdown.ListGroups
 import app.samlist.data.markdown.RowIds
@@ -334,19 +335,8 @@ internal fun ChecklistEditor(
     }
     val nowMs = remember(groceryHistory, items.size) { System.currentTimeMillis() }
 
-    val dueItems = remember(groceryHistory, activeUncheckedNorms, nowMs) {
-        groceryHistory.filter {
-            it.normalizedName !in activeUncheckedNorms &&
-                (it.isDueForRestock(nowMs) || it.isAutoSuggestedRunningLow(nowMs))
-        }.take(6)
-    }
-    val favoriteItems = remember(groceryHistory, activeUncheckedNorms, dueItems) {
-        val dueNorms = dueItems.map { it.normalizedName }.toSet()
-        groceryHistory.filter {
-            it.isFavorite &&
-                it.normalizedName !in activeUncheckedNorms &&
-                it.normalizedName !in dueNorms
-        }.take(8)
+    val (dueItems, favoriteItems) = remember(groceryHistory, activeUncheckedNorms, nowMs) {
+        GrocerySuggestions.of(groceryHistory, activeUncheckedNorms, nowMs)
     }
     val autocompleteMatches = remember(draft, groceryHistory, activeUncheckedNorms) {
         val q = draft.trim().lowercase()

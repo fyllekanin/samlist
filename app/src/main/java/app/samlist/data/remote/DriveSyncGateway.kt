@@ -12,7 +12,8 @@ interface DriveSyncGateway {
     val isConnected: Boolean
         get() = accountState.value.isConnected
 
-    suspend fun syncAll(explicitAccessToken: String? = null): Result<Unit>
+    /** [quiet]: one of the regular looks while the app is open, not shown unless something is really wrong */
+    suspend fun syncAll(explicitAccessToken: String? = null, quiet: Boolean = false): Result<Unit>
     suspend fun pushSingleNote(noteId: String, forceOverwrite: Boolean = false): Result<Unit>
     suspend fun pullSingleNote(noteId: String): Result<Boolean> = Result.success(false)
     suspend fun shareNoteWithEmail(noteId: String, email: String): Result<Unit>
@@ -45,7 +46,7 @@ interface DriveSyncGateway {
 
 class LocalOnlyDriveSyncGateway : DriveSyncGateway {
     override val accountState: StateFlow<DriveAccountState> = MutableStateFlow(DriveAccountState())
-    override suspend fun syncAll(explicitAccessToken: String?): Result<Unit> = Result.success(Unit)
+    override suspend fun syncAll(explicitAccessToken: String?, quiet: Boolean): Result<Unit> = Result.success(Unit)
     override suspend fun pushSingleNote(noteId: String, forceOverwrite: Boolean): Result<Unit> = Result.success(Unit)
     override suspend fun shareNoteWithEmail(noteId: String, email: String): Result<Unit> = Result.success(Unit)
     override suspend fun revokeShare(noteId: String, email: String): Result<Unit> = Result.success(Unit)

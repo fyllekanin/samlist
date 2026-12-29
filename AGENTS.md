@@ -62,7 +62,7 @@ cd web  && npm run build && npm run e2e:site   # the finished site: addresses, s
 - Cross-platform parity: `cd web && npm test` (`src/app/utils/parity.spec.ts`). It runs the shared case files
   `web/scripts/*.parity.cases.json`, which Android's `ShareLinkRecordsTest` also reads. Add cases there, not in one platform only.
 - `npm run build` / `npm start` regenerate `web/src/app/config/env.generated.ts` from env vars
-  (`GOOGLE_CLIENT_ID`, `GOOGLE_API_KEY`, `DROPBOX_APP_KEY`, `SAMLIST_SYNC_URL` — relay, default `https://sync.samlist.app`). Don't commit a version containing real keys by accident.
+  (`GOOGLE_CLIENT_ID`, `DROPBOX_APP_KEY`, `SAMLIST_SYNC_URL` — relay, default `https://sync.samlist.app`). Don't commit a version containing real keys by accident.
 - Android reads `DROPBOX_APP_KEY` from env at build time into `BuildConfig`. Version comes from `-PsamlistVersionName/-PsamlistVersionCode` (code = MAJOR*10000+MINOR*100+PATCH); without them, the last git tag.
 - Test APK for a real phone, without a tag: `.github/workflows/android-test-apk.yml` (pushes to `main` touching the Android app, or
   run by hand on any branch). Release-signed, version `<last tag>-test.<commit>`; download from the run's summary page.
@@ -208,7 +208,9 @@ cd web  && npm run build && npm run e2e:site   # the finished site: addresses, s
 - UI: Compose screens in `ui/home`, `ui/editor` (`EditorScreen.kt` ~1.4k lines: the screen itself; its pieces in
   `ListEditors.kt`, `ListEditorRows.kt`, `TextEditors.kt`, `EditorBanners.kt`, `EditorBottomSheets.kt`,
   `ShareNoteBottomSheet.kt`, all `internal` in the same package), `ui/collection`, widget in `widget/`, reminders & geofenced store alerts in `data/reminder`, `data/location`.
-- Settings sheet (gear on the home screen, `HomeScreen.kt`): theme, "Tell a friend", "Rate" (only with `PLAY_BUILD`), language.
+- Settings sheet (gear on the home screen, `HomeScreen.kt`): theme, "Tell a friend", "Rate" (only with `PLAY_BUILD`), save a copy of all lists
+  (`ListsBackup`, the same text as the web's `exportAllMarkdown`), language.
+- An open list that is deleted on another device closes with a message (`deletedElsewhere`), or what is typed there would go nowhere.
   Ratings are never asked for by popup.
 - The editor draws a list only once it is loaded (`isLoaded`): drawing it empty first made long lists open scrolled to the end.
 - A new empty list opens with the cursor in the title, and Enter goes on to the first item (both platforms). Android keeps
@@ -241,6 +243,14 @@ One Durable Object class `NoteRoom`, two uses:
   Rules: Web `utils/groups.util.ts` ⇄ Android `data/markdown/ListGroups.kt` (cases: `web/scripts/groups.parity.cases.json`).
   The same thing may be in two groups; only the group being added to counts as "already on the list". Tests: `e2e/groups.spec.ts`.
 
+## Home, and deleting a list
+
+- Both platforms show Pinned (collections and lists together), Collections, Lists, with headings (Web `workspace-page`, Android `HomeSection`). Pins on
+  collections stay on the device.
+- **Deleting a list asks only when others have it**, and says what happens to them; otherwise it just goes, with undo (Web `deleteList`, Android
+  `NoteRepository.deleteQuestion` + `ui/common/DeleteListDialog.kt`, also for swipes). Tests: `e2e/everyday.spec.ts`, `SharedCollectionsTest`.
+- Turning a checklist with ticked items into another type asks first: the ticks are lost.
+
 ## Grocery aisles
 
 - Grocery mode groups items by aisle with one word list for both platforms: `web/public/grocery/aisles.json`
@@ -266,6 +276,12 @@ One Durable Object class `NoteRoom`, two uses:
   stored in `localStorage` `samlist_grocery_custom_aisles_v1` (`GroceryAislesService`). Both key it by the same item name
   (`normalizeGroceryName` ⇄ `GroceryItemFormatter.normalizeName`, cases in `web/scripts/grocery-names.parity.cases.json`).
   The choices stay on each device for now (not synced between devices).
+
+- **Bought before**: both platforms remember what was added and ticked in grocery lists, and offer it above the list: "Running low?" (every week, two
+  weeks or month if the person said so, or bought three times and a week ago) and "Favorites". Never synced or shared. Web `utils/grocery-history.util.ts`
+  (`localStorage` `samlist_grocery_history_v1`) ⇄ Android `GroceryHistoryEntity` + `data/grocery/GrocerySuggestions.kt` (cases:
+  `web/scripts/grocery-suggestions.parity.cases.json`). Set in the amount dialog (Web) / `GroceryItemDetailSheet`, where the comment is too: it is
+  written between ( ), so parentheses and line breaks in it are removed (`cleanNote`).
 
 ## Add many (and asking an AI)
 
@@ -352,7 +368,7 @@ Goal: unify the Google Drive + Dropbox journey — a Drive user and a Dropbox us
 - **Live updates**: Web `ShareLinkService.watchShareRoom`; Android `ShareRoomWatcher` (opened by `EditorViewModel` while a share-linked list is
   open, 15 s poll fallback while the socket is down); both reuse the PUT `clientId` so the relay doesn't echo our own saves.
   Lists that are not open: Web re-syncs all share links every 30 s while the tab is visible and on tab focus (and the cloud every 60 s); Android every
-  30 s while the app is on screen (`MainActivity`), and via WorkManager (15 min) in the background.
+  30 s while the app is on screen (`MainActivity`; the cloud every other round, `ForegroundSync`, quietly: no "Syncing…"), and via WorkManager (15 min) in the background.
 - **Link records across the user's devices**: `/Samlist/.samlist-share-links.json` in the connected cloud (Drive: tagged `samlist_sidecar`, never
   `samlist_app`; Dropbox: not `.md`, so never listed as a note). Keyed by roomId; owned lists are matched to local notes by `driveFileId`
   (local note ids differ per platform). Deletions travel as tombstones (`removed`, pruned after 180 days). Format/merge: Web

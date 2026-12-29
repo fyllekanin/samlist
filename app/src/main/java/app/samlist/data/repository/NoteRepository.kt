@@ -17,6 +17,7 @@ import app.samlist.data.location.NearbyStoreFinder
 import app.samlist.data.location.NoOpGeofenceSyncController
 import app.samlist.data.location.StoreAlertPolicy
 import app.samlist.data.markdown.ListGroups
+import app.samlist.data.markdown.ListsBackup
 import app.samlist.data.markdown.MarkdownNoteParser
 import app.samlist.data.model.DriveAccountState
 import app.samlist.data.model.ListItem
@@ -636,8 +637,8 @@ class NoteRepository(
             (it.isDeletedLocally || it.driveFileId == null || it.syncStatus == SyncStatus.PENDING_UPLOAD.name)
     }
 
-    suspend fun syncNow(explicitAccessToken: String? = null): Result<Unit> {
-        val result = driveSyncGateway.syncAll(explicitAccessToken).onSuccess {
+    suspend fun syncNow(explicitAccessToken: String? = null, quiet: Boolean = false): Result<Unit> {
+        val result = driveSyncGateway.syncAll(explicitAccessToken, quiet).onSuccess {
             onNotesChanged()
         }
         syncShareLinkRecords()
@@ -1111,6 +1112,31 @@ class NoteRepository(
             Result.success(Unit)
         }
     }
+
+    /** What deleting a list does to others who have it */
+    enum class DeleteEffect { ONLY_MINE, ENDS_SHARING, LEAVES_COLLECTION, REMOVES_FOR_EVERYONE, LEAVES_LIST }
+
+    data class DeleteQuestion(val noteId: String, val title: String, val type: NoteType, val effect: DeleteEffect, val collectionTitle: String?)
+
+    suspend fun deleteQuestion(noteId: String): DeleteQuestion? {
+        val note = getNote(noteId) ?: return null
+        val collection = note.collectionId?.let { collectionDao?.getById(it) }?.takeIf { collectionLinks?.hasLiveLink(it) == true }
+        val isJoined = ShareLinkClient.isJoinedNoteId(noteId)
+        val effect = when {
+            isJoined && collection != null -> DeleteEffect.REMOVES_FOR_EVERYONE
+            isJoined -> DeleteEffect.LEAVES_LIST
+            collection != null -> DeleteEffect.LEAVES_COLLECTION
+            note.isShared || shareLinkClient?.getOwnedLink(noteId) != null -> DeleteEffect.ENDS_SHARING
+            else -> DeleteEffect.ONLY_MINE
+        }
+        return DeleteQuestion(noteId, note.title, note.type, effect, collection?.title)
+    }
+
+    suspend fun backupText(): String =
+        ListsBackup.text(noteDao.getAllNotesSnapshot().filterNot { it.isDeletedLocally }.map { it.toDomain() }.sortedByDescending { it.updatedAt })
+
+    /** Whether the list is (still) here */
+    fun observeExists(noteId: String): Flow<Boolean> = noteDao.observeNoteById(noteId).map { it != null }.distinctUntilChanged()
 
     suspend fun deleteNote(noteId: String): Note? {
         val existing = noteDao.getNoteById(noteId) ?: return null

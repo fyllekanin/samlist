@@ -11,12 +11,6 @@ const clientId = (
   ''
 ).trim();
 
-const apiKey = (
-  process.env.GOOGLE_API_KEY ||
-  process.env.NG_APP_GOOGLE_API_KEY ||
-  ''
-).trim();
-
 const dropboxAppKey = (
   process.env.DROPBOX_APP_KEY ||
   process.env.NG_APP_DROPBOX_APP_KEY ||
@@ -32,7 +26,6 @@ writeFileSync(
   `// Auto-generated before build by scripts/write-env.mjs
 export const ENV = {
   googleClientId: ${JSON.stringify(clientId)},
-  googleApiKey: ${JSON.stringify(apiKey)},
   dropboxAppKey: ${JSON.stringify(dropboxAppKey)},
   syncUrl: ${JSON.stringify(syncUrl)},
 } as const;

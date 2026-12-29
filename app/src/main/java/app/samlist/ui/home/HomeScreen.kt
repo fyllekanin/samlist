@@ -171,6 +171,7 @@ import app.samlist.data.update.AppUpdateChecker
 import app.samlist.data.update.AppUpdateInfo
 import app.samlist.data.repository.CollectionLinkManager
 import app.samlist.ui.common.DeleteCollectionDialog
+import app.samlist.ui.common.DeleteListDialog
 import app.samlist.ui.common.LeaveCollectionDialog
 import app.samlist.ui.common.AppLanguage
 import app.samlist.ui.common.AppThemeMode
@@ -182,6 +183,13 @@ import app.samlist.ui.common.formatReminderTime
 import app.samlist.ui.common.icon
 import app.samlist.ui.common.labelRes
 import app.samlist.ui.places.SavedStoresBottomSheet
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -220,6 +228,39 @@ fun HomeScreen(
     var showCreateCollectionDialog by remember { mutableStateOf(false) }
     var deleteSharedCollection by remember { mutableStateOf<NoteCollection?>(null) }
     var leaveCollection by remember { mutableStateOf<NoteCollection?>(null) }
+    var deleteQuestion by remember { mutableStateOf<NoteRepository.DeleteQuestion?>(null) }
+    val deleteWithUndo = { noteId: String ->
+        viewModel.deleteNote(noteId) { deletedSnapshot ->
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                val result = snackbarHostState.showSnackbar(
+                    message = resources.getString(R.string.snackbar_note_deleted),
+                    actionLabel = resources.getString(R.string.action_undo),
+                    duration = SnackbarDuration.Long
+                )
+                if (result == SnackbarResult.ActionPerformed) viewModel.restoreNote(deletedSnapshot)
+            }
+        }
+    }
+    // Others have it too: ask first, saying what happens to them. Otherwise undo is enough
+    val askDelete = { note: Note ->
+        scope.launch {
+            val question = viewModel.deleteQuestion(note.id)
+            if (question == null || question.effect == NoteRepository.DeleteEffect.ONLY_MINE) deleteWithUndo(note.id) else deleteQuestion = question
+        }
+        Unit
+    }
+    val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+        if (uri != null) scope.launch {
+            val saved = runCatching {
+                val text = viewModel.backupText()
+                withContext(Dispatchers.IO) {
+                    checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(text.toByteArray()) }
+                }
+            }.isSuccess
+            snackbarHostState.showSnackbar(resources.getString(if (saved) R.string.export_done else R.string.export_failed))
+        }
+    }
     var showDriveSheet by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(openCloudSheetRequested) {
         if (openCloudSheetRequested) {
@@ -672,102 +713,97 @@ fun HomeScreen(
                                 }
                             }
                         }
-                        items(uiState.entries, key = { it.stableKey }) { entry ->
-                            when (entry) {
-                                is HomeEntry.CollectionEntry -> {
-                                    SwipeableCollectionItem(
-                                        collection = entry.collection,
-                                        childNotes = entry.childNotes,
-                                        onOpen = { onOpenCollection(entry.collection.id) },
-                                        onTogglePin = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            val willPin = !entry.collection.isPinned
-                                            viewModel.toggleCollectionPin(entry.collection.id)
-                                            scope.launch {
-                                                snackbarHostState.currentSnackbarData?.dismiss()
-                                                snackbarHostState.showSnackbar(
-                                                    message = resources.getString(
-                                                        if (willPin) R.string.snackbar_note_pinned else R.string.snackbar_note_unpinned
-                                                    ),
-                                                    duration = SnackbarDuration.Short
-                                                )
-                                            }
-                                        },
-                                        onDelete = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            scope.launch {
-                                                // Others are in it, and undo can't bring the sharing back: ask first
-                                                when (viewModel.collectionLink(entry.collection.id)) {
-                                                    is CollectionLinkManager.Link.Owner -> deleteSharedCollection = entry.collection
-                                                    is CollectionLinkManager.Link.Joined -> leaveCollection = entry.collection
-                                                    null -> viewModel.deleteCollection(entry.collection.id) { deletedCol ->
-                                                        scope.launch {
-                                                            snackbarHostState.currentSnackbarData?.dismiss()
-                                                            val result = snackbarHostState.showSnackbar(
-                                                                message = resources.getString(R.string.snackbar_collection_deleted),
-                                                                actionLabel = resources.getString(R.string.action_undo),
-                                                                duration = SnackbarDuration.Long
-                                                            )
-                                                            if (result == SnackbarResult.ActionPerformed) {
-                                                                viewModel.restoreCollection(deletedCol)
+                        // While searching, everything found is one list
+                        val sections = if (uiState.searchQuery.isBlank()) uiState.entries.groupBy { it.section } else mapOf(null to uiState.entries)
+                        sections.forEach { (section, entries) ->
+                            if (section != null && sections.size > 1) {
+                                item(key = "section_$section") { SectionTitle(section) }
+                            }
+                            items(entries, key = { it.stableKey }) { entry ->
+                                when (entry) {
+                                    is HomeEntry.CollectionEntry -> {
+                                        SwipeableCollectionItem(
+                                            collection = entry.collection,
+                                            childNotes = entry.childNotes,
+                                            onOpen = { onOpenCollection(entry.collection.id) },
+                                            onTogglePin = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                val willPin = !entry.collection.isPinned
+                                                viewModel.toggleCollectionPin(entry.collection.id)
+                                                scope.launch {
+                                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                                    snackbarHostState.showSnackbar(
+                                                        message = resources.getString(
+                                                            if (willPin) R.string.snackbar_note_pinned else R.string.snackbar_note_unpinned
+                                                        ),
+                                                        duration = SnackbarDuration.Short
+                                                    )
+                                                }
+                                            },
+                                            onDelete = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                scope.launch {
+                                                    // Others are in it, and undo can't bring the sharing back: ask first
+                                                    when (viewModel.collectionLink(entry.collection.id)) {
+                                                        is CollectionLinkManager.Link.Owner -> deleteSharedCollection = entry.collection
+                                                        is CollectionLinkManager.Link.Joined -> leaveCollection = entry.collection
+                                                        null -> viewModel.deleteCollection(entry.collection.id) { deletedCol ->
+                                                            scope.launch {
+                                                                snackbarHostState.currentSnackbarData?.dismiss()
+                                                                val result = snackbarHostState.showSnackbar(
+                                                                    message = resources.getString(R.string.snackbar_collection_deleted),
+                                                                    actionLabel = resources.getString(R.string.action_undo),
+                                                                    duration = SnackbarDuration.Long
+                                                                )
+                                                                if (result == SnackbarResult.ActionPerformed) {
+                                                                    viewModel.restoreCollection(deletedCol)
+                                                                }
                                                             }
                                                         }
                                                     }
                                                 }
-                                            }
-                                        },
-                                        modifier = Modifier.animateItem(
-                                            placementSpec = spring(
-                                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                                stiffness = Spring.StiffnessMediumLow
+                                            },
+                                            modifier = Modifier.animateItem(
+                                                placementSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                                    stiffness = Spring.StiffnessMediumLow
+                                                )
                                             )
                                         )
-                                    )
-                                }
+                                    }
 
-                                is HomeEntry.NoteEntry -> {
-                                    val note = entry.note
-                                    SwipeableNoteItem(
-                                        note = note,
-                                        collectionTitle = entry.collectionTitle,
-                                        onOpen = { onOpenNote(note.id) },
-                                        onTogglePin = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            val willPin = !note.isPinned
-                                            viewModel.togglePin(note.id)
-                                            scope.launch {
-                                                snackbarHostState.currentSnackbarData?.dismiss()
-                                                snackbarHostState.showSnackbar(
-                                                    message = resources.getString(
-                                                        if (willPin) R.string.snackbar_note_pinned else R.string.snackbar_note_unpinned
-                                                    ),
-                                                    duration = SnackbarDuration.Short
-                                                )
-                                            }
-                                        },
-                                        onDelete = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            viewModel.deleteNote(note.id) { deletedSnapshot ->
+                                    is HomeEntry.NoteEntry -> {
+                                        val note = entry.note
+                                        SwipeableNoteItem(
+                                            note = note,
+                                            collectionTitle = entry.collectionTitle,
+                                            onOpen = { onOpenNote(note.id) },
+                                            onTogglePin = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                val willPin = !note.isPinned
+                                                viewModel.togglePin(note.id)
                                                 scope.launch {
                                                     snackbarHostState.currentSnackbarData?.dismiss()
-                                                    val result = snackbarHostState.showSnackbar(
-                                                        message = resources.getString(R.string.snackbar_note_deleted),
-                                                        actionLabel = resources.getString(R.string.action_undo),
-                                                        duration = SnackbarDuration.Long
+                                                    snackbarHostState.showSnackbar(
+                                                        message = resources.getString(
+                                                            if (willPin) R.string.snackbar_note_pinned else R.string.snackbar_note_unpinned
+                                                        ),
+                                                        duration = SnackbarDuration.Short
                                                     )
-                                                    if (result == SnackbarResult.ActionPerformed) {
-                                                        viewModel.restoreNote(deletedSnapshot)
-                                                    }
                                                 }
-                                            }
-                                        },
-                                        modifier = Modifier.animateItem(
-                                            placementSpec = spring(
-                                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                                stiffness = Spring.StiffnessMediumLow
+                                            },
+                                            onDelete = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                askDelete(note)
+                                            },
+                                            modifier = Modifier.animateItem(
+                                                placementSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                                    stiffness = Spring.StiffnessMediumLow
+                                                )
                                             )
                                         )
-                                    )
+                                    }
                                 }
                             }
                         }
@@ -820,19 +856,7 @@ fun HomeScreen(
                                         onTogglePin = { viewModel.togglePin(note.id) },
                                         onDelete = {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            viewModel.deleteNote(note.id) { deletedSnapshot ->
-                                                scope.launch {
-                                                    snackbarHostState.currentSnackbarData?.dismiss()
-                                                    val result = snackbarHostState.showSnackbar(
-                                                        message = resources.getString(R.string.snackbar_note_deleted),
-                                                        actionLabel = resources.getString(R.string.action_undo),
-                                                        duration = SnackbarDuration.Long
-                                                    )
-                                                    if (result == SnackbarResult.ActionPerformed) {
-                                                        viewModel.restoreNote(deletedSnapshot)
-                                                    }
-                                                }
-                                            }
+                                            askDelete(note)
                                         }
                                     )
                                 }
@@ -901,6 +925,17 @@ fun HomeScreen(
                 )
             }
         }
+    }
+
+    deleteQuestion?.let { question ->
+        DeleteListDialog(
+            question = question,
+            onConfirm = {
+                deleteQuestion = null
+                deleteWithUndo(question.noteId)
+            },
+            onDismiss = { deleteQuestion = null }
+        )
     }
 
     deleteSharedCollection?.let { collection ->
@@ -994,6 +1029,10 @@ fun HomeScreen(
         AppearanceAndLanguageBottomSheet(
             currentThemeMode = currentThemeMode,
             onSelectTheme = { themePreferences.setThemeMode(it) },
+            onExport = {
+                showLanguageSheet = false
+                quietly { saveBackup.launch("samlist-backup-${java.time.LocalDate.now()}.md") }
+            },
             onDismiss = { showLanguageSheet = false }
         )
     }
@@ -1372,6 +1411,7 @@ private fun CollectionCard(
 private fun AppearanceAndLanguageBottomSheet(
     currentThemeMode: AppThemeMode,
     onSelectTheme: (AppThemeMode) -> Unit,
+    onExport: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val currentLanguage = remember { AppLanguage.current() }
@@ -1416,6 +1456,12 @@ private fun AppearanceAndLanguageBottomSheet(
             HorizontalDivider(modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
             // Above the long language list, or nobody would find them
             AboutAppRows(onDone = onDismiss)
+            ListItem(
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                content = { Text(stringResource(R.string.export_all)) },
+                leadingContent = { Icon(Icons.Default.Download, contentDescription = null) },
+                modifier = Modifier.clickable(onClick = onExport)
+            )
             HorizontalDivider(modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
             Text(
                 text = stringResource(R.string.language_sheet_title),
@@ -2367,6 +2413,22 @@ private fun NotePreviewContent(note: Note) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
+    )
+}
+
+@Composable
+private fun SectionTitle(section: HomeSection) {
+    Text(
+        text = stringResource(
+            when (section) {
+                HomeSection.PINNED -> R.string.home_section_pinned
+                HomeSection.COLLECTIONS -> R.string.home_section_collections
+                HomeSection.LISTS -> R.string.home_section_lists
+            }
+        ),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, top = 6.dp).semantics { heading() }
     )
 }
 

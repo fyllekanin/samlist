@@ -114,6 +114,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.samlist.R
+import app.samlist.ui.common.DeleteListDialog
 import app.samlist.ui.common.MoveListsDialog
 import app.samlist.data.grocery.GroceryItemFormatter
 import app.samlist.data.location.NearbyStoreFinder
@@ -159,6 +160,8 @@ fun EditorScreen(
     var addManyText by rememberSaveable { mutableStateOf("") }
     var showConflictDialog by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var showCategorySheet by remember { mutableStateOf(false) }
+    var convertTo by remember { mutableStateOf<NoteType?>(null) }
     var showFindBar by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf("") }
     var editingGroceryItemId by remember { mutableStateOf<String?>(null) }
@@ -336,7 +339,8 @@ fun EditorScreen(
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             if (uiState.type == NoteType.CHECKLIST && !uiState.isRawMode && things.isNotEmpty()) {
                                 val doneCount = things.count { it.isChecked }
@@ -348,6 +352,8 @@ fun EditorScreen(
                                     Text(
                                         text = "$doneCount/${things.size}",
                                         style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        softWrap = false,
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
                                 }
@@ -397,6 +403,16 @@ fun EditorScreen(
                             }
                         )
                     }
+                    IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.togglePin()
+                    }) {
+                        Icon(
+                            imageVector = if (uiState.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                            contentDescription = stringResource(if (uiState.isPinned) R.string.cd_unpin else R.string.cd_pin),
+                            tint = if (uiState.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                     IconButton(onClick = { showMoreMenu = true }) {
                         Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.cd_more_options))
                     }
@@ -405,23 +421,14 @@ fun EditorScreen(
                         onDismissRequest = { showMoreMenu = false }
                     ) {
                         DropdownMenuItem(
-                            text = {
-                                Text(
-                                    stringResource(
-                                        if (uiState.isPinned) R.string.cd_unpin else R.string.cd_pin
-                                    )
-                                )
-                            },
+                            text = { Text(stringResource(R.string.menu_find_in_note)) },
                             leadingIcon = {
-                                Icon(
-                                    imageVector = if (uiState.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                                    contentDescription = null
-                                )
+                                Icon(Icons.Default.Search, contentDescription = null)
                             },
                             onClick = {
                                 showMoreMenu = false
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.togglePin()
+                                showFindBar = !showFindBar
+                                if (!showFindBar) findQuery = ""
                             }
                         )
                         if (uiState.canEdit) {
@@ -436,24 +443,16 @@ fun EditorScreen(
                                 }
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.cd_toggle_raw)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Code,
-                                    contentDescription = null,
-                                    tint = if (uiState.isRawMode) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    }
-                                )
-                            },
-                            onClick = {
-                                showMoreMenu = false
-                                viewModel.toggleRawMode()
-                            }
-                        )
+                        if (uiState.canEdit) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.reminder_category_label)) },
+                                leadingIcon = { Icon(uiState.category.icon(), contentDescription = null) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showCategorySheet = true
+                                }
+                            )
+                        }
                         if (uiState.canEdit) {
                             HorizontalDivider()
                             NoteType.entries
@@ -470,7 +469,7 @@ fun EditorScreen(
                                         },
                                         onClick = {
                                             showMoreMenu = false
-                                            viewModel.convertToType(targetType)
+                                            if (things.any { it.isChecked }) convertTo = targetType else viewModel.convertToType(targetType)
                                         }
                                     )
                                 }
@@ -488,17 +487,6 @@ fun EditorScreen(
                                 }
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.menu_find_in_note)) },
-                            leadingIcon = {
-                                Icon(Icons.Default.Search, contentDescription = null)
-                            },
-                            onClick = {
-                                showMoreMenu = false
-                                showFindBar = !showFindBar
-                                if (!showFindBar) findQuery = ""
-                            }
-                        )
                         if (uiState.canEdit && uiState.type != NoteType.TEXT && things.size >= 2) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.menu_sort_az)) },
@@ -551,6 +539,24 @@ fun EditorScreen(
                                 showMoreMenu = false
                                 val suffix = resources.getString(R.string.duplicate_suffix)
                                 viewModel.duplicateNote(suffix, onOpenNote)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.cd_toggle_raw)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Code,
+                                    contentDescription = null,
+                                    tint = if (uiState.isRawMode) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                viewModel.toggleRawMode()
                             }
                         )
                         if (uiState.canEdit) {
@@ -1353,6 +1359,16 @@ fun EditorScreen(
         if (next != null) onOpenNote(next)
     }
 
+    val deletedElsewhere by viewModel.deletedElsewhere.collectAsStateWithLifecycle()
+    LaunchedEffect(deletedElsewhere) {
+        if (!deletedElsewhere) return@LaunchedEffect
+        if (uiState.shareDirection != ShareDirection.SHARED_WITH_ME) { // somebody else's: you left it, it isn't deleted
+            val name = uiState.title.ifBlank { resources.getString(uiState.type.labelRes()) }
+            Toast.makeText(context, resources.getString(R.string.deleted_elsewhere, name), Toast.LENGTH_LONG).show()
+        }
+        onNavigateBack()
+    }
+
     val moveQuestion by viewModel.moveQuestion.collectAsStateWithLifecycle()
     moveQuestion?.let { question ->
         MoveListsDialog(
@@ -1460,38 +1476,44 @@ fun EditorScreen(
     }
 
     if (showDeleteConfirmDialog) {
-        // Someone else's list in a shared collection: "deleting" takes it out of the collection for everyone
-        val sharedCollection = uiState.availableCollections.firstOrNull { it.id == uiState.collectionId }
-            ?.takeIf { uiState.isJoinedShareLink }
+        val question by produceState<NoteRepository.DeleteQuestion?>(null) { value = viewModel.deleteQuestion() }
+        question?.let {
+            DeleteListDialog(
+                // As it is on screen: a name just typed may not be saved yet
+                question = it.copy(title = uiState.title),
+                onConfirm = {
+                    showDeleteConfirmDialog = false
+                    viewModel.deleteNote(onNavigateBack)
+                },
+                onDismiss = { showDeleteConfirmDialog = false }
+            )
+        }
+    }
+
+    convertTo?.let { type ->
         AlertDialog(
-            onDismissRequest = { showDeleteConfirmDialog = false },
-            title = if (sharedCollection == null) {
-                { Text(stringResource(R.string.confirm_delete_title)) }
-            } else null,
-            text = {
-                Text(
-                    if (sharedCollection != null) stringResource(
-                        R.string.confirm_remove_from_shared_collection,
-                        uiState.title,
-                        sharedCollection.title
-                    ) else stringResource(R.string.confirm_delete_note_body)
-                )
-            },
+            onDismissRequest = { convertTo = null },
+            text = { Text(stringResource(R.string.confirm_type_change_loses_checks)) },
             confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteConfirmDialog = false
-                        viewModel.deleteNote(onNavigateBack)
-                    }
-                ) {
-                    Text(stringResource(if (sharedCollection != null) R.string.collection_remove else R.string.menu_delete_note))
-                }
+                Button(onClick = {
+                    convertTo = null
+                    viewModel.convertToType(type)
+                }) { Text(stringResource(R.string.action_continue)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirmDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
+                TextButton(onClick = { convertTo = null }) { Text(stringResource(R.string.action_cancel)) }
             }
+        )
+    }
+
+    if (showCategorySheet) {
+        CategoryBottomSheet(
+            selected = uiState.category,
+            onSelect = { category ->
+                showCategorySheet = false
+                viewModel.updateCategory(category)
+            },
+            onDismiss = { showCategorySheet = false }
         )
     }
 

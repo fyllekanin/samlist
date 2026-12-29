@@ -1,5 +1,6 @@
 package app.samlist.ui.editor
 
+import app.samlist.data.remote.ShareLinkClient
 import app.samlist.data.repository.CollectionLinkManager
 import app.samlist.data.repository.MoveQuestion
 import app.samlist.data.remote.ShareRoomWatcher
@@ -35,6 +36,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
@@ -265,8 +267,27 @@ class EditorViewModel(
                 _listGone.value = gone
             }
         }
+        viewModelScope.launch {
+            repository.observeExists(noteId).collectLatest { exists ->
+                if (exists || isDeleted) return@collectLatest
+                // It may be put back at once. Somebody else's list has often only got a new link or left a collection,
+                // which is told above once every collection is looked at
+                delay(if (ShareLinkClient.isJoinedNoteId(noteId)) 10_000L else 1_500L)
+                if (isDeleted || !_uiState.value.isLoaded) return@collectLatest
+                isDeleted = true
+                hasPendingChanges = false
+                saveJob?.cancel()
+                _deletedElsewhere.value = true
+            }
+        }
         startFallbackPolling()
     }
+
+    /** Deleted on another device while open here: what is written now would go nowhere */
+    private val _deletedElsewhere = MutableStateFlow(false)
+    val deletedElsewhere: StateFlow<Boolean> = _deletedElsewhere.asStateFlow()
+
+    suspend fun deleteQuestion() = repository.deleteQuestion(noteId)
 
     /** The open list left its shared collection: show where it went, or say that it was taken out */
     private val _listGone = MutableStateFlow<CollectionLinkManager.TakenOut?>(null)

@@ -7,9 +7,7 @@ Because **Samlist** stores all user data directly in Google Drive (with only an 
 ## 1. Create a Google Cloud Project & Enable APIs
 1. Go to [Google Cloud Console](https://console.cloud.google.com/).
 2. Create a project (e.g., **Samlist**).
-3. Go to **APIs & Services → Library** and enable **both**:
-   - **Google Drive API**
-   - **Google Picker API** *(used on Web to import lists/folders shared with you under `drive.file`)*
+3. Go to **APIs & Services → Library** and enable the **Google Drive API**.
 
 ## 2. Configure Google Auth Platform (Branding, Scopes & Audience)
 1. Go to **Google Auth Platform → Branding**:
@@ -45,26 +43,20 @@ Because **Samlist** stores all user data directly in Google Drive (with only an 
 
 ---
 
-## 4. Web App OAuth Client ID + Picker API Key + Cloudflare Pages
+## 4. Web App OAuth Client ID + Cloudflare Pages
 1. In the **same** Google Cloud project, create a **Web application** OAuth Client ID:
    - **Authorized JavaScript origins:**
      - `https://samlist.app` *(your production domain)*
      - `http://localhost:4200` *(for local Angular dev server)*
    - Copy the **Client ID** (ends in `.apps.googleusercontent.com`).
-2. Go to **APIs & Services → Credentials → Create Credentials → API key** *(for Google Picker)*:
-   - Edit the key and restrict it:
-     - **Website restrictions (HTTP referrers):** `https://samlist.app/*` and `http://localhost:4200/*`
-     - **API restrictions:** restrict key to **Google Picker API**
-   - Copy the **API Key**.
-3. Deploy `web/` on **Cloudflare Pages** (or any static host):
+2. Deploy `web/` on **Cloudflare Pages** (or any static host):
    - Connect your GitHub repository.
    - **Root directory:** `web`
    - **Build command:** `npm run build`
    - **Build output directory:** `dist/samlist-web/browser`
    - **Environment variables:**
      - `GOOGLE_CLIENT_ID = <your-web-client-id>`
-     - `GOOGLE_API_KEY = <your-restricted-picker-api-key>`
-     - `NODE_VERSION = 24.24.0` *(also specified in `web/.nvmrc`)*
+     - `NODE_VERSION = 26.15.1` *(also specified in `web/.nvmrc`)*
    - Attach your custom domain (e.g. `samlist.app`) in Cloudflare Pages → Custom domains!
 
 ---

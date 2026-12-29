@@ -1,5 +1,6 @@
 package app.samlist
 
+import app.samlist.data.sync.ForegroundSync
 import app.samlist.util.quietly
 import android.widget.Toast
 import app.samlist.ui.editor.AddManyInbox
@@ -70,23 +71,22 @@ class MainActivity : AppCompatActivity() {
         // collection, edits to lists that aren't open) right away and every 30 s, like the web app does
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                // Opening the app also syncs with the cloud once: what changed on other devices, and at once if
-                // something here still waits to be uploaded (a background retry may be minutes away)
-                var cloudSyncDue = true
+                // Opening the app also syncs with the cloud, at once if something here still waits to be uploaded (a
+                // background retry may be minutes away); then every minute, for what your other devices changed
+                var justOpened = true
                 while (true) {
                     val gateway = app.driveSyncGateway
                     val sinceLastSync = System.currentTimeMillis() - (gateway.accountState.value.lastSyncedAt ?: 0L)
-                    if (cloudSyncDue && gateway.isConnected &&
-                        (sinceLastSync > FOREGROUND_SHARE_SYNC_MS || app.noteRepository.hasPendingCloudChanges())
+                    // Shared lists first: what others changed shows at once, instead of after the whole cloud
+                    quietly { app.noteRepository.syncAllShareLinks() }
+                    if (gateway.isConnected &&
+                        ForegroundSync.isCloudDue(justOpened, sinceLastSync, app.noteRepository.hasPendingCloudChanges())
                     ) {
-                        // Shared lists first: what others changed shows at once, instead of after the whole cloud
-                        quietly { app.noteRepository.syncAllShareLinks() }
                         // Failed: again next round. syncNow includes the share links
-                        cloudSyncDue = runCatching { app.noteRepository.syncNow().isFailure }.getOrDefault(true)
-                    } else {
-                        quietly { app.noteRepository.syncAllShareLinks() }
+                        val failed = runCatching { app.noteRepository.syncNow(quiet = !justOpened).isFailure }.getOrDefault(true)
+                        justOpened = justOpened && failed
                     }
-                    delay(FOREGROUND_SHARE_SYNC_MS)
+                    delay(ForegroundSync.ROUND_MS)
                 }
             }
         }
@@ -292,6 +292,5 @@ class MainActivity : AppCompatActivity() {
         const val ACTION_NEW_CHECKLIST = "app.samlist.ACTION_NEW_CHECKLIST"
         const val ACTION_NEW_NOTE = "app.samlist.ACTION_NEW_NOTE"
         const val ACTION_OPEN_GROCERY = "app.samlist.ACTION_OPEN_GROCERY"
-        private const val FOREGROUND_SHARE_SYNC_MS = 30_000L
     }
 }

@@ -198,6 +198,7 @@ test('deleting a shared list stops the link for guests', async ({ browser }) => 
   await expectItems(guest.page, ['Idea']);
 
   await o.page.getByTestId('list-settings').click();
+  o.page.once('dialog', (d) => expect(d.message()).toContain('It also stops being shared with the others.'));
   await o.page.getByTestId('delete-list').click();
   // After the undo window the link is revoked; the guest keeps a read-only copy
   await expect(guest.page.getByTestId('share-revoked-banner')).toBeVisible({ timeout: 20_000 });

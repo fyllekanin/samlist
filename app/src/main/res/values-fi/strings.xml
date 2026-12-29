@@ -8,7 +8,7 @@
     <string name="action_new">Uusi</string>
     <string name="action_search">Haku</string>
     <string name="action_close_search">Sulje haku</string>
-    <string name="search_placeholder">Hae muistiinpanoja, rivejä, henkilöitä…</string>
+    <string name="search_placeholder">Hae listoja, tuotteita, henkilöitä…</string>
     <string name="action_sync_drive">Synkronoi: %1$s</string>
 
     <!-- Drive Status & Sync Sheet -->
@@ -31,12 +31,12 @@
     <string name="note_type_checklist">Tarkistuslista</string>
     <string name="note_type_bullet">Luettelolista</string>
     <string name="note_type_text">Tekstimuistiinpano</string>
-    <string name="create_sheet_title">Luo uusi muistiinpano</string>
+    <string name="create_sheet_title">Uusi lista tai kokoelma</string>
     <string name="create_checklist_subtitle">Merkitse ostokset, tehtävät tai pakattavat tavarat tehdyiksi</string>
     <string name="create_grocery_title">Ostoslista</string>
     <string name="create_grocery_subtitle">Järjestetään kaupan osastoittain</string>
     <string name="create_bullet_subtitle">Selkeä lista ideoille, elokuville tai muistutuksille</string>
-    <string name="create_text_subtitle">Vapaamuotoinen muistiinpano siistinä Markdown-tiedostona</string>
+    <string name="create_text_subtitle">Vapaata tekstiä kaikelle, mikä ei ole lista</string>
     <string name="untitled_note">Nimetön %1$s</string>
 
     <!-- Note Card Preview & Badges -->
@@ -58,7 +58,7 @@
     <string name="swipe_pin">Kiinnitä</string>
     <string name="swipe_unpin">Irrota</string>
     <string name="swipe_delete">Poista</string>
-    <string name="snackbar_note_deleted">Muistiinpano poistettu</string>
+    <string name="snackbar_note_deleted">Lista poistettu</string>
     <string name="snackbar_note_pinned">Kiinnitetty ylös</string>
     <string name="snackbar_note_unpinned">Kiinnitys poistettu</string>
     <string name="action_undo">Kumoa</string>
@@ -71,12 +71,12 @@
     <string name="time_days_ago">%1$d pv sitten</string>
 
     <!-- Empty States -->
-    <string name="empty_search_title">Ei hakutuloksia</string>
+    <string name="empty_search_title">Listoja ei löytynyt</string>
     <string name="empty_search_body">Kokeile toista hakusanaa tai tyhjennä haku.</string>
-    <string name="empty_shared_title">Ei vielä jaettuja muistiinpanoja</string>
-    <string name="empty_shared_body">Sinulle jaetut tai jakamasi muistiinpanot näkyvät täällä.</string>
-    <string name="empty_personal_title">Ei vielä omia muistiinpanoja</string>
-    <string name="empty_all_title">Ei vielä muistiinpanoja</string>
+    <string name="empty_shared_title">Ei vielä jaettuja listoja</string>
+    <string name="empty_shared_body">Listat, jotka jaat tai jotka jaetaan sinulle, näkyvät täällä.</string>
+    <string name="empty_personal_title">Ei vielä omia listoja</string>
+    <string name="empty_all_title">Ei vielä listoja</string>
     <string name="empty_create_body">Napauta + Uusi luodaksesi tarkistuslistan, luettelolistan tai tekstimuistiinpanon.</string>
 
     <!-- Editor -->
@@ -84,12 +84,12 @@
     <string name="editor_raw_title">Raaka .md</string>
     <string name="cd_pin">Kiinnitä</string>
     <string name="cd_unpin">Poista kiinnitys</string>
-    <string name="cd_share_note">Jaa muistiinpano</string>
+    <string name="cd_share_note">Jaa</string>
     <string name="cd_color_picker">Kortin väri</string>
-    <string name="cd_toggle_raw">Vaihda raakaan Markdowniin</string>
+    <string name="cd_toggle_raw">Näytä tiedostona (.md)</string>
     <string name="cd_more_options">Lisää vaihtoehtoja</string>
     <string name="menu_convert_to">Muunna: %1$s</string>
-    <string name="menu_delete_note">Poista muistiinpano</string>
+    <string name="menu_delete_note">Poista</string>
     <string name="editor_title_placeholder">Otsikko</string>
     <string name="editor_text_placeholder">Aloita kirjoittaminen…</string>
     <string name="editor_add_bullet">Lisää luettelokohta…</string>
@@ -114,7 +114,7 @@
 
     <!-- Conflicts & Manual Edit Banners -->
     <string name="conflict_banner_title">Synkronointiristiriita havaittu</string>
-    <string name="conflict_banner_body">Tätä muistiinpanoa on muokattu sekä tällä laitteella että pilvessä (%1$s). Kumpikaan muutos ei kadonnut.</string>
+    <string name="conflict_banner_body">Tätä listaa on muokattu sekä tällä laitteella että pilvessä (%1$s). Kumpikaan muutos ei kadonnut.</string>
     <string name="action_merge_both">Yhdistä molemmat</string>
     <string name="action_compare">Vertaile</string>
     <string name="conflict_dialog_title">Ratkaise synkronointiristiriita</string>
@@ -129,11 +129,11 @@
     <string name="action_as_text">Tekstinä</string>
 
     <!-- Share Bottom Sheet -->
-    <string name="share_sheet_title">Jaa tämä muistiinpano</string>
+    <string name="share_sheet_title">Jaa tämä lista</string>
     <string name="share_owned_by">Omistaja on %1$s ja muistiinpano on jaettu sinulle.</string>
     <string name="share_another_person">toinen henkilö</string>
     <string name="action_share">Jaa</string>
-    <string name="share_only_you">Vain sinulla on pääsy tähän muistiinpanoon.</string>
+    <string name="share_only_you">Vain sinä näet tämän listan.</string>
     <string name="share_people_with_access">Henkilöt, joilla on pääsy</string>
     <string name="cd_remove_collaborator">Poista osallistuja</string>
     <string name="share_feedback_shared_drive">Jaettu henkilölle %1$s Google Driven kautta.</string>
@@ -239,7 +239,7 @@
     <string name="grocery_comment_placeholder">esim. Luomu, Valio, ei liian kypsä</string>
     <string name="grocery_aisle_label">Kaupan osasto</string>
     <string name="grocery_favorite_toggle">Suosikkituote</string>
-    <string name="grocery_favorite_subtitle">Kiinnitä ostoslistojen pikalisäyspalkkiin</string>
+    <string name="grocery_favorite_subtitle">Näkyy pikavalintana ostoslistoilla</string>
     <string name="grocery_recurrence_label">Toistuva täydennys</string>
     <string name="grocery_recurrence_none">Pois</string>
     <string name="grocery_recurrence_weekly">Viikoittain</string>
@@ -288,7 +288,7 @@
     <!-- Background Location Prominent Disclosure (Google Play Policy) -->
     <string name="bg_location_disclosure_title">Taustasijainti kauppahälytyksille</string>
     <string name="bg_location_disclosure_body">Samlist käyttää sijaintitietoja kauppaan saapumisilmoitusten lähettämiseen, kun saavut merkittyyn kauppaan — myös silloin, kun sovellus on suljettu tai ei ole käytössä.\n\nSijaintisi käsitellään 100 % laitteellasi Androidin geoaitauksen avulla, eikä sitä koskaan lähetetä millekään palvelimelle tai jaeta kolmansille osapuolille. Voit poistaa tämän käytöstä milloin tahansa järjestelmäasetuksista.</string>
-    <string name="bg_location_disclosure_accept">Jatka</string>
+    <string name="action_continue">Jatka</string>
     <string name="bg_location_disclosure_decline">Ei nyt</string>
 
     <!-- Live sync & real-time presence -->
@@ -370,8 +370,8 @@
     <string name="snackbar_note_archived">Siirretty arkistoon</string>
     <string name="snackbar_note_unarchived">Palautettu arkistosta</string>
     <string name="home_archived_header">Arkistoidut (%1$d)</string>
-    <string name="menu_find_in_note">Etsi muistiinpanosta</string>
-    <string name="find_in_note_placeholder">Etsi tästä muistiinpanosta…</string>
+    <string name="menu_find_in_note">Etsi listasta</string>
+    <string name="find_in_note_placeholder">Etsi listasta…</string>
     <string name="find_matches_count">%1$d osumaa</string>
     <string name="menu_sort_az">Lajittele A–Ö</string>
     <string name="snackbar_sorted_az">Lajiteltu aakkosjärjestykseen</string>
@@ -389,9 +389,9 @@
     <string name="filter_all_lists">Kaikki (%1$d)</string>
     <string name="filter_shared_only">Jaetut (%1$d)</string>
     <string name="editor_view_only_banner">Vain luku — voit lukea tätä listaa, mutta vain muokkaajat voivat tehdä muutoksia.</string>
-    <string name="editor_archived_banner">Tämä muistiinpano on arkistoitu.</string>
+    <string name="editor_archived_banner">Tämä lista on arkistoitu.</string>
     <string name="editor_apply_raw_mode">Ota käyttöön &amp; poistu raakatilasta</string>
-    <string name="confirm_delete_title">Poistetaanko tämä muistiinpano?</string>
+    <string name="confirm_delete_title">Poistetaanko ”%1$s”?</string>
     <string name="confirm_delete_note_body">Lista poistetaan Samlistista. Jos se on tallennettu pilveesi, sen tiedosto siirretään siellä roskakoriin.</string>
     <string name="confirm_delete_collection_title">Poistetaanko tämä kokoelma?</string>
     <string name="confirm_delete_collection_body">Kokoelmakansio poistetaan, ja sen sisällä olevat listat säilytetään erillisinä listoina.</string>
@@ -478,4 +478,14 @@
     <string name="add_many_reading">Luetaan kuvaa…</string>
     <string name="add_many_no_text">Kuvasta ei löytynyt tekstiä. Yritä lähempää ja paremmassa valossa.</string>
     <string name="add_many_photo_failed">Tätä kuvaa ei voi lukea. Kokeile toista.</string>
+    <string name="home_section_pinned">Kiinnitetyt</string>
+    <string name="home_section_collections">Kokoelmat</string>
+    <string name="home_section_lists">Listat ja muistiinpanot</string>
+    <string name="confirm_type_change_loses_checks">Ruksatut kohdat menettävät rastinsa, kun listan tyyppi vaihdetaan. Jatketaanko?</string>
+    <string name="confirm_leave_list">Poistutaanko listalta \"%1$s\"? Se poistetaan laitteeltasi, mutta säilyy omistajalla.</string>
+    <string name="leave_list">Poistu listalta</string>
+    <string name="export_all">Tallenna kopio kaikista listoista</string>
+    <string name="export_done">Kopio tallennettu</string>
+    <string name="export_failed">Kopiota ei voitu tallentaa.</string>
+    <string name="deleted_elsewhere">”%1$s” poistettiin toisella laitteella</string>
 </resources>

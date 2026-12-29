@@ -117,6 +117,7 @@ test('deleting your own list in the shared collection removes it for everyone on
   await g.page.getByTestId('delete-list').click();
   await expect(navNote(g.page, 'Snacks')).toBeHidden();
   await navNote(o.page, 'Route').click();
+  o.page.once('dialog', (d) => expect(d.message()).toContain('It disappears from “Trip” for everyone else.'));
   await o.page.getByTestId('list-settings').click();
   await o.page.getByTestId('delete-list').click();
   await expect(navNote(o.page, 'Route')).toBeHidden();

@@ -75,13 +75,13 @@ class DriveSyncEngine(
         remoteClient.clearRootFolderCache()
     }
 
-    override suspend fun syncAll(explicitAccessToken: String?): Result<Unit> = syncMutex.withLock {
+    override suspend fun syncAll(explicitAccessToken: String?, quiet: Boolean): Result<Unit> = syncMutex.withLock {
         val token = explicitAccessToken ?: tokenProvider.getSilentAccessToken()
         if (token.isNullOrBlank()) {
             return Result.failure(IllegalStateException("Google Drive is not connected or needs re-authorization."))
         }
 
-        tokenProvider.markSyncStarted()
+        if (!quiet) tokenProvider.markSyncStarted()
         var result = syncAllWith(token)
         if (result.isAuthFailure()) {
             // Google Play services can keep handing out a token Google no longer accepts: drop it and retry once
@@ -89,7 +89,11 @@ class DriveSyncEngine(
             val fresh = tokenProvider.getSilentAccessToken()
             if (!fresh.isNullOrBlank() && fresh != token) result = syncAllWith(fresh)
         }
-        result.onFailure { err -> tokenProvider.markSyncFailed(err.message ?: "Google Drive sync failed.") }
+        result.onFailure { err ->
+            // No connection for a moment is nothing to show when nobody asked: the next look is a minute away
+            val isPassing = err is java.io.IOException && (err as? DriveApiException)?.isTemporary != false
+            if (!quiet || !isPassing) tokenProvider.markSyncFailed(err.message ?: "Google Drive sync failed.")
+        }
         return result
     }
 

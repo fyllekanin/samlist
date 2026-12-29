@@ -73,14 +73,6 @@
           </svg>
           {{ i18n.t().tabShared }} <span class="nx-chip-num">{{ sharedNotesCount() }}</span>
         </button>
-        @if (store.isConnected() && store.activeProvider() === 'google_drive') {
-          <button type="button" class="nx-chip nx-chip-right" (click)="store.importSharedFromDrive()" [title]="i18n.t().importSharedBtn">
-            <svg class="nx-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
-            </svg>
-            {{ i18n.t().importSharedShort }}
-          </button>
-        }
       </div>
 
       @if (selectedCollection(); as activeCol) {
@@ -112,135 +104,36 @@
           }
         </div>
       } @else {
-        @if (browseCollections().length > 0) {
-          <div class="nx-section-label">{{ i18n.t().sectionCollections }}</div>
-          <div class="nx-col-list">
-            @for (col of browseCollections(); track col.id) {
-              <div
-                role="button"
-                tabindex="0"
-                class="nx-col-row"
-                data-testid="nav-collection"
-                (click)="openCollection(col.id)"
-                (keydown.enter)="openCollection(col.id)"
-                (keydown.space)="$event.preventDefault(); openCollection(col.id)"
-              >
-                <span class="nx-col-icon" [style.background]="colorTint(col.color)" [style.color]="colorAccent(col.color)">
-                  <svg class="nx-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
-                </span>
-                <span class="nx-col-title">{{ col.title }}</span>
-                @if (isCollectionShared(col)) {
-                  <button
-                    type="button"
-                    class="nx-shared-tag nx-shared-btn"
-                    [title]="sharedDetails(col.shareDirection, col.ownerName, col.sharedWith)"
-                    (click)="$event.stopPropagation(); store.sharingCollectionId.set(col.id)"
-                    (keydown.enter)="$event.stopPropagation()"
-                    (keydown.space)="$event.stopPropagation()"
-                  >
-                  <svg class="nx-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
-                    <path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-                  </svg>
-                  </button>
-                }
-                <span class="nx-col-meta">{{ notesInCollectionCount(col.id) }}</span>
-                <svg class="nx-ic-sm nx-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-              </div>
+        @if (pinnedCollections().length + pinnedNotes().length > 0) {
+          <div class="nx-section-label">{{ i18n.t().sectionPinned }}</div>
+          <div class="nx-pinned" data-testid="pinned">
+            @for (col of pinnedCollections(); track col.id) {
+              <ng-container [ngTemplateOutlet]="colRow" [ngTemplateOutletContext]="{ $implicit: col }" />
+            }
+            @for (note of pinnedNotes(); track note.id) {
+              <ng-container [ngTemplateOutlet]="noteCard" [ngTemplateOutletContext]="{ $implicit: note }" />
             }
           </div>
         }
-        <div class="nx-section-row">
-          <span class="nx-section-label">
-            {{ i18n.t().sectionListsNotes }}
-          </span>
-        </div>
+        @if (otherCollections().length > 0) {
+          <div class="nx-section-label">{{ i18n.t().sectionCollections }}</div>
+          <div class="nx-col-list">
+            @for (col of otherCollections(); track col.id) {
+              <ng-container [ngTemplateOutlet]="colRow" [ngTemplateOutletContext]="{ $implicit: col }" />
+            }
+          </div>
+        }
+        @if (feedNotes().length > 0 || pinnedNotes().length === 0) {
+          <div class="nx-section-label">{{ i18n.t().sectionListsNotes }}</div>
+        }
       }
 
       <!-- Lists Feed: Stable order, ZERO accidental check-offs on click! -->
       <div class="nx-feed">
-        @for (note of visibleNotes(); track note.id) {
-          <div
-            role="button"
-            tabindex="0"
-            class="nx-nav-item"
-            data-testid="nav-note"
-            [class.nx-nav-selected]="!isMobileViewport() && selectedNote()?.id === note.id"
-            [class.nx-nav-shared]="isSharedNote(note)"
-            (click)="openNote(note.id)"
-            (keydown.enter)="openNote(note.id)"
-            (keydown.space)="$event.preventDefault(); openNote(note.id)"
-          >
-            <div class="nx-nav-top">
-              <span class="nx-color-dot" [style.background]="colorAccent(note.color)"></span>
-              <span class="nx-nav-title">{{ note.title || i18n.t().types[note.type] }}</span>
-              @if (store.unsyncedNoteIds().has(note.id)) {
-                <svg
-                  class="nx-pending-ic"
-                  data-testid="note-pending-sync"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  role="img"
-                  [attr.aria-label]="i18n.t().pendingSyncLabel"
-                >
-                  <title>{{ i18n.t().pendingSyncLabel }}</title>
-                  <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
-                  <path d="M12 12v3l2 1"/>
-                </svg>
-              }
-              @if (note.isPinned) {
-                <svg class="nx-pin-ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <path d="M16 3l5 5-4 4 1 5-3 3-4-4-5 5-1-1 5-5-4-4 3-3 5 1 4-4z"/>
-                </svg>
-              }
-              @if (note.type === 'checklist' && itemsOf(note).length > 0) {
-                <span class="nx-nav-count">{{ doneCount(note) }}/{{ itemsOf(note).length }}</span>
-              }
-            </div>
-
-            <div class="nx-nav-preview">{{ compactPreview(note) }}</div>
-
-            @if (note.type === 'checklist' && itemsOf(note).length > 0) {
-              <div class="nx-progress-bar nx-progress-thin">
-                <div class="nx-progress-fill" [style.width.%]="progressFor(note)"></div>
-              </div>
-            }
-            @if (isSharedNote(note) || note.category !== 'none' || noteCollectionTitle(note)) {
-              <div class="nx-nav-meta-row">
-                @if (noteCollectionTitle(note); as colTitle) {
-                  <span class="nx-nav-col-tag" data-testid="note-collection-tag">
-                    <svg class="nx-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
-                    {{ colTitle }}
-                  </span>
-                }
-                @if (isSharedNote(note)) {
-                  <button
-                    type="button"
-                    class="nx-shared-tag nx-shared-btn"
-                    [title]="sharedDetails(note.shareDirection, note.ownerName, note.sharedWith)"
-                    (click)="$event.stopPropagation(); store.sharingNoteId.set(note.id)"
-                    (keydown.enter)="$event.stopPropagation()"
-                    (keydown.space)="$event.stopPropagation()"
-                  >
-                    <svg class="nx-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
-                      <path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-                    </svg>
-                    {{ i18n.t().sharedBadge }}
-                  </button>
-                }
-                @if (note.category !== 'none') {
-                  <span class="nx-cat-micro">{{ i18n.t().categories[note.category] }}</span>
-                }
-              </div>
-            }
-          </div>
+        @for (note of feedNotes(); track note.id) {
+          <ng-container [ngTemplateOutlet]="noteCard" [ngTemplateOutletContext]="{ $implicit: note }" />
         } @empty {
-          @if (browseCollections().length === 0 && !(search().trim() && shownArchived().length > 0)) {
+          @if (browseCollections().length === 0 && pinnedNotes().length === 0 && !(search().trim() && shownArchived().length > 0)) {
           <div class="nx-empty" style="display: flex; flex-direction: column; align-items: center; gap: 10px;">
             <span>{{ sidebarEmptyMessage() }}</span>
             <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;">
@@ -360,7 +253,8 @@
           </div>
 
           <div class="nx-board-grid">
-            @for (col of browseCollections(); track col.id) {
+            @for (entry of boardEntries(); track entry.id) {
+            @if (entry.col; as col) {
               <article
                 class="nx-board-card nx-board-collection"
                 data-testid="board-collection"
@@ -375,6 +269,11 @@
                     <svg class="nx-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
                   </span>
                   <h3 class="nx-board-card-title">{{ col.title }}</h3>
+                  @if (col.isPinned) {
+                <svg class="nx-pin-ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M16 3l5 5-4 4 1 5-3 3-4-4-5 5-1-1 5-5-4-4 3-3 5 1 4-4z"/>
+                </svg>
+                  }
                   <svg class="nx-ic-sm nx-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
                 </div>
                 <div class="nx-board-items">
@@ -409,8 +308,7 @@
                   }
                 </div>
               </article>
-            }
-            @for (note of visibleNotes(); track note.id) {
+            } @else if (entry.note; as note) {
               <article
                 class="nx-board-card"
                 [class.nx-nav-shared]="isSharedNote(note)"
@@ -424,6 +322,11 @@
                 <div class="nx-nav-top">
                   <span class="nx-color-dot" [style.background]="colorAccent(note.color)"></span>
                   <h3 class="nx-board-card-title">{{ note.title || i18n.t().types[note.type] }}</h3>
+                  @if (note.isPinned) {
+                <svg class="nx-pin-ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M16 3l5 5-4 4 1 5-3 3-4-4-5 5-1-1 5-5-4-4 3-3 5 1 4-4z"/>
+                </svg>
+                  }
                   @if (noteCollectionTitle(note); as colTitle) {
                     <span class="nx-nav-col-tag" data-testid="note-collection-tag">
                       <svg class="nx-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
@@ -510,10 +413,9 @@
                   }
                 }
               </article>
+            }
             } @empty {
-              @if (browseCollections().length === 0) {
-                <div class="nx-empty" style="grid-column: 1 / -1;">{{ sidebarEmptyMessage() }}</div>
-              }
+              <div class="nx-empty" style="grid-column: 1 / -1;">{{ sidebarEmptyMessage() }}</div>
             }
           </div>
         </div>
@@ -632,21 +534,26 @@
           <button type="button" class="btn btn-icon" [title]="i18n.t().close" [attr.aria-label]="i18n.t().close" (click)="showNewSheet.set(false)">✕</button>
         </div>
         <div class="modal-body">
-          <button type="button" class="btn" style="justify-content: flex-start;" data-testid="new-checklist" (click)="createAndSelect('checklist')">
-            ☑ {{ i18n.t().checklist }}
+          <button type="button" class="nx-new-option" data-testid="new-checklist" (click)="createAndSelect('checklist')">
+            <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 7 2 2 4-4M3 17l2 2 4-4M13 6h8M13 12h8M13 18h8"/></svg>
+            <span><strong>{{ i18n.t().checklist }}</strong><small>{{ i18n.t().checklistHint }}</small></span>
           </button>
-          <button type="button" class="btn" style="justify-content: flex-start;" data-testid="new-grocery" (click)="createAndSelect('checklist', 'grocery')">
-            🛒 {{ i18n.t().groceryList }}
+          <button type="button" class="nx-new-option" data-testid="new-grocery" (click)="createAndSelect('checklist', 'grocery')">
+            <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L22 7H6"/></svg>
+            <span><strong>{{ i18n.t().groceryList }}</strong><small>{{ i18n.t().groceryListHint }}</small></span>
           </button>
-          <button type="button" class="btn" style="justify-content: flex-start;" data-testid="new-bullet" (click)="createAndSelect('bullet')">
-            • {{ i18n.t().bullet }}
+          <button type="button" class="nx-new-option" data-testid="new-bullet" (click)="createAndSelect('bullet')">
+            <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>
+            <span><strong>{{ i18n.t().bullet }}</strong><small>{{ i18n.t().bulletHint }}</small></span>
           </button>
-          <button type="button" class="btn" style="justify-content: flex-start;" data-testid="new-text" (click)="createAndSelect('text')">
-            ≡ {{ i18n.t().text }}
+          <button type="button" class="nx-new-option" data-testid="new-text" (click)="createAndSelect('text')">
+            <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+            <span><strong>{{ i18n.t().text }}</strong><small>{{ i18n.t().textHint }}</small></span>
           </button>
           @if (!selectedCollection()) {
-            <button type="button" class="btn" style="justify-content: flex-start;" data-testid="new-collection" (click)="createCollection()">
-              📁 {{ i18n.t().newCollection }}
+            <button type="button" class="nx-new-option" data-testid="new-collection" (click)="createCollection()">
+              <svg class="nx-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+              <span><strong>{{ i18n.t().newCollection }}</strong><small>{{ i18n.t().collectionHint }}</small></span>
             </button>
           }
         </div>
@@ -659,7 +566,7 @@
     <sl-add-many-modal [isOnList]="isOnAddManyList()" (added)="addMany($event)" (closed)="addManyTo.set(null)" />
   }
   @if (amountItem(); as a) {
-    <sl-amount-modal [itemName]="a.name" [current]="a.amount" (saved)="saveAmount($event)" (closed)="amountFor.set(null)" />
+    <sl-amount-modal [itemName]="a.name" [current]="a.amount" [grocery]="a.grocery" (saved)="saveAmount($event)" (closed)="amountFor.set(null)" />
   }
   @if (picker(); as p) {
     <sl-picker-modal
@@ -675,6 +582,133 @@
     <sl-cloud-connect-modal (close)="cloudModalOpen.set(false)" (disconnect)="cloudModalOpen.set(false); onDisconnectDrive()" />
   }
 </div>
+
+<!-- A collection, and a list, in the sidebar -->
+<ng-template #colRow let-col>
+  <div
+    role="button"
+    tabindex="0"
+    class="nx-col-row"
+    data-testid="nav-collection"
+    (click)="openCollection(col.id)"
+    (keydown.enter)="openCollection(col.id)"
+    (keydown.space)="$event.preventDefault(); openCollection(col.id)"
+  >
+    <span class="nx-col-icon" [style.background]="colorTint(col.color)" [style.color]="colorAccent(col.color)">
+      <svg class="nx-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+    </span>
+    <span class="nx-col-title">{{ col.title }}</span>
+    @if (col.isPinned) {
+    <svg class="nx-pin-ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M16 3l5 5-4 4 1 5-3 3-4-4-5 5-1-1 5-5-4-4 3-3 5 1 4-4z"/>
+    </svg>
+    }
+    @if (isCollectionShared(col)) {
+      <button
+        type="button"
+        class="nx-shared-tag nx-shared-btn"
+        [title]="sharedDetails(col.shareDirection, col.ownerName, col.sharedWith)"
+        (click)="$event.stopPropagation(); store.sharingCollectionId.set(col.id)"
+        (keydown.enter)="$event.stopPropagation()"
+        (keydown.space)="$event.stopPropagation()"
+      >
+      <svg class="nx-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+      </svg>
+      </button>
+    }
+    <span class="nx-col-meta">{{ notesInCollectionCount(col.id) }}</span>
+    <svg class="nx-ic-sm nx-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+  </div>
+</ng-template>
+
+<ng-template #noteCard let-cardNote>
+@if (asNote(cardNote); as note) {
+  <div
+    role="button"
+    tabindex="0"
+    class="nx-nav-item"
+    data-testid="nav-note"
+    [class.nx-nav-selected]="!isMobileViewport() && selectedNote()?.id === note.id"
+    [class.nx-nav-shared]="isSharedNote(note)"
+    (click)="openNote(note.id)"
+    (keydown.enter)="openNote(note.id)"
+    (keydown.space)="$event.preventDefault(); openNote(note.id)"
+  >
+    <div class="nx-nav-top">
+      <span class="nx-color-dot" [style.background]="colorAccent(note.color)"></span>
+      <span class="nx-nav-title">{{ note.title || i18n.t().types[note.type] }}</span>
+      @if (store.unsyncedNoteIds().has(note.id)) {
+        <svg
+          class="nx-pending-ic"
+          data-testid="note-pending-sync"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          role="img"
+          [attr.aria-label]="i18n.t().pendingSyncLabel"
+        >
+          <title>{{ i18n.t().pendingSyncLabel }}</title>
+          <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
+          <path d="M12 12v3l2 1"/>
+        </svg>
+      }
+      @if (note.isPinned) {
+        <svg class="nx-pin-ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M16 3l5 5-4 4 1 5-3 3-4-4-5 5-1-1 5-5-4-4 3-3 5 1 4-4z"/>
+        </svg>
+      }
+      @if (note.type === 'checklist' && itemsOf(note).length > 0) {
+        <span class="nx-nav-count">{{ doneCount(note) }}/{{ itemsOf(note).length }}</span>
+      }
+    </div>
+
+    <div class="nx-nav-line">
+      <span class="nx-nav-preview">{{ compactPreview(note) }}</span>
+      <span class="nx-nav-time">{{ changedAgo(note) }}</span>
+    </div>
+
+    @if (note.type === 'checklist' && itemsOf(note).length > 0) {
+      <div class="nx-progress-bar nx-progress-thin">
+        <div class="nx-progress-fill" [style.width.%]="progressFor(note)"></div>
+      </div>
+    }
+    @if (isSharedNote(note) || note.category !== 'none' || noteCollectionTitle(note)) {
+      <div class="nx-nav-meta-row">
+        @if (noteCollectionTitle(note); as colTitle) {
+          <span class="nx-nav-col-tag" data-testid="note-collection-tag">
+            <svg class="nx-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+            {{ colTitle }}
+          </span>
+        }
+        @if (isSharedNote(note)) {
+          <button
+            type="button"
+            class="nx-shared-tag nx-shared-btn"
+            [title]="sharedDetails(note.shareDirection, note.ownerName, note.sharedWith)"
+            (click)="$event.stopPropagation(); store.sharingNoteId.set(note.id)"
+            (keydown.enter)="$event.stopPropagation()"
+            (keydown.space)="$event.stopPropagation()"
+          >
+            <svg class="nx-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
+            {{ i18n.t().sharedBadge }}
+          </button>
+        }
+        @if (note.category !== 'none') {
+          <span class="nx-cat-micro">{{ i18n.t().categories[note.category] }}</span>
+        }
+      </div>
+    }
+  </div>
+}
+</ng-template>
 
 <!-- Collection controls (color, rename, share, delete), used in the sidebar and on the board -->
 <ng-template #colManage let-activeCol>
@@ -702,6 +736,9 @@
     </div>
   }
   <div class="nx-pill-group">
+    <button type="button" class="nx-mini-pill" data-testid="collection-pin" [attr.aria-pressed]="activeCol.isPinned" (click)="store.toggleCollectionPin(activeCol)">
+      {{ activeCol.isPinned ? i18n.t().unpin : i18n.t().pin }}
+    </button>
     @if (activeCol.canEdit !== false && !collectionLinkStopped(activeCol)) {
       <button type="button" class="nx-mini-pill" data-testid="collection-add-lists" (click)="store.moves.pickingFor.set(activeCol.id)">
         + {{ i18n.t().addExistingLists }}
@@ -895,13 +932,13 @@
               <button type="button" class="nx-menu-row" (click)="duplicateSelectedNote(note)">{{ i18n.t().duplicateList }}</button>
               <button type="button" class="nx-menu-row" (click)="copyAsText(note)">{{ i18n.t().copyAsText }}</button>
               <button type="button" class="nx-menu-row" (click)="exportSelectedNote(note)">{{ i18n.t().exportNoteMd }}</button>
-              <button type="button" class="nx-menu-row" (click)="toggleRawMode(note)">{{ i18n.t().rawMd }}</button>
+              <button type="button" class="nx-menu-row" (click)="toggleRawMode(note)">{{ i18n.t().showAsFile }}</button>
               @if (note.canEdit !== false) {
                 <div class="menu-divider"></div>
                 <button type="button" class="nx-menu-row" data-testid="archive-list" (click)="toggleArchiveSelected(note)">
                   {{ note.parsed.isArchived ? i18n.t().unarchive : i18n.t().archive }}
                 </button>
-                <button type="button" class="nx-menu-row nx-menu-danger" data-testid="delete-list" (click)="deleteAndReset(note)">{{ i18n.t().delete }}</button>
+                <button type="button" class="nx-menu-row nx-menu-danger" data-testid="delete-list" (click)="deleteList(note)">{{ i18n.t().delete }}</button>
               }
             </div>
           }
@@ -1016,6 +1053,25 @@
             {{ i18n.t().atStoreBtn }}
           </button>
         </div>
+        @if (note.canEdit !== false && !findQuery().trim()) {
+        @let offers = suggestionsFor(note);
+        @if (offers.due.length > 0) {
+          <div class="nx-suggest" data-testid="grocery-due">
+            <span class="nx-suggest-label">{{ i18n.t().groceryRunningLow }}</span>
+            @for (item of offers.due; track item.name) {
+              <button type="button" class="nx-chip" (click)="addSuggested(note, item)">+ {{ item.name }}@if (item.amount) { · {{ item.amount }} }</button>
+            }
+          </div>
+        }
+        @if (offers.favorites.length > 0) {
+          <div class="nx-suggest" data-testid="grocery-favorites">
+            <span class="nx-suggest-label">{{ i18n.t().groceryFavorites }}</span>
+            @for (item of offers.favorites; track item.name) {
+              <button type="button" class="nx-chip" (click)="addSuggested(note, item)">+ {{ item.name }}@if (item.amount) { · {{ item.amount }} }</button>
+            }
+          </div>
+        }
+        }
       }
 
       @if (rawMode()) {
@@ -1330,10 +1386,10 @@
         type="button"
         data-testid="item-amount"
         [class]="details.quantity ? 'nx-qty-badge' : 'nx-qty-badge nx-qty-add'"
-        [attr.aria-label]="i18n.t().amount + ': ' + (details.quantity ? details.quantity + ', ' : '') + details.name"
+        [attr.aria-label]="(details.quantity || note.category !== 'grocery' ? i18n.t().amount : i18n.t().groceryDetails) + ': ' + (details.quantity ? details.quantity + ', ' : '') + details.name"
         (mousedown)="$event.preventDefault()"
         (click)="amountFor.set({ noteId: note.id, itemId: item.id })"
-      >{{ details.quantity || '+ ' + i18n.t().amount }}</button>
+      >{{ details.quantity || '+ ' + (note.category === 'grocery' ? i18n.t().groceryDetails : i18n.t().amount) }}</button>
     } @else if (details.quantity) {
       <span class="nx-qty-badge">{{ details.quantity }}</span>
     }

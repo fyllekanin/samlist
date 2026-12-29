@@ -18,6 +18,7 @@
 //  - cloud-merge.parity.cases.json          <-> Android CloudMergeTest.kt
 //  - groups.parity.cases.json               <-> Android ListGroupsTest.kt
 //  - amounts.parity.cases.json              <-> Android AmountsTest.kt
+//  - grocery-suggestions.parity.cases.json  <-> Android GroceryHistoryTest.kt
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -34,6 +35,7 @@ import {
   serializeManifest,
 } from './collection-links.util';
 import { fileNameToTitle, noteFileToTitle, titleToFileName } from './cloud-file-name.util';
+import { GroceryHistory, grocerySuggestions } from './grocery-history.util';
 import { buildGroceryAisleIndex, classifyWithIndex } from './grocery-aisles.util';
 import { GoneItems } from './gone-items.util';
 import { addPosition, moveBefore, sortInGroups } from './groups.util';
@@ -288,5 +290,24 @@ describe('one list changed on two devices (shared with Android)', () => {
     expect(second.cloudBase?.rawMarkdown).toBe('a');
     // Changed by an older version of the app already: not known what it started from
     expect(rememberCloudVersion([note('b')], [note('c')], () => true)[0].cloudBase).toBeUndefined();
+  });
+});
+
+describe('what to buy again (shared with Android)', () => {
+  const DAY = 24 * 60 * 60_000;
+  it.each(cases('grocery-suggestions.parity.cases.json').map((c) => [c.name, c]))('%s', (_name, c) => {
+    const history: GroceryHistory = {};
+    for (const h of c.history) {
+      history[normalizeGroceryName(h.name)] = {
+        name: h.name,
+        count: h.count,
+        addedAt: h.added * DAY,
+        checkedAt: h.checked === undefined ? undefined : h.checked * DAY,
+        favorite: h.favorite,
+        everyDays: h.every,
+      };
+    }
+    const { due, favorites } = grocerySuggestions(history, c.onList, c.now * DAY);
+    expect({ due: due.map((i) => i.name), favorites: favorites.map((i) => i.name) }).toEqual({ due: c.due, favorites: c.favorites });
   });
 });

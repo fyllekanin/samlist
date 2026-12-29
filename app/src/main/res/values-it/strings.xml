@@ -8,7 +8,7 @@
     <string name="action_new">Nuova</string>
     <string name="action_search">Cerca</string>
     <string name="action_close_search">Chiudi ricerca</string>
-    <string name="search_placeholder">Cerca note, articoli, persone…</string>
+    <string name="search_placeholder">Cerca liste, elementi, persone…</string>
     <string name="action_sync_drive">Sincronizza con %1$s</string>
 
     <!-- Drive Status & Sync Sheet -->
@@ -31,12 +31,12 @@
     <string name="note_type_checklist">Lista di controllo</string>
     <string name="note_type_bullet">Elenco puntato</string>
     <string name="note_type_text">Testo semplice</string>
-    <string name="create_sheet_title">Crea nuova nota</string>
+    <string name="create_sheet_title">Nuova lista o raccolta</string>
     <string name="create_checklist_subtitle">Spunta spesa, attività o cose da mettere in valigia</string>
     <string name="create_grocery_title">Lista della spesa</string>
     <string name="create_grocery_subtitle">Ordinata per reparto del negozio</string>
     <string name="create_bullet_subtitle">Elenco semplice di idee, film o promemoria</string>
-    <string name="create_text_subtitle">Nota libera salvata in modo pulito in Markdown</string>
+    <string name="create_text_subtitle">Testo libero per tutto ciò che non è una lista</string>
     <string name="untitled_note">%1$s senza titolo</string>
 
     <!-- Note Card Preview & Badges -->
@@ -58,7 +58,7 @@
     <string name="swipe_pin">Fissa</string>
     <string name="swipe_unpin">Rimuovi</string>
     <string name="swipe_delete">Elimina</string>
-    <string name="snackbar_note_deleted">Nota eliminata</string>
+    <string name="snackbar_note_deleted">Lista eliminata</string>
     <string name="snackbar_note_pinned">Fissata in alto</string>
     <string name="snackbar_note_unpinned">Rimossa dai fissati</string>
     <string name="action_undo">Annulla</string>
@@ -71,12 +71,12 @@
     <string name="time_days_ago">%1$dg fa</string>
 
     <!-- Empty States -->
-    <string name="empty_search_title">Nessuna nota trovata</string>
+    <string name="empty_search_title">Nessuna lista trovata</string>
     <string name="empty_search_body">Prova un\'altra parola chiave o cancella la ricerca.</string>
-    <string name="empty_shared_title">Nessuna nota condivisa</string>
-    <string name="empty_shared_body">Le note condivise con te o da te appariranno proprio qui.</string>
-    <string name="empty_personal_title">Nessuna nota personale</string>
-    <string name="empty_all_title">Ancora nessuna nota</string>
+    <string name="empty_shared_title">Nessuna lista condivisa</string>
+    <string name="empty_shared_body">Qui appaiono le liste che condividi o che altri condividono con te.</string>
+    <string name="empty_personal_title">Nessuna lista personale</string>
+    <string name="empty_all_title">Nessuna lista</string>
     <string name="empty_create_body">Tocca + Nuova per creare una lista di controllo, un elenco puntato o una nota di testo.</string>
 
     <!-- Editor -->
@@ -84,12 +84,12 @@
     <string name="editor_raw_title">.md grezzo</string>
     <string name="cd_pin">Fissa</string>
     <string name="cd_unpin">Rimuovi dai fissati</string>
-    <string name="cd_share_note">Condividi nota</string>
+    <string name="cd_share_note">Condividi</string>
     <string name="cd_color_picker">Colore scheda</string>
-    <string name="cd_toggle_raw">Mostra/nascondi Markdown grezzo</string>
+    <string name="cd_toggle_raw">Mostra come file (.md)</string>
     <string name="cd_more_options">Altre opzioni</string>
     <string name="menu_convert_to">Converti in %1$s</string>
-    <string name="menu_delete_note">Elimina nota</string>
+    <string name="menu_delete_note">Elimina</string>
     <string name="editor_title_placeholder">Titolo</string>
     <string name="editor_text_placeholder">Inizia a scrivere…</string>
     <string name="editor_add_bullet">Aggiungi voce…</string>
@@ -114,7 +114,7 @@
 
     <!-- Conflicts & Manual Edit Banners -->
     <string name="conflict_banner_title">Conflitto di sincronizzazione rilevato</string>
-    <string name="conflict_banner_body">Questa nota è stata modificata sia su questo dispositivo che su %1$s. Nessuna modifica è andata persa.</string>
+    <string name="conflict_banner_body">Questa lista è stata modificata sia su questo dispositivo che su %1$s. Nessuna modifica è andata persa.</string>
     <string name="action_merge_both">Unisci entrambe</string>
     <string name="action_compare">Confronta</string>
     <string name="conflict_dialog_title">Risolvi conflitto di sincronizzazione</string>
@@ -129,11 +129,11 @@
     <string name="action_as_text">Come testo</string>
 
     <!-- Share Bottom Sheet -->
-    <string name="share_sheet_title">Condividi questa nota</string>
+    <string name="share_sheet_title">Condividi questa lista</string>
     <string name="share_owned_by">Di proprietà di %1$s e condivisa con te.</string>
     <string name="share_another_person">un\'altra persona</string>
     <string name="action_share">Condividi</string>
-    <string name="share_only_you">Solo tu hai accesso a questa nota.</string>
+    <string name="share_only_you">Solo tu puoi vedere questa lista.</string>
     <string name="share_people_with_access">Persone con accesso</string>
     <string name="cd_remove_collaborator">Rimuovi collaboratore</string>
     <string name="share_feedback_shared_drive">Condivisa con %1$s tramite Google Drive.</string>
@@ -239,7 +239,7 @@
     <string name="grocery_comment_placeholder">es. Bio, Granarolo, non troppo maturo</string>
     <string name="grocery_aisle_label">Reparto</string>
     <string name="grocery_favorite_toggle">Articolo preferito</string>
-    <string name="grocery_favorite_subtitle">Fissa nella barra rapida sulle liste della spesa</string>
+    <string name="grocery_favorite_subtitle">Appare come scelta rapida nelle liste della spesa</string>
     <string name="grocery_recurrence_label">Rifornimento ricorrente</string>
     <string name="grocery_recurrence_none">Disattivato</string>
     <string name="grocery_recurrence_weekly">Ogni settimana</string>
@@ -288,7 +288,7 @@
     <!-- Background Location Prominent Disclosure (Google Play Policy) -->
     <string name="bg_location_disclosure_title">Posizione in background per avvisi negozio</string>
     <string name="bg_location_disclosure_body" formatted="false">Samlist accede ai dati di posizione per attivare gli avvisi all\'arrivo in negozio quando entri in un negozio salvato, anche quando l\'app è chiusa o non in uso.\n\nLa tua posizione viene elaborata al 100% sul dispositivo tramite il geofencing di Android e non viene mai inviata a server né condivisa con terze parti. Puoi disattivarla in qualsiasi momento nelle impostazioni di sistema.</string>
-    <string name="bg_location_disclosure_accept">Continua</string>
+    <string name="action_continue">Continua</string>
     <string name="bg_location_disclosure_decline">Non ora</string>
 
     <!-- Live sync & real-time presence -->
@@ -370,8 +370,8 @@
     <string name="snackbar_note_archived">Spostata nell\'archivio</string>
     <string name="snackbar_note_unarchived">Ripristinata dall\'archivio</string>
     <string name="home_archived_header">Archiviate (%1$d)</string>
-    <string name="menu_find_in_note">Trova nella nota</string>
-    <string name="find_in_note_placeholder">Cerca in questa nota…</string>
+    <string name="menu_find_in_note">Cerca nella lista</string>
+    <string name="find_in_note_placeholder">Cerca nella lista…</string>
     <string name="find_matches_count">%1$d risultati</string>
     <string name="menu_sort_az">Ordina A–Z</string>
     <string name="snackbar_sorted_az">Ordinata in ordine alfabetico</string>
@@ -389,9 +389,9 @@
     <string name="filter_all_lists">Tutte (%1$d)</string>
     <string name="filter_shared_only">Condivise (%1$d)</string>
     <string name="editor_view_only_banner">Solo lettura — puoi leggere questa lista, ma solo chi ha i permessi di modifica può cambiarla.</string>
-    <string name="editor_archived_banner">Questa nota è archiviata.</string>
+    <string name="editor_archived_banner">Questa lista è archiviata.</string>
     <string name="editor_apply_raw_mode">Applica &amp; esci dalla modalità grezza</string>
-    <string name="confirm_delete_title">Eliminare questa nota?</string>
+    <string name="confirm_delete_title">Eliminare “%1$s”?</string>
     <string name="confirm_delete_note_body">La lista viene rimossa da Samlist. Se è salvata nel tuo cloud, il file viene spostato nel cestino.</string>
     <string name="confirm_delete_collection_title">Eliminare questa raccolta?</string>
     <string name="confirm_delete_collection_body">La cartella della raccolta verrà rimossa e le liste al suo interno resteranno come liste autonome.</string>
@@ -478,4 +478,14 @@
     <string name="add_many_reading">Lettura dell’immagine…</string>
     <string name="add_many_no_text">Nessun testo trovato nell’immagine. Riprova più da vicino e con più luce.</string>
     <string name="add_many_photo_failed">Questa immagine non può essere letta. Provane un’altra.</string>
+    <string name="home_section_pinned">Fissate</string>
+    <string name="home_section_collections">Raccolte</string>
+    <string name="home_section_lists">Liste e note</string>
+    <string name="confirm_type_change_loses_checks">Gli elementi spuntati perderanno la spunta cambiando tipo di lista. Continuare?</string>
+    <string name="confirm_leave_list">Abbandonare \"%1$s\"? Verrà rimossa dal tuo dispositivo ma resterà intatta per il proprietario.</string>
+    <string name="leave_list">Abbandona lista</string>
+    <string name="export_all">Salva una copia di tutte le liste</string>
+    <string name="export_done">Copia salvata</string>
+    <string name="export_failed">Impossibile salvare la copia.</string>
+    <string name="deleted_elsewhere">“%1$s” è stata eliminata su un altro dispositivo</string>
 </resources>

@@ -13,6 +13,8 @@ import app.samlist.data.repository.NoteRepository
 import app.samlist.ui.editor.AddManyInbox
 import app.samlist.ui.editor.EditorFeedback
 import app.samlist.ui.editor.EditorViewModel
+import app.samlist.ui.home.HomeEntry
+import app.samlist.ui.home.HomeSection
 import app.samlist.ui.home.HomeTab
 import app.samlist.ui.home.HomeViewModel
 import androidx.lifecycle.viewModelScope
@@ -567,5 +569,72 @@ class HomeAndEditorE2ETest {
         assertEquals(listOf("bread"), repo.getNote(list.id)!!.parsedContent.items.map { it.text })
         assertTrue(repo.getNote(text.id)!!.parsedContent.plainText.contains("two"))
         assertEquals(null, AddManyInbox.take(text.id))
+    }
+
+    @Test
+    fun `home shows what is pinned first, then collections, then lists`() = runTest {
+        val (repo, _) = newRepo()
+        val homeVm = HomeViewModel(repo)
+        val collectJob = launch { homeVm.uiState.collect {} }
+        val pinnedList = repo.createNote(type = NoteType.CHECKLIST, title = "Groceries")
+        val pinnedCol = repo.createCollection("Home")
+        repo.createCollection("Trip")
+        repo.createNote(type = NoteType.CHECKLIST, title = "Todo")
+        repo.togglePin(pinnedList.id)
+        repo.toggleCollectionPin(pinnedCol.id)
+        advanceUntilIdle()
+
+        val sections = homeVm.uiState.value.entries.groupBy({ it.section }) {
+            when (it) {
+                is HomeEntry.CollectionEntry -> it.collection.title
+                is HomeEntry.NoteEntry -> it.note.title
+            }
+        }
+        assertEquals(listOf(HomeSection.PINNED, HomeSection.COLLECTIONS, HomeSection.LISTS), sections.keys.toList())
+        assertEquals(setOf("Groceries", "Home"), sections[HomeSection.PINNED]!!.toSet())
+        assertEquals(listOf("Trip"), sections[HomeSection.COLLECTIONS])
+        assertEquals(listOf("Todo"), sections[HomeSection.LISTS])
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `an open list deleted on another device is closed, and nothing written after that brings it back`() = runTest {
+        val (repo, noteDao) = newRepo()
+        val note = repo.createNote(type = NoteType.CHECKLIST, title = "Old")
+        val editorVm = EditorViewModel(note.id, repo)
+        try {
+            runCurrent()
+            advanceTimeBy(5_000)
+            assertFalse(editorVm.deletedElsewhere.value)
+
+            // Away for a moment only: stays open
+            val row = noteDao.getNoteById(note.id)!!
+            noteDao.deleteById(note.id)
+            advanceTimeBy(500)
+            noteDao.upsert(row)
+            advanceTimeBy(5_000)
+            assertFalse(editorVm.deletedElsewhere.value)
+
+            noteDao.deleteById(note.id)
+            advanceTimeBy(2_000)
+            assertTrue(editorVm.deletedElsewhere.value)
+            assertNull(noteDao.getNoteById(note.id))
+        } finally {
+            editorVm.viewModelScope.cancel()
+        }
+    }
+
+    @Test
+    fun `the backup holds every list, also archived ones`() = runTest {
+        val (repo, _) = newRepo()
+        val a = repo.createNote(type = NoteType.CHECKLIST, title = "Food")
+        repo.appendItemsToNote(a.id, listOf("Milk"))
+        val b = repo.createNote(type = NoteType.TEXT, title = "")
+        repo.toggleArchive(b.id)
+        val text = repo.backupText()
+        assertTrue(text.contains("# Food\n\n"))
+        assertTrue(text.contains("- [ ] Milk"))
+        assertTrue(text.contains("\n---\n\n"))
+        assertTrue(text.contains("# Untitled\n\n"))
     }
 }

@@ -546,4 +546,24 @@ class SharedCollectionsTest {
             assertFalse(p.list("Packing").rawMarkdown.contains("Stove"))
         }
     }
+
+    @Test
+    fun `deleting a list says what it does to the others`() = runBlocking {
+        val relay = Relay()
+        val owner = Phone(relay, FakeDriveRemoteClient("owner-"))
+        val guest = Phone(relay)
+        val friend = Phone(relay)
+        share(owner, guest)
+        val mine = owner.addList("Diary", null, "Secret")
+        val linked = owner.addList("Dinner", null, "Pasta")
+        owner.sync()
+        friend.repo.joinShareLink(owner.repo.createOrGetShareLink(linked).getOrThrow()).getOrThrow()
+
+        suspend fun Phone.asked(id: String) = repo.deleteQuestion(id)!!.let { it.effect to it.collectionTitle }
+        assertEquals(NoteRepository.DeleteEffect.ONLY_MINE to null, owner.asked(mine))
+        assertEquals(NoteRepository.DeleteEffect.ENDS_SHARING to null, owner.asked(linked))
+        assertEquals(NoteRepository.DeleteEffect.LEAVES_COLLECTION to "Trip", owner.asked(owner.list("Packing").id))
+        assertEquals(NoteRepository.DeleteEffect.REMOVES_FOR_EVERYONE to "Trip", guest.asked(guest.list("Packing").id))
+        assertEquals(NoteRepository.DeleteEffect.LEAVES_LIST to null, friend.asked(friend.list("Dinner").id))
+    }
 }

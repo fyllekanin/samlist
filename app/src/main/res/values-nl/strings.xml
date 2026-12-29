@@ -8,7 +8,7 @@
     <string name="action_new">Nieuw</string>
     <string name="action_search">Zoeken</string>
     <string name="action_close_search">Zoeken sluiten</string>
-    <string name="search_placeholder">Zoek notities, items, personen…</string>
+    <string name="search_placeholder">Zoek lijsten, items, personen…</string>
     <string name="action_sync_drive">Synchroniseren met %1$s</string>
 
     <!-- Drive Status & Sync Sheet -->
@@ -31,12 +31,12 @@
     <string name="note_type_checklist">Checklist</string>
     <string name="note_type_bullet">Opsomming</string>
     <string name="note_type_text">Tekstnotitie</string>
-    <string name="create_sheet_title">Nieuwe notitie maken</string>
+    <string name="create_sheet_title">Nieuwe lijst of collectie</string>
     <string name="create_checklist_subtitle">Vink boodschappen, taken of inpakspullen af</string>
     <string name="create_grocery_title">Boodschappenlijst</string>
     <string name="create_grocery_subtitle">Gesorteerd per afdeling in de winkel</string>
     <string name="create_bullet_subtitle">Eenvoudige lijst met ideeën, films of herinneringen</string>
-    <string name="create_text_subtitle">Vrije notitie, netjes opgeslagen als Markdown</string>
+    <string name="create_text_subtitle">Vrije tekst voor alles wat geen lijst is</string>
     <string name="untitled_note">Naamloze %1$s</string>
 
     <!-- Note Card Preview & Badges -->
@@ -58,7 +58,7 @@
     <string name="swipe_pin">Vastzetten</string>
     <string name="swipe_unpin">Losmaken</string>
     <string name="swipe_delete">Verwijderen</string>
-    <string name="snackbar_note_deleted">Notitie verwijderd</string>
+    <string name="snackbar_note_deleted">Lijst verwijderd</string>
     <string name="snackbar_note_pinned">Bovenaan vastgezet</string>
     <string name="snackbar_note_unpinned">Losgemaakt</string>
     <string name="action_undo">Ongedaan maken</string>
@@ -71,12 +71,12 @@
     <string name="time_days_ago">%1$dd geleden</string>
 
     <!-- Empty States -->
-    <string name="empty_search_title">Geen overeenkomende notities</string>
+    <string name="empty_search_title">Geen lijsten gevonden</string>
     <string name="empty_search_body">Probeer een ander zoekwoord of wis je zoekopdracht.</string>
-    <string name="empty_shared_title">Nog geen gedeelde notities</string>
-    <string name="empty_shared_body">Notities die met jou of door jou zijn gedeeld verschijnen hier.</string>
-    <string name="empty_personal_title">Nog geen persoonlijke notities</string>
-    <string name="empty_all_title">Nog geen notities</string>
+    <string name="empty_shared_title">Nog geen gedeelde lijsten</string>
+    <string name="empty_shared_body">Lijsten die jij deelt of die met jou worden gedeeld, verschijnen hier.</string>
+    <string name="empty_personal_title">Nog geen persoonlijke lijsten</string>
+    <string name="empty_all_title">Nog geen lijsten</string>
     <string name="empty_create_body">Tik op + Nieuw om een checklist, opsomming of tekstnotitie te maken.</string>
 
     <!-- Editor -->
@@ -84,12 +84,12 @@
     <string name="editor_raw_title">Ruwe .md</string>
     <string name="cd_pin">Vastzetten</string>
     <string name="cd_unpin">Losmaken</string>
-    <string name="cd_share_note">Notitie delen</string>
+    <string name="cd_share_note">Delen</string>
     <string name="cd_color_picker">Kaartkleur</string>
-    <string name="cd_toggle_raw">Ruwe Markdown wisselen</string>
+    <string name="cd_toggle_raw">Als bestand tonen (.md)</string>
     <string name="cd_more_options">Meer opties</string>
     <string name="menu_convert_to">Omzetten naar %1$s</string>
-    <string name="menu_delete_note">Notitie verwijderen</string>
+    <string name="menu_delete_note">Verwijderen</string>
     <string name="editor_title_placeholder">Titel</string>
     <string name="editor_text_placeholder">Begin met typen…</string>
     <string name="editor_add_bullet">Punt toevoegen…</string>
@@ -114,7 +114,7 @@
 
     <!-- Conflicts & Manual Edit Banners -->
     <string name="conflict_banner_title">Sync-conflict gedetecteerd</string>
-    <string name="conflict_banner_body">Deze notitie is zowel op dit apparaat als in %1$s bewerkt. Er zijn geen wijzigingen verloren gegaan.</string>
+    <string name="conflict_banner_body">Deze lijst is zowel op dit apparaat als in %1$s bewerkt. Er zijn geen wijzigingen verloren gegaan.</string>
     <string name="action_merge_both">Beide samenvoegen</string>
     <string name="action_compare">Vergelijken</string>
     <string name="conflict_dialog_title">Sync-conflict oplossen</string>
@@ -129,11 +129,11 @@
     <string name="action_as_text">Als tekst</string>
 
     <!-- Share Bottom Sheet -->
-    <string name="share_sheet_title">Deze notitie delen</string>
+    <string name="share_sheet_title">Deze lijst delen</string>
     <string name="share_owned_by">Eigendom van %1$s en met jou gedeeld.</string>
     <string name="share_another_person">iemand anders</string>
     <string name="action_share">Delen</string>
-    <string name="share_only_you">Alleen jij hebt toegang tot deze notitie.</string>
+    <string name="share_only_you">Alleen jij kunt deze lijst zien.</string>
     <string name="share_people_with_access">Mensen met toegang</string>
     <string name="cd_remove_collaborator">Deelnemer verwijderen</string>
     <string name="share_feedback_shared_drive">Gedeeld met %1$s via Google Drive.</string>
@@ -239,7 +239,7 @@
     <string name="grocery_comment_placeholder">bijv. Biologisch, Campina, niet te rijp</string>
     <string name="grocery_aisle_label">Gangpad</string>
     <string name="grocery_favorite_toggle">Favoriet item</string>
-    <string name="grocery_favorite_subtitle">Vastzetten in de snelle balk op boodschappenlijsten</string>
+    <string name="grocery_favorite_subtitle">Verschijnt als snelkeuze op boodschappenlijsten</string>
     <string name="grocery_recurrence_label">Automatisch aanvullen</string>
     <string name="grocery_recurrence_none">Uit</string>
     <string name="grocery_recurrence_weekly">Wekelijks</string>
@@ -288,7 +288,7 @@
     <!-- Background Location Prominent Disclosure (Google Play Policy) -->
     <string name="bg_location_disclosure_title">Achtergrondlocatie voor winkelmeldingen</string>
     <string name="bg_location_disclosure_body">Samlist gebruikt locatiegegevens om winkelaankomstmeldingen te tonen wanneer je een getagde winkel binnenloopt, ook als de app is gesloten of niet in gebruik is.\n\nJe locatie wordt 100% op je eigen apparaat verwerkt via Android-geofencing en wordt nooit naar een server gestuurd of met derden gedeeld. Je kunt dit op elk moment uitschakelen in de systeeminstellingen.</string>
-    <string name="bg_location_disclosure_accept">Doorgaan</string>
+    <string name="action_continue">Doorgaan</string>
     <string name="bg_location_disclosure_decline">Niet nu</string>
 
     <!-- Live sync & real-time presence -->
@@ -370,8 +370,8 @@
     <string name="snackbar_note_archived">Verplaatst naar archief</string>
     <string name="snackbar_note_unarchived">Hersteld uit archief</string>
     <string name="home_archived_header">Gearchiveerd (%1$d)</string>
-    <string name="menu_find_in_note">Zoeken in notitie</string>
-    <string name="find_in_note_placeholder">Zoek in deze notitie…</string>
+    <string name="menu_find_in_note">Zoeken in lijst</string>
+    <string name="find_in_note_placeholder">Zoeken in lijst…</string>
     <string name="find_matches_count">%1$d resultaten</string>
     <string name="menu_sort_az">Sorteren A–Z</string>
     <string name="snackbar_sorted_az">Alfabetisch gesorteerd</string>
@@ -389,9 +389,9 @@
     <string name="filter_all_lists">Alles (%1$d)</string>
     <string name="filter_shared_only">Gedeeld (%1$d)</string>
     <string name="editor_view_only_banner">Alleen lezen — je kunt deze lijst bekijken, maar alleen bewerkers kunnen wijzigingen aanbrengen.</string>
-    <string name="editor_archived_banner">Deze notitie is gearchiveerd.</string>
+    <string name="editor_archived_banner">Deze lijst is gearchiveerd.</string>
     <string name="editor_apply_raw_mode">Toepassen &amp; ruwe modus sluiten</string>
-    <string name="confirm_delete_title">Deze notitie verwijderen?</string>
+    <string name="confirm_delete_title">‘%1$s’ verwijderen?</string>
     <string name="confirm_delete_note_body">De lijst wordt uit Samlist verwijderd. Staat hij in je cloud, dan gaat het bestand daar naar de prullenbak.</string>
     <string name="confirm_delete_collection_title">Deze collectie verwijderen?</string>
     <string name="confirm_delete_collection_body">De collectiemap wordt verwijderd, maar de lijsten erin blijven bewaard als losse lijsten.</string>
@@ -478,4 +478,14 @@
     <string name="add_many_reading">Afbeelding wordt gelezen…</string>
     <string name="add_many_no_text">Geen tekst gevonden in de afbeelding. Probeer het dichterbij en met meer licht.</string>
     <string name="add_many_photo_failed">Deze afbeelding kan niet worden gelezen. Probeer een andere.</string>
+    <string name="home_section_pinned">Vastgepind</string>
+    <string name="home_section_collections">Collecties</string>
+    <string name="home_section_lists">Lijsten &amp; notities</string>
+    <string name="confirm_type_change_loses_checks">Afgevinkte items verliezen hun vinkje als je het lijsttype wijzigt. Doorgaan?</string>
+    <string name="confirm_leave_list">\"%1$s\" verlaten? Hij wordt van je apparaat verwijderd, maar blijft bestaan bij de eigenaar.</string>
+    <string name="leave_list">Lijst verlaten</string>
+    <string name="export_all">Een kopie van alle lijsten opslaan</string>
+    <string name="export_done">Kopie opgeslagen</string>
+    <string name="export_failed">De kopie kon niet worden opgeslagen.</string>
+    <string name="deleted_elsewhere">‘%1$s’ is op een ander apparaat verwijderd</string>
 </resources>

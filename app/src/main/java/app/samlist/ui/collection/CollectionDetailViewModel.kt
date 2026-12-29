@@ -158,6 +158,8 @@ class CollectionDetailViewModel(
         }
     }
 
+    suspend fun deleteQuestion(noteId: String) = repository.deleteQuestion(noteId)
+
     fun restoreNote(note: Note) {
         viewModelScope.launch {
             repository.restoreNote(note)

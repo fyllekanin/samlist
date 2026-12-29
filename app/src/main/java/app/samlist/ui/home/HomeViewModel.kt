@@ -29,7 +29,14 @@ enum class HomeTab(@StringRes val labelRes: Int) {
     ALL(R.string.tab_all)
 }
 
+enum class HomeSection { PINNED, COLLECTIONS, LISTS }
+
 sealed interface HomeEntry {
+    val section: HomeSection get() = when {
+        isPinned -> HomeSection.PINNED
+        this is CollectionEntry -> HomeSection.COLLECTIONS
+        else -> HomeSection.LISTS
+    }
     val stableKey: String
     val isPinned: Boolean
     val isSharedWithMe: Boolean
@@ -142,16 +149,16 @@ class HomeViewModel(
 
         val tabEntries = when (effectiveTab) {
             HomeTab.SHARED -> sharedEntries.sortedWith(
-                compareByDescending<HomeEntry> { it.isPinned }
+                compareBy<HomeEntry> { it.section }
                     .thenBy { !it.isSharedWithMe }
                     .thenByDescending { it.sortTimestamp }
             )
             HomeTab.PERSONAL -> personalEntries.sortedWith(
-                compareByDescending<HomeEntry> { it.isPinned }
+                compareBy<HomeEntry> { it.section }
                     .thenByDescending { it.sortTimestamp }
             )
             HomeTab.ALL -> allEntries.sortedWith(
-                compareByDescending<HomeEntry> { it.isPinned }
+                compareBy<HomeEntry> { it.section }
                     .thenByDescending { it.sortTimestamp }
             )
         }
@@ -343,6 +350,10 @@ class HomeViewModel(
             }
         }
     }
+
+    suspend fun deleteQuestion(noteId: String) = repository.deleteQuestion(noteId)
+
+    suspend fun backupText(): String = repository.backupText()
 
     fun restoreNote(note: Note) {
         viewModelScope.launch {

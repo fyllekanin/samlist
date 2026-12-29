@@ -84,6 +84,7 @@ test('a list left in one tab does not come back from the other', async ({ browse
   const second = await context.newPage();
   await second.goto('/');
   await openList(second, 'Party');
+  second.once('dialog', (d) => void d.accept()); // somebody else's list: it asks first
   await second.getByTestId('list-settings').click();
   await second.getByTestId('delete-list').click();
   await expect(navNote(second, 'Party')).toHaveCount(0);

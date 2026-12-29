@@ -29,6 +29,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -141,7 +143,9 @@ fun GroceryItemDetailBottomSheet(
                 HorizontalDivider()
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(value = isFavorite, role = Role.Switch) { isFavorite = it },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -151,7 +155,7 @@ fun GroceryItemDetailBottomSheet(
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f).padding(vertical = 6.dp).padding(end = 10.dp)) {
                         Text(
                             text = stringResource(R.string.grocery_favorite_toggle),
                             style = MaterialTheme.typography.bodyLarge
@@ -164,7 +168,7 @@ fun GroceryItemDetailBottomSheet(
                     }
                     Switch(
                         checked = isFavorite,
-                        onCheckedChange = { isFavorite = it }
+                        onCheckedChange = null // the whole row reacts
                     )
                 }
 
@@ -221,7 +225,7 @@ fun GroceryItemDetailBottomSheet(
                             onSave(
                                 cleanName,
                                 Amounts.clean(quantity).takeIf { it.isNotEmpty() },
-                                comment.trim().takeIf { it.isNotEmpty() },
+                                GroceryItemFormatter.cleanNote(comment).takeIf { it.isNotEmpty() },
                                 if (aisleTouched) selectedAisle else null,
                                 isFavorite,
                                 recurrenceDays

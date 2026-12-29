@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
 import { createChecklist, createList, createShareLink, expectItems, openAsGuest } from './support';
 
-const row = (page: Page, name: string) => page.getByTestId('list-item').filter({ has: page.getByRole('button', { name: new RegExp(`^Amount: (.*, )?${name}$`), includeHidden: true }) });
+const row = (page: Page, name: string) => page.getByTestId('list-item').filter({ has: page.getByRole('button', { name: new RegExp(`^(Amount|Details): (.*, )?${name}$`), includeHidden: true }) });
 const amountOf = (page: Page, name: string) => row(page, name).getByTestId('item-amount');
 const savedText = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('samlist_web_notes_v1')!)[0].rawMarkdown as string);
 
@@ -82,6 +82,9 @@ test('a grocery list: typed or chosen, grouped or not, and Escape changes nothin
   await row(page, 'Milk').getByText('Milk').click();
   await expect(page.locator('textarea:focus')).toHaveValue('Milk');
   await amountOf(page, 'Milk').click();
+  // Opened for something else than the amount: none is made up
+  await expect(page.getByTestId('item-comment')).toHaveValue('Arla');
+  await page.getByTestId('item-comment').fill('Oatly (barista)');
   await page.getByTestId('amount-save').click();
-  await expect.poll(() => savedText(page)).toContain('- [ ] Milk — 1 (Arla)\n');
+  await expect.poll(() => savedText(page)).toContain('- [ ] Milk (Oatly barista)\n');
 });

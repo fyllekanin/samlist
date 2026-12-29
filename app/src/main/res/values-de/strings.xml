@@ -8,7 +8,7 @@
     <string name="action_new">Neu</string>
     <string name="action_search">Suchen</string>
     <string name="action_close_search">Suche schließen</string>
-    <string name="search_placeholder">Notizen, Einträge, Personen suchen…</string>
+    <string name="search_placeholder">Listen, Einträge, Personen suchen…</string>
     <string name="action_sync_drive">Mit %1$s synchronisieren</string>
 
     <!-- Drive Status & Sync Sheet -->
@@ -31,12 +31,12 @@
     <string name="note_type_checklist">Checkliste</string>
     <string name="note_type_bullet">Stichpunktliste</string>
     <string name="note_type_text">Textnotiz</string>
-    <string name="create_sheet_title">Neue Notiz erstellen</string>
+    <string name="create_sheet_title">Neue Liste oder Sammlung</string>
     <string name="create_checklist_subtitle">Einkäufe, Aufgaben oder Packlisten abhaken</string>
     <string name="create_grocery_title">Einkaufsliste</string>
     <string name="create_grocery_subtitle">Nach Abteilungen im Laden sortiert</string>
     <string name="create_bullet_subtitle">Einfache Liste für Ideen, Filme oder Erinnerungen</string>
-    <string name="create_text_subtitle">Freie Notiz, sauber als Markdown gespeichert</string>
+    <string name="create_text_subtitle">Freier Text für alles, was keine Liste ist</string>
     <string name="untitled_note">Unbenannt (%1$s)</string>
 
     <!-- Note Card Preview & Badges -->
@@ -58,7 +58,7 @@
     <string name="swipe_pin">Anpinnen</string>
     <string name="swipe_unpin">Lösen</string>
     <string name="swipe_delete">Löschen</string>
-    <string name="snackbar_note_deleted">Notiz gelöscht</string>
+    <string name="snackbar_note_deleted">Liste gelöscht</string>
     <string name="snackbar_note_pinned">Oben angepinnt</string>
     <string name="snackbar_note_unpinned">Nicht mehr angepinnt</string>
     <string name="action_undo">Rückgängig</string>
@@ -71,12 +71,12 @@
     <string name="time_days_ago">vor %1$d T.</string>
 
     <!-- Empty States -->
-    <string name="empty_search_title">Keine passenden Notizen</string>
+    <string name="empty_search_title">Keine Listen gefunden</string>
     <string name="empty_search_body">Versuche einen anderen Suchbegriff oder lösche die Suche.</string>
-    <string name="empty_shared_title">Noch keine geteilten Notizen</string>
-    <string name="empty_shared_body">Notizen, die mit dir oder von dir geteilt wurden, erscheinen hier.</string>
-    <string name="empty_personal_title">Noch keine privaten Notizen</string>
-    <string name="empty_all_title">Noch keine Notizen</string>
+    <string name="empty_shared_title">Noch keine geteilten Listen</string>
+    <string name="empty_shared_body">Listen, die du teilst oder die mit dir geteilt werden, erscheinen hier.</string>
+    <string name="empty_personal_title">Noch keine privaten Listen</string>
+    <string name="empty_all_title">Noch keine Listen</string>
     <string name="empty_create_body">Tippe auf + Neu, um eine Checkliste, Stichpunktliste oder Textnotiz zu erstellen.</string>
 
     <!-- Editor -->
@@ -84,12 +84,12 @@
     <string name="editor_raw_title">Roh-.md</string>
     <string name="cd_pin">Anpinnen</string>
     <string name="cd_unpin">Lösen</string>
-    <string name="cd_share_note">Notiz teilen</string>
+    <string name="cd_share_note">Teilen</string>
     <string name="cd_color_picker">Kartenfarbe</string>
-    <string name="cd_toggle_raw">Rohes Markdown umschalten</string>
+    <string name="cd_toggle_raw">Als Datei anzeigen (.md)</string>
     <string name="cd_more_options">Weitere Optionen</string>
     <string name="menu_convert_to">Umwandeln in %1$s</string>
-    <string name="menu_delete_note">Notiz löschen</string>
+    <string name="menu_delete_note">Löschen</string>
     <string name="editor_title_placeholder">Titel</string>
     <string name="editor_text_placeholder">Schreib einfach los…</string>
     <string name="editor_add_bullet">Stichpunkt hinzufügen…</string>
@@ -114,7 +114,7 @@
 
     <!-- Conflicts & Manual Edit Banners -->
     <string name="conflict_banner_title">Sync-Konflikt erkannt</string>
-    <string name="conflict_banner_body">Diese Notiz wurde sowohl auf diesem Gerät als auch in %1$s bearbeitet. Keine Änderung ging verloren.</string>
+    <string name="conflict_banner_body">Diese Liste wurde sowohl auf diesem Gerät als auch in %1$s bearbeitet. Keine Änderung ging verloren.</string>
     <string name="action_merge_both">Beide zusammenführen</string>
     <string name="action_compare">Vergleichen</string>
     <string name="conflict_dialog_title">Sync-Konflikt lösen</string>
@@ -129,11 +129,11 @@
     <string name="action_as_text">Als Text</string>
 
     <!-- Share Bottom Sheet -->
-    <string name="share_sheet_title">Diese Notiz teilen</string>
+    <string name="share_sheet_title">Diese Liste teilen</string>
     <string name="share_owned_by">Gehört %1$s und wurde mit dir geteilt.</string>
     <string name="share_another_person">einer anderen Person</string>
     <string name="action_share">Teilen</string>
-    <string name="share_only_you">Nur du hast Zugriff auf diese Notiz.</string>
+    <string name="share_only_you">Nur du kannst diese Liste sehen.</string>
     <string name="share_people_with_access">Personen mit Zugriff</string>
     <string name="cd_remove_collaborator">Person entfernen</string>
     <string name="share_feedback_shared_drive">Über Google Drive mit %1$s geteilt.</string>
@@ -239,7 +239,7 @@
     <string name="grocery_comment_placeholder">z. B. Bio, Alnatura, nicht zu reif</string>
     <string name="grocery_aisle_label">Abteilung</string>
     <string name="grocery_favorite_toggle">Lieblingsartikel</string>
-    <string name="grocery_favorite_subtitle">In der Schnellauswahl auf Einkaufslisten anpinnen</string>
+    <string name="grocery_favorite_subtitle">Als Schnellauswahl auf Einkaufslisten</string>
     <string name="grocery_recurrence_label">Regelmäßig nachkaufen</string>
     <string name="grocery_recurrence_none">Aus</string>
     <string name="grocery_recurrence_weekly">Wöchentlich</string>
@@ -288,7 +288,7 @@
     <!-- Background Location Prominent Disclosure (Google Play Policy) -->
     <string name="bg_location_disclosure_title">Hintergrundstandort für Laden-Hinweise</string>
     <string name="bg_location_disclosure_body">Samlist greift auf Standortdaten zu, um Laden-Ankunftshinweise auszulösen, wenn du einen markierten Laden betrittst — auch wenn die App geschlossen oder nicht in Verwendung ist.\n\nDein Standort wird zu 100 % lokal auf deinem Gerät per Android-Geofencing verarbeitet und niemals an einen Server gesendet oder mit Dritten geteilt. Du kannst dies jederzeit in den Systemeinstellungen deaktivieren.</string>
-    <string name="bg_location_disclosure_accept">Weiter</string>
+    <string name="action_continue">Weiter</string>
     <string name="bg_location_disclosure_decline">Nicht jetzt</string>
 
     <!-- Live sync & real-time presence -->
@@ -370,8 +370,8 @@
     <string name="snackbar_note_archived">Ins Archiv verschoben</string>
     <string name="snackbar_note_unarchived">Aus dem Archiv wiederhergestellt</string>
     <string name="home_archived_header">Archiviert (%1$d)</string>
-    <string name="menu_find_in_note">In Notiz suchen</string>
-    <string name="find_in_note_placeholder">In dieser Notiz suchen…</string>
+    <string name="menu_find_in_note">In der Liste suchen</string>
+    <string name="find_in_note_placeholder">In der Liste suchen…</string>
     <string name="find_matches_count">%1$d Treffer</string>
     <string name="menu_sort_az">Sortieren A–Z</string>
     <string name="snackbar_sorted_az">Alphabetisch sortiert</string>
@@ -389,9 +389,9 @@
     <string name="filter_all_lists">Alle (%1$d)</string>
     <string name="filter_shared_only">Geteilt (%1$d)</string>
     <string name="editor_view_only_banner">Nur ansehen — du kannst diese Liste lesen, aber nur Bearbeiter können Änderungen vornehmen.</string>
-    <string name="editor_archived_banner">Diese Notiz ist archiviert.</string>
+    <string name="editor_archived_banner">Diese Liste ist archiviert.</string>
     <string name="editor_apply_raw_mode">Übernehmen &amp; Rohmodus beenden</string>
-    <string name="confirm_delete_title">Diese Notiz löschen?</string>
+    <string name="confirm_delete_title">„%1$s“ löschen?</string>
     <string name="confirm_delete_note_body">Die Liste wird aus Samlist entfernt. Ist sie in deiner Cloud gespeichert, wird die Datei dort in den Papierkorb verschoben.</string>
     <string name="confirm_delete_collection_title">Diese Sammlung löschen?</string>
     <string name="confirm_delete_collection_body">Der Sammlungsordner wird entfernt, alle enthaltenen Listen bleiben als einzelne Listen erhalten.</string>
@@ -478,4 +478,14 @@
     <string name="add_many_reading">Bild wird gelesen…</string>
     <string name="add_many_no_text">Kein Text im Bild gefunden. Versuch es näher und mit mehr Licht.</string>
     <string name="add_many_photo_failed">Dieses Bild kann nicht gelesen werden. Versuch es mit einem anderen.</string>
+    <string name="home_section_pinned">Angeheftet</string>
+    <string name="home_section_collections">Sammlungen</string>
+    <string name="home_section_lists">Listen &amp; Notizen</string>
+    <string name="confirm_type_change_loses_checks">Abgehakte Einträge verlieren ihr Häkchen, wenn du den Listentyp änderst. Fortfahren?</string>
+    <string name="confirm_leave_list">„%1$s“ verlassen? Sie wird von deinem Gerät entfernt, bleibt beim Besitzer aber erhalten.</string>
+    <string name="leave_list">Liste verlassen</string>
+    <string name="export_all">Kopie aller Listen speichern</string>
+    <string name="export_done">Kopie gespeichert</string>
+    <string name="export_failed">Die Kopie konnte nicht gespeichert werden.</string>
+    <string name="deleted_elsewhere">„%1$s“ wurde auf einem anderen Gerät gelöscht</string>
 </resources>

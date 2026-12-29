@@ -17,12 +17,13 @@ import {
 import { GlobalBannersComponent } from '../../components/global-banners/global-banners.component';
 import { MoveListsModalComponent } from '../../components/move-lists-modal/move-lists-modal.component';
 import { AddManyModalComponent } from '../../components/add-many-modal/add-many-modal.component';
-import { AmountModalComponent } from '../../components/amount-modal/amount-modal.component';
+import { AmountModalComponent, AmountResult } from '../../components/amount-modal/amount-modal.component';
 import { PickerModalComponent, PickerRow } from '../../components/picker-modal/picker-modal.component';
 import { LandingComponent } from '../../components/landing/landing.component';
 import { WorkspaceTopbarComponent } from '../../components/workspace-topbar/workspace-topbar.component';
 import { CloudConnectModalComponent } from '../../components/cloud-connect-modal/cloud-connect-modal.component';
 import { GroceryAislesService } from '../../services/grocery-aisles.service';
+import { GroceryHistoryService } from '../../services/grocery-history.service';
 import { I18nService } from '../../services/i18n.service';
 import { SamlistStoreService } from '../../services/samlist-store.service';
 import {
@@ -32,8 +33,11 @@ import {
   parsePlainItem,
   parseQuickGroceryInput,
   withAmount,
+  withDetails,
 } from '../../utils/grocery.util';
 import { extractUrls, makeId, parseMarkdown, serializeMarkdown, splitPastedLines } from '../../utils/markdown.util';
+import { GroceryHistoryItem, grocerySuggestions, historyItemText } from '../../utils/grocery-history.util';
+import { relativeTime } from '../../utils/relative-time.util';
 import { CheckMarks } from '../../utils/check-marks.util';
 import { itemKeys } from '../../utils/item-keys.util';
 import { DragSortDirective, DragSortDrop } from '../../utils/drag-sort.directive';
@@ -77,6 +81,7 @@ export class WorkspacePageComponent {
   readonly store = inject(SamlistStoreService);
   readonly i18n = inject(I18nService);
   private readonly groceryAisles = inject(GroceryAislesService);
+  private readonly groceryHistory = inject(GroceryHistoryService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly sidebarSearchInput = viewChild<ElementRef<HTMLInputElement>>('sidebarSearchInput');
@@ -143,7 +148,9 @@ export class WorkspacePageComponent {
     const item = note?.parsed.items.find((i) => i.id === at?.itemId);
     if (!note || !item) return null;
     const details = this.itemDetails(note, item.text);
-    return { note, item, name: details.name, amount: details.quantity ?? '' };
+    const known = note.category === 'grocery' ? this.groceryHistory.of(item.text) : undefined;
+    const grocery = note.category === 'grocery' ? { comment: details.note ?? '', favorite: Boolean(known?.favorite), everyDays: known?.everyDays ?? null } : null;
+    return { note, item, name: details.name, amount: details.quantity ?? '', grocery };
   });
 
   private readonly localToast = signal<{ message: string; actionLabel?: string; onAction?: () => void } | null>(null);
@@ -238,8 +245,30 @@ export class WorkspacePageComponent {
   readonly browseCollections = computed<NoteCollection[]>(() => {
     if (this.selectedCollectionId()) return [];
     const q = this.search().trim().toLowerCase();
-    return this.filteredCollections().filter((c) => !q || c.title.toLowerCase().includes(q));
+    return this.filteredCollections()
+      .filter((c) => !q || c.title.toLowerCase().includes(q))
+      .sort((a, b) => Number(b.isPinned) - Number(a.isPinned));
   });
+
+  readonly pinnedCollections = computed(() => this.browseCollections().filter((c) => c.isPinned));
+  readonly otherCollections = computed(() => this.browseCollections().filter((c) => !c.isPinned));
+  /** Pinned lists have their own section at the top level, above the collections; inside a collection they just come first */
+  readonly pinnedNotes = computed(() => (this.selectedCollectionId() ? [] : this.visibleNotes().filter((n) => n.isPinned)));
+  readonly feedNotes = computed(() => (this.selectedCollectionId() ? this.visibleNotes() : this.visibleNotes().filter((n) => !n.isPinned)));
+
+  /** The board in the same order */
+  readonly boardEntries = computed<{ id: string; col?: NoteCollection; note?: Note }[]>(() => {
+    const cols = (list: NoteCollection[]) => list.map((col) => ({ id: `c_${col.id}`, col }));
+    const notes = (list: Note[]) => list.map((note) => ({ id: note.id, note }));
+    return [...cols(this.pinnedCollections()), ...notes(this.pinnedNotes()), ...cols(this.otherCollections()), ...notes(this.feedNotes())];
+  });
+
+  /** For "5 min ago" */
+  private readonly now = signal(Date.now());
+
+  changedAgo(note: Note): string {
+    return relativeTime(note.updatedAt, this.now(), this.i18n.t(), this.i18n.lang());
+  }
 
   readonly visibleNotes = computed(() => {
     const q = this.search().trim().toLowerCase();
@@ -380,7 +409,15 @@ export class WorkspacePageComponent {
       });
     });
 
+    const clock = setInterval(() => !document.hidden && this.now.set(Date.now()), 30_000);
+    // Something changed after the clock last ticked: it is "just now", not still "1 min ago" from before
+    effect(() => {
+      this.store.notes();
+      this.now.set(Date.now());
+    });
+
     this.destroyRef.onDestroy(() => {
+      clearInterval(clock);
       this.addLeftDraft();
       this.clearOpTimers();
       this.store.closeEditor();
@@ -1065,14 +1102,25 @@ export class WorkspacePageComponent {
     return note.category === 'grocery' ? parseExistingGroceryItem(text) : parsePlainItem(text);
   }
 
-  saveAmount(amount: string): void {
+  saveAmount({ amount, grocery }: AmountResult): void {
     const at = this.amountItem();
     this.amountFor.set(null);
     if (!at) return;
     (document.activeElement as HTMLElement | null)?.blur();
     this.editingRowId.set(null);
-    const text = withAmount(at.item.text, amount, at.note.category === 'grocery');
+    const text = grocery ? withDetails(at.item.text, amount, grocery.comment) : withAmount(at.item.text, amount, false);
+    if (grocery) this.groceryHistory.setPreferences(text, grocery);
     if (text !== at.item.text) this.updateItemText(at.note, at.item.id, text);
+  }
+
+  /** What to offer above a grocery list */
+  suggestionsFor(note: Note): { due: GroceryHistoryItem[]; favorites: GroceryHistoryItem[] } {
+    const left = this.itemsOf(note).filter((i) => !i.isChecked);
+    return grocerySuggestions(this.groceryHistory.history(), left.map((i) => i.text), this.now());
+  }
+
+  addSuggested(note: Note, item: GroceryHistoryItem): void {
+    this.smartAppendItems(note, [historyItemText(item)], true, false);
   }
 
   beginRowEdit(note: Note, itemId: string): void {
@@ -1300,6 +1348,7 @@ export class WorkspacePageComponent {
     let addedCount = 0;
     let uncheckedName: string | null = null;
     let duplicateName: string | null = null;
+    const added: string[] = [];
 
     for (const rawLine of lines) {
       const itemText = this.formatNewItem(note, rawLine);
@@ -1317,6 +1366,7 @@ export class WorkspacePageComponent {
           }
         }
         uncheckedName = itemText;
+        added.push(itemText);
         addedCount++;
       } else if (activeExists) {
         duplicateName = itemText;
@@ -1327,6 +1377,7 @@ export class WorkspacePageComponent {
         else if (emitLive) this.store.live.sendLiveOp({ op: 'add', text: itemText, checked: false });
         next.splice(at, 0, item);
         inGroup?.add(item.id);
+        added.push(itemText);
         addedCount++;
       }
     }
@@ -1336,6 +1387,7 @@ export class WorkspacePageComponent {
         this.store.live.sendLiveOp({ op: 'replace_items', items: next.map((i) => ({ text: i.text, checked: i.isChecked })) });
       }
       this.commitNote(note, { items: next }, true);
+      if (note.category === 'grocery') this.groceryHistory.added(added);
       const openOpts = showOpenAction && (note.id !== this.selectedNote()?.id || (this.isMobileViewport() && !this.mobileEditorOpen()))
         ? { actionLabel: this.i18n.t().open, onAction: () => this.openNote(note.id) }
         : {};
@@ -1364,6 +1416,7 @@ export class WorkspacePageComponent {
       this.store.live.sendLiveOp({ op: 'toggle', index: idx, text: target.text, checked: !target.isChecked });
     }
     this.commitNote(note, { items: next }, true);
+    if (note.category === 'grocery' && target && !target.isChecked) this.groceryHistory.checked(target.text);
   }
 
   updateItemText(note: Note, itemId: string, text: string): void {
@@ -1760,7 +1813,17 @@ export class WorkspacePageComponent {
     this.collectionDialog.set({ mode: 'create' });
   }
 
-  deleteAndReset(note: Note): void {
+  /** A list others have too goes for them as well: ask first. Otherwise undo is enough */
+  deleteList(note: Note): void {
+    if (note.shareLinkRole === 'joined') return this.onLeaveSharedLink(note);
+    const col = this.sharedLinkCollectionOf(note);
+    const t = this.i18n.t();
+    const forOthers = col ? t.moveLeaves(col.title) : this.isSharedNote(note) ? t.confirmDeleteCollectionShared : null;
+    if (forOthers && !window.confirm(`${t.deleteListQuestion(note.title || t.types[note.type])} ${forOthers}`)) return;
+    this.deleteAndReset(note);
+  }
+
+  private deleteAndReset(note: Note): void {
     this.clearOpTimers();
     this.localToast.set(null);
     void this.store.deleteNote(note);
