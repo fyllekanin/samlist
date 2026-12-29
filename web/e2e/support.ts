@@ -126,11 +126,14 @@ export async function badLine(page: Page, random: () => number, on: { bad: boole
 }
 
 /** Calls something in the app at an exact moment, which clicking can't */
-export const inApp = <T>(page: Page, act: (store: any, arg: T) => unknown, arg?: T) =>
-  page.evaluate(
+export async function inApp<T>(page: Page, act: (store: any, arg: T) => unknown, arg?: T): Promise<any> {
+  await page.locator('sl-workspace-topbar').waitFor({ state: 'attached' }); // a page just opened isn't drawn yet on a slow machine
+  return page.evaluate(
     ([code, arg]) => (0, eval)(`(${code})`)((window as any).ng.getComponent(document.querySelector('sl-workspace-topbar')).store, arg),
     [act.toString(), arg] as const
   );
+}
+
 
 export async function createCollection(page: Page, name: string): Promise<void> {
   await page.getByTestId('new-list').click();
