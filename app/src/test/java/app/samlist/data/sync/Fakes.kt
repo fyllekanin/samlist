@@ -77,6 +77,9 @@ internal class InMemoryCollectionDao : CollectionDao {
     override suspend fun getByDriveFolderId(driveFolderId: String): CollectionEntity? =
         store.value.values.firstOrNull { it.driveFolderId == driveFolderId }
     override suspend fun getAllSnapshot(): List<CollectionEntity> = store.value.values.toList()
+    override suspend fun change(id: String, edit: (CollectionEntity) -> CollectionEntity?): CollectionEntity? = synchronized(this) {
+        store.value[id]?.let { now -> edit(now)?.also { store.value = store.value + (id to it) } }
+    }
     override suspend fun upsert(collection: CollectionEntity) = synchronized(this) {
         store.value = store.value + (collection.id to collection)
     }

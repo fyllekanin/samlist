@@ -30,7 +30,8 @@ object ShareSnapshotMerger {
         val older = if (localIsNewer) remote else local
         val p = MarkdownNoteParser.parse(older.rawMarkdown)
         val empty = MarkdownNoteParser.serialize(type = p.type, color = p.color, category = p.category)
-        return merge(ShareContent(older.title, empty), local, remote)
+        val both = merge(ShareContent(older.title, empty), local, remote)
+        return both.copy(title = both.title.ifBlank { older.title }) // no title yet never replaces one
     }
 
     /**

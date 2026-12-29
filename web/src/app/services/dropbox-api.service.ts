@@ -1,7 +1,7 @@
 import { StartedUpload, dropboxContentHash } from '../utils/content-hash.util';
 import { Injectable } from '@angular/core';
 import { DriveUser, Note, NoteCollection, NoteColor, ShareDirection } from '../models/samlist.models';
-import { fileNameToTitle, titleToFileName } from '../utils/cloud-file-name.util';
+import { fileNameToTitle, noteFileToTitle, titleToFileName } from '../utils/cloud-file-name.util';
 import { parseMarkdown } from '../utils/markdown.util';
 import { DriveAuthExpiredError, DriveConflictError } from './drive-api.service';
 
@@ -140,7 +140,7 @@ export class DropboxApiService {
           const isShared = Boolean(entry.sharing_info?.shared_folder_id || entry.sharing_info?.parent_shared_folder_id);
           return {
             id: `dbx-${entry.id.replace(/^id:/, '')}`,
-            title: fileNameToTitle(entry.name.replace(/\.md$/i, '')),
+            title: fileNameToTitle(noteFileToTitle(entry.name)),
             type: parsed.type,
             color: parsed.color,
             category: parsed.category,
@@ -191,7 +191,7 @@ export class DropboxApiService {
     const parsed = parseMarkdown(raw, existing.type);
     return {
       ...existing,
-      title: fileNameToTitle(meta.name.replace(/\.md$/i, '')) || existing.title,
+      title: fileNameToTitle(noteFileToTitle(meta.name)) || existing.title,
       type: parsed.type,
       color: parsed.color,
       category: parsed.category,
@@ -225,7 +225,7 @@ export class DropboxApiService {
         ) {
           const remoteMd = await this.downloadFile(token, existingMeta.id);
           if (remoteMd.trim() !== note.rawMarkdown.trim()) {
-            throw new DriveConflictError(remoteMd, existingMeta.content_hash, fileNameToTitle((existingMeta.name ?? '').replace(/\.md$/i, '')) || note.title);
+            throw new DriveConflictError(remoteMd, existingMeta.content_hash, fileNameToTitle(noteFileToTitle(existingMeta.name ?? '')) || note.title);
           }
         }
         const currentPath = existingMeta.path_display;

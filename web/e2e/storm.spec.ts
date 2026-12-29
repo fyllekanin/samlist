@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
 import { FakeDropbox } from './fakes/fake-dropbox';
 import { FakeDrive } from './fakes/fake-drive';
-import { createChecklist, createShareLink, openAsCloudUser, openAsGuest, openList } from './support';
+import { badLine, createChecklist, createShareLink, dice, openAsCloudUser, openAsGuest, openList } from './support';
 
 /*
  * Several people changing one shared list at the same moment, over slow connections that sometimes fail. Whatever the
@@ -11,32 +11,6 @@ import { createChecklist, createShareLink, openAsCloudUser, openAsGuest, openLis
  */
 const SEEDS = (process.env['STORM_SEEDS'] ?? '1,2').split(',').map(Number);
 const STEPS = Number(process.env['STORM_STEPS'] ?? 12);
-
-function dice(seed: number): () => number {
-  let a = seed * 0x9e3779b9;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** A phone on a bad line: every call to the relay takes a while, some never arrive, some answers get lost */
-async function badLine(page: Page, random: () => number, on: { bad: boolean }): Promise<void> {
-  await page.context().route(/localhost:8787\/share\//, async (route) => {
-    if (!on.bad) return route.continue().catch(() => {});
-    await new Promise((r) => setTimeout(r, random() * 1500));
-    const luck = random();
-    if (luck < 0.08) return route.abort().catch(() => {});
-    if (luck < 0.14) {
-      // It arrived, but the answer didn't
-      await route.fetch().catch(() => {});
-      return route.abort().catch(() => {});
-    }
-    return route.continue().catch(() => {});
-  });
-}
 
 const rows = async (page: Page) => {
   const done = page.getByTestId('done-toggle');
@@ -129,8 +103,8 @@ for (const seed of SEEDS) {
     }
     const file = () => (cloud.fileContaining('start') ?? cloud.fileContaining('new') ?? '').split('\n').filter((l) => l.startsWith('- ['));
     await expect.poll(() => file().map((l) => `${l[3]} ${l.slice(6)}`).sort(), { message: 'the file', timeout: 20_000 }).toEqual(want);
-    // The order too
-    const order = (await rows(people[0])).join('\n');
-    for (const p of people) await expect.poll(async () => (await rows(p)).join('\n'), { message: 'same order' }).toBe(order);
+    // The order too, once everyone has heard of the last move
+    const orders = async () => new Set(await Promise.all(people.map(async (p) => (await rows(p)).join('\n'))));
+    await expect.poll(async () => (await orders()).size, { message: 'same order', timeout: 35_000 }).toBe(1);
   });
 }

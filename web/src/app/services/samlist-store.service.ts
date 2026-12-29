@@ -16,6 +16,7 @@ import { formatGroceryItem, parseExistingGroceryItem, parseQuickGroceryInput } f
 import { formatShareableText, makeId, parseMarkdown, serializeMarkdown, splitPastedLines, withoutHeader } from '../utils/markdown.util';
 import { beginPkceRedirect, consumePkceRedirectCallback, refreshPkceToken } from '../utils/oauth-pkce.util';
 import { DriveApiService, DriveAuthExpiredError, DriveConflictError } from './drive-api.service';
+import { RecentSaves } from '../utils/recent-saves.util';
 import { notesSignal } from '../utils/row-ids.util';
 import { StartedUpload, dropboxContentHash } from '../utils/content-hash.util';
 import { DropboxApiService } from './dropbox-api.service';
@@ -317,6 +318,7 @@ export class SamlistStoreService {
   constructor() {
     this.restoreSavedSession();
     void this.handleOAuthCallbackIfPresent();
+    this.shareLinks.beforeStop = (roomId) => this.links.lookBeforeStop(roomId);
     this.links.pruneJoinedShareLinks();
     void this.links.handleIncomingShareLinkUrl();
     void this.links.syncAllShareLinks();
@@ -1018,6 +1020,8 @@ export class SamlistStoreService {
     return merged;
   }
 
+  private readonly recentSaves = new RecentSaves();
+
   /**
    * Google Drive can't refuse a save when the file has just changed, and on Dropbox app versions up to 1.8.0 don't ask
    * it to. So when another device saved right after this one, too soon to have seen it, what this device saved is put
@@ -1032,7 +1036,10 @@ export class SamlistStoreService {
       return;
     }
     if (theirs.updatedAt - mine.savedHereAt > SAVED_AT_ONCE_MS) return;
-    const both = mergeWithoutBase(sharedContent(mine), sharedContent(theirs), false);
+    // Reloaded since: what exactly was changed here is not known any more
+    const both = this.recentSaves.has(mine.driveFileId)
+      ? sharedContent(this.recentSaves.putBack(mine.driveFileId, theirs))
+      : mergeWithoutBase(sharedContent(mine), sharedContent(theirs), false);
     if (sameShareContent(both, sharedContent(theirs))) return;
     const rawMarkdown = withPersonalFlagsFrom(both.rawMarkdown, theirs.rawMarkdown);
     const parsed = parseMarkdown(rawMarkdown, theirs.type);
@@ -1544,6 +1551,7 @@ export class SamlistStoreService {
     const file = left ? { ...note, driveFileId: left.id, driveMd5Checksum: left.md5Checksum } : note;
     const saved = await this.cloudApi().saveNote(token, file, folderId);
     this.changeStartedUploads((all) => delete all[note.id]);
+    void this.links.noteSavedToCloud({ ...note, driveFileId: saved.id, cloudBase: null });
     // Moved during the upload (or since the earlier try): the file is in the folder it was in then
     const now = this.notes().find((n) => n.id === note.id);
     if (now && (left || now.collectionId !== note.collectionId)) {
@@ -1611,7 +1619,17 @@ export class SamlistStoreService {
           : parentCol?.driveFolderId;
       const saved = await this.createNoteFile(token, latest, parentFolderId);
       this.notes.update((prev) =>
-        prev.map((n) => (n.id === note.id ? { ...n, driveFileId: saved.id, driveMd5Checksum: saved.md5Checksum } : n))
+        prev.map((n) =>
+          n.id === note.id
+            ? {
+                ...n,
+                driveFileId: saved.id,
+                driveMd5Checksum: saved.md5Checksum,
+                // What was changed during the upload started from this
+                cloudBase: saved.md5Checksum ? { title: latest.title, rawMarkdown: latest.rawMarkdown, checksum: saved.md5Checksum } : null,
+              }
+            : n
+        )
       );
       return saved.id;
     })().finally(() => {
@@ -1711,12 +1729,19 @@ export class SamlistStoreService {
       sentChecksum = mergedToSave.driveMd5Checksum;
       if (!mergedToSave.driveFileId) {
         await this.ensureNoteDriveFileId(token, mergedToSave);
+        const now = this.notes().find((n) => n.id === toSave.id);
+        const sent = now?.cloudBase;
+        // That upload can have been under way since before the last edit: what the cloud has is then not this list yet
+        if (now?.driveFileId && sent && (sent.title !== now.title || sent.rawMarkdown !== now.rawMarkdown)) {
+          return this.pushSingleNoteToDriveInternal(token, now, notifyLive, forceOverwrite);
+        }
       } else {
         // Saving never moves the file (moves have their own queue): another device may have moved it. The folder only
         // matters if the file is gone and the list has to be saved as a new one
         const parentCol = this.collections().find((c) => c.id === mergedToSave.collectionId);
         await this.links.noteSavedToCloud(mergedToSave);
         const saved = await this.cloudApi().saveNote(token, mergedToSave, parentCol?.driveFolderId ?? null, forceOverwrite);
+        if (mergedToSave.cloudBase) this.recentSaves.saved(saved.id, mergedToSave.cloudBase, { title: mergedToSave.title, rawMarkdown: mergedToSave.rawMarkdown });
         if (saved.md5Checksum) {
           const id = idNow();
           this.notes.update((prev) =>
@@ -1778,7 +1803,9 @@ export class SamlistStoreService {
         const base = now?.cloudBase;
         if (!keep && now && checksum && checksum !== sentChecksum && base && base.checksum === sentChecksum) {
           const theirs = { title: err.remoteTitle, rawMarkdown: err.remoteMarkdown };
-          const both = mergeCloudCopies(base, now, theirs);
+          const savedOver = err.remoteSavedAt && now.savedHereAt && err.remoteSavedAt - now.savedHereAt <= SAVED_AT_ONCE_MS;
+          const cloud = this.links.withoutRemovedHere(now, theirs, base.rawMarkdown);
+          const both = mergeCloudCopies(base, now, savedOver ? this.recentSaves.putBack(now.driveFileId!, cloud) : cloud);
           if (both) {
             const next = { ...this.links.withContent(now, both), driveMd5Checksum: checksum, cloudBase: { ...theirs, checksum } };
             this.notes.update((prev) => prev.map((n) => (n.id === now.id ? next : n)));
@@ -1984,6 +2011,7 @@ export class SamlistStoreService {
     const prevTitle = col.title;
     const updated: NoteCollection = { ...col, title: clean, updatedAt: Date.now() };
     this.collections.update((prev) => prev.map((c) => (c.id === col.id ? updated : c)));
+    this.collectionLinks.lookChosenHere(col);
     this.collectionLinks.scheduleSync();
     const token = this.accessToken();
     if (!token) this.pendingCloud.add('collectionSaves', col.driveFolderId);
@@ -2006,7 +2034,15 @@ export class SamlistStoreService {
 
   /** Title / color / owner from a shared collection's index (no new sync round: it came from the sync) */
   async updateCollectionFromLink(col: NoteCollection, title: string, color: NoteColor, ownerName: string | null): Promise<void> {
-    const updated: NoteCollection = { ...col, title, color, ownerName, updatedAt: Date.now() };
+    const now = this.collections().find((c) => c.id === col.id) ?? col;
+    const updated: NoteCollection = {
+      ...now,
+      // Not over a name or color chosen while the sync was under way
+      title: now.title === col.title ? title : now.title,
+      color: now.color === col.color ? color : now.color,
+      ownerName,
+      updatedAt: Date.now(),
+    };
     this.collections.update((prev) => prev.map((c) => (c.id === col.id ? updated : c)));
     const token = this.accessToken();
     const changedInCloud = col.title !== title || col.color !== color;
@@ -2031,6 +2067,7 @@ export class SamlistStoreService {
     const prevColor = col.color;
     const updated: NoteCollection = { ...col, color, updatedAt: Date.now() };
     this.collections.update((prev) => prev.map((c) => (c.id === col.id ? updated : c)));
+    this.collectionLinks.lookChosenHere(col);
     this.collectionLinks.scheduleSync();
     const token = this.accessToken();
     if (!token) this.pendingCloud.add('collectionSaves', col.driveFolderId);

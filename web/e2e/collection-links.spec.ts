@@ -2,34 +2,15 @@ import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
 import { FakeDrive } from './fakes/fake-drive';
 import { FakeDropbox } from './fakes/fake-dropbox';
-import { addItem, createChecklist, createList, expectItems, openAsCloudUser, openAsGuest, openList, type Person } from './support';
+import {
+  addItem, createChecklist, createCollection, createList, expectItems, inApp, openAsCloudUser, openAsGuest, openList, shareCollection, type Person,
+} from './support';
 
 const ownerCloud = () => new FakeDropbox({ displayName: 'Olivia Owner', email: 'olivia@example.test' });
 
 const sidebar = (page: Page) => page.locator('aside');
 const navNote = (page: Page, title: string) => page.getByTestId('nav-note').filter({ hasText: title });
 const navCollection = (page: Page, title: string) => page.getByTestId('nav-collection').filter({ hasText: title });
-
-async function createCollection(page: Page, name: string): Promise<void> {
-  await page.getByTestId('new-list').click();
-  await page.getByTestId('new-collection').click();
-  await page.getByTestId('collection-name-input').fill(name);
-  await page.getByTestId('collection-name-input').press('Enter');
-  await expect(sidebar(page).getByTestId('collection-title')).toHaveText(name);
-}
-
-/** Shares the open collection by link and returns the link. */
-async function shareCollection(page: Page): Promise<string> {
-  await sidebar(page).getByTestId('collection-share').click();
-  await expect(page.getByRole('dialog').locator('input[type="email"]')).toHaveCount(0);
-  await page.getByTestId('share-link-create').click();
-  const urlInput = page.getByTestId('share-link-url');
-  await expect(urlInput).toHaveValue(/\/c\/[A-Za-z0-9_-]+#[A-Za-z0-9_-]+$/);
-  const url = await urlInput.inputValue();
-  await page.keyboard.press('Escape');
-  await expect(urlInput).toBeHidden();
-  return url;
-}
 
 /** The owner with a shared collection "Trip" holding "Packing" and "Route"; a guest (no cloud) who opened its link. */
 async function sharedTrip(browser: import('@playwright/test').Browser): Promise<{ o: Person; g: Person; url: string }> {
@@ -477,4 +458,284 @@ test('a collection two of your devices made a folder for is one collection, and 
   await expect(navNote(o.page, 'Packing')).toBeVisible();
   await expect(navNote(o.page, 'Route')).toBeVisible();
   await expect(navCollection(o.page, 'Trip')).toHaveCount(0);
+});
+
+const RELAY = /:8787\/share\//;
+
+test('what you just wrote reaches the others when you leave', async ({ browser }) => {
+  const { o, g } = await sharedTrip(browser);
+  await openList(g.page, 'Packing');
+  await g.context.route(RELAY, (r) => (r.request().method() === 'PUT' ? r.abort() : r.continue()));
+  await addItem(g.page, 'Rope');
+  await g.page.waitForTimeout(500);
+  await g.context.unroute(RELAY);
+  await inApp(g.page, (store) => store.collectionLinks.leave(store.collections()[0].id));
+  await inApp(o.page, (store) => store.links.syncAllShareLinks());
+  await openList(o.page, 'Packing');
+  await expectItems(o.page, ['Tent', 'Rope']);
+});
+
+test('taking a list out keeps what the others just wrote in it', async ({ browser }) => {
+  const { o, g } = await sharedTrip(browser);
+  await openList(o.page, 'Route');
+  await o.context.route(RELAY, (r) => r.abort());
+  await openList(g.page, 'Packing');
+  await addItem(g.page, 'Rope');
+  await g.page.waitForTimeout(1500);
+  await o.context.unroute(RELAY);
+  await inApp(o.page, (store) => store.moves.move([store.notes().find((n: any) => n.title === 'Packing').id], null, true));
+  await expect.poll(() => inApp(o.page, (store) => store.notes().find((n: any) => n.title === 'Packing').rawMarkdown)).toContain('Rope');
+});
+
+test('an old name your cloud still had does not replace a newer one', async ({ browser }) => {
+  const cloud = ownerCloud();
+  const one = await openAsCloudUser(browser, cloud);
+  await createCollection(one.page, 'Trip');
+  await createChecklist(one.page, 'Packing', ['Tent']);
+  await shareCollection(one.page);
+  const two = await openAsCloudUser(browser, cloud);
+  const rename = (name: string) => inApp(one.page, async (store, name) => (await store.renameCollection(store.collections()[0], name), await store.collectionLinks.syncAll()), name);
+  const name = (p: Page) => inApp(p, (store) => store.collections().map((c: any) => c.title).join());
+  await expect.poll(() => inApp(two.page, (store) => store.ownedCollectionLinks().length && Object.keys(store.collectionLinks.bases()).length)).toBe(1);
+  await two.context.route(RELAY, (r) => r.abort());
+  await rename('Holiday');
+  await expect.poll(async () => (await inApp(two.page, (store) => store.refreshDrive()), await name(two.page))).toBe('Holiday');
+  await rename('Summer');
+  await two.context.unroute(RELAY);
+  await inApp(two.page, (store) => store.collectionLinks.syncAll());
+  await inApp(one.page, (store) => store.collectionLinks.syncAll());
+  for (const p of [one.page, two.page]) await expect.poll(() => name(p)).toBe('Summer');
+});
+
+test('a new list that gets its cloud id while its link is being made has one link, and is there once', async ({ browser }) => {
+  const cloud = ownerCloud();
+  const o = await openAsCloudUser(browser, cloud);
+  await createCollection(o.page, 'Trip');
+  await createChecklist(o.page, 'Packing', ['Tent']);
+  await shareCollection(o.page);
+
+  let release = () => {};
+  const released = new Promise<void>((r) => (release = r));
+  let made = 0;
+  await o.context.route(RELAY, async (r) => {
+    if (r.request().method() === 'POST') {
+      made++;
+      await released;
+    }
+    await r.continue();
+  });
+  await createChecklist(o.page, 'Snacks', ['Chips']);
+  await expect.poll(() => made, { timeout: 20_000 }).toBe(1);
+  await inApp(o.page, (store) => store.refreshDrive());
+  release();
+  const links = () =>
+    inApp(o.page, (store) => {
+      const snacks = store.notes().filter((n: any) => n.title === 'Snacks');
+      return [snacks.length, Boolean(store.ownedShareLinks()[snacks[0].id]), Object.keys(store.ownedShareLinks()).every((id) => store.notes().some((n: any) => n.id === id))].join();
+    });
+  await expect.poll(links).toBe('1,true,true');
+  // Your other device hears of that link instead of making a second one
+  const second = await openAsCloudUser(browser, cloud);
+  await inApp(second.page, (store) => store.collectionLinks.syncAll());
+  await inApp(o.page, (store) => store.collectionLinks.syncAll());
+  expect(made).toBe(1);
+});
+
+test('a list deleted while its link is being made stays deleted for everyone', async ({ browser }) => {
+  const o = await openAsCloudUser(browser, ownerCloud());
+  await createCollection(o.page, 'Trip');
+  await createChecklist(o.page, 'Packing', ['Tent']);
+  const url = await shareCollection(o.page);
+  const guest = await openAsGuest(browser);
+  await guest.page.goto(url);
+  await expect.poll(() => inApp(guest.page, (store) => store.notes().some((n: any) => n.title === 'Packing'))).toBe(true);
+
+  let release = () => {};
+  const released = new Promise<void>((r) => (release = r));
+  let made = 0;
+  await guest.context.route(RELAY, async (r) => {
+    if (r.request().method() === 'POST') {
+      made++;
+      await released;
+    }
+    await r.continue();
+  });
+  await inApp(guest.page, (store) => {
+    void store.createNote('checklist', store.collections().find((c: any) => store.collectionLinks.linkFor(c)).id);
+    store.saveNote(store.links.withContent(store.notes()[0], { title: 'Snacks', rawMarkdown: '<!-- samlist:type=checklist -->\n- [ ] Chips\n' }));
+  });
+  await expect.poll(() => made, { timeout: 20_000 }).toBe(1);
+  await inApp(guest.page, (store) => store.deleteNote(store.notes().find((n: any) => n.title === 'Snacks')));
+  release();
+  await guest.page.waitForTimeout(1500);
+  for (const p of [guest.page, o.page]) await inApp(p, (store) => store.collectionLinks.syncAll());
+  await o.page.waitForTimeout(500);
+  expect(await inApp(guest.page, (store) => Object.keys(store.ownedShareLinks()).length)).toBe(0);
+  expect(await inApp(o.page, (store) => store.notes().some((n: any) => n.title === 'Snacks'))).toBe(false);
+});
+
+test('what a guest wrote without a connection survives the list being taken out and put back in meanwhile', async ({ browser }) => {
+  const o = await openAsCloudUser(browser, ownerCloud());
+  await createCollection(o.page, 'Trip');
+  await createChecklist(o.page, 'Packing', ['Tent', 'Stove']);
+  const url = await shareCollection(o.page);
+  const guest = await openAsGuest(browser);
+  await guest.page.goto(url);
+  await expect.poll(() => inApp(guest.page, (store) => store.notes().some((n: any) => n.title === 'Packing'))).toBe(true);
+
+  await guest.context.route(RELAY, (r) => r.abort());
+  await inApp(guest.page, (store) => {
+    const n = store.notes().find((n: any) => n.title === 'Packing');
+    store.saveNote(store.links.withContent(n, { title: n.title, rawMarkdown: `${n.rawMarkdown.trimEnd()}\n- [ ] Lamp\n` }));
+  });
+  for (const inside of [false, true]) {
+    await inApp(o.page, async (store, back: boolean) => {
+      const trip = store.collections().find((c: any) => store.collectionLinks.linkFor(c));
+      await store.moves.move([store.notes().find((n: any) => n.title === 'Packing').id], back ? trip.id : null, true);
+      await store.collectionLinks.syncAll();
+    }, inside);
+  }
+  // Removed after that: what the guest had before must not bring it back
+  await inApp(o.page, (store) => {
+    const n = store.notes().find((n: any) => n.title === 'Packing');
+    store.saveNote(store.links.withContent(n, { title: n.title, rawMarkdown: n.rawMarkdown.replace('- [ ] Stove\n', '') }));
+  });
+  await expect.poll(() => inApp(o.page, (store) => store.unsyncedNoteIds().size), { timeout: 15_000 }).toBe(0);
+  await guest.context.unroute(RELAY);
+
+  const items = (p: Page) => inApp(p, (store) => store.notes().filter((n: any) => n.title === 'Packing').map((n: any) => n.parsed.items.map((i: any) => i.text).sort().join()).join(' + '));
+  const sync = (p: Page) => inApp(p, async (store) => (await store.collectionLinks.syncAll(), await store.links.syncAllShareLinks()));
+  await expect.poll(async () => (await sync(guest.page), await sync(o.page), [await items(guest.page), await items(o.page)]), { timeout: 30_000 }).toEqual(['Lamp,Tent', 'Lamp,Tent']);
+});
+
+test('an item added and removed again while the connection fails stays removed', async ({ browser }) => {
+  const o = await openAsCloudUser(browser, ownerCloud());
+  await createCollection(o.page, 'Trip');
+  await createChecklist(o.page, 'Packing', ['Tent']);
+  const url = await shareCollection(o.page);
+  const guest = await openAsGuest(browser);
+  await guest.page.goto(url);
+  await expect.poll(() => inApp(guest.page, (store) => store.notes().some((n: any) => n.title === 'Packing'))).toBe(true);
+  const change = (items: string[]) =>
+    inApp(guest.page, async (store, items: string[]) => {
+      const n = store.notes().find((n: any) => n.title === 'Packing');
+      store.saveNote(store.links.withContent(n, { title: n.title, rawMarkdown: `<!-- samlist:type=checklist -->\n${items.map((i) => `- [ ] ${i}\n`).join('')}` }));
+      await store.links.syncAllShareLinks();
+    }, items);
+  await change(['Tent', 'Lamp']);
+  await guest.context.route(RELAY, (r) => (r.request().method() === 'PUT' ? r.abort() : r.continue()));
+  await change(['Tent']);
+  await guest.page.waitForTimeout(2500);
+  await guest.context.unroute(RELAY);
+  await inApp(guest.page, (store) => store.links.syncAllShareLinks());
+  await inApp(o.page, (store) => store.links.syncAllShareLinks());
+  for (const p of [guest.page, o.page]) {
+    await expect.poll(() => inApp(p, (store) => store.notes().find((n: any) => n.title === 'Packing').parsed.items.map((i: any) => i.text).join())).toBe('Tent');
+  }
+});
+
+test('taken out without a connection, what others write until the link really stops comes along', async ({ browser }) => {
+  const o = await openAsCloudUser(browser, ownerCloud());
+  await createCollection(o.page, 'Trip');
+  await createChecklist(o.page, 'Packing', ['Tent']);
+  const url = await shareCollection(o.page);
+  const guest = await openAsGuest(browser);
+  await guest.page.goto(url);
+  await expect.poll(() => inApp(guest.page, (store) => store.notes().some((n: any) => n.title === 'Packing'))).toBe(true);
+  await inApp(o.page, (store) => store.links.syncAllShareLinks());
+  await o.context.route(RELAY, (r) => r.abort());
+  await inApp(o.page, (store) => store.moves.move([store.notes().find((n: any) => n.title === 'Packing').id], null, true));
+  await inApp(guest.page, async (store) => {
+    const n = store.notes().find((n: any) => n.title === 'Packing');
+    store.saveNote(store.links.withContent(n, { title: n.title, rawMarkdown: `${n.rawMarkdown.trimEnd()}\n- [ ] Lamp\n` }));
+    await store.links.syncAllShareLinks();
+  });
+  await o.context.unroute(RELAY);
+  await inApp(o.page, (store) => store.links.syncAllShareLinks());
+  await inApp(guest.page, (store) => store.collectionLinks.syncAll());
+  await expect.poll(() => inApp(o.page, (store) => store.notes().filter((n: any) => n.title === 'Packing').map((n: any) => [n.collectionId, ...n.parsed.items.map((i: any) => i.text)].join()).join(' + '))).toBe(',Tent,Lamp');
+  await expect.poll(() => inApp(guest.page, (store) => store.notes().length)).toBe(0);
+});
+
+test('a new list moved out and straight back in has a link again at once', async ({ browser }) => {
+  const o = await openAsCloudUser(browser, ownerCloud());
+  await createCollection(o.page, 'Trip');
+  await createChecklist(o.page, 'Packing', ['Tent']);
+  const url = await shareCollection(o.page);
+  const link = () => inApp(o.page, (store) => store.ownedShareLinks()[store.notes().find((n: any) => n.title === 'Packing').id]?.roomId ?? null);
+  await expect.poll(link).not.toBeNull();
+  const before = await link();
+  // The collection's index doesn't hear of the moves until both are done
+  await o.context.route(RELAY, (r) => (r.request().method() === 'PUT' ? r.abort() : r.continue()));
+  await inApp(o.page, async (store) => {
+    const id = store.notes().find((n: any) => n.title === 'Packing').id;
+    const trip = store.collections()[0].id;
+    await store.moves.move([id], null, true);
+    await store.moves.move([id], trip, true);
+  });
+  await o.context.unroute(RELAY);
+  await inApp(o.page, (store) => store.collectionLinks.syncAll());
+  await expect.poll(async () => ![null, before].includes(await link()), { timeout: 20_000 }).toBe(true);
+  const guest = await openAsGuest(browser);
+  await guest.page.goto(url);
+  await expect.poll(() => inApp(guest.page, (store) => store.notes().filter((n: any) => n.title === 'Packing').length)).toBe(1);
+});
+
+test('one of two links for a list goes, and what was removed through it stays removed', async ({ browser }) => {
+  const cloud = ownerCloud();
+  const one = await openAsCloudUser(browser, cloud);
+  await createChecklist(one.page, 'Packing', ['Tent', 'Stove']);
+  await expect.poll(() => [...cloud.files().values()].join()).toContain('Stove');
+  const two = await openAsCloudUser(browser, cloud);
+  await expect.poll(() => inApp(two.page, (store) => store.notes().some((n: any) => n.title === 'Packing'))).toBe(true);
+  const gone = await inApp(one.page, async (store) => {
+    const here = () => store.notes().find((n: any) => n.title === 'Packing');
+    await store.links.createOrGetShareLink(here().id);
+    store.saveNote({ ...here(), rawMarkdown: here().rawMarkdown.replace(/\n- \[ \] Stove/, '') });
+    await store.links.syncShareNote(here().id);
+    const { roomId, key } = store.ownedShareLinks()[here().id];
+    return { roomId, key };
+  });
+  const left = await inApp(
+    two.page,
+    async (store, link: any) => {
+      const id = store.notes().find((n: any) => n.title === 'Packing').id;
+      await store.links.rescueFromLink(id, link.roomId, link.key);
+      return store.notes().find((n: any) => n.id === id).rawMarkdown;
+    },
+    gone
+  );
+  expect(left).toContain('Tent');
+  expect(left).not.toContain('Stove');
+});
+
+test("your other device, with something unsaved and new to the link, doesn't save over what the cloud has", async ({ browser }) => {
+  const cloud = ownerCloud();
+  const one = await openAsCloudUser(browser, cloud);
+  await createChecklist(one.page, 'Snacks', ['Chips']);
+  const inCloud = () => [...cloud.files().values()].join();
+  await expect.poll(inCloud).toContain('Chips');
+  const two = await openAsCloudUser(browser, cloud);
+  const has = (page: Page, item: string) => inApp(page, (store, item) => Boolean(store.notes().find((n: any) => n.title === 'Snacks')?.rawMarkdown.includes(item)), item);
+  await expect.poll(() => has(two.page, 'Chips')).toBe(true);
+  await inApp(one.page, async (store) => {
+    const here = () => store.notes().find((n: any) => n.title === 'Snacks');
+    store.saveNote({ ...here(), rawMarkdown: here().rawMarkdown.trimEnd() + '\n- [ ] Nuts\n' });
+    await store.links.createOrGetShareLink(here().id);
+    await store.links.syncShareLinkRecords();
+  });
+  await expect.poll(inCloud).toContain('Nuts');
+  // What it has is marked as unsaved, but is only an older version
+  const kept = await inApp(
+    two.page,
+    async (store, cloudCopy: any) => {
+      const id = store.notes().find((n: any) => n.title === 'Snacks').id;
+      await store.links.syncShareLinkRecords();
+      store.dirtyNoteIds.add(id);
+      const res = await store.links.withCloudCopy(id, { title: 'Snacks', rawMarkdown: cloudCopy });
+      return res?.rawMarkdown ?? cloudCopy;
+    },
+    [...cloud.files().values()].find((f) => String(f).includes('Nuts')) as any
+  );
+  expect(kept).toContain('Nuts');
 });

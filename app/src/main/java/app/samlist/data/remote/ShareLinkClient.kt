@@ -1,5 +1,6 @@
 package app.samlist.data.remote
 
+import app.samlist.util.quietly
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Base64
@@ -166,7 +167,10 @@ class ShareLinkClient(
     val goneItems = app.samlist.data.sync.GoneItems()
 
     /** Pushes without an answer: they may have arrived all the same */
-    val unanswered = java.util.concurrent.ConcurrentHashMap<String, List<ShareContent>>()
+    val unanswered = java.util.concurrent.ConcurrentHashMap<String, List<Unanswered>>()
+
+    /** [after]: the link's latest version then */
+    data class Unanswered(val sent: ShareContent, val after: String?)
 
     /** What each link last said, also while a sync is still working on it */
     val linkVersions = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
@@ -186,20 +190,47 @@ class ShareLinkClient(
     fun startsOf(noteId: String, cloudBase: ShareContent?): List<ShareContent> =
         (startedFrom[noteId].orEmpty() + listOfNotNull(cloudBase?.let { ShareSnapshotMerger.shared(it.title, it.rawMarkdown) }))
             .filterIndexed { i, c -> i == 0 || c != startedFrom[noteId]?.getOrNull(i - 1) }
-            .takeLast(6)
+            .takeLast(20)
 
     fun noteSavedToCloud(noteId: String, title: String, rawMarkdown: String, cloudBase: ShareContent? = null) {
-        if (cloudBase != null && getOwnedLink(noteId) == null) {
-            // What this device saved itself is no use: no other device has started from it, as far as it knows
-            val start = ShareVersions.id(ShareSnapshotMerger.shared(cloudBase.title, cloudBase.rawMarkdown))
-            if (start !in savedToCloud(noteId)) startedFrom[noteId] = startsOf(noteId, cloudBase)
-        }
+        if (cloudBase != null && getOwnedLink(noteId) == null) startedFrom[noteId] = startsOf(noteId, cloudBase)
         // Also without a link: another device may have made one that this one hears of later
         val id = ShareVersions.id(ShareSnapshotMerger.shared(title, rawMarkdown))
         savedToCloud.merge(noteId, listOf(id)) { old, new -> (old + new).takeLast(20) }
     }
 
+    /** What another device put in the cloud, without what was just removed here and the cloud never had before ([common]) */
+    fun withoutRemovedHere(noteId: String, cloud: String, common: String?, mine: String): String =
+        goneItems.without(inCloud(noteId), cloud, common, mine)
+
+    /** Own lists as their link brought them, while nothing written here was waiting for the cloud: that is unsaved, but nobody here wrote it */
+    private val fromLink = java.util.concurrent.ConcurrentHashMap<String, ShareContent>()
+
+    /** The link made [unsaved] (null: all was saved) into [now] */
+    fun noteFromLink(noteId: String, unsaved: ShareContent?, now: ShareContent) {
+        if (unsaved == null || fromLink[noteId] == unsaved) fromLink[noteId] = now else fromLink.remove(noteId)
+    }
+
+    fun isFromLink(noteId: String, title: String, rawMarkdown: String): Boolean = fromLink[noteId] == ShareContent(title, rawMarkdown)
+
     fun savedToCloud(noteId: String): List<String> = savedToCloud[noteId].orEmpty()
+
+    /**
+     * The versions a new link starts with: [content] and what led up to it in the cloud. Another of your devices can still
+     * have one of those, and would otherwise put back for everyone what was removed just before the list was shared.
+     */
+    fun versionsForNewLink(noteId: String, cloudBase: ShareContent?, content: ShareContent): List<String> {
+        val now = ShareVersions.id(content)
+        val before = formerVersions[noteId].orEmpty() + startsOf(noteId, cloudBase).map(ShareVersions::id) + savedToCloud(noteId)
+        return ShareVersions.with(emptyList(), before.distinct().filter { it != now } + now)
+    }
+
+    /** What a list's last link knew. Out of a shared collection and in again, a list has a new link, which has to know it too */
+    private val formerVersions = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
+    fun rememberVersions(noteId: String) {
+        bases[noteId]?.versions?.takeIf { it.isNotEmpty() }?.let { all -> formerVersions[noteId] = all.map { it.substringAfter(':') } }
+    }
 
     fun forgetSavedToCloud(noteId: String, told: List<String>) {
         savedToCloud.computeIfPresent(noteId) { _, ids -> ids.filter { it !in told }.ifEmpty { null } }
@@ -258,15 +289,27 @@ class ShareLinkClient(
         saveJoinedLink(existing.copy(revoked = true))
     }
 
-    /** Replaces all records at once (applying the merged cloud record set). */
+    /** Everything the records file is about, at one moment */
+    data class Links(val owned: Map<String, OwnedShareLink>, val joined: Map<String, JoinedShareLink>, val tombstones: Map<String, Long>)
+
     @Synchronized
-    fun replaceLinks(owned: Map<String, OwnedShareLink>, joined: Map<String, JoinedShareLink>) {
-        _ownedLinks.value = owned
-        _joinedLinks.value = joined
+    fun links() = Links(_ownedLinks.value, _joinedLinks.value, getTombstones())
+
+    /**
+     * Replaces all records at once (applying the merged cloud record set). False, and nothing done, when a link was made,
+     * joined or stopped since [before]: it isn't in [next], and would be gone without anybody noticing.
+     */
+    @Synchronized
+    fun replaceLinks(before: Links, next: Links): Boolean {
+        if (links() != before) return false
+        _ownedLinks.value = next.owned
+        _joinedLinks.value = next.joined
         prefs.edit()
-            .putString(KEY_OWNED, json.encodeToString(owned))
-            .putString(KEY_JOINED, json.encodeToString(joined))
+            .putString(KEY_OWNED, json.encodeToString(next.owned))
+            .putString(KEY_JOINED, json.encodeToString(next.joined))
+            .putString(KEY_TOMBSTONES, json.encodeToString(next.tombstones))
             .apply()
+        return true
     }
 
     /** roomId -> when it was revoked / left on this device (propagated via the cloud records file). */
@@ -275,8 +318,7 @@ class ShareLinkClient(
         return runCatching { json.decodeFromString<Map<String, Long>>(raw) }.getOrDefault(emptyMap())
     }
 
-    @Synchronized
-    fun saveTombstones(map: Map<String, Long>) {
+    private fun saveTombstones(map: Map<String, Long>) {
         prefs.edit().putString(KEY_TOMBSTONES, json.encodeToString(map)).apply()
     }
 
@@ -284,6 +326,9 @@ class ShareLinkClient(
     fun addTombstone(roomId: String) {
         saveTombstones(getTombstones() + (roomId to System.currentTimeMillis()))
     }
+
+    @Synchronized
+    fun forgetTombstones(roomIds: Set<String>) = saveTombstones(getTombstones() - roomIds)
 
     @Synchronized
     fun removeJoinedLink(noteId: String) {
@@ -338,11 +383,11 @@ class ShareLinkClient(
         }
     }
 
-    /** Stops a room you own: everyone who has its link sees it stopped. */
     /** Stops a link. Offline or relay trouble: remembered and stopped at the next sync, so it never quietly lives on. */
     suspend fun deleteRoom(roomId: String, ownerToken: String): Boolean = withContext(Dispatchers.IO) {
         if (ownerToken.isEmpty()) return@withContext false // only the device that made the link can stop it
         queueRevoke(roomId, ownerToken)
+        if (runCatching { beforeStop?.invoke(roomId) }.getOrNull() == false) return@withContext false
         runCatching {
             val req = Request.Builder()
                 .url("$SYNC_HTTP_BASE/share/$roomId")
@@ -354,6 +399,23 @@ class ShareLinkClient(
                 res.isSuccessful || res.code == 404
             }
         }.getOrDefault(false)
+    }
+
+    /** Runs right before a link is really stopped, which can be long after the list let go of it (no connection). False: not now */
+    @Volatile var beforeStop: (suspend (String) -> Boolean)? = null
+
+    /** What is needed to look at a link once more before it stops for real. [taken]: whether this content is in the list already */
+    @Serializable
+    data class LastLook(val noteId: String, val key: String, val title: String, val rawMarkdown: String, val taken: Boolean = true)
+
+    @Synchronized
+    fun changeLastLooks(change: (Map<String, LastLook>) -> Map<String, LastLook> = { it }): Map<String, LastLook> {
+        val before = prefs.getString(KEY_LAST_LOOKS, null)
+            ?.let { raw -> runCatching { json.decodeFromString<Map<String, LastLook>>(raw) }.getOrNull() }
+            .orEmpty()
+        val next = change(before)
+        if (next != before) prefs.edit().putString(KEY_LAST_LOOKS, json.encodeToString(next)).apply()
+        return next
     }
 
     /** A link to stop once [flushRevokes] runs (e.g. after a shared collection has let go of the list) */
@@ -534,6 +596,9 @@ class ShareLinkClient(
     }
 
     companion object {
+        /** Under which [goneItems] keeps what was removed from a list, whether or not it has a link */
+        fun inCloud(noteId: String) = "cloud:$noteId"
+
         private val SYNC_HTTP_BASE: String = app.samlist.BuildConfig.SYNC_URL
         /** WebSocket base of the relay (`wss://…`, or `ws://…` for a local http relay). */
         val SYNC_WS_BASE: String = SYNC_HTTP_BASE.replaceFirst(Regex("^http"), "ws")
@@ -543,6 +608,7 @@ class ShareLinkClient(
         private const val KEY_JOINED = "joined_links_v1"
         private const val KEY_BASES = "sync_bases_v1"
         private const val KEY_TOMBSTONES = "tombstones_v1"
+        private const val KEY_LAST_LOOKS = "last_looks_v1"
         private const val KEY_PENDING_REVOKES = "pending_revokes_v1"
         private const val KEY_REPLACED = "replaced_links_v1"
         private const val KEY_TAKEN_OUT_HERE = "taken_out_here_v1"

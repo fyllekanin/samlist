@@ -452,6 +452,7 @@ export class ShareLinkService {
   /** Stops a link. Offline or relay trouble: remembered and stopped at the next sync, so it never quietly lives on. */
   async revokeShareRoom(roomId: string, ownerToken: string): Promise<boolean> {
     this.queueRevoke(roomId, ownerToken);
+    if (this.beforeStop && !(await this.beforeStop(roomId).catch(() => true))) return false;
     try {
       const res = await fetch(`${SYNC_HTTP_BASE}/share/${encodeURIComponent(roomId)}`, {
         method: 'DELETE',
@@ -463,6 +464,9 @@ export class ShareLinkService {
       return false;
     }
   }
+
+  /** Runs right before a link is really stopped, which can be long after the list let go of it (no connection). False: not now */
+  beforeStop: ((roomId: string) => Promise<boolean>) | null = null;
 
   /** A link to stop once `flushRevokes` runs (e.g. after a shared collection has let go of the list) */
   queueRevoke(roomId: string, ownerToken: string): void {

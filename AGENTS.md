@@ -49,6 +49,8 @@ cd web  && npm run build && npm run e2e:site   # the finished site: addresses, s
   it closes the windows a test opened, or they pile up until the machine runs out of memory. Runs in CI (`.github/workflows/web-e2e.yml`) on changes to `web/` or `sync/`.
 - `e2e/storm.spec.ts`: four devices change one list at random over bad connections, and all must end with the same, right list. After touching anything
   that syncs or merges, run more of them: `STORM_SEEDS=11,12,13,14,15,16 npx playwright test e2e/storm.spec.ts`.
+- `e2e/collection-storm.spec.ts`: the same for a whole shared collection (five devices of three people add, write, tick, remove, move and delete),
+  like Android's `CollectionStormTest`. `STORM_SEEDS=…` works there too. Stop a long run with `--global-timeout`, not `timeout`: that leaves the servers running.
 - `e2e/accessibility.spec.ts` checks the main screens with axe (light/dark, computer/phone); add new screens there. Tests tagged `@safari`
   also run in WebKit in CI (`E2E_SAFARI=1`). Without its system libraries, use the `mcr.microsoft.com/playwright` container of the same version.
 - **Finished site** (`web/e2e-site/`, `playwright.site.config.ts`): the production build served by Cloudflare's own tool on :8799.
@@ -123,8 +125,14 @@ cd web  && npm run build && npm run e2e:site   # the finished site: addresses, s
   (`NonCancellable`): typing on used to cancel it halfway. Two files with one `samlist_note_id` (versions up to 1.11.0) are one list: the
   newest counts, and deleting the list takes the other along.
 - Two devices saving at the same moment: Drive can't refuse a save (and app versions up to 1.8.0 overwrite on Dropbox
-  too), so `savedHereAt` remembers when this device saved, and what another device saved over within 3 s is merged
-  back in (`restoreOverwritten` on both platforms).
+  too), so `savedHereAt` remembers when this device saved. When another device saved over it within 3 s, what was changed
+  here in the last 10 s is done again on that version (`restoreOverwritten`; Web `utils/recent-saves.util.ts` ⇄ Android
+  `data/sync/RecentSaves.kt`, cases `recent-saves.parity.cases.json`): adding, removing and ticking alike. An item added here and removed on the
+  other within those seconds stays: nothing tells whether the other had seen it.
+- A file named "Untitled Note" is a list without a title (`noteFileToTitle` ⇄ `stripMarkdownExtension`), or that name would replace the title typed meanwhile.
+- Android: moving a list, or a change its link brought (`isFromLink`), doesn't bring it back when its file is gone (`pushLocalEntity`); only what was written here does. A list your other phone deleted
+  is often first heard of as "left the collection", which moves it.
+- Web, Dropbox: a list gets another id at its first refresh. Anything that waits for the network looks the list up again (`links.noteNow`).
 - **Changed on two devices at once**: a list with unsaved edits remembers the cloud version they started from (Web `cloudBase`, set in `notesSignal`;
   Android `NoteEntity.cloudBase*`, set in `NoteDao.change`). When the file has changed meanwhile, checklists and bullet lists are merged from there
   (`mergeCloudCopies` ⇄ `ShareSnapshotMerger.mergeCloudCopies`, cases `cloud-merge.parity.cases.json`). "Choose a version" is only left for running
@@ -301,8 +309,20 @@ Goal: unify the Google Drive + Dropbox journey — a Drive user and a Dropbox us
   normalized text (+ occurrence index); deletions win; additions from both sides kept; scalars: local wins if it changed vs base. An item edited
   on one side is paired with its original (one removed + one added between the same neighbours, and the texts look alike: "Soap" → "Eggs" is
   not an edit, or one of two new items is lost); edited on both sides → one item, local text wins, and a checkbox change on the other side carries over.
+- **A new link starts with its history** (`versionsForNewLink`): what the list's last link knew and the cloud versions the list came from, which your other devices can still have. Those
+  are then not told again as new (`forgetSavedToCloud`), or a list that gets back to one of them counts as old news and a removed item returns.
+- Before a list's link stops or somebody leaves, what is not sent or taken in yet goes first (`takeLastChanges`, `sendBeforeLeaving`).
+- **What is written until the last moment counts**: right before a link really stops, which without a connection can be much later, it is looked at once
+  more (`lookBeforeStop`). When a copy goes because its link was stopped or replaced, what was not sent waits (10 min, in memory) for the same list
+  to be here again, known by cloud file or `replaces`, and only that change goes into it (`putUnsentBack`). A link stopped here is never joined again (`stoppedHere`).
+  The last look also covers one of two links for one list (`rescueFromLink`: what the other link or this device already had is old news); if it can't
+  be done (`beforeStop` false), the link isn't stopped yet.
+- **A device that has only just heard of a link** may have an older list than the cloud, also when it is marked as unsaved (an earlier link can
+  have brought it): it takes the cloud's copy or merges with it, never saves over it (`withCloudCopy`), or its old version, once even an empty one without a title, replaced the newer one in the cloud.
+- **The link records are taken over in one go** (Android `ShareLinkClient.replaceLinks`, `CollectionLinkStore.mergeWith`): if a link was made or stopped
+  meanwhile, they are merged again. Replacing them blindly dropped a link just made, without anybody noticing.
 - **What the merge starts from** moves on at every fetch, also when the push after it is refused or gets no answer (`unanswered`), or items others
-  removed meanwhile come back. What is remembered about a list's cloud file goes by file id on Web, where a list's own id changes at its first refresh.
+  removed meanwhile come back. Whether such a push did arrive is only looked for among the versions after it: added and removed again looks like an older one. What is remembered about a list's cloud file goes by file id on Web, where a list's own id changes at its first refresh.
 - **Added and removed before the link knew**: others got it live and tell the link later. `utils/gone-items.util.ts` ⇄ `data/sync/GoneItems.kt`
   (cases `gone-items.parity.cases.json`) keeps it out for a minute.
 - **The link decides, the cloud's copy doesn't**: a linked list also reaches the owner's devices through their cloud, where the file
@@ -311,7 +331,8 @@ Goal: unify the Google Drive + Dropbox journey — a Drive user and a Dropbox us
   Android `data/sync/ShareVersions.kt`, cases `share-versions.parity.cases.json`; missing from versions up to 1.10.0). For an own
   linked list `withCloudCopy` (both platforms) ignores a cloud copy the link knows, waits up to 20 s for one it doesn't, and then only
   *adds* from it. No "choose a version" question for these lists. A file put back to an old version by hand is therefore overwritten.
-  What a device has saved in the cloud is told to the link with its next push (`savedToCloud`).
+  What a device has saved in the cloud is told to the link with its next push (`savedToCloud`); states nobody else can have seen are not, since a
+  list that is empty again looks the same for everyone.
 - **Who has it open**: everyone in the room `s_<roomId>` gets `peers` from the relay, guests too (Web `store.live.watchers`, Android `everyoneWatching`).
   People without an account show as "Someone". Tests: `e2e/watching.spec.ts`.
 - **Who ticked it off**: `checkedBy` in the encrypted snapshot, never in the file. The device that tells the link about a tick adds its name (Web
@@ -404,7 +425,12 @@ the relay instead, for any mix of Drive, Dropbox and no-cloud people.
   lists in the other could drop out of the collection for everyone.
 - Leaving (or removing a stopped one) also deletes the folder in the person's own cloud, or it is back at the next refresh; never somebody else's
   folder (`isOthersFolder`). A sync under way asks again after every wait whether you are still a member (`isMember`), or it undoes the leave.
-- `CollectionStormTest`: five phones of three people add, move and write at random, partly offline, and must end up the same. 12 storms run every time;
+- Links the collection made (`createdLists`) stop with it, also ones made by a sync still under way when you leave or stop, or by your other device
+  just before (`revokeCreatedLists`).
+- A name or color chosen on this device wins over the link's; one that only came in from your cloud doesn't (`looksChosenHere`).
+- `CollectionStormTest`: five phones of three people add, move, write, tick, remove, delete, undo, rename and leave at random, partly offline, and must
+  end up the same; then the owner stops sharing. A few in 10,000 still fail: a removed item comes back when its list moves meanwhile, or is
+  emptied at the same moment on two phones (nothing is lost). 12 storms run every time;
   after touching anything here run more: `./gradlew testDebugUnitTest --tests '*CollectionStorm*' -Dstorms=400 -DfirstStorm=1000`.
 - Android tests: `SharedCollectionsTest` runs several phones, each with its own storage, against a pretend relay and clouds (`Phones.kt`, `Fakes.kt`; give every
   account its own id prefix). Add shared-collection scenarios there as well as in `web/e2e/collection-links.spec.ts`.

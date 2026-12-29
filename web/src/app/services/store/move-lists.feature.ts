@@ -193,6 +193,7 @@ export class MoveListsFeature {
       sharingChanged ||= list.fromShared;
       let stopped: string | null = null;
       if (stopsLink(list, stopChosen)) {
+        await this.store.links.takeLastChanges(note.id);
         const link = this.store.links.detachShareLink(note.id);
         stopped = link?.roomId ?? null;
         // Stopped further down, once the old collection has let go of it: its people then just see it leave

@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import app.samlist.data.model.NoteCollection
 import app.samlist.data.model.NoteColor
 import app.samlist.data.model.ShareDirection
@@ -93,6 +94,11 @@ interface CollectionDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(collection: CollectionEntity)
+
+    /** Changes a collection as it is right now (as [NoteDao.change]): a copy read a moment ago would undo a new name */
+    @Transaction
+    suspend fun change(id: String, edit: (CollectionEntity) -> CollectionEntity?): CollectionEntity? =
+        getById(id)?.let { now -> edit(now)?.also { if (it != now) upsert(it) } }
 
     @Query("DELETE FROM collections WHERE id = :id")
     suspend fun deleteById(id: String)

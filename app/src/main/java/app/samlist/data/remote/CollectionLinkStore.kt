@@ -38,16 +38,39 @@ class CollectionLinkStore(private val prefs: SharedPreferences) {
         ?.let { raw -> runCatching { json.decodeFromString<Map<String, CollectionLinkBase>>(raw) }.getOrNull() }
         .orEmpty()
 
-    @Synchronized
-    fun setOwned(next: List<CollectionLinks.Owned>) {
+    private fun setOwned(next: List<CollectionLinks.Owned>) {
         _owned.value = next
         persist()
     }
 
-    @Synchronized
-    fun setJoined(next: List<CollectionLinks.Joined>) {
+    private fun setJoined(next: List<CollectionLinks.Joined>) {
         _joined.value = next
         persist()
+    }
+
+    @Synchronized
+    fun changeOwned(change: (List<CollectionLinks.Owned>) -> List<CollectionLinks.Owned>) = setOwned(change(_owned.value))
+
+    @Synchronized
+    fun changeJoined(change: (List<CollectionLinks.Joined>) -> List<CollectionLinks.Joined>) = setJoined(change(_joined.value))
+
+    /**
+     * What your other devices know ([remote]) added to what is here: in one go, or a link made meanwhile would get lost.
+     * Gives the records as they were here before, and as they are now.
+     */
+    fun mergeWith(remote: CollectionLinks.RecordSet, onChanged: () -> Unit): Pair<CollectionLinks.RecordSet, CollectionLinks.RecordSet> {
+        val (local, merged) = synchronized(this) {
+            val local = CollectionLinks.RecordSet(_owned.value, _joined.value, tombstones())
+            val merged = CollectionLinks.mergeRecords(local, remote)
+            saveTombstones(merged.removed)
+            if (merged.normalized() != local.normalized()) {
+                setOwned(merged.owned)
+                setJoined(merged.joined)
+            }
+            local to merged
+        }
+        if (merged.normalized() != local.normalized()) onChanged()
+        return local to merged
     }
 
     @Synchronized
@@ -68,13 +91,15 @@ class CollectionLinkStore(private val prefs: SharedPreferences) {
             ?.let { raw -> runCatching { json.decodeFromString<Map<String, Long>>(raw) }.getOrNull() }
             .orEmpty()
 
-    @Synchronized
-    fun saveTombstones(map: Map<String, Long>) {
+    private fun saveTombstones(map: Map<String, Long>) {
         prefs.edit().putString(KEY_TOMBSTONES, json.encodeToString(map)).apply()
     }
 
     @Synchronized
     fun addTombstone(roomId: String) = saveTombstones(tombstones() + (roomId to System.currentTimeMillis()))
+
+    @Synchronized
+    fun forgetTombstone(roomId: String) = saveTombstones(tombstones() - roomId)
 
     fun base(roomId: String): CollectionLinkBase? = bases[roomId]
 

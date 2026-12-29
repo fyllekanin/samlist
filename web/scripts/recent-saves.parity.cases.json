@@ -1,0 +1,98 @@
+[
+  {
+    "name": "added here, saved over: both are there",
+    "saves": [
+      [
+        0,
+        "- [ ] Milk\n",
+        "- [ ] Milk\n- [ ] Tea\n"
+      ]
+    ],
+    "later": 1000,
+    "cloud": "- [ ] Milk\n- [ ] Rice\n",
+    "result": "- [ ] Milk\n- [ ] Rice\n- [ ] Tea\n"
+  },
+  {
+    "name": "ticked off here, saved over: still ticked off",
+    "saves": [
+      [
+        0,
+        "- [ ] Milk\n- [ ] Tea\n",
+        "- [ ] Milk\n- [x] Tea\n"
+      ]
+    ],
+    "later": 1000,
+    "cloud": "- [ ] Milk\n- [ ] Tea\n- [ ] Rice\n",
+    "result": "- [ ] Milk\n- [x] Tea\n- [ ] Rice\n"
+  },
+  {
+    "name": "removed here, ticked off there: gone",
+    "saves": [
+      [
+        0,
+        "- [ ] Milk\n- [ ] Tea\n",
+        "- [ ] Milk\n"
+      ]
+    ],
+    "later": 1000,
+    "cloud": "- [ ] Milk\n- [x] Tea\n",
+    "result": "- [ ] Milk\n"
+  },
+  {
+    "name": "removed there, untouched here: gone",
+    "saves": [
+      [
+        0,
+        "- [ ] Milk\n- [ ] Tea\n",
+        "- [ ] Milk\n- [ ] Tea\n- [ ] Rice\n"
+      ]
+    ],
+    "later": 1000,
+    "cloud": "- [ ] Milk\n",
+    "result": "- [ ] Milk\n- [ ] Rice\n"
+  },
+  {
+    "name": "two saves saved over",
+    "saves": [
+      [
+        0,
+        "- [ ] Milk\n- [ ] Tea\n",
+        "- [ ] Milk\n"
+      ],
+      [
+        500,
+        "- [ ] Milk\n",
+        "- [ ] Milk\n- [ ] Rice\n"
+      ]
+    ],
+    "later": 1000,
+    "cloud": "- [ ] Milk\n- [ ] Tea\n- [ ] Ham\n",
+    "result": "- [ ] Milk\n- [ ] Ham\n- [ ] Rice\n"
+  },
+  {
+    "name": "already seen there: nothing twice",
+    "saves": [
+      [
+        0,
+        "- [ ] Milk\n",
+        "- [ ] Milk\n- [ ] Tea\n"
+      ]
+    ],
+    "later": 1000,
+    "cloud": "- [ ] Milk\n- [ ] Tea\n- [ ] Rice\n",
+    "result": "- [ ] Milk\n- [ ] Tea\n- [ ] Rice\n"
+  },
+  {
+    "name": "long ago: what is in the cloud was meant",
+    "saves": [
+      [
+        0,
+        "- [ ] Milk\n",
+        "- [ ] Milk\n- [ ] Tea\n"
+      ]
+    ],
+    "later": 20000,
+    "cloud": "- [ ] Milk\n- [ ] Rice\n",
+    "result": "- [ ] Milk\n- [ ] Rice\n"
+  }
+]

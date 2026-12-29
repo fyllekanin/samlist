@@ -34,3 +34,9 @@ export function titleToFileName(title: string): string {
 export function fileNameToTitle(name: string): string {
   return name.replace(/[／＼：＊？＂＜＞｜]/g, (x) => ORIGINALS[x]);
 }
+
+/** The title of a list from its file's name. A list without one is saved as "Untitled Note": that is no title. */
+export function noteFileToTitle(name: string): string {
+  const title = name.replace(/\.md$/i, '').trim();
+  return /^Untitled Note( \(\d+\))?$/i.test(title) ? '' : title;
+}

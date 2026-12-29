@@ -56,10 +56,14 @@ class DriveSyncEngine(
     /** Shared by link, which the cloud knows nothing about */
     private val isSharedByLink: (noteId: String) -> Boolean = { false },
     private val onSavingToCloud: (NoteEntity) -> Unit = {},
+    /** `ShareLinkClient.withoutRemovedHere` */
+    private val withoutRemovedHere: (noteId: String, cloud: String, common: String?, mine: String) -> String = { _, cloud, _, _ -> cloud },
     private val openListChanges: OpenListChanges = OpenListChanges(),
     /** What an own list with a link should be, given the cloud's copy; null = as the cloud has it */
     private val withCloudCopy: suspend (noteId: String, title: String, rawMarkdown: String) -> CloudCopy? = { _, _, _ -> null },
-    private val startedUploads: StartedUploads = StartedUploads()
+    private val startedUploads: StartedUploads = StartedUploads(),
+    /** What is unsaved in it came from its link, not from somebody writing here */
+    private val isFromLink: (NoteEntity) -> Boolean = { false }
 ) : DriveSyncGateway {
 
     private val syncMutex = Mutex()
@@ -368,31 +372,23 @@ class DriveSyncEngine(
                         updatedAt = remoteModifiedMs
                     )
                 )
-            } else if (existing.syncStatus != SyncStatus.PENDING_UPLOAD.name) {
-                dao.upsert(
-                    existing.copy(
-                        title = folder.name.ifBlank { existing.title },
-                        colorKey = rawColorProp?.let { NoteColor.fromKey(it).key }
-                            ?: existing.colorKey,
+            } else {
+                dao.change(existing.id) { now ->
+                    val known = now.copy(
                         canEdit = remoteCanEdit,
                         shareDirection = direction.name,
                         ownerName = ownerName,
                         sharedWithCsv = collaborators.joinToString(","),
-                        driveFolderId = folder.id,
+                        driveFolderId = folder.id
+                    )
+                    // A name given here that isn't in the cloud yet stays
+                    if (now.syncStatus == SyncStatus.PENDING_UPLOAD.name) known else known.copy(
+                        title = folder.name.ifBlank { now.title },
+                        colorKey = rawColorProp?.let { NoteColor.fromKey(it).key } ?: now.colorKey,
                         syncStatus = SyncStatus.SYNCED.name,
-                        updatedAt = maxOf(existing.updatedAt, remoteModifiedMs)
+                        updatedAt = maxOf(now.updatedAt, remoteModifiedMs)
                     )
-                )
-            } else {
-                dao.upsert(
-                    existing.copy(
-                        canEdit = remoteCanEdit,
-                        driveFolderId = folder.id,
-                        shareDirection = direction.name,
-                        ownerName = ownerName,
-                        sharedWithCsv = collaborators.joinToString(",")
-                    )
-                )
+                }
             }
         }
 
@@ -450,12 +446,8 @@ class DriveSyncEngine(
             for (email in localCollaborators) {
                 quietly { remoteClient.shareFileWithEmail(token, created.id, email) }
             }
-            val latest = dao.getById(local.id) ?: local
-            val updated = latest.copy(
-                driveFolderId = created.id,
-                syncStatus = if (latest.updatedAt > local.updatedAt) latest.syncStatus else SyncStatus.SYNCED.name
-            )
-            dao.upsert(updated)
+            val updated = dao.change(local.id) { it.saved(local).copy(driveFolderId = created.id) }
+                ?: local.copy(driveFolderId = created.id).also { dao.upsert(it) }
             startedUploads.done(local.id)
             return updated
         }
@@ -466,13 +458,12 @@ class DriveSyncEngine(
             title = local.title,
             colorKey = local.colorKey
         )
-        val latest = dao.getById(local.id) ?: local
-        val synced = latest.copy(
-            syncStatus = if (latest.updatedAt > local.updatedAt) latest.syncStatus else SyncStatus.SYNCED.name
-        )
-        dao.upsert(synced)
-        return synced
+        return dao.change(local.id) { it.saved(local) } ?: local
     }
+
+    /** The cloud has [sent] now; what was changed here meanwhile still has to go there */
+    private fun CollectionEntity.saved(sent: CollectionEntity) =
+        if (title == sent.title && colorKey == sent.colorKey) copy(syncStatus = SyncStatus.SYNCED.name) else this
 
     override suspend fun pullSingleNote(noteId: String): Result<Boolean> = syncMutex.withLock {
         val token = tokenProvider.getSilentAccessToken()
@@ -666,6 +657,14 @@ class DriveSyncEngine(
         }
     }
 
+    private val recentSaves = RecentSaves()
+
+    /** Whether a version in the cloud was saved by another device right after this one saved: too soon to have seen that */
+    private fun savedOver(mine: NoteEntity, modifiedMs: Long?): Boolean {
+        val savedAt = mine.savedHereAt ?: return false
+        return modifiedMs != null && modifiedMs - savedAt <= SAVED_AT_ONCE_MS
+    }
+
     /**
      * Google Drive can't refuse a save when the file has just changed, and on Dropbox app versions up to 1.8.0 don't ask it
      * to. So when another device saved right after this one, too soon to have seen it, what this device saved is put back
@@ -673,19 +672,22 @@ class DriveSyncEngine(
      * Null when there is nothing to put back.
      */
     private fun restoreOverwritten(mine: NoteEntity, title: String, content: String, modifiedMs: Long?): ShareContent? {
-        val savedAt = mine.savedHereAt ?: return null
-        if (modifiedMs == null || modifiedMs - savedAt > SAVED_AT_ONCE_MS) return null
+        if (!savedOver(mine, modifiedMs)) return null
         val theirs = ShareSnapshotMerger.shared(title, content)
-        val both = ShareSnapshotMerger.mergeWithoutBase(ShareSnapshotMerger.shared(mine.title, mine.rawMarkdown), theirs, localIsNewer = false)
+        val ours = ShareSnapshotMerger.shared(mine.title, mine.rawMarkdown)
+        // Closed and opened again since: what exactly was changed here is not known any more
+        val both = if (recentSaves.has(mine.id)) recentSaves.putBack(mine.id, theirs) else ShareSnapshotMerger.mergeWithoutBase(ours, theirs, localIsNewer = false)
         if (both == theirs) return null
         return both.copy(rawMarkdown = ShareSnapshotMerger.withPersonalFlagsFrom(both.rawMarkdown, content))
     }
 
     /** Changed here and on another device since the version both had: one list with both changes, or null to ask the person */
-    private fun mergedWithCloud(mine: NoteEntity, title: String, content: String): NoteEntity? {
+    private fun mergedWithCloud(mine: NoteEntity, title: String, content: String, modifiedMs: Long?): NoteEntity? {
         if (mine.conflictRemoteMarkdown != null) return null
         val base = mine.cloudBase ?: return null
-        val both = ShareSnapshotMerger.mergeCloudCopies(base, ShareContent(mine.title, mine.rawMarkdown), ShareContent(title, content)) ?: return null
+        val cloud = ShareContent(title, withoutRemovedHere(mine.id, content, base.rawMarkdown, mine.rawMarkdown))
+        val theirs = if (savedOver(mine, modifiedMs)) recentSaves.putBack(mine.id, cloud) else cloud
+        val both = ShareSnapshotMerger.mergeCloudCopies(base, ShareContent(mine.title, mine.rawMarkdown), theirs) ?: return null
         return mine.withContent(both).copy(
             syncStatus = SyncStatus.PENDING_UPLOAD.name,
             cloudBaseTitle = title,
@@ -803,7 +805,7 @@ class DriveSyncEngine(
         }
 
         if (stillHasUnsynced && remoteContent.trim() != latestAfterDownload.rawMarkdown.trim()) {
-            val both = if (remoteCanEdit) mergedWithCloud(latestAfterDownload, remoteTitle, remoteContent) else null
+            val both = if (remoteCanEdit) mergedWithCloud(latestAfterDownload, remoteTitle, remoteContent, remoteModifiedMs) else null
             if (both != null) {
                 saveIfUntouched(
                     latestAfterDownload,
@@ -930,6 +932,7 @@ class DriveSyncEngine(
                 }
             }
             startedUploads.start(local.id, local.title, local.rawMarkdown)
+            onSavingToCloud(local)
             val created = remoteClient.createMarkdownFile(
                 accessToken = token,
                 noteId = local.id,
@@ -959,6 +962,9 @@ class DriveSyncEngine(
                     driveModifiedTime = parseIsoTimestamp(created.modifiedTime),
                     driveMd5Checksum = created.md5Checksum,
                     isMovePending = latest.collectionId != local.collectionId, // moved during the upload
+                    // What was changed during the upload started from this
+                    cloudBaseTitle = local.title.takeIf { editedDuringUpload },
+                    cloudBaseMarkdown = local.rawMarkdown.takeIf { editedDuringUpload },
                     syncStatus = if (editedDuringUpload) SyncStatus.PENDING_UPLOAD.name else SyncStatus.SYNCED.name,
                     conflictRemoteMarkdown = null
                 )
@@ -972,6 +978,14 @@ class DriveSyncEngine(
             val latestRemote = remoteClient.getFileMetadata(token, local.driveFileId)
             // Remote file was deleted/unshared/trashed while we had local unsynced edits
             if (latestRemote == null || latestRemote.trashed) {
+                val base = local.cloudBase
+                val isOnlyMoved = base?.rawMarkdown == local.rawMarkdown && base.title == local.title
+                if (local.shareDirection != ShareDirection.SHARED_WITH_ME.name && (isOnlyMoved || isFromLink(local))) {
+                    // Deleted, and nobody wrote in it here. Only moved: that also happens by itself, when the news that it left a shared
+                    // collection comes before the news that it was deleted. Uploaded again, it would be back for good
+                    if (noteDao.getNoteById(local.id) == local) noteDao.deleteById(local.id)
+                    return local
+                }
                 return if (local.shareDirection == ShareDirection.SHARED_WITH_ME.name) {
                     val detached = noteDao.change(local.id) {
                         it.copy(
@@ -1012,7 +1026,7 @@ class DriveSyncEngine(
                     val remoteTitle = DriveRestClient.stripMarkdownExtension(latestRemote.name)
                     var isMerged = false
                     val merged = rewrite(local.id) { now ->
-                        mergedWithCloud(now, remoteTitle, remoteContent)
+                        mergedWithCloud(now, remoteTitle, remoteContent, parseIsoTimestamp(latestRemote.modifiedTime))
                             ?.takeIf { now.driveMd5Checksum == local.driveMd5Checksum }
                             ?.copy(driveModifiedTime = parseIsoTimestamp(latestRemote.modifiedTime), driveMd5Checksum = latestRemote.md5Checksum)
                             ?.also { isMerged = true }
@@ -1039,6 +1053,7 @@ class DriveSyncEngine(
             // A refusal (changed on another device just now) leaves it waiting: the next sync compares the two
             expectedChecksum = local.driveMd5Checksum.takeIf { !forceOverwrite }
         )
+        local.cloudBase?.let { recentSaves.saved(local.id, it, ShareContent(local.title, local.rawMarkdown)) }
         return noteDao.change(local.id) { latest ->
             val editedDuringUpload = latest.rawMarkdown != local.rawMarkdown || latest.title != local.title
             latest.takeUnless { it.isDeletedLocally }?.copy(
@@ -1083,7 +1098,7 @@ class DriveSyncEngine(
         val known = all.mapNotNull { it.driveFolderId }.toMutableSet()
         for (col in all.filter { it.driveFolderId.isNullOrBlank() && startedUploads.has(it.id) }) {
             val folder = startedUploads.find(col.id, folders, known) ?: continue
-            dao.upsert(col.copy(driveFolderId = folder.id, syncStatus = SyncStatus.PENDING_UPLOAD.name))
+            dao.change(col.id) { it.copy(driveFolderId = folder.id, syncStatus = SyncStatus.PENDING_UPLOAD.name) }
             known += folder.id
             startedUploads.done(col.id)
         }

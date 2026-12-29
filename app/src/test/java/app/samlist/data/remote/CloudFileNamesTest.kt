@@ -10,6 +10,12 @@ import org.junit.Test
 import java.io.File
 
 class CloudFileNamesTest {
+    @Test
+    fun `a list without a title comes back without one`() {
+        val names = listOf("Food.md", "Untitled Note.md", "Untitled Note (2).md", "Untitled Note to self.md")
+        assertEquals(listOf("Food", "", "", "Untitled Note to self"), names.map(DriveRestClient::stripMarkdownExtension))
+    }
+
     /** Every case in the shared file (also run against Web), so the two implementations can't drift. */
     @Test
     fun matchesAllSharedCases() {

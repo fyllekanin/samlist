@@ -149,8 +149,10 @@ class SamlistApplication : Application() {
             canUndoDelete = { ::noteRepository.isInitialized && noteRepository.isDeletePending(it) },
             isSharedByLink = { shareLinkClient.getOwnedLink(it) != null },
             onSavingToCloud = { shareLinkClient.noteSavedToCloud(it.id, it.title, it.rawMarkdown, it.cloudBase) },
+            withoutRemovedHere = shareLinkClient::withoutRemovedHere,
             withCloudCopy = { id, title, raw -> if (::noteRepository.isInitialized) noteRepository.withCloudCopy(id, title, raw) else null },
-            startedUploads = StartedUploads(getSharedPreferences("samlist_started_uploads", MODE_PRIVATE))
+            startedUploads = StartedUploads(getSharedPreferences("samlist_started_uploads", MODE_PRIVATE)),
+            isFromLink = { shareLinkClient.isFromLink(it.id, it.title, it.rawMarkdown) }
         )
         themePreferences = ThemePreferences(this)
         connectivityMonitor = ConnectivityMonitor(this) {

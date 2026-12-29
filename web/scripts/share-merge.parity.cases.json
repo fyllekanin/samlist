@@ -317,5 +317,22 @@
       "title": "T",
       "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n- [ ] bread\n"
     }
+  },
+  {
+    "name": "a title typed here, a new version without one there: the title stays",
+    "localIsNewer": false,
+    "base": null,
+    "local": {
+      "title": "Food",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n"
+    },
+    "remote": {
+      "title": "",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n"
+    },
+    "expected": {
+      "title": "Food",
+      "rawMarkdown": "<!-- samlist:type=checklist -->\n- [ ] milk\n"
+    }
   }
 ]

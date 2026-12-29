@@ -437,7 +437,8 @@ for (const [name, newCloud] of CLOUDS) {
       const o = await openAsCloudUser(browser, cloud);
       await createChecklist(o.page, 'Groceries', ['Milk', 'Ham']);
       await expect.poll(() => cloud.fileContaining('Ham')).toBeTruthy();
-      await o.page.waitForTimeout(1500);
+      // Within 3 s of a save, Google Drive leaves open whether the other device had seen Ham: it would then stay
+      await o.page.waitForTimeout(3500);
       cloud.editElsewhere('/Samlist/Groceries.md', (c) => `${c.replace('- [ ] Ham\n', '').replace('- [ ] Ham', '').trimEnd()}\n- [ ] Eggs\n`);
       await addItem(o.page, 'Bread');
       const both = async () => (await itemTexts(o.page)).sort();
@@ -497,6 +498,23 @@ for (const [name, newCloud] of CLOUDS) {
         return all.every((t) => t.includes('Tea') && t.includes('Rice'));
       };
       await expect.poll(complete, { timeout: 20_000 }).toBe(true);
+    });
+
+    test('another device that is behind does not undo what is in a new shared list', async ({ browser }) => {
+      test.setTimeout(90_000);
+      const cloud = newCloud();
+      const anna = await openAsCloudUser(browser, cloud);
+      await createChecklist(anna.page, 'Groceries', ['Tea', 'Ham']);
+      const link = await createShareLink(anna.page);
+      const guest = await openAsGuest(browser);
+      await guest.page.goto(link);
+      await addItem(guest.page, 'Milk');
+      await expect.poll(() => cloud.files().get('/Samlist/Groceries.md')).toContain('Milk');
+      await anna.page.waitForTimeout(3500); // no longer at the same moment
+      // It saves what it has, with something new, before this one has refreshed for the first time
+      cloud.editElsewhere('/Samlist/Groceries.md', (c) => c.replace('- [ ] Milk', '- [ ] Rice'));
+      await anna.page.evaluate(() => (window as any).ng.getComponent(document.querySelector('sl-workspace-topbar')).store.refreshDrive());
+      for (const p of [anna.page, guest.page]) await expect.poll(async () => (await itemTexts(p)).sort(), { timeout: 45_000 }).toEqual(['Ham', 'Milk', 'Rice', 'Tea']);
     });
 
     test('an edit that an older app version saves over at the same moment is put back', async ({ browser }) => {

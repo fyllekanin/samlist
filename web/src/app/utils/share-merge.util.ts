@@ -82,7 +82,8 @@ export function mergeWithoutBase(local: ShareContent, remote: ShareContent, loca
   const older = localIsNewer ? remote : local;
   const p = parseMarkdown(older.rawMarkdown);
   const empty = serializeMarkdown(p.type, { plainText: '', items: [], color: p.color, category: p.category });
-  return mergeShareSnapshots({ title: older.title, rawMarkdown: empty }, local, remote);
+  const both = mergeShareSnapshots({ title: older.title, rawMarkdown: empty }, local, remote);
+  return { ...both, title: both.title.trim() ? both.title : older.title }; // no title yet never replaces one
 }
 
 export function sameShareContent(a: ShareContent, b: ShareContent): boolean {

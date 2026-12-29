@@ -34,7 +34,7 @@ class StartedUploads(private val prefs: SharedPreferences? = null) {
         // Drive's files carry our id. Dropbox's don't: those have the name (maybe numbered) and content that were sent
         val idKey = if (hash.isEmpty()) DriveRestClient.PROP_COLLECTION_ID_KEY else DriveRestClient.PROP_NOTE_ID_KEY
         candidates.firstOrNull { it.properties[idKey] == id }?.let { return it }
-        val sent = CloudFileNames.toTitle(CloudFileNames.fromTitle(title.ifBlank { if (hash.isEmpty()) "Collection" else "Untitled Note" }))
+        val sent = if (hash.isNotEmpty() && title.isBlank()) "" else CloudFileNames.toTitle(CloudFileNames.fromTitle(title.ifBlank { "Collection" }))
         return candidates.firstOrNull { file ->
             val name = if (hash.isEmpty()) file.name else DriveRestClient.stripMarkdownExtension(file.name)
             file.properties.isEmpty() &&

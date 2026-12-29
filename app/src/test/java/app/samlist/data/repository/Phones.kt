@@ -39,6 +39,8 @@ internal class Relay : Interceptor {
 
     private val rooms = ConcurrentHashMap<String, Room>()
     @Volatile var offline = false
+    /** The next save fails on its way */
+    @Volatile var failNextPut = false
     /** Something that happens while a room is being fetched, once */
     @Volatile var duringFetch: Pair<String, suspend () -> Unit>? = null
 
@@ -46,6 +48,10 @@ internal class Relay : Interceptor {
         if (offline) throw IOException("offline")
         val req = chain.request()
         val id = req.url.pathSegments.last()
+        if (failNextPut && req.method == "PUT") {
+            failNextPut = false
+            throw IOException("no answer")
+        }
         duringFetch?.takeIf { it.first == id && req.method == "GET" }?.let { (_, act) ->
             duringFetch = null
             runBlocking { act() }
@@ -76,7 +82,7 @@ internal class Relay : Interceptor {
 }
 
 /** One phone. Phones with the same [cloud] belong to the same person. */
-internal class Phone(relay: Relay, val cloud: FakeDriveRemoteClient? = null) {
+internal class Phone(relay: Relay, val cloud: FakeDriveRemoteClient? = null, undoMs: Long = 15_000L) {
     @Volatile var offline = false
     @Volatile var relayOffline = false
 
@@ -91,12 +97,14 @@ internal class Phone(relay: Relay, val cloud: FakeDriveRemoteClient? = null) {
             canUndoDelete = { id -> repository.isDeletePending(id) },
             isSharedByLink = { id -> client.getOwnedLink(id) != null },
             onSavingToCloud = { n -> client.noteSavedToCloud(n.id, n.title, n.rawMarkdown, n.cloudBase) },
-            withCloudCopy = { id, title, raw -> repository.withCloudCopy(id, title, raw) }
+            withoutRemovedHere = client::withoutRemovedHere,
+            withCloudCopy = { id, title, raw -> repository.withCloudCopy(id, title, raw) },
+            isFromLink = { n -> client.isFromLink(n.id, n.title, n.rawMarkdown) }
         )
     }
     val repo = NoteRepository(
         notes, engine ?: LocalOnlyDriveSyncGateway(), collectionDao = collections,
-        shareLinkClient = client, collectionLinkStore = links
+        shareLinkClient = client, collectionLinkStore = links, undoDeleteMs = undoMs
     ).also { repository = it }
     val shared get() = repo.collectionLinks!!
 
@@ -111,6 +119,9 @@ internal class Phone(relay: Relay, val cloud: FakeDriveRemoteClient? = null) {
             throw e.targetException
         }
     } as DriveRemoteClient
+
+    /** Only the cloud, not the links */
+    suspend fun cloudSync() = engine!!.syncAll().getOrThrow()
 
     /** What the app does while it is on screen */
     suspend fun sync() {

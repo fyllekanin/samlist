@@ -13,6 +13,7 @@
 //  - share-versions.parity.cases.json        <-> Android ShareVersionsTest.kt
 //  - check-marks.parity.cases.json          <-> Android CheckMarksTest.kt
 //  - gone-items.parity.cases.json           <-> Android GoneItemsTest.kt
+//  - recent-saves.parity.cases.json         <-> Android RecentSavesTest.kt
 //  - row-ids.parity.cases.json              <-> Android RowIdsTest.kt
 //  - cloud-merge.parity.cases.json          <-> Android CloudMergeTest.kt
 //  - groups.parity.cases.json               <-> Android ListGroupsTest.kt
@@ -32,7 +33,7 @@ import {
   serializeCollectionRecordSet,
   serializeManifest,
 } from './collection-links.util';
-import { fileNameToTitle, titleToFileName } from './cloud-file-name.util';
+import { fileNameToTitle, noteFileToTitle, titleToFileName } from './cloud-file-name.util';
 import { buildGroceryAisleIndex, classifyWithIndex } from './grocery-aisles.util';
 import { GoneItems } from './gone-items.util';
 import { addPosition, moveBefore, sortInGroups } from './groups.util';
@@ -42,6 +43,7 @@ import { canMoveList, planMove, stopsLink } from './move-plan.util';
 import { dropDuplicateOwned, mergeRecordSets, parseRecordSet, serializeRecordSet } from './share-link-records.util';
 import { parseMarkdown, serializeMarkdown } from './markdown.util';
 import { mergeCloudCopies, mergeShareSnapshots, mergeWithoutBase, withOwnFlags, withPersonalFlagsFrom, withoutPersonalFlags } from './share-merge.util';
+import { RecentSaves } from './recent-saves.util';
 import { keepRowIds, rememberCloudVersion } from './row-ids.util';
 import { hasVersion, shareVersionId, versionsUpTo, withVersions } from './share-versions.util';
 
@@ -52,6 +54,27 @@ describe('share merge (shared with Android)', () => {
   it.each(cases('share-merge.parity.cases.json').map((c) => [c.name, c]))('%s', (_name, c) => {
     const merged = c.base ? mergeShareSnapshots(c.base, c.local, c.remote) : mergeWithoutBase(c.local, c.remote, c.localIsNewer);
     expect(merged).toEqual(c.expected);
+  });
+});
+
+describe('saves another device saved over (shared with Android)', () => {
+  const list = (items: string) => ({ title: 'List', rawMarkdown: `<!-- samlist:type=checklist -->\n${items}` });
+  it.each(cases('recent-saves.parity.cases.json').map((c) => [c.name, c]))('%s', (_name, c) => {
+    const recent = new RecentSaves();
+    for (const [at, start, saved] of c.saves) recent.saved('file', list(start), list(saved), at);
+    expect(recent.putBack('file', list(c.cloud), c.later).rawMarkdown.trimEnd()).toBe(list(c.result).rawMarkdown.trimEnd());
+  });
+
+  it('two devices that disagree do not go on forever', () => {
+    const [one, two] = [new RecentSaves(), new RecentSaves()];
+    one.saved('file', list(''), { ...list(''), title: 'One' }, 0);
+    two.saved('file', list(''), { ...list(''), title: 'Two' }, 0);
+    let cloud = one.putBack('file', { ...list(''), title: 'Two' }, 1000);
+    one.saved('file', { ...list(''), title: 'Two' }, cloud, 1000);
+    cloud = two.putBack('file', cloud, 9000);
+    two.saved('file', list(''), cloud, 9000);
+    expect(one.putBack('file', cloud, 11_000)).toEqual(cloud);
+    expect(two.putBack('file', cloud, 11_000)).toEqual(cloud);
   });
 });
 
@@ -167,6 +190,11 @@ describe('Dropbox file names (shared with Android)', () => {
   it.each(cases('cloud-file-names.parity.cases.json').map((c) => [JSON.stringify(c.title), c]))('%s', (_name, c) => {
     expect(titleToFileName(c.title)).toBe(c.file);
     expect(fileNameToTitle(c.file)).toBe(c.back);
+  });
+
+  it('a list without a title comes back without one', () => {
+    const names = ['Food.md', 'Untitled Note.md', 'Untitled Note (2).md', 'Untitled Note to self.md'];
+    expect(names.map(noteFileToTitle)).toEqual(['Food', '', '', 'Untitled Note to self']);
   });
 });
 

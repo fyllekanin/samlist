@@ -97,3 +97,58 @@ export async function openList(page: Page, title: string): Promise<void> {
   await page.getByTestId('nav-note').filter({ hasText: title }).first().click();
   await expect(page.getByTestId('list-title')).toHaveValue(title);
 }
+
+/** Random numbers that are the same every time for one seed */
+export function dice(seed: number): () => number {
+  let a = seed * 0x9e3779b9;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A phone on a bad line: every call to the relay takes a while, some never arrive, some answers get lost */
+export async function badLine(page: Page, random: () => number, on: { bad: boolean }): Promise<void> {
+  await page.context().route(/:8787\/share\//, async (route) => {
+    if (!on.bad) return route.continue().catch(() => {});
+    await new Promise((r) => setTimeout(r, random() * 1500));
+    const luck = random();
+    if (luck < 0.08) return route.abort().catch(() => {});
+    if (luck < 0.14) {
+      // It arrived, but the answer didn't
+      await route.fetch().catch(() => {});
+      return route.abort().catch(() => {});
+    }
+    return route.continue().catch(() => {});
+  });
+}
+
+/** Calls something in the app at an exact moment, which clicking can't */
+export const inApp = <T>(page: Page, act: (store: any, arg: T) => unknown, arg?: T) =>
+  page.evaluate(
+    ([code, arg]) => (0, eval)(`(${code})`)((window as any).ng.getComponent(document.querySelector('sl-workspace-topbar')).store, arg),
+    [act.toString(), arg] as const
+  );
+
+export async function createCollection(page: Page, name: string): Promise<void> {
+  await page.getByTestId('new-list').click();
+  await page.getByTestId('new-collection').click();
+  await page.getByTestId('collection-name-input').fill(name);
+  await page.getByTestId('collection-name-input').press('Enter');
+  await expect(page.locator('aside').getByTestId('collection-title')).toHaveText(name);
+}
+
+/** Shares the open collection by link and returns the link. */
+export async function shareCollection(page: Page): Promise<string> {
+  await page.locator('aside').getByTestId('collection-share').click();
+  await expect(page.getByRole('dialog').locator('input[type="email"]')).toHaveCount(0);
+  await page.getByTestId('share-link-create').click();
+  const urlInput = page.getByTestId('share-link-url');
+  await expect(urlInput).toHaveValue(/\/c\/[A-Za-z0-9_-]+#[A-Za-z0-9_-]+$/);
+  const url = await urlInput.inputValue();
+  await page.keyboard.press('Escape');
+  await expect(urlInput).toBeHidden();
+  return url;
+}

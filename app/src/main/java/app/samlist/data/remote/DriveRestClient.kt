@@ -586,8 +586,12 @@ class DriveRestClient(
             return "${title.trim().ifBlank { "Untitled Note" }}.md" // Drive allows any character in a name
         }
 
+        /** The title of a list from its file's name. A list without one is saved as "Untitled Note": that is no title. */
         fun stripMarkdownExtension(filename: String): String {
-            return filename.replace(Regex("""\.md$""", RegexOption.IGNORE_CASE), "").trim()
+            val title = filename.replace(Regex("""\.md$""", RegexOption.IGNORE_CASE), "").trim()
+            return if (NO_TITLE.matches(title)) "" else title
         }
+
+        private val NO_TITLE = Regex("""Untitled Note( \(\d+\))?""", RegexOption.IGNORE_CASE)
     }
 }
